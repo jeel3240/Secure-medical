@@ -1,3 +1,4 @@
+import { recordArrival } from '../db/arrivals';
 import { onlyBucket } from '../db/buckets';
 import { blockNumber, DNC_REASONS } from '../db/dnc';
 import { openingQuestion, startConversation } from '../db/flows';
@@ -161,7 +162,19 @@ async function insertLead(
     const leadId: number = lead.rows[0].id;
 
     // In the flow the bucket's new leads get, on its first question - db/flows.ts.
-    await startConversation(client, leadId, status, bucketId);
+    const conversationId = await startConversation(client, leadId, status, bucketId);
+
+    // Its arrival, in the same transaction: a lead is never saved without the
+    // record of taking it in (B09, db/arrivals.ts). A blocked number's arrival
+    // is `blocked`, and names the suppressed conversation that keeps it visible.
+    await recordArrival(client, {
+      leadId,
+      bucketId,
+      eztAddedAt: contact.createdAt,
+      source: contact.source ?? null,
+      result: status === 'suppressed' ? 'blocked' : 'started',
+      conversationId,
+    });
 
     // Through db/dnc.ts, like every other block - Jeel, 2026-10-01. Until then
     // this was the poller's own insert, `ON CONFLICT DO NOTHING`, which wrote no

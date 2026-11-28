@@ -17,10 +17,17 @@ A migration (the next free number) that drops `leads.source`, `leads.group_id`,
 `leads.group_name`, `leads.ezt_added_at`, `leads.previous_lead_id`,
 `flows.ezt_group` and the index `idx_leads_received` (013).
 
+**First it fills in a missing arrival** for each lead with a conversation and none,
+by 028's rule (its first conversation, its bucket, `COALESCE(ezt_added_at,
+created_at)`, `source` and `ezt_added_at` from the lead): the leads the old poller
+took in between 028's `migrate` and `up`. Found by B09: without it their source and
+createdAt would go with the columns.
+
 **It stops, naming what it found, unless:**
 
-- every lead with an arrival has a first arrival whose `ezt_added_at` and `source`
-  equal the lead's columns (nothing differs that would be lost);
+- every lead with a conversation has an arrival, and its first arrival's
+  `ezt_added_at` and `source` equal the lead's columns (nothing differs that would
+  be lost);
 - `previous_lead_id` is NULL on every row;
 - at most one distinct `group_name` is in `leads`, and if B21 has set the antibiotics
   bucket's group, it is that one - otherwise group data would be lost;
@@ -32,7 +39,8 @@ Any code still writing them goes in this ticket: `grep` for each column in `src`
 ## Done when
 
 - [ ] `scripts/remove-moved-upgrade-check.ts` (B03): from the previous migration with
-      matching data, the columns are gone and nothing else changed; with one lead whose
+      matching data, the columns are gone and nothing else changed; a lead with a
+      conversation and no arrival gets one by 028's rule; with one lead whose
       `source` differs from its arrival, the migration stops; the same for a non-NULL
       `previous_lead_id`, two group names, and a set `flows.ezt_group`.
 - [ ] `grep` for every dropped column in `backend/src` and `backend/scripts` finds only

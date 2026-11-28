@@ -18,6 +18,14 @@ and its copy `ARRIVED_AT` (`backend/src/worker/send-waiting-openers.ts`); the so
     to someone mid-flow (`mid_flow`), a block or a wrong number does not make them
     "new";
   - `SOURCE_SQL` - that same arrival's `source`.
+
+  Found by B09: an arrival from 028's backfill is dated with the lead's "Received"
+  of before, so those read the same. One the poller writes is dated when it took
+  the lead in - up to a poll after the contact's `createdAt` - and a poll walks
+  newest first, so one poll's leads come out in the reverse of their `createdAt`,
+  milliseconds apart; decide whether "newest" needs the `createdAt` as a tie-break.
+  A lead the old poller took in during 028's deploy has no arrival until B13 fills
+  it in: it falls back to `created_at`, with no source.
 - Every reader moves to them, no copies (`grep`):
   - `send-waiting-openers.ts` - `ARRIVED_AT` deleted, `RECEIVED_SQL` used;
   - the queue (`db/queue.ts`: the source filter, counts and list);

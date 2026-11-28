@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `027`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `028`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -39,6 +39,7 @@ written.
 | `call_offers` | Each ring of a lead on hold to someone who came free | `AUTO-CALL-TRANSFER.md`, "The hold line" |
 | `call_ai_turns` | Each turn of Seri's conversation - add-only | `AI-AGENT.md` |
 | `buckets` | One per campaign: antibiotics, so far. Every flow and call script is in one | `BUCKETS.md` |
+| `bucket_arrivals` | Each time a person is taken into a bucket - add-only | `BUCKETS.md`; written by `POLLER.md` |
 | `schema_migrations` | Which migration files have run | `WORKFLOW.md`, "Migrations" |
 
 ## `users`
@@ -67,9 +68,9 @@ written.
 | `id` | | primary key | 001 |
 | `phone` | E.164, `+15551234567`. The only stable identity: EZ Texting's contacts have no id of their own, and send the number without the `+` (`EZTEXTING-API.md`) | not null, unique | 001 |
 | `first_name`, `last_name`, `email` | From the contact; may be empty | | 001 |
-| `source` | How the contact was added to EZ Texting - `API` for a partner's lead | | 001 |
+| `source` | How the contact was added to EZ Texting - `API` for a partner's lead. Copied to the lead's first arrival (`bucket_arrivals`, 028), which B11 reads in its place; removed in B13 | | 001 |
 | `group_id`, `group_name` | The EZ Texting group it arrived in. Both are kept: the API's group filter matches loosely, so membership is checked again by exact name (`EZTEXTING-API.md`) | | 001 |
-| `ezt_added_at` | The contact's `createdAt` at EZ Texting - not `created_at`, when we first saw it. The poller's checkpoint is on this (`POLLER.md`) | | 001 |
+| `ezt_added_at` | The contact's `createdAt` at EZ Texting - not `created_at`, when we first saw it. The poller's checkpoint is on this (`POLLER.md`). Copied to the lead's first arrival, as `source` is | | 001 |
 | `previous_lead_id` | Unused. Meant to link a re-delivered lead to an earlier row; one person is one lead instead (`STATE-MACHINE.md`, "A number that comes back"). Removed with the buckets work (`BUCKETS.md`, "The database") | references `leads` | 001 |
 | `assigned_to`, `assigned_at` | Who has claimed the lead, and since when. Both cleared on release; a claim never expires (`AGENT-WORKSPACE.md`) | references `users` | 001 |
 | `has_unread_inbound` | A person has to read a reply - the queue's *Inbound reply* (`STATE-MACHINE.md`, "Which replies need a person"; `QUEUE.md`) | not null, default false | 001 |
@@ -512,6 +513,41 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `name` | What the screens show: "Antibiotics" | not null, `buckets_name_unique` | 026 |
 | `created_at` | | not null, default now() | 026 |
 
+## `bucket_arrivals`
+
+One row each time a person is taken into a bucket - so which buckets a person is
+in, and since when. Today's poller writes one for each new lead, in the lead's
+transaction (`recordArrival`, `db/arrivals.ts`; `POLLER.md`); a phone it already
+holds is still skipped, and gets one once returning people are built (B23). What
+the results mean, and the moves, are `BUCKETS.md`'s. Nothing reads it yet: B11
+moves "Received" and "Source" to it.
+
+Add-only (`AUDIT.md`): `bucket_arrivals_never_deleted` refuses every delete, and
+`bucket_arrivals_moved_once` every change but filling an empty `moved_at` - once.
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key, bigserial | 028 |
+| `lead_id` | Who arrived | not null, references `leads` (`bucket_arrivals_lead_fk`) | 028 |
+| `bucket_id` | In which bucket | not null, references `buckets` (`bucket_arrivals_bucket_fk`) | 028 |
+| `arrived_at` | When we took them in - a lead from before 028, its "Received" then: `COALESCE(ezt_added_at, created_at)` | not null, default now() | 028 |
+| `ezt_added_at`, `source` | The contact's `createdAt` and `source` at EZ Texting, as they were then | | 028 |
+| `result` | `started`, `blocked` - the two written today - `held`, `wrong_number`, `mid_flow` | not null, `bucket_arrivals_result_known` | 028 |
+| `conversation_id` | The conversation it started: a `started` arrival's, and a new blocked lead's suppressed one. Its lead's, in its bucket - the trigger `bucket_arrivals_conversation_matches` refuses another's | references `conversations` (`bucket_arrivals_conversation_fk`); `bucket_arrivals_started_has_conversation` | 028 |
+| `moved_at` | When the person was moved to the bucket's "- taken" group; empty until then (B24) | | 028 |
+
+Indexes: `bucket_arrivals_one_unmoved`, unique on `(lead_id, bucket_id)` while
+`moved_at` is NULL - one arrival not yet moved per person and bucket;
+`bucket_arrivals_lead_newest_idx` on `(lead_id, arrived_at DESC, id DESC)`, a
+person's newest arrival (028).
+
+**Filled in by 028:** one arrival for each lead with a conversation, from its first
+conversation - `started`, or `blocked` when that was suppressed - in that
+conversation's bucket, with the lead's `source` and `ezt_added_at`; not moved. A
+lead with no conversation, which only a script makes, has none. A lead the old
+code took in between 028's `migrate` and `up` (`DEPLOY.md`, "Deploying") has none
+either, until B13 fills it in by the same rule.
+
 ## `schema_migrations`
 
 Made by `backend/scripts/migrate.js`, not by a migration. The runner takes an
@@ -588,6 +624,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-28 · `bucket_arrivals` (028): each time a person is taken into a bucket, add-only but for `moved_at`, with one arrival per existing lead; `leads.source` and `ezt_added_at` copied to it · which buckets a person is in had no home, and a phone that came back left no trace · B09
 - 2026-11-28 · `flows_one_active` dropped (027): one active flow per bucket, no longer one in all - the code asks for a bucket's · B08
 - 2026-11-28 · `buckets` (026), with antibiotics; `flows.bucket_id` and `call_scripts.bucket_id`, and one active flow and script per bucket beside the one-overall indexes the code still relies on; `conversations.flow_id` required · the database knows buckets before any code reads them · B07
 - 2026-11-28 · `dispositions.conversation_id` can be null on an outcome the old code saved during 025's deploy; the two poll rows' readers and writers corrected - the checkpoint is the newest contact seen, `db/health.ts` reads its value, and `ezt_last_read_at` is written through `markEztRead` · review of B01-B06

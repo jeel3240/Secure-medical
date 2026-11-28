@@ -86,14 +86,16 @@ export async function loadFlow(q: Db, flowId: number): Promise<Flow | null> {
  * Throws when the bucket has no active flow. A lead with no conversation would
  * sit in the database unseen and unasked; the poller's transaction then takes
  * the lead back, and the next poll reads the contact again.
+ *
+ * Returns the conversation's id - what the lead's arrival names (B09).
  */
 export async function startConversation(
   q: Db,
   leadId: number,
   status: 'open' | 'suppressed',
   bucketId: number
-): Promise<void> {
-  const { rowCount } = await q.query(
+): Promise<number> {
+  const { rows, rowCount } = await q.query(
     `INSERT INTO conversations (lead_id, status, step, flow_id, current_question_id)
      SELECT $1, $2,
             CASE WHEN $2 = 'open' THEN first.position END,
@@ -104,12 +106,14 @@ export async function startConversation(
        SELECT fq.id, fq.position FROM flow_questions fq
        WHERE fq.flow_id = f.id ORDER BY fq.position LIMIT 1
      ) first ON true
-     WHERE f.is_active AND f.bucket_id = $3`,
+     WHERE f.is_active AND f.bucket_id = $3
+     RETURNING id`,
     [leadId, status, bucketId]
   );
   if (rowCount !== 1) {
     throw new Error(`Bucket ${bucketId} has no active flow with a first question: cannot start a conversation. See docs/FLOWS.md.`);
   }
+  return rows[0].id;
 }
 
 /**
