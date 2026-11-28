@@ -14,10 +14,11 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/lead-detail-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { listQueue } from '../src/db/queue';
-import { ANTIBIOTICS_FLOW, replyAs, startFlow } from './live-flow';
+import { replyAs, startFlow } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -28,13 +29,19 @@ async function refuseIfNotEmpty(): Promise<void> {
   }
 }
 
-async function makeLead(phone: string, over: Record<string, unknown> = {}): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, last_name, source, has_unread_inbound, ezt_added_at)
-     VALUES ($1, $2, $3, $4, $5, now()) RETURNING id`,
-    [phone, over.firstName ?? 'Jordan', over.lastName ?? 'Meyer', over.source ?? 'API', over.unread ?? false]
-  );
-  return rows[0].id;
+async function makeLead(
+  phone: string,
+  over: { firstName?: string | null; lastName?: string | null; source?: string | null; unread?: boolean } = {}
+): Promise<number> {
+  const seeded = await seedLead(pool, {
+    phone,
+    firstName: over.firstName ?? 'Jordan',
+    lastName: over.lastName ?? 'Meyer',
+    source: over.source ?? 'API',
+    unread: over.unread ?? false,
+    conversation: null,
+  });
+  return seeded.leadId;
 }
 
 async function makeUser(name: string, active = true): Promise<number> {
@@ -92,10 +99,7 @@ async function main(): Promise<void> {
   console.log('\na blocked number');
   {
     const lead = await makeLead('+15550000203');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, score) VALUES ($1, ${ANTIBIOTICS_FLOW}, 'suppressed', null, 10)`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'suppressed', step: null, score: 10 });
     await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ($1, 'sms_stop')`, ['+15550000203']);
 
     check('raises the DNC flag', (await getLeadDetail(lead))?.flags.dnc, true);
@@ -111,27 +115,20 @@ async function main(): Promise<void> {
   console.log('\nflags');
   {
     const review = await makeLead('+15550000204', { unread: true });
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, invalid_count, score)
-       VALUES ($1, ${ANTIBIOTICS_FLOW}, 'review', 1, 2, 10)`,
-      [review]
-    );
+    await seedConversation(pool, review, { status: 'review', step: 1, invalidCount: 2, score: 10 });
     const d = await getLeadDetail(review);
     check('needs review', d?.flags.needsReview, true);
     check('unread', d?.flags.unread, true);
 
     const expired = await makeLead('+15550000205');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, score) VALUES ($1, ${ANTIBIOTICS_FLOW}, 'expired', 1, 10)`,
-      [expired]
-    );
+    await seedConversation(pool, expired, { status: 'expired', step: 1, score: 10 });
     check('expired', (await getLeadDetail(expired))?.flags.expired, true);
   }
 
   console.log('\nwho is working it');
   {
     const lead = await makeLead('+15550000206');
-    await pool.query(`INSERT INTO conversations (lead_id, flow_id, status, step, score) VALUES ($1, ${ANTIBIOTICS_FLOW}, 'open', 1, 10)`, [lead]);
+    await seedConversation(pool, lead, { status: 'open', step: 1, score: 10 });
 
     const maya = await makeUser('Maya');
     await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [lead, maya]);

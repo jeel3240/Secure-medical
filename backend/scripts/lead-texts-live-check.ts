@@ -16,6 +16,7 @@
  * Run it with the others: scripts/live-checks.sh lead-texts
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import axios from 'axios';
 
 let sent: { to: string[]; body: string }[] = [];
@@ -39,11 +40,7 @@ async function refuseIfNotEmpty(): Promise<void> {
 }
 
 async function makeLead(phone: string, firstName: string | null): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ($1, $2, now()) RETURNING id`,
-    [phone, firstName]
-  );
-  return rows[0].id;
+  return (await seedLead(pool, { phone, firstName, conversation: null })).leadId;
 }
 
 /** The lead's texts, as their thread holds them. */

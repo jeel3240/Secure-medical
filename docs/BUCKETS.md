@@ -459,6 +459,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-28 · Every lead a check or script makes comes with its conversation and arrival, as the poller's (`scripts/seed.ts`, `TESTING.md`), so B11 and B13 change one helper, not every check · B10
 - 2026-11-28 · `bucket_arrivals` built (028), one per existing lead, and written by today's poller for each new lead in its transaction; its columns moved to `SCHEMA.md`. Built differently: each backfilled arrival's bucket is its first conversation's flow's - antibiotics for every lead - not named by key, so it cannot disagree with its conversation; and a trigger refuses an arrival whose conversation is another lead's or another bucket's, which the ticket had not asked for (rule 6) · B09
 - 2026-11-28 · The code asks for a bucket's active flow, and the one-overall index is gone (027). The poller and Admin > Configuration read "the only bucket" (`onlyBucket`) until each arrival has a bucket (B23) and Admin a picker (B31); with a second bucket the poller stops rather than guess · B08
 - 2026-11-28 · `buckets` built, with antibiotics, and every flow and call script in it, one active per bucket beside the one-overall indexes the code still relies on (026). Built differently: the table has a `key`, `antibiotics`, beside its name - a stable name for code, as `flows` and `call_scripts` have; the antibiotics bucket is made by 026 with only the columns read so far, each later column filled in by the migration that adds it, where this doc had said the one migration adding the tables would fill in everything · B07

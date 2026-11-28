@@ -54,7 +54,9 @@ The upgrade check and the full suite.
 ## Docs to update in the same commit
 
 `docs/SCHEMA.md` (the `leads` and `flows` rows; the index), `docs/WORKFLOW.md` ("Where the files stand": the
-deploy-after rule), `docs/EZTEXTING-API.md` (the field mapping), `docs/BUCKETS.md`.
+deploy-after rule), `docs/EZTEXTING-API.md` (the field mapping), `docs/RUNNING.md` (its
+sample query reads `source` and `ezt_added_at`), `docs/TESTING.md` ("Seeding a lead":
+`scripts/seed.ts` stops writing the two columns), `docs/BUCKETS.md`.
 
 ## Not in this ticket
 

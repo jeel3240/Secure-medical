@@ -19,6 +19,7 @@
  *     npx ts-node --transpile-only scripts/retry-openers-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import axios from 'axios';
 
 let sent: { to: string[]; body: string }[] = [];
@@ -38,11 +39,9 @@ let stubId = 0;
   return { data: { id: `stub-${++stubId}` } };
 };
 
-import { startConversation } from '../src/db/flows';
 import { pool } from '../src/db/pool';
 import { retryFailedOpeners } from '../src/worker/retry-openers';
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
-import { antibiotics } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -63,15 +62,14 @@ async function leadWithFailedOpener(
   phone: string,
   opts: { minutesAgo: number; attempts?: number; lastFailedMinutesAgo?: number }
 ): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source, ezt_added_at)
-     VALUES ($1, 'Jordan', 'API', now() - ($2 || ' minutes')::interval) RETURNING id`,
-    [phone, String(opts.minutesAgo)]
-  );
-  const id = rows[0].id;
-
   // In the active flow, on its first question - as the poller leaves a new lead.
-  await startConversation(pool, id, 'open', await antibiotics());
+  const { leadId: id } = await seedLead(pool, {
+    phone,
+    firstName: 'Jordan',
+    source: 'API',
+    received: { ago: `${opts.minutesAgo} minutes` },
+    conversation: { start: 'open' },
+  });
 
   const failedAgo = String(opts.lastFailedMinutesAgo ?? opts.minutesAgo);
   for (let i = 0; i < (opts.attempts ?? 1); i++) {
@@ -257,15 +255,13 @@ async function main(): Promise<void> {
   console.log('\na lead whose opener already succeeded');
   {
     sent = [];
-    const { rows } = await pool.query(
-      `INSERT INTO leads (phone, first_name, source, ezt_added_at)
-       VALUES ('+15550000905', 'Casey', 'API', now() - interval '1 hour') RETURNING id`
-    );
-    const fine = rows[0].id;
-    await pool.query(
-      `SELECT 1`
-    );
-    await startConversation(pool, fine, 'open', await antibiotics());
+    const { leadId: fine } = await seedLead(pool, {
+      phone: '+15550000905',
+      firstName: 'Casey',
+      source: 'API',
+      received: { ago: '1 hour' },
+      conversation: { start: 'open' },
+    });
     await pool.query(`UPDATE conversations SET expires_at = now() + interval '7 days' WHERE lead_id = $1`, [fine]);
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, ezt_message_id)

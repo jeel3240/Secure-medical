@@ -44,6 +44,7 @@
  * passes whenever it is run.
  */
 import { check, checkCount, failureCount } from './check';
+import { seedLead } from './seed';
 import axios from 'axios';
 import RequestClient from 'twilio/lib/base/RequestClient';
 
@@ -91,7 +92,7 @@ import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { attachRelay } from '../src/ai/relay';
 import { pgRelayStore } from '../src/ai/relay-store';
 import { readAiAgentOn, switchAiAgent } from '../src/ai/settings';
-import { openingQuestion, startConversation } from '../src/db/flows';
+import { openingQuestion } from '../src/db/flows';
 import { sendOpener } from '../src/worker/opener';
 import { pool } from '../src/db/pool';
 import { config } from '../src/config';
@@ -127,7 +128,6 @@ import { dialDueLeads, type DialDeps } from '../src/worker/auto-calls';
 import { placeAutoCall } from '../src/worker/place-auto-call';
 import type { AutoCallNumbers } from '../src/auto-calls-settings';
 import type { TwilioSettings } from '../src/twilio-settings';
-import { antibiotics } from './live-flow';
 
 
 /**
@@ -408,14 +408,14 @@ const IVY = '+15557000010';
  * sent `textedMinutesAgo` ago - due for the robot's call, an hour after it.
  */
 async function silentLead(phone: string, first: string, textedMinutesAgo: number): Promise<number> {
-  const id: number = (
-    await pool.query(
-      `INSERT INTO leads (phone, first_name, last_name, source, ezt_added_at, created_at)
-       VALUES ($1, $2, 'Test', 'CORE-G-27', now() - interval '70 minutes', now() - interval '70 minutes') RETURNING id`,
-      [phone, first]
-    )
-  ).rows[0].id;
-  await startConversation(pool, id, 'open', await antibiotics());
+  const { leadId: id } = await seedLead(pool, {
+    phone,
+    firstName: first,
+    lastName: 'Test',
+    source: 'CORE-G-27',
+    received: { ago: '70 minutes' },
+    conversation: { start: 'open' },
+  });
   await sendOpener({ id, phone, firstName: first }, (await openingQuestion(pool, id))!);
   await pool.query(
     `UPDATE conversations SET question_sent_at = now() - ($2 || ' minutes')::interval WHERE lead_id = $1`,
@@ -440,16 +440,14 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------- 1. lead in
   step('1. A lead arrives from the partner');
-  const leadId: number = (
-    await pool.query(
-      `INSERT INTO leads (phone, first_name, last_name, source, ezt_added_at)
-       VALUES ($1, 'Jordan', 'Miller', 'CORE-G-27', now()) RETURNING id`,
-      [PHONE]
-    )
-  ).rows[0].id;
-
-  // In the flow new leads get, on its first question - as the poller does.
-  await startConversation(pool, leadId, 'open', await antibiotics());
+  // In the flow new leads get, on its first question, with its arrival - as the poller does.
+  const { leadId } = await seedLead(pool, {
+    phone: PHONE,
+    firstName: 'Jordan',
+    lastName: 'Miller',
+    source: 'CORE-G-27',
+    conversation: { start: 'open' },
+  });
 
   // Before the first question has gone out, a text from them is not an answer
   // to it - reply-flow.ts, "a reply before our text".

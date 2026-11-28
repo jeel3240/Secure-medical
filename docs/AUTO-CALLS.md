@@ -305,7 +305,9 @@ flags, for the local database only:
 **A lead it calls has a text conversation**, as every lead the poller saves has: the
 fresh test lead, or one made by hand without one, is given one - open, on the first
 question, marked as sent with its seven days to reply, as the opener marks it once
-the text goes out - but nothing is texted. So a test lead is what the robot calls:
+the text goes out - but nothing is texted. With it comes the lead's arrival in the
+bucket, as the poller writes one (`seedConversation`, `TESTING.md`, "Seeding a
+lead"). So a test lead is what the robot calls:
 asked by text, no reply. Marked as sent, the opener retry never takes it for a first
 question that failed and texts the phone; and the queue, which reads each lead's
 newest conversation, lists it once an agent holds it after a transfer.

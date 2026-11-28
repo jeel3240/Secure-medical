@@ -13,6 +13,7 @@
  * `scripts/live-checks.sh flows` gives it a scratch database.
  */
 import { check, failureCount, rolledBack, verdict } from './check';
+import { seedLead } from './seed';
 import { getAdminConfig } from '../src/db/admin-config';
 import { bucketByKey, MoreThanOneBucket, onlyBucket } from '../src/db/buckets';
 import { loadFlow, startConversation } from '../src/db/flows';
@@ -24,11 +25,7 @@ import { antibiotics, replyAs, startFlow } from './live-flow';
 
 let nextPhone = 900;
 async function makeLead(name: string): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source) VALUES ($1, $2, 'API') RETURNING id`,
-    [`+15550000${nextPhone++}`, name]
-  );
-  return rows[0].id;
+  return (await seedLead(pool, { phone: `+15550000${nextPhone++}`, firstName: name, source: 'API', conversation: null })).leadId;
 }
 
 const conversationOf = async (leadId: number) =>
@@ -157,8 +154,8 @@ async function main(): Promise<void> {
       ),
       'flows_bucket_fk'
     );
-    const noFlow = await rolledBack(pool, async (tried) => {
-      await tried(`INSERT INTO leads (phone, first_name, source) VALUES ('+15550000899', 'Loose', 'API')`);
+    const noFlow = await rolledBack(pool, async (tried, client) => {
+      await seedLead(client, { phone: '+15550000899', firstName: 'Loose', source: 'API', conversation: null });
       return tried(`INSERT INTO conversations (lead_id, status, step) SELECT id, 'open', 1 FROM leads WHERE phone = '+15550000899'`);
     });
     check('a conversation in no flow is refused: it would be in no bucket', /null value in column "flow_id"/.test(noFlow), true);
@@ -178,8 +175,9 @@ async function main(): Promise<void> {
         `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
          SELECT id, 'o1', 10, 'The second bucket asks this first?', 'Reply 1 or 2.', 'Other 1' FROM flows WHERE key = 'other'`
       );
+      // The lead only: the conversation is `startConversation`'s, which this proves.
       const lead = async (phone: string): Promise<number> =>
-        (await client.query(`INSERT INTO leads (phone, first_name, source) VALUES ($1, 'Two', 'API') RETURNING id`, [phone])).rows[0].id;
+        (await seedLead(client, { phone, firstName: 'Two', source: 'API', conversation: null })).leadId;
       const firstQuestion = async (leadId: number) =>
         (
           await client.query(

@@ -16,6 +16,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/read-flag-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { markLeadRead } from '../src/db/read-flag';
 import { listQueue } from '../src/db/queue';
@@ -32,20 +33,15 @@ async function refuseIfNotEmpty(): Promise<void> {
 
 /** A lead whose conversation expired, who has since texted back. */
 async function makeExpiredLeadWithReply(phone: string): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, has_unread_inbound, ezt_added_at)
-     VALUES ($1, 'Pat', true, now() - interval '9 days') RETURNING id`,
-    [phone]
-  );
-  const leadId: number = rows[0].id;
-
   // Scored, so the queue counts them a responder, and expired, so only the
   // unread flag can keep them in it.
-  await pool.query(
-    `INSERT INTO conversations (lead_id, flow_id, status, step, q1, score, tier, expires_at)
-     VALUES ($1, ${ANTIBIOTICS_FLOW}, 'expired', 2, '3', 25, 'LOW', now() - interval '2 days')`,
-    [leadId]
-  );
+  const { leadId } = await seedLead(pool, {
+    phone,
+    firstName: 'Pat',
+    unread: true,
+    received: { ago: '9 days' },
+    conversation: { status: 'expired', step: 2, q1: '3', score: 25, tier: 'LOW', expiresAt: { ago: '2 days' } },
+  });
   return leadId;
 }
 
@@ -89,20 +85,14 @@ async function main(): Promise<void> {
 
   console.log('\na lead with no unread reply');
   {
-    const { rows } = await pool.query(
-      `INSERT INTO leads (phone, has_unread_inbound) VALUES ('+15550000103', false) RETURNING id`
-    );
-    const result = await markLeadRead(rows[0].id);
+    const { leadId } = await seedLead(pool, { phone: '+15550000103', conversation: null });
+    const result = await markLeadRead(leadId);
     check('succeeds without changing anything', result.ok && result.changed, false);
   }
 
   console.log('\na completed conversation');
   {
-    const { rows } = await pool.query(
-      `INSERT INTO leads (phone, has_unread_inbound, ezt_added_at)
-       VALUES ('+15550000104', true, now()) RETURNING id`
-    );
-    const lead: number = rows[0].id;
+    const lead = (await seedLead(pool, { phone: '+15550000104', unread: true, conversation: null })).leadId;
     await pool.query(
       `INSERT INTO conversations (lead_id, flow_id, status, step, q1, q2, q3, score, tier)
        VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 3, '3', '1', '1', 100, 'HOT')`,
@@ -118,11 +108,7 @@ async function main(): Promise<void> {
 
   console.log('\na reply to an agent who took over, partway through');
   {
-    const { rows } = await pool.query(
-      `INSERT INTO leads (phone, has_unread_inbound, ezt_added_at)
-       VALUES ('+15550000105', true, now()) RETURNING id`
-    );
-    const lead: number = rows[0].id;
+    const lead = (await seedLead(pool, { phone: '+15550000105', unread: true, conversation: null })).leadId;
     await pool.query(
       `INSERT INTO conversations (lead_id, flow_id, status, step, q1, score, tier, agent_took_over_at)
        VALUES ($1, ${ANTIBIOTICS_FLOW}, 'open', 2, '3', 25, 'LOW', now() - interval '10 minutes')`,

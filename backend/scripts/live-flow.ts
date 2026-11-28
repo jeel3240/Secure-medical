@@ -9,8 +9,8 @@
  */
 import { applyReply } from '../src/api/reply-flow';
 import { bucketByKey } from '../src/db/buckets';
-import { startConversation } from '../src/db/flows';
 import { pool } from '../src/db/pool';
+import { seedConversation } from './seed';
 
 /**
  * The flow the antibiotics bucket's new leads get, as SQL - for a check that
@@ -71,16 +71,13 @@ export async function replyAs(leadId: number, text: string, opts: { stored?: boo
 }
 
 /**
- * Starts the lead's conversation and answers as given, in order: `['1', '1',
- * '2']` is Yes, Yes, Talk to an agent on the antibiotics flow. Returns the
- * conversation's id.
+ * Starts the lead's conversation - with its arrival, the first time
+ * (`seedConversation`, `scripts/seed.ts`) - and answers as given, in order:
+ * `['1', '1', '2']` is Yes, Yes, Talk to an agent on the antibiotics flow.
+ * Returns the conversation's id.
  */
 export async function startFlow(leadId: number, replies: string[] = []): Promise<number> {
-  await startConversation(pool, leadId, 'open', await antibiotics());
+  const { conversationId } = await seedConversation(pool, leadId, { start: 'open' });
   for (const text of replies) await replyAs(leadId, text);
-  const { rows } = await pool.query(
-    `SELECT id FROM conversations WHERE lead_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
-    [leadId]
-  );
-  return rows[0].id;
+  return conversationId!;
 }

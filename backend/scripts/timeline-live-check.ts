@@ -15,15 +15,15 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/timeline-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { createCallback, updateCallback } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
 import { addNote } from '../src/db/notes';
 import { getTimeline } from '../src/db/timeline';
-import { startConversation } from '../src/db/flows';
 import { failAutomatedCall, keepAnswer, linkAutomatedCall, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
 import { endAiCall, saveTurn, startAiCall } from '../src/ai/relay-store';
-import { antibiotics, ANTIBIOTICS_FLOW, replyAs } from './live-flow';
+import { replyAs } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -44,12 +44,7 @@ async function makeUser(name: string): Promise<number> {
 }
 
 async function makeLead(phone: string, receivedAgo: string): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source, ezt_added_at)
-     VALUES ($1, 'Jordan', 'CORE-G-27', now() - interval '${receivedAgo}') RETURNING id`,
-    [phone]
-  );
-  return rows[0].id;
+  return (await seedLead(pool, { phone, firstName: 'Jordan', source: 'CORE-G-27', received: { ago: receivedAgo }, conversation: null })).leadId;
 }
 
 const kinds = (entries: { kind: string }[]) => entries.map((e) => e.kind);
@@ -63,11 +58,7 @@ async function main(): Promise<void> {
   console.log('\na full conversation');
   {
     const lead = await makeLead('+15550000301', '2 hours');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, q1, q2, q3, score, tier)
-       VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 3, '3', '1', '1', 100, 'HOT')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'completed', step: 3, q1: '3', q2: '1', q3: '1', score: 100, tier: 'HOT' });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, ezt_message_id, created_at)
        VALUES ($1, 'outbound', 'Question 1', 'm1', now() - interval '110 minutes')`,
@@ -96,11 +87,9 @@ async function main(): Promise<void> {
     // Until 2026-09-29 "Scored" sat at the newest reply, so a later "Hi" moved
     // it down under itself. It now sits at completed_at.
     const lead = await makeLead('+15550000309', '2 hours');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, q1, q2, q3, score, tier, completed_at)
-       VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 3, '2', '2', '3', 60, 'WARM', now() - interval '60 minutes')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, {
+      status: 'completed', step: 3, q1: '2', q2: '2', q3: '3', score: 60, tier: 'WARM', completedAt: { ago: '60 minutes' },
+    });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at)
        VALUES ($1, 'inbound', 'Hi', '15550000309', now() - interval '5 minutes', now() - interval '5 minutes')`,
@@ -139,11 +128,7 @@ async function main(): Promise<void> {
   console.log('\nordering across every table');
   {
     const lead = await makeLead('+15550000302', '3 hours');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, q1, score, tier)
-       VALUES ($1, ${ANTIBIOTICS_FLOW}, 'open', 2, '3', 25, 'LOW')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'open', step: 2, q1: '3', score: 25, tier: 'LOW' });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at)
        VALUES ($1, 'inbound', '3', '15550000302', now() - interval '150 minutes', now() - interval '150 minutes')`,
@@ -196,11 +181,7 @@ async function main(): Promise<void> {
   console.log('\nagent SMS versus automated');
   {
     const lead = await makeLead('+15550000303', '1 hour');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, score, agent_took_over_at)
-       VALUES ($1, ${ANTIBIOTICS_FLOW}, 'open', 1, 10, now() - interval '30 minutes')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'open', step: 1, score: 10, agentTookOverAt: { ago: '30 minutes' } });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, ezt_message_id, created_at)
        VALUES ($1, 'outbound', 'Question 1', 'm2', now() - interval '50 minutes')`,
@@ -223,11 +204,7 @@ async function main(): Promise<void> {
   console.log('\nan expired conversation');
   {
     const lead = await makeLead('+15550000304', '10 days');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, score, tier, expires_at)
-       VALUES ($1, ${ANTIBIOTICS_FLOW}, 'expired', 1, 10, 'LOW', now() - interval '3 days')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'expired', step: 1, score: 10, tier: 'LOW', expiresAt: { ago: '3 days' } });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at)
        VALUES ($1, 'inbound', 'what?', '15550000304', now() - interval '9 days', now() - interval '9 days')`,
@@ -240,11 +217,7 @@ async function main(): Promise<void> {
   console.log('\na live conversation');
   {
     const lead = await makeLead('+15550000305', '1 hour');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, score, expires_at)
-       VALUES ($1, ${ANTIBIOTICS_FLOW}, 'open', 1, 0, now() + interval '7 days')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'open', step: 1, score: 0, expiresAt: { in: '7 days' } });
 
     // expires_at is set on every send, so an open conversation always has a
     // future one. It has not expired, and the timeline must not say it has.
@@ -257,7 +230,7 @@ async function main(): Promise<void> {
     // walked the answers in order and matched digits, so "yes" was skipped and
     // the later "1" took question 1's label.
     const lead = await makeLead('+15550001900', '10 minutes');
-    await startConversation(pool, lead, 'open', await antibiotics());
+    await seedConversation(pool, lead, { start: 'open' });
     for (const text of ['yes', 'hmm', '2', '1']) await replyAs(lead, text, { stored: true });
     const replies = ((await getTimeline(lead)) ?? []).filter((e) => e.kind === 'inbound');
     check(
@@ -268,7 +241,7 @@ async function main(): Promise<void> {
 
     // A second walk on the same lead: the first walk's replies keep their own answers.
     await pool.query(`UPDATE conversations SET status = 'expired' WHERE lead_id = $1 AND status = 'open'`, [lead]);
-    await startConversation(pool, lead, 'open', await antibiotics());
+    await seedConversation(pool, lead, { start: 'open' });
     await replyAs(lead, 'no', { stored: true });
     const after = ((await getTimeline(lead)) ?? []).filter((e) => e.kind === 'inbound');
     check(

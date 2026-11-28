@@ -24,6 +24,7 @@
  * Run it with the others: scripts/live-checks.sh auto-calls
  */
 import { check, failureCount, verdict } from './check';
+import { seedConversation, seedLead } from './seed';
 import {
   actOnVerdict,
   callsOnHold,
@@ -42,9 +43,7 @@ import {
 } from '../src/db/auto-calls';
 import { dialRoom } from '../src/db/auto-dial';
 import { finishCall, recordAnsweredBy } from '../src/db/calls';
-import { startConversation } from '../src/db/flows';
 import { pool } from '../src/db/pool';
-import { antibiotics, ANTIBIOTICS_FLOW } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -56,11 +55,7 @@ async function refuseIfNotEmpty(): Promise<void> {
 }
 
 async function makeLead(phone: string): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ($1, 'Pat', now()) RETURNING id`,
-    [phone]
-  );
-  return rows[0].id;
+  return (await seedLead(pool, { phone, firstName: 'Pat', conversation: null })).leadId;
 }
 
 /** An object with its keys in order - Postgres keeps a JSON object's keys in its own order. */
@@ -368,7 +363,7 @@ async function main(): Promise<void> {
   {
     const { leadId, callId } = await placedCall('+15550000511', 'CA-STOP-1');
     // Still waiting on the first text's question, as most leads the robot calls are.
-    await startConversation(pool, leadId, 'open', await antibiotics());
+    await seedConversation(pool, leadId, { start: 'open' });
     const stop = {
       callId,
       step: q1,
@@ -401,10 +396,7 @@ async function main(): Promise<void> {
     check('the same request again does not block it again', await blocks('+15550000511'), 1);
 
     const { leadId: finishedLead, callId: finishedCall } = await placedCall('+15550000520', 'CA-STOP-3');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, score, tier, completed_at) VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 30, 60, 'WARM', now())`,
-      [finishedLead]
-    );
+    await seedConversation(pool, finishedLead, { status: 'completed', step: 30, score: 60, tier: 'WARM', completedAt: 'now' });
     await keepAnswer({ ...stop, callId: finishedCall });
     check('a conversation already finished keeps its status', await conversations(finishedLead), ['completed']);
 

@@ -18,6 +18,7 @@
  * Run it with the others: scripts/live-checks.sh presence
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import {
   freePeople,
@@ -163,8 +164,8 @@ async function main(): Promise<void> {
   console.log('\nwho is free');
   {
     const lead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000901', 'Pat', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000901', firstName: 'Pat', conversation: null })
+    ).leadId;
     const kim = await makeUser('kim@example.com');
     const boss = await makeUser('boss@example.com', 'superadmin');
     let sid = 0;
@@ -218,8 +219,8 @@ async function main(): Promise<void> {
     await end(robot);
 
     const heldLead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000905', 'Hal', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000905', firstName: 'Hal', conversation: null })
+    ).leadId;
     const held = (
       await pool.query(
         `INSERT INTO calls (lead_id, twilio_call_sid, direction, held_at) VALUES ($1, 'CA-held-1', 'automated', now()) RETURNING id`,
@@ -242,8 +243,8 @@ async function main(): Promise<void> {
   console.log('\na transfer let ring out turns the switch off (T15c)');
   {
     const lead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000902', 'Lee', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000902', firstName: 'Lee', conversation: null })
+    ).leadId;
     const transfer = (
       await pool.query(
         `INSERT INTO calls (lead_id, twilio_call_sid, direction) VALUES ($1, 'CA-rang-1', 'automated') RETURNING id`,
@@ -305,8 +306,8 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now() WHERE outcome IS NULL`);
     await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE ended_at > now() - interval '1 hour'`);
     const lead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000903', 'Kai', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000903', firstName: 'Kai', conversation: null })
+    ).leadId;
     const zoe = await makeUser('zoe@example.com');
     check('nobody on a call', await someoneOnOrJustOffCall(pool, null), false);
 
@@ -347,8 +348,8 @@ async function main(): Promise<void> {
     // One robot call per lead: each its own.
     const robotCall = async (sid: string, phone: string, choiceKey: string, label: string): Promise<number> => {
       const own = (
-        await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ($1, 'Pat', now()) RETURNING id`, [phone])
-      ).rows[0].id as number;
+        await seedLead(pool, { phone, firstName: 'Pat', conversation: null })
+      ).leadId;
       const id = (
         await pool.query(
           `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'automated', now()) RETURNING id`,
@@ -375,8 +376,8 @@ async function main(): Promise<void> {
     // Seri's transfer (Phase 7): no answer row on the script - her part ended
     // with `transfer_to_agent` (ai_ended_with), and it rings the same way.
     const seriLead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000913', 'Pat', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000913', firstName: 'Pat', conversation: null })
+    ).leadId;
     const seriCall = (
       await pool.query(
         `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version)

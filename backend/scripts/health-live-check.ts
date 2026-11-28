@@ -19,9 +19,9 @@
  *     npx ts-node --transpile-only scripts/health-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { getHealth, type HealthCheck } from '../src/db/health';
-import { ANTIBIOTICS_FLOW } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -146,13 +146,11 @@ async function main(): Promise<void> {
     // not an ok that could never be anything else (2026-09-28).
     check('is information, not a pass or fail', before?.status, 'info');
 
-    const lead = await pool.query(
-      `INSERT INTO leads (phone, first_name, source) VALUES ('+15550000801', 'Jordan', 'API') RETURNING id`
-    );
+    const lead = await seedLead(pool, { phone: '+15550000801', firstName: 'Jordan', source: 'API', conversation: null });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, from_number, received_at)
        VALUES ($1, 'inbound', 'hi', '+15550000801', now() - interval '2 minutes')`,
-      [lead.rows[0].id]
+      [lead.leadId]
     );
 
     const after = named((await getHealth()).checks, 'webhook');
@@ -162,16 +160,12 @@ async function main(): Promise<void> {
 
   console.log('\nconversations past their expiry');
   {
-    const lead = await pool.query(
-      `INSERT INTO leads (phone, first_name, source) VALUES ('+15550000802', 'Sam', 'API') RETURNING id`
-    );
-    const id = lead.rows[0].id;
-
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, expires_at)
-       VALUES ($1, ${ANTIBIOTICS_FLOW}, 'open', 1, now() - interval '1 day')`,
-      [id]
-    );
+    const { leadId: id } = await seedLead(pool, {
+      phone: '+15550000802',
+      firstName: 'Sam',
+      source: 'API',
+      conversation: { status: 'open', step: 1, expiresAt: { ago: '1 day' } },
+    });
 
     const expiry = named((await getHealth()).checks, 'expiry');
     check('an unswept one is counted', expiry?.detail.conversationsPastExpiry, 1);
@@ -202,10 +196,7 @@ async function main(): Promise<void> {
 
     // Until 2026-09-28 this checked only the setting, and said ok while EZ
     // Texting refused every text. The newest attempt now decides.
-    const lead = await pool.query(
-      `INSERT INTO leads (phone, first_name, source) VALUES ('+15550000803', 'Ava', 'API') RETURNING id`
-    );
-    const leadId = lead.rows[0].id;
+    const { leadId } = await seedLead(pool, { phone: '+15550000803', firstName: 'Ava', source: 'API', conversation: null });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, ezt_message_id, created_at) VALUES ($1, 'outbound', 'Q1', 'ok-1', now() - interval '10 minutes')`,
       [leadId]

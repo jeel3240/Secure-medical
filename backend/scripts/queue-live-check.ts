@@ -17,6 +17,7 @@
  * `scripts/live-checks.sh queue`.
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { ANTIBIOTICS_FLOW, startFlow } from './live-flow';
 import { listQueue } from '../src/db/queue';
@@ -30,24 +31,27 @@ import { setDisposition } from '../src/db/dispositions';
 async function lead(opts: {
   phone: string; first: string; source: string; ageMin: number;
   /** Null: no conversation yet - the caller starts one through the real flow. */
-  status: string | null; q1?: string | null; q2?: string | null; q3?: string | null;
-  score: number; tier: string | null; unread?: boolean; assignedTo?: number | null;
+  status: ConversationRow['status'] | null; q1?: string | null; q2?: string | null; q3?: string | null;
+  score: number; tier: ConversationRow['tier']; unread?: boolean; assignedTo?: number | null;
+  /** Received at this moment, in place of `ageMin` - for two leads that arrive at once. */
+  at?: Date;
 }) {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, last_name, source, ezt_added_at, has_unread_inbound, assigned_to)
-     VALUES ($1,$2,'Test',$3, now() - ($4 || ' minutes')::interval, $5, $6) RETURNING id`,
-    [opts.phone, opts.first, opts.source, String(opts.ageMin), opts.unread ?? false, opts.assignedTo ?? null]
-  );
-  const id = rows[0].id as number;
-  if (opts.status === null) return id;
   // Placed by hand: these cases are about the queue's rules, which read the
   // conversation's status and score. The answer columns are no longer read.
-  await pool.query(
-    `INSERT INTO conversations (lead_id, status, step, q1, q2, q3, score, tier, flow_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8, ${ANTIBIOTICS_FLOW})`,
-    [id, opts.status, 1, opts.q1 ?? null, opts.q2 ?? null, opts.q3 ?? null, opts.score, opts.tier]
-  );
-  return id;
+  const { leadId } = await seedLead(pool, {
+    phone: opts.phone,
+    firstName: opts.first,
+    lastName: 'Test',
+    source: opts.source,
+    received: opts.at ?? { ago: `${opts.ageMin} minutes` },
+    unread: opts.unread ?? false,
+    assignedTo: opts.assignedTo ?? null,
+    conversation:
+      opts.status === null
+        ? null
+        : { status: opts.status, step: 1, q1: opts.q1 ?? null, q2: opts.q2 ?? null, q3: opts.q3 ?? null, score: opts.score, tier: opts.tier },
+  });
+  return leadId;
 }
 
 async function main() {
@@ -393,15 +397,16 @@ async function main() {
   // (QUEUE.md, "The order"). Score first kept a HOT 90 that had waited five
   // days above a HOT 85 that arrived two minutes ago.
   console.log('\norder: tier first, then newest (B01)');
-  const tiered = (phone: string, first: string, ageMin: number, score: number, tier: string) =>
-    lead({ phone, first, source: 'CORE-G-27', ageMin, status: 'completed', q1: '1', q2: '1', q3: '1', score, tier });
+  const tiered = (phone: string, first: string, ageMin: number, score: number, tier: ConversationRow['tier'], at?: Date) =>
+    lead({ phone, first, source: 'CORE-G-27', ageMin, status: 'completed', q1: '1', q2: '1', q3: '1', score, tier, at });
   const oldNinety = await tiered('+15550000401', 'OldNinety', 5 * 1440, 90, 'HOT');
   const newEightyFive = await tiered('+15550000402', 'NewEightyFive', 2, 85, 'HOT');
   const newWarm = await tiered('+15550000403', 'NewWarm', 1, 74, 'WARM');
   const newLow = await tiered('+15550000404', 'NewLow', 1, 44, 'LOW');
-  const twinA = await tiered('+15550000405', 'TwinA', 600, 50, 'WARM');
-  const twinB = await tiered('+15550000406', 'TwinB', 600, 50, 'WARM');
-  await pool.query(`UPDATE leads SET ezt_added_at = (SELECT ezt_added_at FROM leads WHERE id = $1) WHERE id = $2`, [twinA, twinB]);
+  // Received at the same moment - the database's, ten hours ago.
+  const twinsAt: Date = (await pool.query(`SELECT now() - interval '600 minutes' AS at`)).rows[0].at;
+  const twinA = await tiered('+15550000405', 'TwinA', 600, 50, 'WARM', twinsAt);
+  const twinB = await tiered('+15550000406', 'TwinB', 600, 50, 'WARM', twinsAt);
   // Texted us without answering anything: in the queue, with no tier - the newest lead of all.
   const untiered = await lead({ phone: '+15550000407', first: 'Untiered', source: 'CORE-G-27', ageMin: 0, status: 'expired', score: 0, tier: null, unread: true });
   const yesB01 = await silentLead('+15550000408', 'YesB01');

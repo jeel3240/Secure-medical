@@ -17,6 +17,7 @@
  * Run it with the others: scripts/live-checks.sh auto-dial
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
 import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
 import {
@@ -28,10 +29,8 @@ import {
   stillDue,
   withDialLock,
 } from '../src/db/auto-dial';
-import { startConversation } from '../src/db/flows';
 import { pool } from '../src/db/pool';
 import { dialDueLeads, type DialDeps } from '../src/worker/auto-calls';
-import { antibiotics } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -53,13 +52,7 @@ let phones = 0;
 async function lead(opts: { sent: Date | null; arrived?: Date; status?: string; phone?: string }): Promise<number> {
   const phone = opts.phone ?? `+1555000${String(1000 + ++phones)}`;
   const arrived = opts.arrived ?? ARRIVED;
-  const id = (
-    await pool.query(`INSERT INTO leads (phone, first_name, created_at, ezt_added_at) VALUES ($1, 'Pat', $2, $2) RETURNING id`, [
-      phone,
-      arrived,
-    ])
-  ).rows[0].id as number;
-  await startConversation(pool, id, 'open', await antibiotics());
+  const { leadId: id } = await seedLead(pool, { phone, firstName: 'Pat', received: arrived, conversation: { start: 'open' } });
   await pool.query(
     `UPDATE conversations SET question_sent_at = $2, expires_at = $2::timestamptz + interval '7 days', status = $3 WHERE lead_id = $1`,
     [id, opts.sent, opts.status ?? 'open']

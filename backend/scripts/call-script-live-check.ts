@@ -13,6 +13,7 @@
  * Run it with the others: scripts/live-checks.sh call-script
  */
 import { check, failureCount, rolledBack, verdict } from './check';
+import { seedLead } from './seed';
 import type { CallScript } from '../src/core/call-script';
 import { ANTIBIOTICS_CALL } from '../src/core/call-script-fixtures';
 import { loadActiveCallScript } from '../src/db/call-script';
@@ -211,7 +212,7 @@ async function main(): Promise<void> {
 
   console.log('\nwhat a lead said - added, never changed');
   {
-    const { rows: lead } = await pool.query(`INSERT INTO leads (phone, first_name) VALUES ('+15550000801', 'Ana') RETURNING id`);
+    const lead = [{ id: (await seedLead(pool, { phone: '+15550000801', firstName: 'Ana', conversation: null })).leadId }];
     const { rows: call } = await pool.query(
       `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, 'AUTO-801', 'automated', now()) RETURNING id`,
       [lead[0].id]
