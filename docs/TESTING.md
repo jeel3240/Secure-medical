@@ -89,7 +89,10 @@ An upgrade check is `backend/scripts/<name>-upgrade-check.ts`. It:
    and including `021_*.sql`, then stops, recorded in `schema_migrations` as any
    run is;
 3. seeds rows in that version's shape with plain SQL - never through
-   `src/db/`, whose functions expect today's shape;
+   `src/db/`, whose functions expect today's shape. It reads them the same way:
+   a rule the code had then is written out in the check, not imported - a later
+   ticket changes it (`arrivals-upgrade-check` writes out 027's "Received", which
+   B11 moves to arrivals);
 4. takes the rows as they are (`rowsOf`), runs the migration it proves
    (`migrateTo('025')`), and checks each row came through as the migration
    promises - what it must not touch with `asBefore`, what it fills in by value -
@@ -248,6 +251,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 ## History
 
 - 2026-11-28 · `dev:ask-again` starts the walk in the lead's own bucket; `rolledBack` hands over its connection, and `live-flow.ts` the antibiotics bucket and its flow · B08
+- 2026-11-28 · `arrivals-upgrade-check`, the fourth upgrade check; an upgrade check writes out the rules it reads by, as it seeds by plain SQL · importing `RECEIVED_SQL` would break the check once B11 makes it read a table 027 does not have · B09
 - 2026-11-28 · `check.ts`'s `refusedBy` (B04) and `rolledBack` written down; `buckets-upgrade-check`, the third upgrade check · B07
 - 2026-11-28 · "When it goes wrong": an upgrade check's last step, which migrates the rest, prints `migrate.js failed` with no `--to` (`scripts/upgrade.ts`, `migrateTo`) · review of B01-B06
 - 2026-11-28 · Upgrade checks: `migrate.js --to`, `scripts/upgrade.ts`, `live-checks.sh` leaving an upgrade check's database to it, and the first check, `harness-upgrade-check` · B03

@@ -74,13 +74,20 @@ shows up within the overlap**, 5 minutes after its `createdAt` (Not done).
    - confirm it is really in the group, by exact name against `groups[]`;
    - normalise the phone to E.164;
    - if `optOut`, or the phone is on `dnc_list`: insert the lead with a
-     `suppressed` conversation, and - when EZ Texting has it opted out and we
-     hold no live block for it - block the number ("Who is never texted");
+     `suppressed` conversation and a `blocked` arrival, and - when EZ Texting has
+     it opted out and we hold no live block for it - block the number ("Who is
+     never texted");
    - otherwise insert the lead with an `open` conversation on the first question
      of its bucket's active flow (`startConversation`, `db/flows.ts`) - the one
      bucket's, looked up once a poll before EZ Texting is read (`onlyBucket`,
-     `db/buckets.ts`; rule 8) - then send that question and record it as an
-     outbound message.
+     `db/buckets.ts`; rule 8) - and a `started` arrival, then send that
+     question and record it as an outbound message.
+
+   The arrival (`recordArrival`, `db/arrivals.ts`) is the record of taking the
+   lead in: its bucket, the contact's `createdAt` and `source`, and the
+   conversation it started - written in the lead's transaction, so neither is
+   ever saved without the other (rule 9). A phone already a lead is skipped and
+   gets none, until returning people are built (B23).
 6. If the page was not the last, request the next one.
 7. Write the checkpoint: the newest `createdAt` actually seen, or - when nothing
    new arrived - the same value again; but never past a contact that failed - just
@@ -113,11 +120,11 @@ rather than skipping it; EZ Texting unreachable mid-poll loses nothing - the lea
 arrive a poll later.
 
 **One contact never stops the rest.** Each contact is taken in inside its own
-`try`. One the database refuses - its lead, its conversation, its block, or the
-do-not-call check before them - is logged as `poll.contact_failed` with the
+`try`. One the database refuses - its lead, its conversation, its arrival, its block, or
+the do-not-call check before them - is logged as `poll.contact_failed` with the
 error's message and when EZ Texting listed it, never its phone or name; it is
-counted in `failed`, and the walk goes on to the next. The lead and its
-conversation are one transaction (`insertLead`), so a failed contact leaves
+counted in `failed`, and the walk goes on to the next. The lead, its conversation
+and its arrival are one transaction (`insertLead`), so a failed contact leaves
 nothing half-written. The checkpoint then stops just before the oldest failed
 contact - earlier than the one read at the start, when it failed inside the
 overlap - so the next poll reads it again; the contacts after it that were taken
@@ -325,11 +332,14 @@ out.
    stops before EZ Texting is read - `MoreThanOneBucket`, logged as `poll.failed`
    - rather than give that bucket's leads antibiotics' questions. Each arrival
    gets a bucket of its own in B23 and B24 (`BUCKETS.md`).
+9. **No lead without its arrival.** The lead, its conversation, its arrival and
+   any block commit together or not at all; an arrival that cannot be written
+   takes the lead back, and the contact is read again next poll (rule 2).
 
 ## Data
 
 Writes `leads` (`ON CONFLICT (phone) DO NOTHING`), its first `conversations`
-row (`startConversation`), the first question's `messages` row
+row (`startConversation`), its `bucket_arrivals` row (`recordArrival`), the first question's `messages` row
 (`db/outbound.ts`), and blocks through `db/dnc.ts` (`dnc_list` and its
 `dnc.blocked` activity row). Reads and writes `settings`:
 `ezt_poll_checkpoint`, `ezt_last_read_at` (written every poll that read EZ
@@ -346,6 +356,7 @@ in `ENVIRONMENT.md`.
 | `backend/src/worker/poller.ts` | `pollOnce`, `takeIn` - one contact, `insertLead`, `openLead`, `overlapMinutes`, `assertNewestFirst` |
 | `backend/src/db/poll-state.ts` | `markEztRead`, `LAST_READ_AT_SQL`, the two keys - when EZ Texting was last read |
 | `backend/src/db/buckets.ts` | `onlyBucket`, `MoreThanOneBucket` - the bucket every lead is taken in for |
+| `backend/src/db/arrivals.ts` | `recordArrival`, `ARRIVAL_RESULTS` - each lead's arrival |
 | `backend/src/worker/opener.ts` | `sendOpener` - the first question, recorded, its reply window opened |
 | `backend/src/worker/retry-openers.ts` | `retryFailedOpeners`, `retryGaveUp` - the backoff and the 24-hour cap |
 | `backend/src/db/openers-never-sent.ts` | `findOpenersNeverSent` - which leads never got their first question |
@@ -361,6 +372,8 @@ in `ENVIRONMENT.md`.
 | What | Where |
 |---|---|
 | Opted-out and blocked contacts saved suppressed and never texted; a new contact opened; a known phone or one outside the group skipped; a failed, refused, timed-out or blocked first question; the checkpoint - not advanced on a failure, written on a quiet poll, the cutoff, paging, an oldest-first page refused, a missing or unreadable checkpoint, the overlap from its own setting; each lead in the one bucket's flow, and a second bucket failing the poll before anything is read | `backend/src/worker/poller.test.ts` |
+| Each new lead's arrival - `started` or `blocked`, with its conversation, between the lead's `BEGIN` and `COMMIT`; none for a known phone; an arrival that cannot be written rolls the lead back, unsent, counted failed | `backend/src/worker/poller.test.ts`, "its arrival" |
+| The real poll's arrivals on a real database, and what the table refuses | `backend/scripts/arrivals-live-check.ts` |
 | One contact failing - its lead's insert, or its do-not-call check: the others taken in and texted, `failed` 1, the log line without phone or name, the checkpoint just before it, the next poll taking it in and skipping the rest; two failing, the checkpoint before the older; one inside the overlap, the checkpoint moved back; the read recorded on a quiet poll and on one with a failure, not when the fetch failed | `backend/src/worker/poller.test.ts`, "one contact never stops the rest" |
 | The last read as the health check and "Synced" see it: the row, else the checkpoint's time | `backend/scripts/health-live-check.ts`, `backend/scripts/admin-leads-live-check.ts` |
 | The real poll for an opted-out contact, one released by START, one already blocked - the block and its record | `backend/scripts/activity-live-check.ts` |
@@ -406,6 +419,7 @@ in `ENVIRONMENT.md`.
 
 ## History
 
+- 2026-11-28 · Each new lead's arrival is written in its transaction - `started`, or `blocked` for a suppressed one (rule 9) · the first record of which bucket a person was taken into · B09
 - 2026-11-28 · A new lead starts in its bucket's flow - the one bucket's, looked up once a poll (`onlyBucket`); with a second bucket the poll stops before reading anything (rule 8), until each arrival has a bucket of its own · B08
 - 2026-11-28 · Decisions: the quiet-poll row says what it records - it had read "A quiet poll still writes the checkpoint, so its time says the worker polled - since B06 the `ezt_last_read_at` row says it"; since B06 the record is `ezt_last_read_at` ("A cycle") · review of B01-B06
 - 2026-11-28 · One contact never stops the rest: each is taken in on its own, a failure logged (`poll.contact_failed`), counted (`failed`) and read again next poll, the checkpoint held just before it. Until then an error in `insertLead`, `isOnDnc` or `startConversation` for one contact failed the whole poll and left the checkpoint where it was. And `ezt_last_read_at`, when EZ Texting was last read, is what health and "Synced" read, in place of the checkpoint row's `updated_at` · B06

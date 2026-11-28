@@ -42,6 +42,8 @@ let dncFails: Set<string>;
 let known: Set<string> | null;
 /** The buckets table as `onlyBucket` reads it: the first bucket's id, and how many there are (B08). */
 let bucketRow: { id: number; buckets: number };
+/** Whether writing the arrival throws - B09. */
+let arrivalFails: boolean;
 
 function answer(sql: string, values?: unknown[]) {
   if (/FROM buckets/i.test(sql)) return { rows: [bucketRow], rowCount: 1 };
@@ -60,6 +62,12 @@ function answer(sql: string, values?: unknown[]) {
   if (/FROM dnc_list/i.test(sql)) {
     if (dncFails.has(String(values?.[0]))) throw new Error('connection reset');
     return dncRows;
+  }
+  // The conversation `startConversation` makes, and the arrival that names it (B09).
+  if (/INSERT INTO conversations/i.test(sql)) return { rows: [{ id: 99 }], rowCount: 1 };
+  if (/INSERT INTO bucket_arrivals/i.test(sql)) {
+    if (arrivalFails) throw new Error('could not write the arrival');
+    return { rows: [{ id: '500' }], rowCount: 1 };
   }
   if (/INSERT INTO leads/i.test(sql)) {
     const phone = String(values?.[0]);
@@ -119,6 +127,7 @@ beforeEach(() => {
   dncFails = new Set();
   known = null;
   bucketRow = { id: 7, buckets: 1 };
+  arrivalFails = false;
   listContacts.mockReset();
   listContacts.mockResolvedValue({ content: [contact()], last: true });
 });
@@ -392,9 +401,69 @@ describe('one bucket - B08', () => {
 
     await expect(pollOnce()).rejects.toBeInstanceOf(MoreThanOneBucket);
     expect(listContacts).not.toHaveBeenCalled();
-    expect(sqlOf()).not.toMatch(/INSERT INTO (leads|conversations)/i);
+    expect(sqlOf()).not.toMatch(/INSERT INTO (leads|conversations|bucket_arrivals)/i);
     // The checkpoint stays, and no read is recorded: health goes degraded.
     expect(sqlOf()).not.toMatch(/INSERT INTO settings/i);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('its arrival - B09', () => {
+  // A minute ago: inside the hour a poll with no checkpoint looks back.
+  let createdAt: string;
+  beforeEach(() => {
+    createdAt = new Date(Date.now() - 60_000).toISOString();
+  });
+  /** Where each statement of the lead's transaction came, in order. */
+  const at = (pattern: RegExp) => recorded.findIndex((r) => pattern.test(r.sql));
+  const arrivalInsert = () => recorded.find((r) => /INSERT INTO bucket_arrivals/i.test(r.sql));
+
+  it('a new lead\'s is `started`, names its conversation, and is written in the lead\'s transaction', async () => {
+    listContacts.mockResolvedValue({ content: [contact({ createdAt })], last: true });
+
+    await pollOnce();
+
+    // Lead, bucket, the contact's createdAt and source, the result, the conversation.
+    expect(arrivalInsert()?.values).toEqual([42, 7, createdAt, 'WebInterface', 'started', 99]);
+    const order = [/^BEGIN$/, /INSERT INTO leads/i, /INSERT INTO conversations/i, /INSERT INTO bucket_arrivals/i, /^COMMIT$/].map(at);
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(sqlOf()).not.toMatch(/ROLLBACK/);
+  });
+
+  it('a blocked lead\'s is `blocked`, with the suppressed conversation that keeps it visible', async () => {
+    listContacts.mockResolvedValue({ content: [contact({ createdAt, optOut: true })], last: true });
+
+    await pollOnce();
+
+    expect(arrivalInsert()?.values).toEqual([42, 7, createdAt, 'WebInterface', 'blocked', 99]);
+    expect(at(/INSERT INTO bucket_arrivals/i)).toBeLessThan(at(/^COMMIT$/));
+  });
+
+  it('a contact with no source keeps none', async () => {
+    listContacts.mockResolvedValue({ content: [contact({ createdAt, source: undefined })], last: true });
+
+    await pollOnce();
+
+    expect(arrivalInsert()?.values?.[3]).toBeNull();
+  });
+
+  it('a phone already a lead gets none - it is skipped, as before (B23 gives it one)', async () => {
+    leadInsertReturns = { rows: [], rowCount: 0 };
+
+    await pollOnce();
+
+    expect(arrivalInsert()).toBeUndefined();
+  });
+
+  it('when it cannot be written, the lead is taken back: rolled back, never texted, read again next poll', async () => {
+    arrivalFails = true;
+
+    const stats = await pollOnce();
+
+    expect(stats).toMatchObject({ inserted: 0, failed: 1, openersSent: 0 });
+    expect(at(/^ROLLBACK$/)).toBeGreaterThan(at(/INSERT INTO bucket_arrivals/i));
+    expect(sqlOf()).not.toMatch(/COMMIT/);
     expect(sendMessage).not.toHaveBeenCalled();
   });
 });

@@ -260,21 +260,24 @@ first reads it.
 | `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, moved from `call_scripts` (copied, then removed), read by Seri and by antibiotics' robot script - one place for every bucket (B50) |
 
 **New: `bucket_arrivals`** - add-only, one row each time the poller takes a person in
-for a bucket. Today a known phone is skipped and leaves no trace.
+for a bucket. Built by B09 - its columns, checks and triggers are `SCHEMA.md`'s,
+`bucket_arrivals`; today's poller writes one for each new lead, and a known phone is
+still skipped with no trace until B23. What each `result` means:
 
-| Column | What |
+| Result | When |
 |---|---|
-| `lead_id`, `bucket_id` | Who arrived, in which bucket |
-| `arrived_at`, `ezt_added_at`, `source` | When we took them in, the contact's `createdAt`, and its source |
-| `result` | `started`, `held` (active in another bucket - the **Needs review · 2 buckets** tag), `blocked` (DNC or opted out), `wrong_number`, `mid_flow` (already open in this bucket) - a check |
-| `conversation_id` | The conversation it started, when it started one |
-| `moved_at` | When the person was moved to "- taken"; empty until then |
+| `started` | A new conversation in this bucket |
+| `held` | Active in another bucket - the **Needs review · 2 buckets** tag |
+| `blocked` | On do-not-call or opted out |
+| `wrong_number` | Closed as Wrong number, or the retired `wrong_number` - the phone is not that person ("A closed lead joins a new bucket") |
+| `mid_flow` | Already answering this bucket's questions |
 
 One arrival without `moved_at` per person and bucket (a unique index): a move that
 failed is retried on the next read, never a second arrival and never a second text.
-The first arrival is what `leads.source`, `group_id`, `group_name` and
-`ezt_added_at` hold today; one arrival per existing lead is written from them, then
-those columns go. So does `leads.previous_lead_id`, never used (`SCHEMA.md`).
+The first arrival is what `leads.source` and `ezt_added_at` hold today - 028 wrote
+one per existing lead from them; `group_id` and `group_name` are the bucket's group
+(B21). Then those columns go (B13). So does `leads.previous_lead_id`, never used
+(`SCHEMA.md`).
 
 **Changed:**
 
@@ -456,6 +459,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-28 · `bucket_arrivals` built (028), one per existing lead, and written by today's poller for each new lead in its transaction; its columns moved to `SCHEMA.md`. Built differently: each backfilled arrival's bucket is its first conversation's flow's - antibiotics for every lead - not named by key, so it cannot disagree with its conversation; and a trigger refuses an arrival whose conversation is another lead's or another bucket's, which the ticket had not asked for (rule 6) · B09
 - 2026-11-28 · The code asks for a bucket's active flow, and the one-overall index is gone (027). The poller and Admin > Configuration read "the only bucket" (`onlyBucket`) until each arrival has a bucket (B23) and Admin a picker (B31); with a second bucket the poller stops rather than guess · B08
 - 2026-11-28 · `buckets` built, with antibiotics, and every flow and call script in it, one active per bucket beside the one-overall indexes the code still relies on (026). Built differently: the table has a `key`, `antibiotics`, beside its name - a stable name for code, as `flows` and `call_scripts` have; the antibiotics bucket is made by 026 with only the columns read so far, each later column filled in by the migration that adds it, where this doc had said the one migration adding the tables would fill in everything · B07
 - 2026-11-28 · Status In progress: B01-B06 are built. "Nothing is built" taken out; the next migration number left to `WORKFLOW.md` - it read 025, which B04 used; the `dispositions` row and Wrap up's Closed say what B04 built - the row had read "required on a new Closed by the route; and `conversation_id`, the bucket it closed. Rows from before stay as they are", and Wrap up's Closed "`closed`, no reason" · review of B01-B06

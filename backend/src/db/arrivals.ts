@@ -1,0 +1,46 @@
+/**
+ * Arrivals: each time a person is taken into a bucket - docs/BUCKETS.md; the
+ * table is migration 028 (B09), `docs/SCHEMA.md`, `bucket_arrivals`.
+ *
+ * Add-only, like the activity log (docs/AUDIT.md): written once, never changed,
+ * but for `moved_at`, filled in once when the person is moved to the bucket's
+ * "- taken" group (B24). The database refuses anything else.
+ */
+import type { Db } from './flows';
+
+/**
+ * What taking a person in did - the check `bucket_arrivals_result_known`.
+ * Today's poller writes the first two; the rest come with returning people (B23).
+ */
+export const ARRIVAL_RESULTS = ['started', 'held', 'blocked', 'wrong_number', 'mid_flow'] as const;
+export type ArrivalResult = (typeof ARRIVAL_RESULTS)[number];
+
+export interface Arrival {
+  leadId: number;
+  bucketId: number;
+  /** The contact's `createdAt` in EZ Texting. */
+  eztAddedAt: string | null;
+  /** The contact's `source` in EZ Texting. */
+  source: string | null;
+  result: ArrivalResult;
+  /**
+   * The conversation it started: required for `started`, and a new blocked
+   * lead's suppressed one. It must be this lead's, in this bucket.
+   */
+  conversationId: number | null;
+}
+
+/**
+ * Writes one arrival, dated now - when we took them in. In the caller's
+ * transaction, so a person is never in the database without the arrival that
+ * brought them, nor the arrival without the person. Returns its id.
+ */
+export async function recordArrival(q: Db, arrival: Arrival): Promise<number> {
+  const { rows } = await q.query(
+    `INSERT INTO bucket_arrivals (lead_id, bucket_id, ezt_added_at, source, result, conversation_id)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
+    [arrival.leadId, arrival.bucketId, arrival.eztAddedAt, arrival.source, arrival.result, arrival.conversationId]
+  );
+  return Number(rows[0].id);
+}

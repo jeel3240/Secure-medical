@@ -59,7 +59,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | What | Its record |
 |---|---|
 | The automated SMS flow - every question, reply and thanks; the first questions the resend after an outage sends (`POLLER.md`); the text after a missed call; the link a lead asked for on the automated call | Its row in `messages` |
-| A lead arriving | `leads` |
+| A lead arriving | `leads`, and each time it is taken into a bucket its row in `bucket_arrivals` - add-only (below) |
 | A conversation completing or expiring | `conversations` |
 | Each answer a lead gives by text | `conversation_answers` - add-only, tied to the text it was read from |
 | Each answer on an automated call | `call_answers` - add-only, with what Twilio heard |
@@ -97,6 +97,7 @@ activity_log is add-only: rows cannot be changed or deleted
 | `call_answers` | `call_answers_add_only` | Every change and delete |
 | `call_ai_turns` | `call_ai_turns_add_only` | Every change and delete |
 | `call_offers` | `call_offers_end_once`, `call_offers_never_deleted` | Anything but writing an open offer's end once (`call_offers: only an offer's end can be written`, `call_offers: an ended offer cannot be changed`), and every delete (`call_offers: rows cannot be deleted`) |
+| `bucket_arrivals` | `bucket_arrivals_moved_once`, `bucket_arrivals_never_deleted` | Anything but filling an empty `moved_at` once (`bucket_arrivals: only an arrival's moved_at can be written`, `bucket_arrivals: a moved arrival cannot be changed`), and every delete (`refuse_change()`) |
 
 ## The raw webhook archive
 
@@ -158,6 +159,7 @@ reset possible. It needs the table owner's rights. Never run it on production.
 | An agent's own text: `sms.sent` with the take-over, `sms.failed`, `sms.blocked`; `callback.done` with `texted_back` | `scripts/agent-sms-live-check.ts` |
 | An automated text refused for a blocked number: `sms.blocked` by nobody | `scripts/lead-texts-live-check.ts` |
 | The robot's calls: `call.transferred`, `call.held`, `lead.picked_up` with `via: 'transfer'`, a stop's `dnc.blocked` | `scripts/auto-calls-live-check.ts` |
+| An arrival: every change refused but filling `moved_at` once, every delete refused, and the lead it names kept | `scripts/arrivals-live-check.ts` |
 | `auto_calls.switched_on`; `call.ended` with `no_webhook` | `scripts/auto-dial-live-check.ts` |
 | `calls.availability_changed` | `scripts/presence-live-check.ts` |
 | `callback.taken` | `scripts/queue-live-check.ts` |
