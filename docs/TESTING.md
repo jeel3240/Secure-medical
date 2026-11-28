@@ -70,8 +70,44 @@ scripts/live-checks.sh harness-upgrade-check  # an upgrade check, by its whole n
   gives a check the antibiotics bucket (`antibiotics()`) and, for a conversation
   seeded by hand, its active flow (`ANTIBIOTICS_FLOW`). `backend/scripts/live-flow.ts` puts a check's lead somewhere in a flow through
   the real reply path, so it has the rows a real lead has. Nothing is sent.
+- Every lead a check makes is seeded with `seedLead` - next.
 
 Which check proves what is in each area doc's Tests table.
+
+### Seeding a lead
+
+A lead the poller takes in is three rows written together: the lead, its
+conversation and its arrival in the bucket (`bucket_arrivals`, `SCHEMA.md`). Every
+lead a live check, the end-to-end script or a dev script makes comes from
+`backend/scripts/seed.ts`, with the same three - so when a reader moves from one
+table to another, as "Received" and "Source" move to the arrival (B11), the seed
+changes in one place, not in every check.
+
+| Call | Writes |
+|---|---|
+| `seedLead(db, { phone, ..., conversation })` | The lead - its names, source, `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival, dated `received` |
+| `seedConversation(db, leadId, spec)` | A conversation for a lead made earlier, for a check that starts it later - after a call, say. With it the lead's arrival, unless it has one in that bucket: asking again is not arriving again. `startFlow` (`live-flow.ts`) starts through it |
+
+- **`conversation` is required:** `{ start: 'open' }` or `{ start: 'suppressed' }`
+  starts it as the poller does (`startConversation`); a row - `{ status, step,
+  score, tier, ... }` - writes it as given, on the bucket's active flow; `null` is
+  none, and so no arrival: a lead only a script makes, never intake.
+- **Times are the database's:** `received`, `completedAt` and `expiresAt` take
+  `'now'`, a `Date`, `{ ago: '3 days' }` or `{ in: '7 days' }`, worked out by
+  Postgres - the laptop's clock and Docker's can differ by seconds. Two leads that
+  must arrive at the same instant take one `Date` read from the database (the
+  queue check's twins).
+- **On a pool, its own transaction**, as the poller's; on a client - `rolledBack`'s,
+  a dev script's - inside the caller's.
+- **A lead is never re-dated afterwards:** an arrival cannot be changed
+  (`AUDIT.md`), so its time is given when it is seeded.
+- **Proved against the poller:** `scripts/arrivals-live-check.ts` seeds an open and
+  a blocked lead beside two the real poll took in, and checks the rows are the same.
+
+Not through it: the upgrade checks, which seed an old version's shape by plain SQL
+("Upgrade checks"); the speed check's bulk load, which writes the same three rows
+for 50,000 leads in three statements; and `scripts/arrivals-live-check.ts`'s own
+arrivals, which are what it proves.
 
 ## Upgrade checks
 
@@ -251,6 +287,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 ## History
 
 - 2026-11-28 · `dev:ask-again` starts the walk in the lead's own bucket; `rolledBack` hands over its connection, and `live-flow.ts` the antibiotics bucket and its flow · B08
+- 2026-11-28 · "Seeding a lead": `seedLead` and `seedConversation` (`scripts/seed.ts`), the one way a check, the end-to-end script or a dev script makes a lead - with its conversation and arrival, as the poller - and the speed check's load writing arrivals beside it · twenty-four checks wrote leads by hand, setting `ezt_added_at` and `source`, which B11 stops reading and B13 removes · B10
 - 2026-11-28 · `arrivals-upgrade-check`, the fourth upgrade check; an upgrade check writes out the rules it reads by, as it seeds by plain SQL · importing `RECEIVED_SQL` would break the check once B11 makes it read a table 027 does not have · B09
 - 2026-11-28 · `check.ts`'s `refusedBy` (B04) and `rolledBack` written down; `buckets-upgrade-check`, the third upgrade check · B07
 - 2026-11-28 · "When it goes wrong": an upgrade check's last step, which migrates the rest, prints `migrate.js failed` with no `--to` (`scripts/upgrade.ts`, `migrateTo`) · review of B01-B06

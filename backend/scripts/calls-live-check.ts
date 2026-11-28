@@ -17,6 +17,7 @@
  * Re-running needs a fresh database: DROP and re-migrate.
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
 import { saveRecording } from '../src/db/transcripts';
@@ -28,7 +29,6 @@ import { listQueue } from '../src/db/queue';
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
 import { listAdminLeads } from '../src/db/leads';
 import { getTimeline } from '../src/db/timeline';
-import { ANTIBIOTICS_FLOW } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -53,17 +53,13 @@ async function makeUser(name: string, active = true): Promise<number> {
 
 /** A lead that finished the questions, held by `holder` if given. */
 async function makeLead(phone: string, name: string, holder: number | null): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, assigned_to, assigned_at)
-     VALUES ($1, $2, $3, CASE WHEN $3::int IS NULL THEN NULL ELSE now() END) RETURNING id`,
-    [phone, name, holder]
-  );
-  await pool.query(
-    `INSERT INTO conversations (lead_id, flow_id, status, step, q1, q2, q3, score, tier)
-     VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 3, '1', '1', '1', 90, 'HOT')`,
-    [rows[0].id]
-  );
-  return rows[0].id;
+  const { leadId } = await seedLead(pool, {
+    phone,
+    firstName: name,
+    assignedTo: holder,
+    conversation: { status: 'completed', step: 3, q1: '1', q2: '1', q3: '1', score: 90, tier: 'HOT' },
+  });
+  return leadId;
 }
 
 /** Closes the lead the way an agent's Closed does, without the release. */

@@ -17,6 +17,7 @@
  * Run it with the others: scripts/live-checks.sh send-waiting-openers
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import axios from 'axios';
 
 let sent: string[] = [];
@@ -34,11 +35,9 @@ let stubId = 0;
 };
 
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
-import { startConversation } from '../src/db/flows';
 import { pool } from '../src/db/pool';
 import { retryFailedOpeners } from '../src/worker/retry-openers';
 import { resendWaitingOpeners, type ResendDeps, type ResendReport } from '../src/worker/send-waiting-openers';
-import { antibiotics } from './live-flow';
 
 
 const EVERY_MS = 30_000;
@@ -80,13 +79,13 @@ async function resend(opts: { dryRun?: boolean; limit?: number } = {}): Promise<
  * one when it arrived.
  */
 async function waitingLead(phone: string, hoursAgo: number, attempts: number): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source, ezt_added_at)
-     VALUES ($1, 'Jordan', 'API', now() - ($2 || ' hours')::interval) RETURNING id`,
-    [phone, String(hoursAgo)]
-  );
-  const id = rows[0].id as number;
-  await startConversation(pool, id, 'open', await antibiotics());
+  const { leadId: id } = await seedLead(pool, {
+    phone,
+    firstName: 'Jordan',
+    source: 'API',
+    received: { ago: `${hoursAgo} hours` },
+    conversation: { start: 'open' },
+  });
   for (let i = 0; i < attempts; i++) {
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, delivery_status, created_at)

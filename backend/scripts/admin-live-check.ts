@@ -15,6 +15,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/admin-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { getAdminConfig } from '../src/db/admin-config';
 import { getOverview } from '../src/db/admin-overview';
@@ -22,7 +23,6 @@ import { listAdminLeads } from '../src/db/leads';
 import { listDnc } from '../src/db/admin-dnc';
 import { blockNumber, DNC_REASONS, releaseNumber } from '../src/db/dnc';
 import { ANTIBIOTICS_CALL } from '../src/core/call-script-fixtures';
-import { ANTIBIOTICS_FLOW } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -45,9 +45,9 @@ interface LeadSpec {
   phone: string;
   first?: string;
   last?: string;
-  status?: string;
+  status?: ConversationRow['status'];
   score?: number;
-  tier?: string | null;
+  tier?: ConversationRow['tier'];
   /** Days ago the lead arrived. 0 is today. */
   daysAgo?: number;
   /** Days ago their first reply came. Defaults to when they arrived, if they scored. */
@@ -57,20 +57,23 @@ interface LeadSpec {
 }
 
 async function makeLead(spec: LeadSpec): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, last_name, source, ezt_added_at)
-     VALUES ($1, $2, $3, 'API', now() - ($4 || ' days')::interval) RETURNING id`,
-    [spec.phone, spec.first ?? 'Jordan', spec.last ?? null, String(spec.daysAgo ?? 0)]
-  );
-  const id = rows[0].id;
-  if (spec.status) {
-    const completedAgo = spec.status === 'completed' ? String(spec.completedDaysAgo ?? spec.daysAgo ?? 0) : null;
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, score, tier, completed_at)
-       VALUES ($1, ${ANTIBIOTICS_FLOW}, $2, 3, $3, $4, CASE WHEN $5::text IS NULL THEN NULL ELSE now() - ($5 || ' days')::interval END)`,
-      [id, spec.status, spec.score ?? 0, spec.tier ?? null, completedAgo]
-    );
-  }
+  const completedAgo = spec.status === 'completed' ? spec.completedDaysAgo ?? spec.daysAgo ?? 0 : null;
+  const { leadId: id } = await seedLead(pool, {
+    phone: spec.phone,
+    firstName: spec.first ?? 'Jordan',
+    lastName: spec.last ?? null,
+    source: 'API',
+    received: { ago: `${spec.daysAgo ?? 0} days` },
+    conversation: spec.status
+      ? {
+          status: spec.status,
+          step: 3,
+          score: spec.score ?? 0,
+          tier: spec.tier ?? null,
+          completedAt: completedAgo === null ? null : { ago: `${completedAgo} days` },
+        }
+      : null,
+  });
   if ((spec.score ?? 0) > 0) {
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, created_at)

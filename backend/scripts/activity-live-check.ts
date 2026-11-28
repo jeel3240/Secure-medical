@@ -14,6 +14,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/activity-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { switchAiAgent } from '../src/ai/settings';
 import { archiveWebhook, recordActivity } from '../src/db/activity';
@@ -26,7 +27,6 @@ import { addNote } from '../src/db/notes';
 import { markLeadRead } from '../src/db/read-flag';
 import * as eztClientModule from '../src/integrations/ezt-client';
 import { pollOnce } from '../src/worker/poller';
-import { ANTIBIOTICS_FLOW } from './live-flow';
 
 /** The module the poller reads EZ Texting through, so a check can supply its answer. */
 const eztClient = eztClientModule as unknown as { listContacts: (...args: unknown[]) => Promise<unknown> };
@@ -53,12 +53,12 @@ async function makeUser(name: string, role = 'agent', active = true): Promise<nu
 let nextPhone = 801;
 async function makeLead(): Promise<{ id: number; phone: string }> {
   const phone = `+15550000${nextPhone++}`;
-  const { rows } = await pool.query(`INSERT INTO leads (phone, first_name) VALUES ($1, 'Lead') RETURNING id`, [phone]);
-  await pool.query(
-    `INSERT INTO conversations (lead_id, flow_id, status, step, q1, q2, q3, score, tier) VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 3, '1', '1', '1', 90, 'HOT')`,
-    [rows[0].id]
-  );
-  return { id: rows[0].id, phone };
+  const { leadId } = await seedLead(pool, {
+    phone,
+    firstName: 'Lead',
+    conversation: { status: 'completed', step: 3, q1: '1', q2: '1', q3: '1', score: 90, tier: 'HOT' },
+  });
+  return { id: leadId, phone };
 }
 
 interface Row {

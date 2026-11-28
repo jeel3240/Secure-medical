@@ -36,7 +36,7 @@ import { config } from '../src/config';
 import { recordActivity } from '../src/db/activity';
 import { onlyBucket } from '../src/db/buckets';
 import { releaseNumber, RELEASE_REASONS } from '../src/db/dnc';
-import { startConversation } from '../src/db/flows';
+import { seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { readExpiryDays } from '../src/db/sql';
 import { placeAutoCall, type PlaceAutoCallResult } from '../src/worker/place-auto-call';
@@ -115,8 +115,9 @@ async function giveConversation(leadId: number): Promise<boolean> {
       await client.query('COMMIT');
       return false;
     }
-    // In the one bucket's flow, as the poller gives every lead (B08).
-    await startConversation(client, leadId, 'open', await onlyBucket(client));
+    // In the one bucket's flow, as the poller gives every lead (B08) - with its
+    // arrival, as a lead the poller takes in has (B10).
+    await seedConversation(client, leadId, { start: 'open' }, await onlyBucket(client));
     const days = await readExpiryDays(client);
     await client.query(
       `UPDATE conversations
@@ -161,21 +162,18 @@ async function freshLeadIfCalled(phone: string): Promise<number | null> {
       `UPDATE leads SET phone = '+1555' || lpad(id::text, 7, '0') WHERE id = $1 RETURNING phone`,
       [old.id]
     );
-    const fresh = await client.query(
-      `INSERT INTO leads (phone, first_name, last_name, source, ezt_added_at)
-       VALUES ($1, $2, $3, 'dev_test', now()) RETURNING id`,
-      [phone, old.first_name, old.last_name]
-    );
+    // Its conversation, and so its arrival, are giveConversation's, next.
+    const fresh = await seedLead(client, { phone, firstName: old.first_name, lastName: old.last_name, source: 'dev_test', conversation: null });
     // The number this lead had is kept here - the update above overwrote its only record (review Q9).
     await recordActivity(client, {
       action: 'dev.test_reset',
       actorId: null,
       leadId: old.id,
-      detail: { what: 'number_moved', phone, now: moved.rows[0].phone, freshLeadId: fresh.rows[0].id },
+      detail: { what: 'number_moved', phone, now: moved.rows[0].phone, freshLeadId: fresh.leadId },
     });
     await client.query('COMMIT');
-    console.log(`Lead ${old.id} has had its call: the number now belongs to fresh test lead ${fresh.rows[0].id}.`);
-    return fresh.rows[0].id;
+    console.log(`Lead ${old.id} has had its call: the number now belongs to fresh test lead ${fresh.leadId}.`);
+    return fresh.leadId;
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

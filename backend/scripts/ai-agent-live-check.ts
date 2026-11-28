@@ -16,6 +16,7 @@
  *   scripts/live-checks.sh ai-agent
  */
 import { check, failureCount, refusedBy, verdict } from './check';
+import { seedLead } from './seed';
 import { seriGreeting } from '../src/ai/answer';
 import { fallbackStreak } from '../src/ai/health';
 import { endAiCall, recordedHandoff, resumeAiCall, saveTurn, startAiCall, verdictState, whoIsThere } from '../src/ai/relay-store';
@@ -44,8 +45,7 @@ async function refuseIfNotEmpty(): Promise<void> {
 let phones = 0;
 async function makeLead(): Promise<number> {
   phones++;
-  const { rows } = await pool.query(`INSERT INTO leads (phone) VALUES ($1) RETURNING id`, [`+1555000${String(phones).padStart(4, '0')}`]);
-  return rows[0].id;
+  return (await seedLead(pool, { phone: `+1555000${String(phones).padStart(4, '0')}`, conversation: null })).leadId;
 }
 
 async function makeCall(leadId: number, direction: 'automated' | 'outbound', agentId: number | null = null): Promise<number> {

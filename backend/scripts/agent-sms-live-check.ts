@@ -19,6 +19,7 @@
  * call is stubbed.
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { antibiotics, replyAs, startFlow } from './live-flow';
 import axios from 'axios';
@@ -77,11 +78,7 @@ async function makeUser(name: string): Promise<number> {
 
 /** A lead mid-flow: answered question 1, waiting on question 2. */
 async function makeLeadMidFlow(phone: string): Promise<{ leadId: number; conversationId: number }> {
-  const lead = await pool.query(
-    `INSERT INTO leads (phone, first_name, source) VALUES ($1, 'Jordan', 'API') RETURNING id`,
-    [phone]
-  );
-  const leadId = lead.rows[0].id;
+  const { leadId } = await seedLead(pool, { phone, firstName: 'Jordan', source: 'API', conversation: null });
   // Yes on question 1: on question 2, with 30 points.
   return { leadId, conversationId: await startFlow(leadId, ['1']) };
 }
@@ -253,7 +250,7 @@ async function main(): Promise<void> {
     const q1Step = (await pool.query(`SELECT s.id, s.key FROM call_steps s JOIN call_scripts cs ON cs.id = s.script_id WHERE cs.is_active AND s.key = 'q1'`)).rows[0];
     /** A lead whose first question went out and who has not answered it - the leads the robot calls. */
     const waitingOnQ1 = async (phone: string) => {
-      const leadId = (await pool.query(`INSERT INTO leads (phone, first_name, source) VALUES ($1, 'Avery', 'API') RETURNING id`, [phone])).rows[0].id;
+      const { leadId } = await seedLead(pool, { phone, firstName: 'Avery', source: 'API', conversation: null });
       await startFlow(leadId, []);
       await pool.query(`UPDATE conversations SET question_sent_at = now() WHERE lead_id = $1`, [leadId]);
       return leadId as number;
@@ -303,7 +300,7 @@ async function main(): Promise<void> {
     check('a call to an earlier conversation stops nothing in a new one', [fresh?.result.needsPerson, (await conversationOf(before)).step], [false, 20]);
 
     // Finished first, then rang: the questions were over before the call.
-    const finished = (await pool.query(`INSERT INTO leads (phone, first_name, source) VALUES ('+15550000694', 'Avery', 'API') RETURNING id`)).rows[0].id;
+    const finished = (await seedLead(pool, { phone: '+15550000694', firstName: 'Avery', source: 'API', conversation: null })).leadId;
     await startFlow(finished, ['1', '1', '2']);
     await startIncomingCall({ callSid: 'CA-2C-AFTER', fromPhone: '+15550000694' });
     check('a lead who finished, then rang: no "stopped by a call" on the card or the timeline', [

@@ -28,19 +28,26 @@ export interface Arrival {
    * lead's suppressed one. It must be this lead's, in this bucket.
    */
   conversationId: number | null;
+  /**
+   * When we took them in. The poller leaves it out: the database's now. A seeded
+   * lead gives its own (`scripts/seed.ts`), since an arrival cannot be re-dated
+   * once written.
+   */
+  arrivedAt?: Date;
 }
 
 /**
- * Writes one arrival, dated now - when we took them in. In the caller's
- * transaction, so a person is never in the database without the arrival that
- * brought them, nor the arrival without the person. Returns its id.
+ * Writes one arrival, dated now - when we took them in - unless it says
+ * otherwise. In the caller's transaction, so a person is never in the database
+ * without the arrival that brought them, nor the arrival without the person.
+ * Returns its id.
  */
 export async function recordArrival(q: Db, arrival: Arrival): Promise<number> {
   const { rows } = await q.query(
-    `INSERT INTO bucket_arrivals (lead_id, bucket_id, ezt_added_at, source, result, conversation_id)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO bucket_arrivals (lead_id, bucket_id, ezt_added_at, source, result, conversation_id, arrived_at)
+     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))
      RETURNING id`,
-    [arrival.leadId, arrival.bucketId, arrival.eztAddedAt, arrival.source, arrival.result, arrival.conversationId]
+    [arrival.leadId, arrival.bucketId, arrival.eztAddedAt, arrival.source, arrival.result, arrival.conversationId, arrival.arrivedAt ?? null]
   );
   return Number(rows[0].id);
 }

@@ -47,8 +47,10 @@ async function load(): Promise<void> {
   await q(`CREATE TABLE speed_plan AS
            SELECT g AS n, now() - (random() * interval '540 days') AS at, (random() * 100)::int AS kind
            FROM generate_series(1, ${LEADS}) g`);
-  await q(`INSERT INTO leads (id, phone, first_name, last_name, source, group_name, ezt_added_at, created_at)
-           SELECT n, '+1555' || lpad(n::text, 7, '0'), 'Lead' || n, 'Test', 'API', 'weightloss', at, at FROM speed_plan`);
+  // In bulk, not through `seedLead` (scripts/seed.ts): 50,000 one at a time would
+  // take minutes. The same three rows each - lead, conversation, arrival - B10.
+  await q(`INSERT INTO leads (id, phone, first_name, last_name, source, ezt_added_at, created_at)
+           SELECT n, '+1555' || lpad(n::text, 7, '0'), 'Lead' || n, 'Test', 'API', at, at FROM speed_plan`);
   await q(`SELECT setval('leads_id_seq', ${LEADS})`);
   await q(`INSERT INTO conversations (id, lead_id, status, step, flow_id, current_question_id, end_outcome, score, tier,
                                       invalid_count, expires_at, question_sent_at, completed_at, created_at, updated_at)
@@ -72,6 +74,11 @@ async function load(): Promise<void> {
              at, at + interval '20 minutes'
            FROM speed_plan`);
   await q(`SELECT setval('conversations_id_seq', ${LEADS})`);
+  // Each lead's arrival, as the poller writes it: `blocked` for a suppressed one.
+  await q(`INSERT INTO bucket_arrivals (lead_id, bucket_id, arrived_at, ezt_added_at, source, result, conversation_id)
+           SELECT n, (SELECT bucket_id FROM flows WHERE id = ${flow}), at, at, 'API',
+                  CASE WHEN kind >= 98 THEN 'blocked' ELSE 'started' END, n
+           FROM speed_plan`);
 
   const answer = (key: string, position: number, heading: string, choice: string, label: string, points: string, where: string, after: string) =>
     q(`INSERT INTO conversation_answers (conversation_id, lead_id, question_id, question_key, position, heading, choice, label, points, created_at)

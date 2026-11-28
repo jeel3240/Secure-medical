@@ -11,6 +11,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/admin-leads-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { startFlow } from './live-flow';
 import { lastPollAt, listAdminLeads } from '../src/db/leads';
@@ -25,11 +26,7 @@ async function lead(
   name: string,
   conversation: { status: string; q1?: string; q2?: string; q3?: string; score?: number } | null
 ): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source) VALUES ($1, $2, 'API') RETURNING id`,
-    [`+15550000${nextPhone++}`, name]
-  );
-  const id = rows[0].id;
+  const id = (await seedLead(pool, { phone: `+15550000${nextPhone++}`, firstName: name, source: 'API', conversation: null })).leadId;
   if (conversation) {
     // Through the real flow: one "1" per answer given - Yes, Yes, I know which
     // antibiotic - so the lead has the rows a real one has. Then the status and

@@ -424,7 +424,7 @@ describe('its arrival - B09', () => {
     await pollOnce();
 
     // Lead, bucket, the contact's createdAt and source, the result, the conversation.
-    expect(arrivalInsert()?.values).toEqual([42, 7, createdAt, 'WebInterface', 'started', 99]);
+    expect(arrivalInsert()?.values).toEqual([42, 7, createdAt, 'WebInterface', 'started', 99, null]);
     const order = [/^BEGIN$/, /INSERT INTO leads/i, /INSERT INTO conversations/i, /INSERT INTO bucket_arrivals/i, /^COMMIT$/].map(at);
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -436,7 +436,7 @@ describe('its arrival - B09', () => {
 
     await pollOnce();
 
-    expect(arrivalInsert()?.values).toEqual([42, 7, createdAt, 'WebInterface', 'blocked', 99]);
+    expect(arrivalInsert()?.values).toEqual([42, 7, createdAt, 'WebInterface', 'blocked', 99, null]);
     expect(at(/INSERT INTO bucket_arrivals/i)).toBeLessThan(at(/^COMMIT$/));
   });
 

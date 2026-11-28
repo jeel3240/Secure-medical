@@ -16,6 +16,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/dispositions-live-check.ts
  */
 import { check, failureCount, refusedBy, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { setDisposition } from '../src/db/dispositions';
 import { blockNumber, DNC_REASONS, releaseNumber } from '../src/db/dnc';
@@ -43,17 +44,13 @@ async function makeUser(name: string): Promise<number> {
 
 /** A lead that answered, so it qualifies for the queue (score > 0). */
 async function makeQueuedLead(phone: string, name: string): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source) VALUES ($1, $2, 'API') RETURNING id`,
-    [phone, name]
-  );
-  const id = rows[0].id;
-  await pool.query(
-    `INSERT INTO conversations (lead_id, flow_id, status, step, score, tier)
-     VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 3, 100, 'HOT')`,
-    [id]
-  );
-  return id;
+  const { leadId } = await seedLead(pool, {
+    phone,
+    firstName: name,
+    source: 'API',
+    conversation: { status: 'completed', step: 3, score: 100, tier: 'HOT' },
+  });
+  return leadId;
 }
 
 const dncRow = async (phone: string) =>
@@ -298,8 +295,8 @@ async function main(): Promise<void> {
     const blocked = await setDisposition(dnc, maya, 'dnc');
     check('DNC has no reason', blocked.ok && blocked.disposition.reason, null);
 
-    const { rows: bare } = await pool.query(`INSERT INTO leads (phone, first_name, source) VALUES ('+15550000604', 'NoConversation', 'API') RETURNING id`);
-    const noConversation = await setDisposition(bare[0].id, maya, 'closed', 'wrong_number');
+    const bare = await seedLead(pool, { phone: '+15550000604', firstName: 'NoConversation', source: 'API', conversation: null });
+    const noConversation = await setDisposition(bare.leadId, maya, 'closed', 'wrong_number');
     check('a lead with no conversation yet: saved, naming none', noConversation.ok && [noConversation.disposition.reason, noConversation.disposition.conversationId], ['wrong_number', null]);
 
     const write = (value: string, reason: string | null, conversationId: number | null = null) =>

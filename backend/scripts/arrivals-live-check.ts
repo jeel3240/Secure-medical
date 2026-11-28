@@ -11,6 +11,7 @@
  *   scripts/live-checks.sh arrivals
  */
 import { check, failureCount, refusedBy, rolledBack, verdict } from './check';
+import { seedConversation, seedLead } from './seed';
 import { antibiotics, ANTIBIOTICS_FLOW } from './live-flow';
 import { recordArrival } from '../src/db/arrivals';
 import { pool } from '../src/db/pool';
@@ -25,9 +26,9 @@ const eztClient = eztClientModule as unknown as {
 
 const id = async (sql: string, values: unknown[] = []): Promise<number> => Number((await pool.query(sql, values)).rows[0].id);
 
+// A lead, and a conversation, with no arrival: this check writes its arrivals itself.
 let nextPhone = 300;
-const lead = () =>
-  id(`INSERT INTO leads (phone, first_name) VALUES ($1, 'Lead') RETURNING id`, [`+15550000${nextPhone++}`]);
+const lead = async () => (await seedLead(pool, { phone: `+15550000${nextPhone++}`, firstName: 'Lead', conversation: null })).leadId;
 const conversation = (leadId: number, status = 'completed') =>
   id(`INSERT INTO conversations (lead_id, flow_id, status, score) VALUES ($1, ${ANTIBIOTICS_FLOW}, $2, 0) RETURNING id`, [leadId, status]);
 
@@ -75,6 +76,56 @@ async function main() {
   const again = await pollOnce();
   check('a second poll skips both', [again.inserted, again.suppressed, again.skipped], [0, 0, 2]);
   check('and gives neither a second arrival', await arrivals(), taken);
+
+  console.log('\nseeded as the poller takes in (B10, scripts/seed.ts)');
+  {
+    // The rows of a lead, as the poller or the seed wrote them - all but ids and times.
+    const rowsOf = async (phone: string) =>
+      (
+        await pool.query(
+          `SELECT l.source, l.ezt_added_at = a.ezt_added_at AS same_created_at,
+                  c.status, c.step, c.flow_id, c.current_question_id,
+                  a.bucket_id, a.result, a.source AS arrival_source, a.conversation_id = c.id AS its_conversation, a.moved_at
+           FROM leads l JOIN conversations c ON c.lead_id = l.id JOIN bucket_arrivals a ON a.lead_id = l.id
+           WHERE l.phone = $1`,
+          [phone]
+        )
+      ).rows;
+    const at = new Date(minuteAgo);
+    await seedLead(pool, { phone: '+15550000211', firstName: 'Open', source: 'WebInterface', received: at, conversation: { start: 'open' } });
+    await seedLead(pool, { phone: '+15550000212', firstName: 'Opted', source: 'API', received: at, conversation: { start: 'suppressed' } });
+    check('an open lead: the same rows as the poller\'s', await rowsOf('+15550000211'), await rowsOf('+15550000201'));
+    check('a blocked lead: the same rows as the poller\'s', await rowsOf('+15550000212'), await rowsOf('+15550000202'));
+    check(
+      'dated when it was received - the lead, its row and its arrival',
+      (
+        await pool.query(
+          `SELECT l.ezt_added_at = $2::timestamptz AND l.created_at = $2::timestamptz AND a.arrived_at = $2::timestamptz AS dated
+           FROM leads l JOIN bucket_arrivals a ON a.lead_id = l.id WHERE l.phone = $1`,
+          ['+15550000211', at]
+        )
+      ).rows[0].dated,
+      true
+    );
+
+    const later = await seedLead(pool, { phone: '+15550000213', source: 'API', received: { ago: '2 days' }, conversation: null });
+    const arrivalsOf = async (leadId: number) =>
+      (
+        await pool.query(
+          `SELECT a.result, a.arrived_at = l.ezt_added_at AS dated_as_received, a.source
+           FROM bucket_arrivals a JOIN leads l ON l.id = a.lead_id WHERE a.lead_id = $1 ORDER BY a.id`,
+          [leadId]
+        )
+      ).rows;
+    check('no conversation, no arrival', [later.conversationId, later.arrivalId, await arrivalsOf(later.leadId)], [null, null, []]);
+    await seedConversation(pool, later.leadId, { start: 'open' });
+    check('its first conversation brings its arrival, dated when the lead was received', await arrivalsOf(later.leadId), [
+      { result: 'started', dated_as_received: true, source: 'API' },
+    ]);
+    await pool.query(`UPDATE conversations SET status = 'expired' WHERE lead_id = $1`, [later.leadId]);
+    const again = await seedConversation(pool, later.leadId, { status: 'open', step: 10 });
+    check('asked again: a second conversation, not a second arrival', [again.arrivalId, (await arrivalsOf(later.leadId)).length], [null, 1]);
+  }
 
   console.log('\nwhat the table refuses');
   const ada = await lead();

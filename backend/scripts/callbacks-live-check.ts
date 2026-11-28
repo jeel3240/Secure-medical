@@ -14,10 +14,10 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/callbacks-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { startOfTodaySql, startOfTomorrowSql } from '../src/db/sql';
 import { createCallback, listCallbacks, updateCallback } from '../src/db/callbacks';
-import { ANTIBIOTICS_FLOW } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -37,11 +37,7 @@ async function makeUser(name: string): Promise<number> {
 }
 
 async function makeLead(phone: string): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source) VALUES ($1, 'Jordan', 'API') RETURNING id`,
-    [phone]
-  );
-  return rows[0].id;
+  return (await seedLead(pool, { phone, firstName: 'Jordan', source: 'API', conversation: null })).leadId;
 }
 
 /** Minutes from now, so every case sits on the right side of "now". */
@@ -180,10 +176,7 @@ async function main(): Promise<void> {
     // Every tab, not today's: this is about what a row carries, and 45 minutes
     // on is tomorrow after 23:15 UTC - it failed then, whatever the code did.
     const other = await makeLead('+15550000402');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, score, tier) VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 3, 100, 'HOT')`,
-      [other]
-    );
+    await seedConversation(pool, other, { status: 'completed', step: 3, score: 100, tier: 'HOT' });
     await pool.query(`INSERT INTO notes (lead_id, agent_id, body) VALUES ($1, $2, 'older note')`, [other, maya]);
     await pool.query(`INSERT INTO notes (lead_id, agent_id, body) VALUES ($1, $2, 'newest note')`, [other, maya]);
     await createCallback(other, sam, inMinutes(45));

@@ -16,6 +16,7 @@
  * Run it with the others: scripts/live-checks.sh hold-offers
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { holdCall, linkAutomatedCall, missTransfer, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
 import {
   endOffer,
@@ -64,8 +65,8 @@ async function freePerson(email: string): Promise<number> {
 /** A lead's automated call, answered, put on hold `minutesAgo` ago. */
 async function onHold(phone: string, callSid: string, minutesAgo: number): Promise<number> {
   const lead = (
-    await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ($1, 'Pat', now()) RETURNING id`, [phone])
-  ).rows[0].id as number;
+    await seedLead(pool, { phone, firstName: 'Pat', conversation: null })
+  ).leadId;
   const started = await startAutomatedCall({ leadId: lead, mayRing: () => true });
   const callId = started.ok ? started.callId : 0;
   await linkAutomatedCall(callId, callSid);
@@ -170,8 +171,8 @@ async function main(): Promise<void> {
     // Another lead's "yes" ringing its transfer (T20 review): whoever it rings
     // is free in seconds, or on it - coming either way.
     const other = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000799', 'Pat', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000799', firstName: 'Pat', conversation: null })
+    ).leadId;
     const ringing = (
       await pool.query(
         `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, 'CA-RING-9', 'automated', now()) RETURNING id`,
