@@ -150,30 +150,53 @@ const STATUS_SQL = `
 `;
 
 /**
- * The Call column for the lead whose id is `leadId` - one look-up, by the
- * index that keeps one automated call per lead (`calls_one_automated_per_lead`,
- * migration 014). The newest, should a second try ever be allowed. A call
- * Twilio never placed (`not_placed` - our account's problem) is not the
- * lead's: with only those, the lead reads Not called.
- *
- * A call ends with a result: settled at its end if the script never reached
- * one (`settleAutomatedCall`), or `unanswered` when Twilio refused the lead's
- * number. One without is still going - ringing, asking, putting
- * a "yes" through, on hold - never for long: the hold line's own safety stop
- * is 10 minutes. An hour on, its end never reached us.
+ * The robot's calls that are a lead's Call column, named `ac`: each placed for
+ * its lead's newest conversation (`calls.conversation_id`, B15) - B16 - so a
+ * second bucket's row never shows the first's call, and with none yet the lead
+ * reads Not called. A conversation's call is newest when none of its lead's
+ * conversations began after it. A call Twilio never placed (`not_placed` - our
+ * account's problem) is not the conversation's: with only those, the lead reads
+ * Not called. One per conversation (`calls_one_automated_per_conversation`).
  */
+const CALL_COLUMN_CALLS = `calls ac
+    JOIN conversations cc ON cc.id = ac.conversation_id
+    WHERE ac.direction = 'automated' AND ac.script_result IS DISTINCT FROM 'not_placed'
+      AND NOT EXISTS (
+        SELECT 1 FROM conversations n
+        WHERE n.lead_id = ac.lead_id AND (n.created_at, n.id) > (cc.created_at, cc.id)
+      )`;
+
+/**
+ * What the Call column says of the call `ac`. A call ends with a result:
+ * settled at its end if the script never reached one (`settleAutomatedCall`),
+ * or `unanswered` when Twilio refused the lead's number. One without is still
+ * going - ringing, asking, putting a "yes" through, on hold - never for long:
+ * the hold line's own safety stop is 10 minutes. An hour on, its end never
+ * reached us.
+ */
+const CALL_WORD = `CASE
+    WHEN ac.script_result IS NOT NULL THEN ac.script_result
+    WHEN ac.created_at > now() - interval '1 hour' THEN 'calling'
+    ELSE 'unknown'
+  END`;
+
+/** The Call column for the lead whose id is `leadId`, or null - Not called. The newest, should a second try ever be allowed. */
 function robotCallSql(leadId: string): string {
-  return `(
-    SELECT CASE
-             WHEN ac.script_result IS NOT NULL THEN ac.script_result
-             WHEN ac.created_at > now() - interval '1 hour' THEN 'calling'
-             ELSE 'unknown'
-           END
-    FROM calls ac
-    WHERE ac.lead_id = ${leadId} AND ac.direction = 'automated' AND ac.script_result IS DISTINCT FROM 'not_placed'
-    ORDER BY ac.id DESC
-    LIMIT 1
-  )`;
+  return `(SELECT ${CALL_WORD} FROM ${CALL_COLUMN_CALLS} AND ac.lead_id = ${leadId} ORDER BY ac.id DESC LIMIT 1)`;
+}
+
+/**
+ * The Call filter, for `l`, its value appended to `values`. **A result** is the
+ * leads among those calls with it - the calls looked through once, not each
+ * lead's looked up: with the conversation check added (B16), a look-up per lead
+ * took one call result from 35 ms to 47 at 50,000 leads; this takes it to 17
+ * (`ADMIN-LEADS.md`, "How fast it is"). **Not called** has no call to look
+ * through, so it is the look-up per lead.
+ */
+function callFilterSql(values: unknown[], call: LeadCallFilter): string {
+  if (call === 'none') return `${robotCallSql('l.id')} IS NULL`;
+  values.push(call);
+  return `l.id IN (SELECT ac.lead_id FROM ${CALL_COLUMN_CALLS} AND ${CALL_WORD} = $${values.length})`;
 }
 
 /**
@@ -195,10 +218,7 @@ function buildFilters(query: AdminLeadQuery, values: unknown[]): string {
     clauses.push(receivedSinceSql(`$${values.length}::timestamptz`));
   }
 
-  if (query.call) {
-    values.push(query.call);
-    clauses.push(`COALESCE(${robotCallSql('l.id')}, 'none') = $${values.length}`);
-  }
+  if (query.call) clauses.push(callFilterSql(values, query.call));
 
   if (query.q) clauses.push(leadSearchSql(values, query.q));
 

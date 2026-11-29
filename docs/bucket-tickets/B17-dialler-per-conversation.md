@@ -40,6 +40,12 @@ that only drops an index, after the code stops relying on it.
       from the conversation. Every existing section unchanged.
 - [ ] `scripts/auto-calls-live-check.ts`: two placements racing for one conversation
       write one row, with the per-lead index gone.
+- [ ] `scripts/admin-leads-live-check.ts`: a person called in conversation 1 and
+      again in conversation 2 shows the second call's result in the Call column and
+      under its filter - the case B16 could not seed while the per-lead index stood.
+- [ ] The checks that name `calls_one_automated_per_lead` as the refusal - the
+      auto-calls check's third call while one is placed, the calls check's second -
+      name `calls_one_automated_per_conversation`.
 - [ ] `src/worker/auto-calls.test.ts` unchanged and passing.
 
 ## Tests

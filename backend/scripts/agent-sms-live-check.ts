@@ -338,6 +338,32 @@ async function main(): Promise<void> {
     await seriHeard(machine, ["Avery isn't available. Leave a message after the tone."], 'voicemail_left');
     const machineOne = await replyAs(machine, '1', { stored: true });
     check('the voicemail message took her call: the greeting was not the lead - "1" answers Q1', [machineOne?.result.needsPerson, (await conversationOf(machine)).step], [false, 20]);
+
+    // B16: the robot's call was placed for the first conversation; the lead's
+    // answer on it, and their words to Seri, come once a second has begun.
+    // They belong to the first: the second's questions go on. A call from the
+    // lead is the person on the phone, and still stops them.
+    const late = await waitingOnQ1('+15550000699');
+    const firstCall = await startRobotCall(late);
+    if (!firstCall.ok) throw new Error(`the robot's call was refused: ${firstCall.reason}`);
+    await pool.query(`UPDATE conversations SET status = 'expired' WHERE lead_id = $1`, [late]);
+    await startConversation(pool, late, 'open', await antibiotics());
+    await pool.query(`UPDATE conversations SET question_sent_at = now() WHERE lead_id = $1 AND status = 'open'`, [late]);
+    await keepAnswer({
+      callId: firstCall.callId, step: q1Step, attempt: 1, spoken: { heard: 'No', confidence: 0.9, digits: null },
+      record: NO, result: null, blockNumber: false,
+    });
+    await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [firstCall.callId]);
+    await saveTurn(pool, { callId: firstCall.callId, who: 'lead', text: 'Yes, who is this?' });
+    check('the first conversation\'s call answered after the second began: the card says no call stopped the second',
+      (await getLeadDetail(late))?.conversation?.phoneTookOverAt, null);
+    const lateOne = await replyAs(late, '1', { stored: true });
+    check('and "1" answers the second\'s Q1', [lateOne?.result.needsPerson, (await conversationOf(late)).step], [false, 20]);
+    check('no "stopped by a call" on the timeline for it either',
+      ((await getTimeline(late)) ?? []).some((e) => e.detail.event === 'phone_took_over'), false);
+    await startIncomingCall({ callSid: 'CA-2C-LATE', fromPhone: '+15550000699' });
+    const lateRang = await replyAs(late, 'call me later', { stored: true });
+    check('the lead ringing us still stops the second: their next text is for a person', [lateRang?.result.needsPerson, lateRang?.result.send], [true, []]);
   }
 
   console.log(verdict());

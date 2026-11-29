@@ -83,9 +83,15 @@ const QUERIES: { kind: TimelineKind; sql: string }[] = [
              c.outcome, c.duration_sec, c.direction, c.script_result,
              t.status AS transcript_status, t.sentences AS transcript_lines,
              ans.answers,
-             c.ai_started_at IS NOT NULL AS seri, c.ai_ended_with, seri.turns AS seri_turns
+             c.ai_started_at IS NOT NULL AS seri, c.ai_ended_with, seri.turns AS seri_turns,
+             kb.name AS bucket
       FROM calls c
       LEFT JOIN users u ON u.id = c.agent_id
+      -- A robot call's bucket: its conversation's flow's (B15, B16). None on a
+      -- person's call, which is about the person.
+      LEFT JOIN conversations kc ON kc.id = c.conversation_id
+      LEFT JOIN flows kf ON kf.id = kc.flow_id
+      LEFT JOIN buckets kb ON kb.id = kf.bucket_id
       -- Its transcript, if the call was recorded - TWILIO.md, "Recordings and
       -- transcripts". One per recording; the newest if a call ever had two.
       LEFT JOIN LATERAL (
@@ -183,6 +189,9 @@ const iso = (v: Date | null | undefined): string | null => v?.toISOString() ?? n
  *
  * An event with no timestamp to stand on is left out rather than guessed at.
  *
+ * Returns, beside the events, whether the person has been in more than one
+ * bucket - when a robot call names its bucket too (B16).
+ *
  * **A finished conversation is placed at `completed_at`** (migration 004).
  * Placing it at the last inbound reply was only right until the lead texted
  * again: every later "Hi" moved "Scored 60 · completed" down to sit under it -
@@ -191,7 +200,7 @@ const iso = (v: Date | null | undefined): string | null => v?.toISOString() ?? n
  * the last before the next conversation began, so a later bucket's replies do
  * not move an earlier one's score.
  */
-async function systemEvents(leadId: number): Promise<TimelineEntry[]> {
+async function systemEvents(leadId: number): Promise<{ events: TimelineEntry[]; named: boolean }> {
   const { rows: arrivals } = await pool.query(
     `SELECT a.arrived_at, a.result, a.source, b.name AS bucket,
             CASE WHEN a.result = 'held' THEN (
@@ -209,7 +218,7 @@ async function systemEvents(leadId: number): Promise<TimelineEntry[]> {
   const { rows: conversations } = await pool.query(
     `SELECT c.status, c.end_outcome, c.score, c.tier, c.expires_at, c.agent_took_over_at, c.completed_at,
             b.name AS bucket,
-            ${phoneStoppedQuestionsAtSql('c', 'c.lead_id')} AS phone_took_over_at,
+            ${phoneStoppedQuestionsAtSql('c')} AS phone_took_over_at,
             (SELECT max(m.received_at) FROM messages m
              WHERE m.lead_id = c.lead_id AND m.direction = 'inbound'
                AND (nx.created_at IS NULL OR m.received_at < nx.created_at)) AS last_reply_at
@@ -267,7 +276,7 @@ async function systemEvents(leadId: number): Promise<TimelineEntry[]> {
     if (c.status === 'expired' && c.expires_at) system(c.expires_at, { event: 'conversation_expired', bucket });
   }
 
-  return events;
+  return { events, named };
 }
 
 /**
@@ -302,6 +311,8 @@ interface TimelineRow {
   seri?: boolean;
   ai_ended_with?: string | null;
   seri_turns?: { who: 'lead' | 'seri' | 'action'; text: string }[] | null;
+  /** A robot call's bucket - its conversation's (B16). */
+  bucket?: string | null;
   done_at?: Date | null;
   value?: string;
   action?: string;
@@ -362,7 +373,11 @@ function seriPart(turns: { who: string; text: string }[], endedWith: string | nu
   };
 }
 
-function toEntry(kind: TimelineKind, row: TimelineRow): TimelineEntry {
+/**
+ * One row as an entry. `named`: the person has been in more than one bucket, so
+ * a robot call says whose it was, as the markers do (B12, B16).
+ */
+function toEntry(kind: TimelineKind, row: TimelineRow, named: boolean): TimelineEntry {
   const at: string = row.at.toISOString();
 
   switch (kind) {
@@ -394,7 +409,11 @@ function toEntry(kind: TimelineKind, row: TimelineRow): TimelineEntry {
           // The robot's call: how its script ended - null while it is going -
           // and what the lead said (T21).
           ...(row.direction === 'automated'
-            ? { scriptResult: row.script_result ?? null, answers: callAnswers(row.answers ?? []) }
+            ? {
+                scriptResult: row.script_result ?? null,
+                answers: callAnswers(row.answers ?? []),
+                bucket: named ? (row.bucket ?? null) : null,
+              }
             : {}),
           // A call Seri took (A19): what was said, and how her part ended.
           ...(row.seri ? { seri: seriPart(row.seri_turns ?? [], row.ai_ended_with ?? null) } : {}),
@@ -450,11 +469,11 @@ export async function getTimeline(leadId: number): Promise<TimelineEntry[] | nul
 async function buildTimeline(leadId: number): Promise<TimelineEntry[]> {
   // One query at a time: each is quick, and seven at once took seven of the pool's ten connections on a screen
   // polled every 5 seconds - a few people on it, and everything else waited (review M18, 2026-11-22).
-  const system = await systemEvents(leadId);
+  const { events: system, named } = await systemEvents(leadId);
   const tables: TimelineEntry[][] = [];
   for (const { kind, sql } of QUERIES) {
     const { rows } = await pool.query<TimelineRow>(sql, [leadId]);
-    tables.push(rows.map((r) => toEntry(kind, r)));
+    tables.push(rows.map((r) => toEntry(kind, r, named)));
   }
 
   const all = [...system, ...tables.flat()];

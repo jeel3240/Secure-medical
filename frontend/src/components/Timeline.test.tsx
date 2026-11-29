@@ -229,6 +229,25 @@ describe('calls', () => {
       expect(screen.getByText('Automated call · in progress')).toBeDefined();
     });
 
+    it.each([
+      [robot('not_interested', { bucket: 'Weight loss' }), 'Automated call · not interested · Weight loss'],
+      [robot('transferred', { durationSec: 134, bucket: 'Antibiotics' }, 'Maya Chen'), 'Automated call · said yes · Maya Chen took it · 2:14 · Antibiotics'],
+      [robot(null, { outcome: null, durationSec: null, bucket: 'Weight loss' }), 'Automated call · in progress · Weight loss'],
+    ])('names its bucket at the end, when the server sends one (B16)', (call, text) => {
+      render(<Timeline entries={[call]} />);
+      expect(screen.getByText(text)).toBeDefined();
+    });
+
+    it('with no bucket sent - one bucket only - it reads as before', () => {
+      render(<Timeline entries={[robot('not_interested', { bucket: null })]} />);
+      expect(screen.getByText('Automated call · not interested')).toBeDefined();
+    });
+
+    it('a bucket on a person\'s call is never said - only the robot\'s call names one', () => {
+      render(<Timeline entries={[entry({ kind: 'call', detail: { direction: 'outbound', outcome: 'answered', durationSec: 40, bucket: 'Weight loss' } })]} />);
+      expect(screen.getByText('Outbound call · answered · 40s')).toBeDefined();
+    });
+
     it('what the lead said, closed until opened', () => {
       const { container } = render(
         <Timeline entries={[robot('not_interested', { answers: [{ question: 'Q1', attempt: 1, heard: 'No.', keys: null, result: 'choice', choice: 'No' }] })]} />

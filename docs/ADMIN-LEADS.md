@@ -170,14 +170,18 @@ both screens. "Said yes · taken" here; the timeline names who took it and how
 long they talked (`TIMELINE.md`).
 
 **Worked out, never stored**, like the status: `robotCallSql` in `db/leads.ts`
-reads the lead's automated call - one per lead (`calls_one_automated_per_lead`),
-the newest should a second try ever be allowed - and gives
-`calls.script_result`. Every call that ends has one: set when the script ends,
+(the calls it may be, `CALL_COLUMN_CALLS`; its words, `CALL_WORD`) reads the
+automated call placed for the lead's newest conversation
+(`calls.conversation_id`, B16) - one per conversation
+(`calls_one_automated_per_conversation`), the newest should a second try ever be
+allowed - and gives `calls.script_result`. A person back for a second bucket reads
+Not called until the robot calls them for it: the first bucket's call is not
+theirs now, and the filter follows the same rule. Every call that ends has one: set when the script ends,
 by `settleAutomatedCall` at the call's end if it never did, or `unanswered` when
 Twilio refused the lead's number. A call Twilio never placed for our own
 account's reasons, or never confirmed (`not_placed`, `AUTO-CALLS.md`, "When
-Twilio refuses"), is not the lead's call and is left out: with only those, the
-lead reads Not called. One with no result is still going, unless its end never
+Twilio refuses"), is not the conversation's call and is left out: with only those,
+the lead reads Not called. One with no result is still going, unless its end never
 reached us; no robot call lasts long - the hold line's own safety stop is 10
 minutes - so an hour on it reads **No result**, never "Calling now" for ever. An
 agent's own call is never the robot's.
@@ -258,9 +262,8 @@ A lead's status is worked out, not stored, so the page's cost grows with every
 lead ever received - as the queue's does (`QUEUE.md`, "How fast it is", where the
 index and the `jit` setting are). With 50,000 leads (`npm run speed`) the first
 page reads in about 92 ms, one status tab about 95 ms and a late page about
-100 ms; filtering on one call result asks every lead, one look-up each by the
-one-call-per-lead index, about 40 ms. History has each measurement. What keeps it
-there, besides the queue's fixes:
+100 ms; filtering on one call result about 17 ms, and Not called about 100.
+History has each measurement. What keeps it there, besides the queue's fixes:
 
 - one statement - the counts and the page from one pass over the leads, so a
   filter is worked out once, and the total is read from the tab counts;
@@ -271,7 +274,18 @@ there, besides the queue's fixes:
   (`RECEIVED_JOIN`, `bucket_arrivals_received_idx`): 11 ms at 50,000 leads, against
   21 for a look-up each;
 - "has this lead answered anything?" is one look-up for that conversation, not a
-  read of every answer ever given.
+  read of every answer ever given;
+- **a call result is found from the calls, not from each lead** (`callFilterSql`,
+  B16): the robot's calls with that result whose conversation is their lead's
+  newest - a few thousand rows - and the leads among them. Not called has no call
+  to look through, so it is one look-up per lead.
+
+**What the Call column per conversation cost** (B16). Held to the newest
+conversation, the look-up per lead took one call result from 35 ms to 60 when it
+read the conversation joined beside the lead - every lead's newest conversation
+found before the filter could drop any - and to 47 when it found the lead's call
+first and checked its conversation. Looking through the calls once takes it to 17,
+and Seri's call backs from 31 to 9; Not called stays at about 100.
 
 **What "Received" from the arrivals cost** (B11). It was `ezt_added_at`, and
 `idx_leads_received` (013) ordered the leads by it, so an unfiltered page read only
@@ -379,7 +393,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 | File | What it does |
 |---|---|
 | `backend/src/api/admin/leads.ts` | `GET /api/admin/leads`, superadmin only: `parseStatus`, `parseCall`, and the shared parsers; adds `sources` and `poll` |
-| `backend/src/db/leads.ts` | `STATUS_SQL`, `robotCallSql`, `listAdminLeads`, `stepLabel`, `listLeadSources`, `lastPollAt` |
+| `backend/src/db/leads.ts` | `STATUS_SQL`, `robotCallSql`, `CALL_COLUMN_CALLS`, `CALL_WORD`, `callFilterSql`, `listAdminLeads`, `stepLabel`, `listLeadSources`, `lastPollAt` |
 | `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `WORKED_SQL`, `MISSED_CALL_SQL` - shared with the queue and the lead card; "Received" - `RECEIVED_JOIN` with `JOINED_RECEIVED_SQL` and `JOINED_SOURCE_SQL`, and `receivedSinceSql` (`QUEUE.md`, "When a lead was received") |
 | `backend/src/core/questions.ts` | `questionShort`: "Q2", "Q1-a" |
 | `frontend/src/pages/admin/LeadsPage.tsx` | The page |
@@ -391,7 +405,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 | What | Where |
 |---|---|
-| Every SMS status, each kind of agent trace on its own, Closed and a lead closed under a retired value, reopening by a later callback or a text, the tab counts; the Call column - each result, two tracks at once, a "yes" taken reading Working, Calling now and No result by the call's age, a lead never called and an agent's own call reading nothing, the filter alone, with a tab and with the counts, and Not called; a call back Seri booked - Callback booked, not Working, and its filter; each row of the Step table; "Synced" - the last-read row, and the checkpoint's time without it | `scripts/admin-leads-live-check.ts` |
+| Every SMS status, each kind of agent trace on its own, Closed and a lead closed under a retired value, reopening by a later callback or a text, the tab counts; the Call column - each result, two tracks at once, a "yes" taken reading Working, Calling now and No result by the call's age, a lead never called and an agent's own call reading nothing, the filter alone, with a tab and with the counts, and Not called; a call back Seri booked - Callback booked, not Working, and its filter; the newest conversation's call - a second conversation not called yet reading Not called and under its filter, not the first's voicemail; one called in its newest, its result (B16); each row of the Step table; "Synced" - the last-read row, and the checkpoint's time without it | `scripts/admin-leads-live-check.ts` |
 | "Received" and "Source": someone back for a new arrival listed as new, with its new source; a mid-flow re-delivery not; no arrival, when its row was made; blocked when it arrived, that arrival's; the list newest first; the source filter and the dropdown by the newest arrival, nothing left over from an older one or a re-delivery; the window, and the tab counts under it | `scripts/admin-leads-live-check.ts`, "\"Received\" and \"Source\" from the newest arrival (B11)" |
 | A missed call reopening a closed lead, and an outcome settling it | `scripts/calls-live-check.ts` |
 | A lead someone holds is never closed | `scripts/dispositions-live-check.ts` |
@@ -430,6 +444,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-11-29 · The Call column and its filter read the newest conversation's robot call, not the lead's newest whatever its conversation; a call result filtered from the calls, not each lead. Timed at 50,000 leads, dev and the branch on the same laptop: one call result 34.6 ms before, 16.7 and 16.9 after; Seri's call backs 30.8, 9.1 and 9.2; Not called 100.9, 102.8 and 103.2; the first page 90.4, 90.5 and 89.7. The first version took one call result to 60 ms · a second bucket's row would have shown the first bucket's call · B16
 - 2026-11-28 · "Received" and "Source" from the newest arrival that made the person new (`QUEUE.md`, "When a lead was received"), and the dropdown from what leads show; one statement in place of two. Timed at 50,000 leads, the code before and after, two rounds each on the same laptop: the first page 85.0 and 83.2 ms before, 91.9 and 93.0 after; one status 155.8 and 156.4, 93.7 and 100.1; a late page 121.4 and 124.3, 96.6 and 114.4; a name search 15.8 and 15.4, 12.1 and 11.7; one call result 35.9 and 36.9, 37.6 and 42.4; Seri's call backs 34.0 and 35.0, 33.1 and 34.1. A first version kept the two statements, and the first page took 145 ms: "Received" worked out for every lead, and every lead's conversation looked up before the sort · Jeel, decision 3 · B11
 - 2026-11-28 · Tests: the live check's "Synced" checks listed · review of B01-B06
 - 2026-11-28 · "Synced" reads when EZ Texting was last read (`ezt_last_read_at`), the checkpoint's time its fallback; proved in `admin-leads-live-check.ts` · B06
