@@ -81,12 +81,15 @@ completed a second conversation is not dragged back by the first having expired.
 ### When a lead was received
 
 "Received" - where the Waiting column counts from, the order's third key, and the
-same date on Admin > Leads, the lead card, the timeline, Overview's Leads in, the
-opener retry's 24 hours and the resend's window - is the lead's **newest arrival
+same date on Admin > Leads, the lead card, the timeline and Overview's Leads in -
+is the lead's **newest arrival
 that made the person new** (`bucket_arrivals`, `SCHEMA.md`), and its source is that
 arrival's: `RECEIVED_SQL` and `SOURCE_SQL`, `db/lead-state.ts` - B11, decision 3 in
 `BUCKETS.md`. It was `leads.ezt_added_at`, EZ Texting's `createdAt`, which never
-moves, and `leads.source`.
+moves, and `leads.source`. The opener retry's 24 hours and the resend's window
+read it until B14; they count from the arrival that started the conversation
+waiting (`POLLER.md`, "Retrying a failed opener"), which a later held arrival does
+not move.
 
 | The lead's arrivals | "Received" and source |
 |---|---|
@@ -427,6 +430,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-11-29 · "Received" is no longer the opener retry's 24 hours or the resend's window: those count from the conversation's own arrival (`POLLER.md`) · B14
 - 2026-11-28 · "Received" and "Source" from the newest arrival that made the person new, not `ezt_added_at` and `leads.source` - "When a lead was received". The window reads the arrivals since its start, and two indexes (029). Timed at 50,000 leads, the code before and after, two rounds each on the same laptop: as it opens 79.2 and 83.5 ms before, 83.3 and 86.7 after; one tier 81.5 and 81.7, 84.3 and 84.4; a name search 10.0 and 10.6, 9.7 and 10.4; the last 7 days 12.9 and 14.7, 8.8 and 7.0. With "Received" worked out for every lead, the last 7 days had taken 31 ms · Jeel, decision 3 · B11
 - 2026-11-28 · Tier first, then newest, after the promised calls: score left the order, `tier_rank` from `tiers.sort_order` took its place, the two ORDER BYs became one `queueOrder`, and the page's line reads "Hot, Warm and Low, newest first". Timed at 50,000 leads on the same laptop: the queue as it opens 83.6 ms before, 82.4 ms after; one tier 87.2 and 82.3; a name search 10.8 and 10.0; the last 7 days 14.5 and 13.0. A first version joined `tiers` in `BASE` and took the queue as it opens to 293 ms, as the join changed the plan for the whole statement; the rank is looked up for each queued lead instead · Jeel · B01
 - 2026-11-27 · Rewritten to the area standard: dated notes to this History, decisions to a table; the polling hook and the on-screen lock handed to `FRONTEND.md`; a call back nobody has to `CALLBACKS.md`; the constant named `AI_CALLBACK_DUE_SQL`, which no longer exists, corrected to `PROMISED_CALLBACK_DUE_SQL`; merged in: the screen from `FRONTEND.md`, and the tier-first decision row from `BUCKETS.md` · docs standard · D17, D27, D45

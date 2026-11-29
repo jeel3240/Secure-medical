@@ -85,7 +85,7 @@ below, is a suggested path through it.
 | B12 | [Timeline: arrivals and every conversation](B12-timeline-arrivals-and-conversations.md) | B09 | S | Done 2026-11-28 - each arrival and every conversation's markers, proved against a person in two buckets |
 | B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B23 | S | To do - a later deploy than B11 |
 | | **C. Rules per conversation - one bucket still** | | | |
-| B14 | [First-question retry and resend per conversation](B14-opener-retry-per-conversation.md) | B11 | S | To do |
+| B14 | [First-question retry and resend per conversation](B14-opener-retry-per-conversation.md) | B11 | S | Done 2026-11-29 - the retry and the resend read the open conversation, proved against a person back for a second bucket |
 | B15 | [Calls know their conversation](B15-calls-know-their-conversation.md) | B03, B07 | S | To do |
 | B16 | [Readers per conversation](B16-readers-per-conversation.md) | B15 | S | To do |
 | B17 | [The dialler per conversation](B17-dialler-per-conversation.md) | B15 | M | To do |

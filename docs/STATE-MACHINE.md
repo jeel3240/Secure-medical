@@ -165,7 +165,8 @@ ever answered before - texting us is interest either way. A number on
 **Immediately.** The first question goes out in the same poll cycle that finds
 the lead, at any hour. There is no sending-hours window. A failed one is
 retried - up to four times over about nine hours, and never more than 24 hours
-after the lead arrived: `POLLER.md`, "Retrying a failed opener".
+after the person arrived for that conversation: `POLLER.md`, "Retrying a failed
+opener".
 
 ### The missed-call text
 
@@ -567,6 +568,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-11-29 · "When the opener is sent": the retry's 24 hours from the person's arrival for that conversation - a person back for a second bucket is retried as a new lead is · B14
 - 2026-11-27 · Rewritten to the area template: the rules under Rules with their
   numbers, the decisions in a table, test counts dropped; the antibiotics flow
   moved to `FLOWS.md`, the keyword lists left to `WEBHOOKS.md`; "Seen before"

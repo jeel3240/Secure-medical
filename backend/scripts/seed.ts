@@ -34,7 +34,9 @@ export interface ConversationRow {
   /** When an agent's text took over from the questions. */
   agentTookOverAt?: When | null;
   /**
-   * When it began - `created_at`; now when not given. For a check where a lead's
+   * When it began - `created_at`. When not given: with a lead, when it was
+   * received; with an arrival, when that arrived - as the poller starts it (B14);
+   * on its own (`seedConversation`), now. For a check where a lead's
    * conversations follow one another in time, as the timeline reads them (B12).
    */
   startedAt?: When;
@@ -44,10 +46,11 @@ export interface ConversationRow {
  * A conversation, either way:
  * - `{ start: 'open' }` or `{ start: 'suppressed' }`: started the way the poller
  *   starts it - on the first question of the bucket's active flow, or blocked on
- *   none (`startConversation`);
+ *   none (`startConversation`) - and begun as a `ConversationRow`'s `startedAt`
+ *   says;
  * - a `ConversationRow`: written as given, on the bucket's active flow.
  */
-export type ConversationSpec = { start: 'open' | 'suppressed' } | ConversationRow;
+export type ConversationSpec = { start: 'open' | 'suppressed'; startedAt?: When } | ConversationRow;
 
 export interface SeedLead {
   phone: string;
@@ -57,8 +60,9 @@ export interface SeedLead {
   /** The contact's source at EZ Texting. */
   source?: string | null;
   /**
-   * When it arrived - the contact's `createdAt`, when the row was made, and its
-   * arrival, all three, as the poller writes them a moment apart. Now when not given.
+   * When it arrived - the contact's `createdAt`, when the row was made, its
+   * arrival and when its conversation began, all four, as the poller writes them
+   * a moment apart. Now when not given.
    */
   received?: When;
   /** Its key or id; antibiotics when not given - the bucket every lead is in today. */
@@ -136,15 +140,27 @@ async function bucketOf(q: PoolClient, bucket: BucketRef = 'antibiotics'): Promi
   return id;
 }
 
-/** Writes the conversation: through `startConversation`, or as the row given. Returns its id. */
-async function writeConversation(q: PoolClient, leadId: number, bucketId: number, spec: ConversationSpec): Promise<number> {
-  if ('start' in spec) return startConversation(q, leadId, spec.start, bucketId);
+/**
+ * Writes the conversation: through `startConversation`, or as the row given.
+ * It begins at the spec's `startedAt`, else at `began` - the moment it was taken
+ * in with - else now. Returns its id.
+ */
+async function writeConversation(q: PoolClient, leadId: number, bucketId: number, spec: ConversationSpec, began?: Date): Promise<number> {
+  const startedAt = spec.startedAt ?? began;
+  if ('start' in spec) {
+    const id = await startConversation(q, leadId, spec.start, bucketId);
+    if (startedAt) {
+      const values: unknown[] = [id];
+      await q.query(`UPDATE conversations SET created_at = ${at(startedAt, values)} WHERE id = $1`, values);
+    }
+    return id;
+  }
   const values: unknown[] = [
     leadId, bucketId, spec.status, spec.step ?? null, spec.q1 ?? null, spec.q2 ?? null, spec.q3 ?? null,
     spec.invalidCount ?? 0, spec.score ?? 0, spec.tier ?? null,
   ];
   const time = (when: When | null | undefined) => (when ? at(when, values) : 'NULL');
-  const times = [time(spec.completedAt), time(spec.expiresAt), time(spec.agentTookOverAt), spec.startedAt ? at(spec.startedAt, values) : 'now()'].join(', ');
+  const times = [time(spec.completedAt), time(spec.expiresAt), time(spec.agentTookOverAt), startedAt ? at(startedAt, values) : 'now()'].join(', ');
   return (
     await q.query(
       `INSERT INTO conversations (lead_id, flow_id, status, step, q1, q2, q3, invalid_count, score, tier, completed_at, expires_at, agent_took_over_at, created_at)
@@ -174,7 +190,8 @@ async function seedOn(q: PoolClient, lead: SeedLead): Promise<Seeded> {
   const spec = lead.conversation;
   if (spec === null) return { leadId, conversationId: null, arrivalId: null };
 
-  const conversationId = await writeConversation(q, leadId, bucketId, spec);
+  // Begun as the lead was received: the poller writes the two together.
+  const conversationId = await writeConversation(q, leadId, bucketId, spec, received);
   if (lead.arrival === false) return { leadId, conversationId, arrivalId: null };
   // Dated as the lead was received, as 028 dated every lead before it.
   const arrivalId = await recordArrival(q, {
@@ -224,7 +241,7 @@ async function arrivalOn(q: PoolClient, leadId: number, arrival: SeedArrival): P
     `UPDATE bucket_arrivals SET moved_at = $3 WHERE lead_id = $1 AND bucket_id = $2 AND moved_at IS NULL`,
     [leadId, bucketId, at]
   );
-  const conversationId = arrival.conversation ? await writeConversation(q, leadId, bucketId, arrival.conversation) : null;
+  const conversationId = arrival.conversation ? await writeConversation(q, leadId, bucketId, arrival.conversation, at) : null;
   // The same contact, so its first `createdAt`: a returning person keeps it (B24).
   const { rows } = await q.query(`SELECT ezt_added_at FROM leads WHERE id = $1`, [leadId]);
   const arrivalId = await recordArrival(q, {

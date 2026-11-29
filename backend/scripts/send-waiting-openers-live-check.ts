@@ -17,20 +17,23 @@
  * Run it with the others: scripts/live-checks.sh send-waiting-openers
  */
 import { check, failureCount, verdict } from './check';
-import { seedLead } from './seed';
+import { seedArrival, seedLead } from './seed';
 import axios from 'axios';
 
 let sent: string[] = [];
+/** The words of each text in `sent`, in the same order. */
+let bodies: string[] = [];
 let failNext: Error | null = null;
 let stubId = 0;
 
-(axios as { post: unknown }).post = async (_url: string, payload: { toNumbers: string[] }) => {
+(axios as { post: unknown }).post = async (_url: string, payload: { toNumbers: string[]; message: string }) => {
   if (failNext) {
     const err = failNext;
     failNext = null;
     throw err;
   }
   sent.push(payload.toNumbers[0]);
+  bodies.push(payload.message);
   return { data: { id: `stub-${++stubId}` } };
 };
 
@@ -65,6 +68,7 @@ const deps: ResendDeps = {
 
 async function resend(opts: { dryRun?: boolean; limit?: number } = {}): Promise<ResendReport> {
   sent = [];
+  bodies = [];
   slept = [];
   printed = [];
   return resendWaitingOpeners(
@@ -288,6 +292,78 @@ async function main(): Promise<void> {
 
     const after = await resend();
     check('once the first is over, it runs', after.sent, 1);
+  }
+
+  console.log('\na person back for a second bucket (B14)');
+  {
+    const second = Number((await pool.query(`INSERT INTO buckets (key, name) VALUES ('weightloss', 'Weight loss') RETURNING id`)).rows[0].id);
+    const flow = Number(
+      (await pool.query(
+        `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id) VALUES ('weightloss', 'Weight loss', 10, 'x', true, $1) RETURNING id`,
+        [second]
+      )).rows[0].id
+    );
+    await pool.query(
+      `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
+       VALUES ($1, 'q1', 10, 'Hi {first_name}, you asked about weight loss. Reply 1 or 2', 'Reply 1 or 2', 'Interest')`,
+      [flow]
+    );
+
+    /**
+     * Antibiotics 40 days ago, answered and worked by an agent then - held, a
+     * call, a note, a callback kept, an outcome, a text of theirs. Back for
+     * weight loss `hoursAgo`: its first question refused five times then.
+     */
+    const cameBack = async (phone: string, hoursAgo: number, conversation: Parameters<typeof seedArrival>[2]['conversation'] = { start: 'open' }) => {
+      const { leadId } = await seedLead(pool, {
+        phone, firstName: 'Jordan', source: 'API', received: { ago: '40 days' },
+        conversation: { status: 'completed', step: 1, score: 90, tier: 'HOT', completedAt: { ago: '39 days' } },
+      });
+      const then = `now() - interval '39 days'`;
+      await pool.query(`INSERT INTO messages (lead_id, direction, body, ezt_message_id, created_at) VALUES ($1, 'outbound', 'the opener', $2, now() - interval '40 days')`, [leadId, `real-${phone}`]);
+      await pool.query(`INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at) VALUES ($1, 'inbound', '1', $2, ${then}, ${then})`, [leadId, phone]);
+      await pool.query(`INSERT INTO messages (lead_id, direction, body, sent_by, created_at) VALUES ($1, 'outbound', 'hi, it is your agent', $2, ${then})`, [leadId, agent]);
+      await pool.query(`INSERT INTO calls (lead_id, agent_id, direction, outcome, started_at, created_at) VALUES ($1, $2, 'outbound', 'answered', ${then}, ${then})`, [leadId, agent]);
+      await pool.query(`INSERT INTO notes (lead_id, agent_id, body, created_at) VALUES ($1, $2, 'wants a call back', ${then})`, [leadId, agent]);
+      await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at, done_at, created_at) VALUES ($1, $2, ${then}, ${then}, ${then})`, [leadId, agent]);
+      await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value, created_at) VALUES ($1, $2, 'callback', ${then})`, [leadId, agent]);
+      const { conversationId } = await seedArrival(pool, leadId, { bucket: second, result: 'started', at: { ago: `${hoursAgo} hours` }, source: 'API', conversation });
+      for (let i = 0; i < 5; i++) {
+        await pool.query(
+          `INSERT INTO messages (lead_id, direction, body, delivery_status, created_at) VALUES ($1, 'outbound', 'opener that failed', 'failed', now() - ($2 || ' hours')::interval)`,
+          [leadId, String(hoursAgo)]
+        );
+      }
+      return { leadId, conversationId };
+    };
+
+    const { leadId: back, conversationId: weightLoss } = await cameBack('+15550001070', 30);
+    const { leadId: workedSince } = await cameBack('+15550001071', 29);
+    await pool.query(`INSERT INTO notes (lead_id, agent_id, body) VALUES ($1, $2, 'spoke to them')`, [workedSince, agent]);
+    const { leadId: expiredSecond } = await cameBack('+15550001072', 45, { status: 'expired', step: 1 });
+
+    // Asked about antibiotics 80 hours ago - before the window - and never sent
+    // it; held for weight loss an hour ago, inside it. Their "Received" is the
+    // hour-old arrival; the question waiting is antibiotics'.
+    const { leadId: heldLater } = await seedLead(pool, {
+      phone: '+15550001073', firstName: 'Jordan', source: 'API', received: { ago: '80 hours' }, conversation: { start: 'open' },
+    });
+    await pool.query(
+      `INSERT INTO messages (lead_id, direction, body, delivery_status, created_at) VALUES ($1, 'outbound', 'opener that failed', 'failed', now() - interval '80 hours')`,
+      [heldLater]
+    );
+    await seedArrival(pool, heldLater, { bucket: second, result: 'held', at: { ago: '1 hour' }, source: 'API' });
+
+    const dry = await resend({ dryRun: true });
+    check('listed: worked, answered and texted in the first bucket, waiting in the second', ids(dry), [back]);
+    check('and given up on by the retry for the second\'s own attempts', dry.waiting.map((l) => [l.why, l.attempts]), [['abandoned', 5]]);
+    check('not listed: worked since the second began', ids(dry).includes(workedSince), false);
+    check('not listed: arrived for its conversation before the window, though held inside it since', ids(dry).includes(heldLater), false);
+    check('the second expired before a first text: listed apart', dry.expiredWithoutOpener.map((l) => l.leadId).includes(expiredSecond), true);
+
+    const report = await resend();
+    check('sent, the second bucket\'s first question', [report.sent, sent, bodies], [1, ['15550001070'], ['Hi Jordan, you asked about weight loss. Reply 1 or 2']]);
+    check('its reply window opens', (await pool.query(`SELECT expires_at IS NOT NULL AS open FROM conversations WHERE id = $1`, [weightLoss])).rows[0].open, true);
   }
 
   console.log(verdict());

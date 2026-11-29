@@ -85,9 +85,9 @@ changes in one place, not in every check.
 
 | Call | Writes |
 |---|---|
-| `seedLead(db, { phone, ..., conversation })` | The lead - its names, source, `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival, dated `received` |
+| `seedLead(db, { phone, ..., conversation })` | The lead - its names, source, `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival, both dated `received`: the conversation begins then, as the poller's (B14) |
 | `seedConversation(db, leadId, spec)` | A conversation for a lead made earlier, for a check that starts it later - after a call, say. With it the lead's arrival, unless it has one in that bucket: asking again is not arriving again. `startFlow` (`live-flow.ts`) starts through it |
-| `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as B24 will have. Written directly until B23 takes a person in |
+| `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts, begun as it arrives), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as B24 will have. Written directly until B23 takes a person in |
 
 - **`conversation` is required:** `{ start: 'open' }` or `{ start: 'suppressed' }`
   starts it as the poller does (`startConversation`); a row - `{ status, step,
@@ -96,8 +96,10 @@ changes in one place, not in every check.
   `arrival: false` the lead has its conversation and no arrival - one the old code
   took in while 028 was deploying, which B13 fills in.
 - **Times are the database's:** `received`, `completedAt`, `expiresAt` and
-  `startedAt` - when a conversation row began, for a check whose conversations
-  follow one another in time (B12); now when not given - take
+  `startedAt` - when a conversation began, a row's or `{ start }`'s, for a check
+  whose conversations follow one another in time (B12); when not given, the
+  lead's `received` with `seedLead`, the arrival's `at` with `seedArrival`, and
+  now with `seedConversation` (B14) - take
   `'now'`, a `Date`, `{ ago: '3 days' }` or `{ in: '7 days' }`, worked out by
   Postgres - the laptop's clock and Docker's can differ by seconds. Two leads that
   must arrive at the same instant take one `Date` read from the database (the
@@ -291,6 +293,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-11-29 · A seeded conversation begins as its lead or arrival does, not when the check ran, and `{ start }` takes `startedAt` too (`scripts/seed.ts`) · the retry and the resend count what happened since a conversation began, and a check's failed attempts, dated when its lead arrived, would have fallen before a conversation begun later; every check passed unchanged · B14
 - 2026-11-28 · A conversation row takes `startedAt` (`scripts/seed.ts`), for the timeline check's person in two buckets · B12
 - 2026-11-28 · `seedArrival` and `arrival: false` (`scripts/seed.ts`), for a lead back for a new arrival and one with none; `received-live-check`, the rule for "Received" and its three forms agreeing · B11
 - 2026-11-28 · `dev:ask-again` starts the walk in the lead's own bucket; `rolledBack` hands over its connection, and `live-flow.ts` the antibiotics bucket and its flow · B08
