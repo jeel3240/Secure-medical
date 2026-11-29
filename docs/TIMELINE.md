@@ -1,8 +1,9 @@
 # Lead timeline
 
 Everything that happened to a lead, in one ordered list: its texts, calls, notes,
-callbacks and outcomes, what the activity log alone records, and the moments the
-lead's conversation reached - received, scored, taken over, expired.
+callbacks and outcomes, what the activity log alone records, each time the person
+arrived in a bucket, and the moments each of their conversations reached - scored,
+taken over, expired.
 `GET /api/leads/:id/timeline`, open to any signed-in user. `backend/src/db/timeline.ts`
 builds it; `frontend/src/components/Timeline.tsx` words it, for the Lead Timeline
 page (`frontend/src/pages/LeadTimelinePage.tsx`) and - through `callText` and
@@ -27,7 +28,7 @@ what happened; the screen decides the icons and wording, as it does for queue ta
 | `callbacks` | `callback` | `scheduledAt`, `doneAt`, `reason`; on one Seri booked, her `note` |
 | `dispositions` | `disposition` | The value, and on a Closed asked why, its `reason` - worded "Disposition: Closed · Sold" (`outcomeLabel`, `AGENT-WORKSPACE.md`, "Dispositions") |
 | `activity_log`, the actions with no row of their own (`TIMELINE_ACTIONS`) | `activity` | The action and its detail, and `subject` - whose claim was released or whose callback was moved, when that is not who did it |
-| The lead and its newest conversation | `system` | The events below |
+| `bucket_arrivals`, and each of the lead's conversations | `system` | The events below |
 
 `TIMELINE_ACTIONS` is a pick-up, a release, a call back nobody had being taken,
 a callback moved or reopened, a text refused for a blocked number, and a call
@@ -40,16 +41,24 @@ on it: it never reached the lead (`AUTO-CALLS.md`, "When Twilio refuses").
 
 ### System events
 
-The events no table records are worked out from the lead and its newest
-conversation, each standing on a time that actually exists:
+The events no table records are worked out from the lead's arrivals and from each
+of its conversations - every one, not only the newest (B12) - each standing on a
+time that actually exists:
 
 | Event | Placed at | Words |
 |---|---|---|
-| `lead_received` | "Received" - the newest arrival that made the person new, as on the card (`QUEUE.md`, "When a lead was received"); carries that arrival's source. One event, until B12 shows every arrival | "Lead received from API" |
-| `scored` | `completed_at` once the flow has finished; before that, the last inbound reply - the one that earned the points so far. Only with a score above 0 and a tier | "Scored 60 · HOT · completed" |
+| `arrived` | Each arrival (`bucket_arrivals`), at `arrived_at`. Carries its bucket, its `result`, the contact's source then, and for a held one `activeIn` - the bucket of the person's newest conversation before it, which the arrival does not record | "Arrived in Antibiotics · API"; held, "Arrived in Weight loss · API · held - active in Antibiotics"; "· number blocked", "· closed as wrong number", "· already answering" |
+| `lead_received` | Only for a lead with no arrival - one the old code took in while 028 was deploying, or one a script made: its "Received", which for it is when its row was made (`QUEUE.md`, "When a lead was received") | "Lead received" |
+| `scored` | `completed_at` once the flow has finished; before that, the last inbound reply before the next conversation began - the one that earned the points so far. Only with a score above 0 and a tier | "Scored 60 · HOT · completed" |
 | `agent_took_over` | `agent_took_over_at` (`STATE-MACHINE.md` rule 2b) | "Agent took over - automated questions stopped" |
 | `phone_took_over` | The lead's first answer on the robot's call - or first words to Seri on a call she took, unless the voicemail message took it - or call to us, since the conversation began; only while the questions were still running, and not when an agent's text came first (`STATE-MACHINE.md` rule 2d) | "Phone call - automated questions stopped" |
 | `conversation_expired` | `expires_at`, only when the status is `expired` | "Conversation expired" |
+
+**A marker names its bucket once the person has been in more than one.** Each
+conversation's markers carry `bucket`, its flow's, and the line ends with it -
+"Conversation expired · Antibiotics"; with one bucket `bucket` is null and the line
+reads as before, since the arrival already names it. Texts stay one thread: the
+arrivals mark where each bucket began.
 
 An event with no time to stand on is left out rather than guessed at.
 `updated_at` moves on every change, so it is never used. `expires_at` is set on
@@ -67,8 +76,8 @@ same reason.
 
 Oldest first, newest at the bottom, so the list reads like a conversation. Ties are
 common enough to matter: `scored` shares a time with the reply that earned it, and
-`lead_received` with the opener it triggered. Within the same instant the order is:
-received, then a reply, then a text of ours or an agent's, then a call, a note, a
+an arrival with the opener it triggered. Within the same instant the order is: an
+arrival or "Lead received", then a reply, then a text of ours or an agent's, then a call, a note, a
 callback, an outcome or a log entry, then the other system events - so the story
 reads in the sequence it happened. A label marks each day where it changes - Today,
 Yesterday, Wed, Oct 14 - through the same rule as the workspace's conversation
@@ -224,7 +233,7 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 |---|---|
 | `backend/src/api/lead-workspace.ts` | `GET /api/leads/:id/timeline` |
 | `backend/src/db/timeline.ts` | `getTimeline`, `systemEvents`, `TIMELINE_ACTIONS`, `callAnswers`, `seriPart`, the order |
-| `backend/src/db/lead-state.ts` | `phoneStoppedQuestionsAtSql`, `RECEIVED_SQL`, `SOURCE_SQL`, `newestConversation` |
+| `backend/src/db/lead-state.ts` | `phoneStoppedQuestionsAtSql`, `RECEIVED_SQL` |
 | `frontend/src/components/Timeline.tsx` | The list and its words: `callText`, `systemText`, `activityText` |
 | `frontend/src/components/CallAnswers.tsx`, `frontend/src/components/SeriConversation.tsx`, `frontend/src/components/CallTranscript.tsx` | What the lead said on the robot's call; Seri's conversation; a call's transcript |
 | `frontend/src/lib/call-results.ts` | The robot call's result in words |
@@ -235,9 +244,9 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 
 | What | Where |
 |---|---|
-| The merge, the order and the system events against a real database; a reply carrying the answer it was recorded as, when an earlier answer was typed as a word; the robot's call with its result and answers; Seri's conversation on a call she took, and how her part ended | `scripts/timeline-live-check.ts` |
+| The merge, the order and the system events against a real database; a reply carrying the answer it was recorded as, when an earlier answer was typed as a word; the robot's call with its result and answers; Seri's conversation on a call she took, and how her part ended; a person in two buckets - both arrivals with their sources, both scores, the first one's expiry in time order and each named, the first score kept at its own reply, a held arrival naming where they were active; in one bucket no marker named; a lead with no arrival placed when its row was made; an arrival before the opener at one instant (B12) | `scripts/timeline-live-check.ts` |
 | The route: 404 for no such lead | `api/__tests__/timeline.test.ts` |
-| The words, "Delivery failed" on a refused text - ours or an agent's - included | `components/Timeline.test.tsx`, `pages/workspace/Conversation.test.ts` |
+| The words, "Delivery failed" on a refused text - ours or an agent's - included; each arrival's, and a marker's bucket only when the server sends one | `components/Timeline.test.tsx`, `pages/workspace/Conversation.test.ts` |
 | The summary sidebar | `pages/LeadTimelinePage.test.ts` |
 | A call's transcript: closed until asked for, speakers joined, nothing for an unrecorded call | `components/CallTranscript.test.tsx` |
 | The robot call's answers in words - said, pressed, asked again, not understood, stop, nothing said - and the fold | `components/CallAnswers.test.tsx` |
@@ -247,8 +256,8 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 
 ## Not done
 
-- **System events come from the newest conversation only.** An earlier
-  conversation's score and expiry are not shown - B12 changes this.
+- **Texts are not grouped by conversation.** A person in two buckets has one
+  thread; the arrivals mark where each bucket began (B12).
 - **Consent ref** reads "-" on the Lead Timeline page, so nobody wonders whether
   the page forgot it, and **State** is not shown: EZ Texting sends neither
   (`EZTEXTING-API.md`).
@@ -263,6 +272,7 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 
 ## History
 
+- 2026-11-28 · Each arrival is an event - "Arrived in Antibiotics · API", and what came of it when it started nothing - in place of "Lead received", kept only for a lead with no arrival; every conversation's scored, taken-over and expired markers, not only the newest's, each naming its bucket once the person has been in more than one. A score not yet finished stands at the last reply before the next conversation began. Until then a second bucket would have hidden the first one's score and expiry · B12
 - 2026-11-28 · "Lead received" is placed at "Received", the newest arrival that made the person new, with that arrival's source - not `ezt_added_at` and `leads.source` · B11
 - 2026-11-28 · An outcome carries why the lead was closed, on the timeline and in the sidebar's dispositions - built by B04, whose commit left this doc as it was · B04, review of B01-B06
 - 2026-11-27 · Written, from `AGENT-WORKSPACE.md`'s "The timeline", the lead card's answer labels and its known gaps; merged in: the Lead Timeline page from `FRONTEND.md`, and the log's place on screen from `AUDIT.md` · docs standard · D22, D26, D10

@@ -165,21 +165,47 @@ function scoredAs(detail: Record<string, unknown>): string {
   return String(detail.status);
 }
 
-/** The words for a system event - shared with the workspace conversation. */
+/**
+ * What came of an arrival other than new questions (B12; `bucket_arrivals`).
+ * `started` needs no word: the questions that follow say it.
+ */
+function arrivalNote(detail: Record<string, unknown>): string | null {
+  switch (detail.result) {
+    case 'held':
+      return detail.activeIn ? `held - active in ${detail.activeIn}` : 'held';
+    case 'blocked':
+      return 'number blocked';
+    case 'wrong_number':
+      return 'closed as wrong number';
+    case 'mid_flow':
+      return 'already answering';
+    default:
+      return null;
+  }
+}
+
+/**
+ * The words for a system event - shared with the workspace conversation. A
+ * marker names its bucket once the person has been in more than one: the
+ * server sends `bucket` only then (TIMELINE.md, "System events").
+ */
 export function systemText(detail: Record<string, unknown>): string {
+  const inBucket = detail.bucket && detail.event !== 'arrived' ? ` · ${detail.bucket}` : '';
   switch (detail.event) {
+    case 'arrived':
+      return [`Arrived in ${detail.bucket}`, detail.source, arrivalNote(detail)].filter(Boolean).join(' · ');
     case 'lead_received':
       return `Lead received${detail.source ? ` from ${detail.source}` : ''}`;
     case 'scored':
-      return `Scored ${detail.score} · ${detail.tier ?? 'no tier'} · ${scoredAs(detail)}`;
+      return `Scored ${detail.score} · ${detail.tier ?? 'no tier'} · ${scoredAs(detail)}${inBucket}`;
     case 'agent_took_over':
       // Worth spelling out: this is why the automated questions stopped.
-      return 'Agent took over - automated questions stopped';
+      return `Agent took over - automated questions stopped${inBucket}`;
     case 'phone_took_over':
       // The lead answered the robot's call, or rang us (STATE-MACHINE.md 2d).
-      return 'Phone call - automated questions stopped';
+      return `Phone call - automated questions stopped${inBucket}`;
     case 'conversation_expired':
-      return 'Conversation expired';
+      return `Conversation expired${inBucket}`;
     default:
       return String(detail.event ?? 'System event');
   }
