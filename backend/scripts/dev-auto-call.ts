@@ -26,7 +26,8 @@
  *
  * A lead it calls has a text conversation, as every lead the poller saves
  * has: one with none - the fresh test lead, or one made by hand - is given
- * one, its first question marked as sent. Nothing is texted.
+ * one, its first question marked as sent. Nothing is texted. The call is for
+ * the lead's newest conversation, as the dialler's is (B15).
  *
  * Refuses in production - `NODE_ENV`: the file is not compiled into dist/, but
  * the server's image does hold scripts/.
@@ -40,6 +41,7 @@ import { seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { readExpiryDays } from '../src/db/sql';
 import { placeAutoCall, type PlaceAutoCallResult } from '../src/worker/place-auto-call';
+import { newestConversationId } from './robot-call';
 import { phoneFromArg } from './dev-phone';
 
 async function main(): Promise<number> {
@@ -86,7 +88,9 @@ async function main(): Promise<number> {
     console.log(`Lead ${leadId} had no text conversation: given one, its first question marked as sent - nothing was texted.`);
   }
 
-  const result = await placeAutoCall({ leadId, settings: config.twilio.settings, numbers });
+  // Given one above if it had none.
+  const conversationId = (await newestConversationId(pool, leadId))!;
+  const result = await placeAutoCall({ leadId, conversationId, settings: config.twilio.settings, numbers });
   console.log(`Lead ${leadId}: ${describe(result)}`);
   return result.kind === 'placed' ? 0 : 1;
 }

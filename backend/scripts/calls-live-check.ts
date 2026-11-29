@@ -17,6 +17,7 @@
  * Re-running needs a fresh database: DROP and re-migrate.
  */
 import { check, failureCount, verdict } from './check';
+import { newestConversationOf } from './robot-call';
 import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
@@ -540,7 +541,7 @@ async function main(): Promise<void> {
     // Placed the way the server will place one: no agent until a person takes it.
     const automated = (leadId: number, sid: string, agentId: number | null = null) =>
       pool.query(
-        `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, direction) VALUES ($1, $2, $3, now(), 'automated')`,
+        `INSERT INTO calls (lead_id, conversation_id, agent_id, twilio_call_sid, started_at, direction) VALUES ($1, ${newestConversationOf('$1::int')}, $2, $3, now(), 'automated')`,
         [leadId, agentId, sid]
       );
     /** The constraint a statement broke, or 'accepted'. */
@@ -565,7 +566,7 @@ async function main(): Promise<void> {
     );
     check(
       'a second automated call to the same lead is refused - one per lead',
-      await refusedBy(`INSERT INTO calls (lead_id, twilio_call_sid, direction) VALUES ($1, 'AUTO-1B', 'automated')`, [robotOnly]),
+      await refusedBy(`INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction) VALUES ($1, ${newestConversationOf('$1::int')}, 'AUTO-1B', 'automated')`, [robotOnly]),
       'calls_one_automated_per_lead'
     );
     check(

@@ -3,10 +3,11 @@
  * places a call: the dev command uses it (`scripts/dev-auto-call.ts`), and so
  * does the robot's dialler (T20, `worker/auto-calls.ts`).
  *
- * 1. **The row first** (`startAutomatedCall`): the lead locked; the number
- *    checked against the do-not-call list and, outside production, the test
- *    numbers; one automated call per lead; `call.started` - in one
- *    transaction. A refusal stops here, and nothing rings.
+ * 1. **The row first** (`startAutomatedCall`), naming the conversation the
+ *    call is for (B15): the lead locked; the number checked against the
+ *    do-not-call list and, outside production, the test numbers; one automated
+ *    call per lead; `call.started` - in one transaction. A refusal stops here,
+ *    and nothing rings.
  * 2. **Then Twilio, once** (`placeAutomatedCall`).
  * 3. **Its answer.** Placed: Twilio's id is kept on the row. Refused: the row
  *    is ended as failed - the lead's one call if Twilio refused their number,
@@ -39,11 +40,13 @@ export type PlaceAutoCallResult =
 
 export async function placeAutoCall(opts: {
   leadId: number;
+  /** The conversation the call is for - `DueCall`, core/auto-dial.ts. */
+  conversationId: number;
   settings: TwilioSettings;
   numbers: AutoCallNumbers;
 }): Promise<PlaceAutoCallResult> {
-  const { leadId } = opts;
-  const started = await startAutomatedCall({ leadId, mayRing: (phone) => mayRing(opts.numbers, phone) });
+  const { leadId, conversationId } = opts;
+  const started = await startAutomatedCall({ leadId, conversationId, mayRing: (phone) => mayRing(opts.numbers, phone) });
   if (!started.ok) {
     log.warn('auto_call.refused', { leadId, reason: started.reason });
     return { kind: 'refused', reason: started.reason };

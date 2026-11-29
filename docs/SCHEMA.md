@@ -103,7 +103,9 @@ listed them in until B11 - read by nothing since, dropped in B13 (013).
 
 Indexes: `one_open_conversation_per_lead`, unique on `lead_id` where `status = 'open'` -
 only one open conversation per phone, ever, since `leads.phone` is unique;
-`idx_conversations_status`, `idx_conversations_lead_id` (001).
+`idx_conversations_status`, `idx_conversations_lead_id` (001);
+`conversations_id_lead_key`, unique on `(id, lead_id)` - what a call's conversation
+references, so it is its own lead's (030).
 
 Rule 2d, a phone call taking the questions over, has no column: it is worked out
 from `call_answers`, `calls` and Seri's turns in `call_ai_turns`
@@ -147,8 +149,15 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `ai_started_at` | When Seri took the call - the relay's `setup` | | 022 |
 | `ai_knowledge_version` | The version of her knowledge files on that call (`ai/knowledge.ts`) | `calls_ai_started_with_version`: written with `ai_started_at` | 022 |
 | `ai_ended_with` | How her part ended: one of her five actions - `transfer_to_agent`, `book_callback`, `send_link`, `opt_out`, `end_call` - or `fallback`, when she failed and the script took over. The only record of a fallback, since the call then gets the script's result. NULL while she talks, or when the lead hung up first (`AI-AGENT.md`) | check; `calls_ai_ended_after_start` | 022 |
+| `conversation_id` | The conversation an automated call was placed for - the lead's newest when it was placed, written by `startAutomatedCall` (B15). Filled in by 030 for every older one with its lead's newest conversation started at or before the call; 030 stops if one gets none. NULL on an agent's or an incoming call: a call to or from a person is about the person, not one bucket | `calls_automated_has_conversation`: not null on an automated call; with `lead_id`, references `conversations (id, lead_id)` - the lead's own (`calls_conversation_fk`) | 030 |
 
 All three `ai_*` columns are only on an automated call (`calls_ai_is_automated`).
+
+**A call written without its conversation** - by the code before 030, still running
+while 030 deploys (`DEPLOY.md`, "Deploying") - is given its lead's newest, by 030's
+rule, by the trigger `calls_conversation_bridge`; on a lead with none it is refused.
+A call that names its conversation keeps it. B13 drops the trigger, in a deploy after
+production writes the column itself.
 
 Indexes: `idx_calls_lead_id` (001); `calls_one_automated_per_lead`, unique on `lead_id`
 where `direction = 'automated'` and `script_result` is not `not_placed` - one robot
@@ -156,7 +165,10 @@ call per lead, a call Twilio never placed for our account's reasons left out
 (014); `calls_under_way_by_agent` on `agent_id` where `outcome IS NULL`, read by
 `FREE_SQL` (017); `calls_on_hold` on `held_at` for the calls waiting now (019);
 `calls_ended_by_agent` on `(agent_id, ended_at)`, read by `JUST_OFF_A_CALL_SQL`
-(020).
+(020); `calls_conversation_idx` on `conversation_id`, a conversation's calls (030);
+`calls_one_automated_per_conversation`, unique on `conversation_id` with the same
+condition as `calls_one_automated_per_lead` - one robot call per conversation, beside
+the per-lead one until B17 drops it (030).
 
 ## `dispositions`
 
@@ -628,6 +640,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-29 · Migration 030: `calls.conversation_id`, filled in for every automated call, required on one, the lead's own; one automated call per conversation beside one per lead; the bridge for the code still running while it deploys · a call knew only its lead, and B16-B18 need its conversation · B15
 - 2026-11-29 · `bucket_arrivals.conversation_id` read: the opener retry's 24 hours and the resend's window count from the arrival that started the conversation; no migration · B14
 - 2026-11-28 · Migration 029: `bucket_arrivals_received_idx` and `bucket_arrivals_arrived_idx`, in place of `bucket_arrivals_lead_newest_idx` - "Received" and "Source" read from the arrivals; `leads.source`, `ezt_added_at` and `idx_leads_received` read by no screen since · B11
 - 2026-11-28 · `bucket_arrivals` (028): each time a person is taken into a bucket, add-only but for `moved_at`, with one arrival per existing lead; `leads.source` and `ezt_added_at` copied to it · which buckets a person is in had no home, and a phone that came back left no trace · B09

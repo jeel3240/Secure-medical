@@ -27,7 +27,7 @@
  */
 
 import type { SeriState } from '../ai/health';
-import { callsToPlace, insideCallHours, type CallHours, type DialRoom } from '../core/auto-dial';
+import { callsToPlace, insideCallHours, type CallHours, type DialRoom, type DueCall } from '../core/auto-dial';
 import type { PlaceAutoCallResult } from './place-auto-call';
 
 /** What one look reads and does - the database and Twilio, replaced in tests. */
@@ -36,9 +36,11 @@ export interface DialDeps {
   autoCallsSince: () => Promise<Date>;
   readCallHours: () => Promise<CallHours>;
   dialRoom: () => Promise<DialRoom>;
-  leadsToCall: (opts: { now: Date; since: Date; waitMinutes: number; limit: number }) => Promise<number[]>;
-  stillDue: (opts: { leadId: number; now: Date; since: Date; waitMinutes: number }) => Promise<boolean>;
-  placeAutoCall: (leadId: number) => Promise<PlaceAutoCallResult>;
+  /** Each due call with the conversation it is for (B15). */
+  leadsToCall: (opts: { now: Date; since: Date; waitMinutes: number; limit: number }) => Promise<DueCall[]>;
+  /** The lead's call as it stands just before it is placed, or null once it is no longer due. */
+  stillDue: (opts: { leadId: number; now: Date; since: Date; waitMinutes: number }) => Promise<DueCall | null>;
+  placeAutoCall: (call: DueCall) => Promise<PlaceAutoCallResult>;
   withDialLock: <T>(look: () => Promise<T>) => Promise<T | null>;
   /** Whether Seri can take the calls (A17). Absent: she is never asked about - the calls get the script. */
   seriReady?: () => Promise<SeriState>;
@@ -126,12 +128,14 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
     }
     const leads = await deps.leadsToCall({ now, since, waitMinutes: hours.waitMinutes, limit: look.room });
     look.due = leads.length;
-    for (const leadId of leads) {
-      if (!(await deps.stillDue({ leadId, now, since, waitMinutes: hours.waitMinutes }))) {
+    for (const { leadId } of leads) {
+      // Placed for the conversation it is due for now, should that have changed.
+      const due = await deps.stillDue({ leadId, now, since, waitMinutes: hours.waitMinutes });
+      if (!due) {
         look.skipped += 1;
         continue;
       }
-      const result = await deps.placeAutoCall(leadId);
+      const result = await deps.placeAutoCall(due);
       look[result.kind] += 1;
       if (result.kind === 'notPlaced' || result.kind === 'unconfirmed') break;
     }

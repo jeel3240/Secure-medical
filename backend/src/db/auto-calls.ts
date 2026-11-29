@@ -71,11 +71,16 @@ export function automatedCallUsedSql(lead: string): string {
  * call cannot land between the check and the insert. `mayRing` is the test
  * numbers outside production (`auto-calls-settings.ts`).
  *
+ * The row names `conversationId`, the conversation the call is for (B15): the
+ * lead's own - the database refuses another's (`calls_conversation_fk`) - and
+ * one automated call each (`calls_one_automated_per_conversation`).
+ *
  * A refusal writes no row; its `call.refused` record is the only trace, as
  * for an agent's refused call.
  */
 export async function startAutomatedCall(opts: {
   leadId: number;
+  conversationId: number;
   mayRing: (phone: string) => boolean;
 }): Promise<StartAutoCallResult> {
   const client = await pool.connect();
@@ -119,8 +124,8 @@ export async function startAutomatedCall(opts: {
     }
 
     const inserted = await client.query<{ id: number }>(
-      `INSERT INTO calls (lead_id, direction, started_at) VALUES ($1, 'automated', now()) RETURNING id`,
-      [opts.leadId]
+      `INSERT INTO calls (lead_id, conversation_id, direction, started_at) VALUES ($1, $2, 'automated', now()) RETURNING id`,
+      [opts.leadId, opts.conversationId]
     );
     const callId = inserted.rows[0].id;
     await recordActivity(client, {

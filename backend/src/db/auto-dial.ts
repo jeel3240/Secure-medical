@@ -5,7 +5,7 @@
  * each call is placed by `worker/place-auto-call.ts`, as from T12.
  */
 
-import { UNDER_WAY_MINUTES, type DialRoom } from '../core/auto-dial';
+import { UNDER_WAY_MINUTES, type DialRoom, type DueCall } from '../core/auto-dial';
 import { activityInsertSql, recordActivity } from './activity';
 import { automatedCallUsedSql, ON_HOLD_SQL } from './auto-calls';
 import { readCallsPerPerson, readHoldMaxSeconds } from './call-script';
@@ -181,6 +181,9 @@ export async function dialRoom(): Promise<DialRoom> {
  * so the live check can stand at any time. Only leads from the last
  * `LOOK_BACK_DAYS` are looked at: a conversation ends long before that
  * (`expiry_days`, 7), so nothing due is missed, and the look stays small.
+ *
+ * Each with the conversation it is for - the newest, the one these rules read -
+ * which the call records (B15).
  */
 export async function leadsToCall(opts: {
   now: Date;
@@ -189,12 +192,12 @@ export async function leadsToCall(opts: {
   only: readonly string[] | null;
   limit: number;
   leadId?: number;
-}): Promise<number[]> {
+}): Promise<DueCall[]> {
   if (opts.limit <= 0) return [];
-  const { rows } = await pool.query<{ id: number }>(
-    `SELECT l.id
+  const { rows } = await pool.query<{ id: number; conversation_id: number }>(
+    `SELECT l.id, c.id AS conversation_id
      FROM leads l
-     JOIN ${newestConversation('c.status, c.question_sent_at')}
+     JOIN ${newestConversation('c.id, c.status, c.question_sent_at')}
      WHERE l.created_at > $1::timestamptz - interval '${LOOK_BACK_DAYS} days'
        AND ($6::int IS NULL OR l.id = $6)
        AND c.status = 'open'
@@ -213,7 +216,7 @@ export async function leadsToCall(opts: {
      LIMIT $5`,
     [opts.now, opts.since, String(opts.waitMinutes), opts.only, opts.limit, opts.leadId ?? null]
   );
-  return rows.map((r) => r.id);
+  return rows.map((r) => ({ leadId: r.id, conversationId: r.conversation_id }));
 }
 
 /** How far back `leadsToCall` looks - far longer than a conversation stays open. */
@@ -223,7 +226,8 @@ export const LOOK_BACK_DAYS = 30;
  * Whether the lead `leadId` is still due, asked just before its call (T20
  * review): the calls of one look go out one after another, each waiting on
  * Twilio, and meanwhile a lead may reply, ring us, be picked up or worked.
- * The same rules as `leadsToCall`, for that lead alone.
+ * The same rules as `leadsToCall`, for that lead alone: its call, with the
+ * conversation it is for now, or null when it is no longer due.
  */
 export async function stillDue(opts: {
   leadId: number;
@@ -231,8 +235,8 @@ export async function stillDue(opts: {
   since: Date;
   waitMinutes: number;
   only: readonly string[] | null;
-}): Promise<boolean> {
-  return (await leadsToCall({ ...opts, limit: 1 })).length === 1;
+}): Promise<DueCall | null> {
+  return (await leadsToCall({ ...opts, limit: 1 }))[0] ?? null;
 }
 
 /**

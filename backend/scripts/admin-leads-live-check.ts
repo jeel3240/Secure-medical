@@ -11,11 +11,11 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/admin-leads-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { startRobotCall } from './robot-call';
 import { seedArrival, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { startFlow } from './live-flow';
 import { lastPollAt, listAdminLeads, listLeadSources } from '../src/db/leads';
-import { startAutomatedCall } from '../src/db/auto-calls';
 import { bookAiCallback } from '../src/db/callbacks';
 
 
@@ -221,7 +221,7 @@ async function main(): Promise<void> {
   console.log('\nthe call column');
   const robotCall = async (name: string, end: { result: string | null; minutesAgo?: number; agent?: number }) => {
     const id = await lead(name, { status: 'open' });
-    const started = await startAutomatedCall({ leadId: id, mayRing: () => true });
+    const started = await startRobotCall(id);
     if (!started.ok) throw new Error(`the robot's call was refused: ${started.reason}`);
     await pool.query(
       `UPDATE calls SET script_result = $2, agent_id = $3,

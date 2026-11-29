@@ -18,6 +18,7 @@
  * Run it with the others: scripts/live-checks.sh presence
  */
 import { check, failureCount, verdict } from './check';
+import { newestConversationOf } from './robot-call';
 import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import {
@@ -164,7 +165,7 @@ async function main(): Promise<void> {
   console.log('\nwho is free');
   {
     const lead = (
-      await seedLead(pool, { phone: '+15550000901', firstName: 'Pat', conversation: null })
+      await seedLead(pool, { phone: '+15550000901', firstName: 'Pat', conversation: { start: 'open' } })
     ).leadId;
     const kim = await makeUser('kim@example.com');
     const boss = await makeUser('boss@example.com', 'superadmin');
@@ -173,8 +174,9 @@ async function main(): Promise<void> {
     const call = async (agentId: number | null, opts: { direction?: string; outcome?: string; startedAgo?: string } = {}) =>
       (
         await pool.query(
-          `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, direction, outcome, ended_at)
-           VALUES ($1, $2, $3, now() - $4::interval, $5, $6::text, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END)
+          `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, direction, outcome, ended_at, conversation_id)
+           VALUES ($1, $2, $3, now() - $4::interval, $5, $6::text, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END,
+                   CASE WHEN $5 = 'automated' THEN ${newestConversationOf('$1::int')} END)
            RETURNING id`,
           [lead, agentId, `CA-free-${++sid}`, opts.startedAgo ?? '0 seconds', opts.direction ?? 'outbound', opts.outcome ?? null]
         )
@@ -219,11 +221,11 @@ async function main(): Promise<void> {
     await end(robot);
 
     const heldLead = (
-      await seedLead(pool, { phone: '+15550000905', firstName: 'Hal', conversation: null })
+      await seedLead(pool, { phone: '+15550000905', firstName: 'Hal', conversation: { start: 'open' } })
     ).leadId;
     const held = (
       await pool.query(
-        `INSERT INTO calls (lead_id, twilio_call_sid, direction, held_at) VALUES ($1, 'CA-held-1', 'automated', now()) RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, held_at) VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-held-1', 'automated', now()) RETURNING id`,
         [heldLead]
       )
     ).rows[0].id as number;
@@ -243,11 +245,11 @@ async function main(): Promise<void> {
   console.log('\na transfer let ring out turns the switch off (T15c)');
   {
     const lead = (
-      await seedLead(pool, { phone: '+15550000902', firstName: 'Lee', conversation: null })
+      await seedLead(pool, { phone: '+15550000902', firstName: 'Lee', conversation: { start: 'open' } })
     ).leadId;
     const transfer = (
       await pool.query(
-        `INSERT INTO calls (lead_id, twilio_call_sid, direction) VALUES ($1, 'CA-rang-1', 'automated') RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction) VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-rang-1', 'automated') RETURNING id`,
         [lead]
       )
     ).rows[0].id as number;
@@ -306,7 +308,7 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now() WHERE outcome IS NULL`);
     await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE ended_at > now() - interval '1 hour'`);
     const lead = (
-      await seedLead(pool, { phone: '+15550000903', firstName: 'Kai', conversation: null })
+      await seedLead(pool, { phone: '+15550000903', firstName: 'Kai', conversation: { start: 'open' } })
     ).leadId;
     const zoe = await makeUser('zoe@example.com');
     check('nobody on a call', await someoneOnOrJustOffCall(pool, null), false);
@@ -348,11 +350,11 @@ async function main(): Promise<void> {
     // One robot call per lead: each its own.
     const robotCall = async (sid: string, phone: string, choiceKey: string, label: string): Promise<number> => {
       const own = (
-        await seedLead(pool, { phone, firstName: 'Pat', conversation: null })
+        await seedLead(pool, { phone, firstName: 'Pat', conversation: { start: 'open' } })
       ).leadId;
       const id = (
         await pool.query(
-          `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'automated', now()) RETURNING id`,
+          `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, ${newestConversationOf('$1::int')}, $2, 'automated', now()) RETURNING id`,
           [own, sid]
         )
       ).rows[0].id as number;
@@ -376,12 +378,12 @@ async function main(): Promise<void> {
     // Seri's transfer (Phase 7): no answer row on the script - her part ended
     // with `transfer_to_agent` (ai_ended_with), and it rings the same way.
     const seriLead = (
-      await seedLead(pool, { phone: '+15550000913', firstName: 'Pat', conversation: null })
+      await seedLead(pool, { phone: '+15550000913', firstName: 'Pat', conversation: { start: 'open' } })
     ).leadId;
     const seriCall = (
       await pool.query(
-        `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version)
-         VALUES ($1, 'CA-RING-3', 'automated', now(), now(), 'v') RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version)
+         VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-3', 'automated', now(), now(), 'v') RETURNING id`,
         [seriLead]
       )
     ).rows[0].id as number;

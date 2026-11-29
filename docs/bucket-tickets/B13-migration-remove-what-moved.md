@@ -6,10 +6,10 @@ were never used - are removed, so each fact is stored once.
 **Why:** Jeel, 2026-11-27: the database stays clean, each fact in one place, copied
 then removed (`BUCKETS.md`, "The database").
 
-**Depends on:** B11, B12, B14, B23 · **Size:** S · **Status:** To do · **Deploy
-note:** **a later deploy than B11, B14 and B23** - production must already run code
-that no longer reads or writes these columns before they go. There is no rollback
-after this one.
+**Depends on:** B11, B12, B14, B15, B23 · **Size:** S · **Status:** To do · **Deploy
+note:** **a later deploy than B11, B14, B15 and B23** - production must already run code
+that no longer reads or writes these columns before they go, and that writes each robot
+call's conversation before its bridge goes. There is no rollback after this one.
 
 ## Build
 
@@ -32,6 +32,12 @@ createdAt would go with the columns.
 - at most one distinct `group_name` is in `leads`, and if B21 has set the antibiotics
   bucket's group, it is that one - otherwise group data would be lost;
 - `flows.ezt_group` is NULL on every row.
+
+**And the bridge B15 left** (030): the trigger `calls_conversation_bridge` and its
+function, which give a robot call the old code writes without a conversation its
+lead's newest. Production then runs code that always names one; after this, a call
+with none is refused (`calls_automated_has_conversation`). It stops unless every
+automated call has its conversation.
 
 Any code still writing them goes in this ticket: `grep` for each column in `src` and
 `scripts` must find nothing but migrations. Among them, found by B11: the checks that

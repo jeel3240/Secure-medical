@@ -15,13 +15,14 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/timeline-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { startRobotCall } from './robot-call';
 import { seedArrival, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { createCallback, updateCallback } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
 import { addNote } from '../src/db/notes';
 import { getTimeline } from '../src/db/timeline';
-import { failAutomatedCall, keepAnswer, linkAutomatedCall, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
+import { failAutomatedCall, keepAnswer, linkAutomatedCall, takeTransfer } from '../src/db/auto-calls';
 import { endAiCall, saveTurn, startAiCall } from '../src/ai/relay-store';
 import { replyAs } from './live-flow';
 
@@ -45,6 +46,11 @@ async function makeUser(name: string): Promise<number> {
 
 async function makeLead(phone: string, receivedAgo: string): Promise<number> {
   return (await seedLead(pool, { phone, firstName: 'Jordan', source: 'CORE-G-27', received: { ago: receivedAgo }, conversation: null })).leadId;
+}
+
+/** A lead the robot calls: waiting on its first question, the conversation the call is for (B15). */
+async function calledLead(phone: string, receivedAgo: string): Promise<number> {
+  return (await seedLead(pool, { phone, firstName: 'Jordan', source: 'CORE-G-27', received: { ago: receivedAgo }, conversation: { start: 'open' } })).leadId;
 }
 
 const kinds = (entries: { kind: string }[]) => entries.map((e) => e.kind);
@@ -257,8 +263,8 @@ async function main(): Promise<void> {
 
   console.log('\nthe robot\'s call: how its script ended, and what the lead said (T21)');
   {
-    const lead = await makeLead('+15550000307', '30 minutes');
-    const started = await startAutomatedCall({ leadId: lead, mayRing: () => true });
+    const lead = await calledLead('+15550000307', '30 minutes');
+    const started = await startRobotCall(lead);
     const callId = started.ok ? started.callId : 0;
     await linkAutomatedCall(callId, 'CA-T21-1');
     const going = (await getTimeline(lead))!.find((e) => e.kind === 'call')!;
@@ -298,8 +304,8 @@ async function main(): Promise<void> {
   console.log('\na call Seri took: what was said, and how her part ended (A19)');
   {
     const seriCall = async (phone: string, sid: string) => {
-      const lead = await makeLead(phone, '20 minutes');
-      const started = await startAutomatedCall({ leadId: lead, mayRing: () => true });
+      const lead = await calledLead(phone, '20 minutes');
+      const started = await startRobotCall(lead);
       const callId = started.ok ? started.callId : 0;
       await linkAutomatedCall(callId, sid);
       await startAiCall(pool, { callId, callSid: sid, knowledgeVersion: 'v' });
@@ -369,8 +375,8 @@ async function main(): Promise<void> {
 
   console.log('\na robot call Twilio never placed - not on the timeline');
   {
-    const lead = await makeLead('+15550000398', '30 minutes');
-    const started = await startAutomatedCall({ leadId: lead, mayRing: () => true });
+    const lead = await calledLead('+15550000398', '30 minutes');
+    const started = await startRobotCall(lead);
     await failAutomatedCall(started.ok ? started.callId : 0, { status: 401, code: 20003, forTheNumber: false });
     check('it never reached the lead: no call on its timeline', (await getTimeline(lead))!.filter((e) => e.kind === 'call').length, 0);
   }

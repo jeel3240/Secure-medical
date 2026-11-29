@@ -114,10 +114,11 @@ async function load(): Promise<void> {
   // The robot's call to every lead who never answered, an hour after the first
   // text (AUTO-CALLS.md), ending as such calls do. A "yes" nobody took was
   // called back by an agent an hour later - except in the last day, so a few
-  // are still waiting, first in the queue (T22).
-  await q(`INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, ended_at, duration_sec, outcome, direction,
+  // are still waiting, first in the queue (T22). Each for the lead's one
+  // conversation, whose id is the lead's here (B15).
+  await q(`INSERT INTO calls (lead_id, conversation_id, agent_id, twilio_call_sid, started_at, ended_at, duration_sec, outcome, direction,
                               script_result, created_at)
-           SELECT n, CASE WHEN n % 20 = 18 THEN 1 + (n % 10) END, 'RB' || n, at + interval '1 hour',
+           SELECT n, n, CASE WHEN n % 20 = 18 THEN 1 + (n % 10) END, 'RB' || n, at + interval '1 hour',
                   at + interval '1 hour 1 minute', 60,
                   CASE WHEN n % 20 < 8 THEN 'no_answer' WHEN n % 20 < 12 THEN 'voicemail' ELSE 'answered' END, 'automated',
                   CASE WHEN n % 20 < 8 THEN 'unanswered' WHEN n % 20 < 12 THEN 'voicemail_left' WHEN n % 20 < 14 THEN 'not_interested'

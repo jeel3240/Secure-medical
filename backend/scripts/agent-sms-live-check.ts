@@ -19,6 +19,7 @@
  * call is stubbed.
  */
 import { check, failureCount, verdict } from './check';
+import { startRobotCall } from './robot-call';
 import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { antibiotics, replyAs, startFlow } from './live-flow';
@@ -54,7 +55,7 @@ import { sendAgentSms } from '../src/db/agent-sms';
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
 import { getTimeline } from '../src/db/timeline';
 import { getLeadDetail } from '../src/db/lead-detail';
-import { keepAnswer, startAutomatedCall } from '../src/db/auto-calls';
+import { keepAnswer } from '../src/db/auto-calls';
 import { startIncomingCall } from '../src/db/calls';
 import { startConversation } from '../src/db/flows';
 import { saveTurn } from '../src/ai/relay-store';
@@ -257,7 +258,7 @@ async function main(): Promise<void> {
     };
     /** The robot's call to the lead, and one answer kept on it, as the webhook keeps it. */
     const robotHeard = async (leadId: number, record: { result: 'choice' | 'unclear' | 'silence'; choiceKey: string | null; choiceLabel: string | null }) => {
-      const started = await startAutomatedCall({ leadId, mayRing: () => true });
+      const started = await startRobotCall(leadId);
       if (!started.ok) throw new Error(`the robot's call was refused: ${started.reason}`);
       await keepAnswer({
         callId: started.callId, step: q1Step, attempt: 1, spoken: { heard: record.choiceLabel ?? 'hmm', confidence: 0.9, digits: null },
@@ -311,7 +312,7 @@ async function main(): Promise<void> {
     // A call Seri took (Phase 7): the lead talking to her is answering the call.
     /** The robot's call, taken by Seri, with what the lead said to her - kept as the relay keeps it. */
     const seriHeard = async (leadId: number, leadSaid: string[], scriptResult: string | null = null) => {
-      const started = await startAutomatedCall({ leadId, mayRing: () => true });
+      const started = await startRobotCall(leadId);
       if (!started.ok) throw new Error(`the robot's call was refused: ${started.reason}`);
       await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v', script_result = $2 WHERE id = $1`, [started.callId, scriptResult]);
       await saveTurn(pool, { callId: started.callId, who: 'seri', text: 'Hi, is this Avery?' });

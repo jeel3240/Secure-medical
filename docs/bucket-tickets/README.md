@@ -83,10 +83,10 @@ below, is a suggested path through it.
 | B10 | [One seed helper for tests and scripts](B10-seed-helper.md) | B09 | M | Done 2026-11-28 - every live check, the e2e and the speed check, counts unchanged; the seed proved against the poller's rows |
 | B11 | ["Received" and "Source" from arrivals](B11-received-and-source-from-arrivals.md) | B10 | M | Done 2026-11-28 - every reader on the newest arrival; the queue and Admin > Leads within 20% at 50,000 leads |
 | B12 | [Timeline: arrivals and every conversation](B12-timeline-arrivals-and-conversations.md) | B09 | S | Done 2026-11-28 - each arrival and every conversation's markers, proved against a person in two buckets |
-| B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B23 | S | To do - a later deploy than B11 |
+| B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B15, B23 | S | To do - a later deploy than B11 |
 | | **C. Rules per conversation - one bucket still** | | | |
 | B14 | [First-question retry and resend per conversation](B14-opener-retry-per-conversation.md) | B11 | S | Done 2026-11-29 - the retry and the resend read the open conversation, proved against a person back for a second bucket |
-| B15 | [Calls know their conversation](B15-calls-know-their-conversation.md) | B03, B07 | S | To do |
+| B15 | [Calls know their conversation](B15-calls-know-their-conversation.md) | B03, B07 | S | Done 2026-11-29 - each robot call names its conversation (030) |
 | B16 | [Readers per conversation](B16-readers-per-conversation.md) | B15 | S | To do |
 | B17 | [The dialler per conversation](B17-dialler-per-conversation.md) | B15 | M | To do |
 | B18 | [The script per call](B18-script-per-call.md) | B08, B15 | M | To do |
@@ -149,7 +149,7 @@ The suggested path, each group's tickets in number order:
 3. E's B27, F (B33, B34, B50), G (B36-B40, B42) - in any order once their dependencies are in.
 4. B35, B41 and B51 once A22 is done.
 5. D (B20-B26) once the client says yes to two groups; B28 and B29 with it.
-6. B13 in the deploy after B11, B14 and B23 are live.
+6. B13 in the deploy after B11, B14, B15 and B23 are live.
 7. H (B43-B46), then the second bucket (B47-B49) when its content arrives.
 
 ## Waiting on

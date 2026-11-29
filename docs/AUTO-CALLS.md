@@ -235,6 +235,13 @@ command:
    `call.refused` with why: `not_found`; `blocked` (the do-not-call list);
    `already_called` (one automated call per lead); `no_script` (none active);
    `not_test_number`.
+   **The row names the conversation the call is for** (`conversation_id`, B15):
+   the lead's newest, the one whose unanswered first question made it due. The
+   dialler takes it from `stillDue`, asked just before the call, so it is the one
+   due then; the dev command takes the lead's newest. The database holds the rest:
+   the lead's own conversation, never another's; one automated call per
+   conversation, beside one per lead (`SCHEMA.md`, `calls`). Nothing reads it yet -
+   the script, the dialler's rules and what stops the texts move to it in B16-B18.
 2. **Then Twilio, once** - `integrations/twilio-calls.ts`, the only file that rings a
    phone through Twilio's API. Ten seconds, and the library's own retry off: a
    request Twilio has not answered is given up, never repeated, since it may have
@@ -376,7 +383,7 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 
 | What | Where |
 |---|---|
-| The call | `calls`, with `direction = 'automated'`; `agent_id` empty until someone takes a transfer; `held_at`, when it went on hold; `outcome` is `voicemail` only when Twilio's verdict took the call over (`AUTO-CALL-SCRIPT.md`, "Voicemail") |
+| The call | `calls`, with `direction = 'automated'`; `conversation_id`, the conversation it was placed for (B15); `agent_id` empty until someone takes a transfer; `held_at`, when it went on hold; `outcome` is `voicemail` only when Twilio's verdict took the call over (`AUTO-CALL-SCRIPT.md`, "Voicemail") |
 | How it ended | `calls.script_result`: `transferred`, `transfer_missed`, `link_sent`, `not_interested`, `opted_out`, `no_response`, `voicemail_left`, `hung_up`, `unanswered`; `not_placed`, a call Twilio never placed for our account's reasons - not the lead's call ("When Twilio refuses"); and `callback_booked`, Seri's alone (`AI-AGENT.md`) |
 | What the lead said | `call_answers`, one add-only row per answer (`AUTO-CALL-SCRIPT.md`) |
 | The script | `call_scripts`, `call_steps`, `call_choices` - rows, changed by migration (`AUTO-CALL-SCRIPT.md`, "Data") |
@@ -392,8 +399,8 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 |---|---|
 | `backend/src/worker/auto-calls.ts` | One look of the robot's: close calls that never reached Twilio, inside the hours only, the room, the leads due, each asked again and placed (`dialDueLeads`); nothing while Seri is on and cannot take calls |
 | `backend/src/worker/index.ts` | Runs the look last on each tick; records the switch-on at start (`recordAutoCallsSwitch`); logs each stop once |
-| `backend/src/db/auto-dial.ts` | `leadsToCall`, `stillDue`, `dialRoom`, `closeUnplacedCalls`, `withDialLock`, `recordAutoCallsSwitch`, `autoCallsSince` |
-| `backend/src/core/auto-dial.ts` | Pure: `insideCallHours`, `callsToPlace`, `refusedForTheNumber`, `UNDER_WAY_MINUTES` |
+| `backend/src/db/auto-dial.ts` | `leadsToCall`, `stillDue` - each due call with its conversation; `dialRoom`, `closeUnplacedCalls`, `withDialLock`, `recordAutoCallsSwitch`, `autoCallsSince` |
+| `backend/src/core/auto-dial.ts` | Pure: `insideCallHours`, `callsToPlace`, `refusedForTheNumber`, `UNDER_WAY_MINUTES`; `DueCall`, a lead and the conversation its call is for |
 | `backend/src/worker/place-auto-call.ts` | `placeAutoCall` - the row, then Twilio, then its answer; whose refusal it is |
 | `backend/src/db/auto-calls.ts` | The call in the database: `startAutomatedCall`, `linkAutomatedCall`, `failAutomatedCall`, `settleAutomatedCall`, `automatedCallUsedSql`, `NOT_PLACED_LIMIT` - and the script's and the transfer's writes (`AUTO-CALL-SCRIPT.md`, `AUTO-CALL-TRANSFER.md`) |
 | `backend/src/db/call-script.ts` | The settings a call reads: `readCallHours`, `readCallsPerPerson`, and the script's own readers |
@@ -403,15 +410,17 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 | `backend/src/auto-calls-settings.ts` | Reads `AUTO_CALLS` and `AUTO_CALL_TEST_NUMBERS` (`readAutoCalls`, `readAutoCallTestNumbers`, `mayRing`) - the variables are `ENVIRONMENT.md`'s |
 | `backend/src/api/index.ts` | Automated calls count as on only with calling set up too (`deps.autoCalls`); starts the hold watcher |
 | `backend/scripts/dev-auto-call.ts` | Local testing only: `npm run dev:auto-call`, with `--again` and `--unblock`; `scripts/dev-phone.ts` reads the number |
+| `backend/scripts/robot-call.ts` | For checks and dev scripts: `startRobotCall`, a lead's call for its newest conversation, and `newestConversationId` |
 
 ## Tests
 
 | What | Where |
 |---|---|
-| Who is picked and when: the wait, the hours and days in the zone, held, worked, Closed, blocked, replied, rang us, already called, the order - new first, fewest `not_placed`, oldest; the room, the lock, closing calls that never reached Twilio; the leads already waiting; the pause after a refusal; the setting read every look | `scripts/auto-dial-live-check.ts` |
-| Placing one call: the row, every refusal, linking, failing, two placements racing; refused for the number or for our account; used after three `not_placed` | `scripts/auto-calls-live-check.ts` |
+| Who is picked and when: the wait, the hours and days in the zone, held, worked, Closed, blocked, replied, rang us, already called, the order - new first, fewest `not_placed`, oldest; the room, the lock, closing calls that never reached Twilio; the leads already waiting; the pause after a refusal; the setting read every look; a call still due, for its newest conversation (B15) | `scripts/auto-dial-live-check.ts` |
+| Placing one call: the row, every refusal, linking, failing, two placements racing; refused for the number or for our account; used after three `not_placed`; the row's conversation - the one it is for, an earlier one when named, another lead's refused, none refused, none needed on an agent's call, one per conversation with the per-lead index gone and a `not_placed` one not counting (B15) | `scripts/auto-calls-live-check.ts` |
+| 030 over calls in 029's shape: each automated call the conversation it was placed in - one, two, two begun at once - agent and incoming calls none, nothing else changed; stopping on a call older than every conversation; the code before 030 placing a call while it deploys | `scripts/calls-upgrade-check.ts` |
 | The hours, the days, malformed settings; the room; whose refusal it is | `src/core/auto-dial.test.ts`, `src/db/call-hours.test.ts`, `src/db/calls-per-person.test.ts` |
-| A look's order and stops; the placing path | `src/worker/auto-calls.test.ts`, `src/worker/place-auto-call.test.ts` |
+| A look's order and stops; the placing path; each call placed for the conversation it is due for when asked again, and the row told it (B15) | `src/worker/auto-calls.test.ts`, `src/worker/place-auto-call.test.ts` |
 | What Twilio is asked for; no retry | `src/integrations/twilio-calls.test.ts` |
 | The webhooks: signed, unsigned, another row's, 404 off | `src/api/__tests__/auto-call-webhooks.test.ts` |
 | Admin > Leads' Call column, Not called; the call settings on Admin > Configuration; not on the timeline when `not_placed` | `scripts/admin-leads-live-check.ts`, `scripts/admin-live-check.ts`, `scripts/timeline-live-check.ts` |
@@ -448,6 +457,7 @@ the hold line in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-11-29 · Each robot call names the conversation it is for: `leadsToCall` and `stillDue` return it with the lead, `startAutomatedCall` writes it (migration 030). Built differently: a trigger gives a call the old code writes without one its lead's newest, so the old code still runs while 030 deploys; the foreign key is on the conversation and the lead together · B15
 - 2026-11-27 · Rewritten to the area template and split by topic: the script and
   voicemail to `AUTO-CALL-SCRIPT.md`; who is free, the transfer, the hold line and a
   lead calling back to `AUTO-CALL-TRANSFER.md`; the tracker and its 35 tickets to
