@@ -95,7 +95,9 @@ changes in one place, not in every check.
   none, and so no arrival: a lead only a script makes, never intake. With
   `arrival: false` the lead has its conversation and no arrival - one the old code
   took in while 028 was deploying, which B13 fills in.
-- **Times are the database's:** `received`, `completedAt` and `expiresAt` take
+- **Times are the database's:** `received`, `completedAt`, `expiresAt` and
+  `startedAt` - when a conversation row began, for a check whose conversations
+  follow one another in time (B12); now when not given - take
   `'now'`, a `Date`, `{ ago: '3 days' }` or `{ in: '7 days' }`, worked out by
   Postgres - the laptop's clock and Docker's can differ by seconds. Two leads that
   must arrive at the same instant take one `Date` read from the database (the
@@ -289,6 +291,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-11-28 · A conversation row takes `startedAt` (`scripts/seed.ts`), for the timeline check's person in two buckets · B12
 - 2026-11-28 · `seedArrival` and `arrival: false` (`scripts/seed.ts`), for a lead back for a new arrival and one with none; `received-live-check`, the rule for "Received" and its three forms agreeing · B11
 - 2026-11-28 · `dev:ask-again` starts the walk in the lead's own bucket; `rolledBack` hands over its connection, and `live-flow.ts` the antibiotics bucket and its flow · B08
 - 2026-11-28 · "Seeding a lead": `seedLead` and `seedConversation` (`scripts/seed.ts`), the one way a check, the end-to-end script or a dev script makes a lead - with its conversation and arrival, as the poller - and the speed check's load writing arrivals beside it · twenty-four checks wrote leads by hand, setting `ezt_added_at` and `source`, which B11 stops reading and B13 removes · B10

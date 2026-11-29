@@ -8,7 +8,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { TimelineEntry } from '../api/workspace';
-import { activityText, Timeline } from './Timeline';
+import { activityText, systemText, Timeline } from './Timeline';
 
 const at = (iso: string) => `2026-09-26T${iso}.000Z`;
 
@@ -59,6 +59,43 @@ describe('system events', () => {
   it('does not blank out on an event it has never seen', () => {
     render(<Timeline entries={[entry({ kind: 'system', detail: { event: 'something_new' } })]} />);
     expect(screen.getByText('something_new')).toBeDefined();
+  });
+});
+
+describe('arrivals, and the bucket on each marker (B12)', () => {
+  const arrived = (more: Record<string, unknown>) => systemText({ event: 'arrived', bucket: 'Antibiotics', source: 'API', ...more });
+
+  it('names the bucket and the source of a new arrival - the questions that follow say the rest', () => {
+    expect(arrived({ result: 'started' })).toBe('Arrived in Antibiotics · API');
+    expect(arrived({ result: 'started', source: null })).toBe('Arrived in Antibiotics');
+  });
+
+  it('says a held person was active elsewhere, and where', () => {
+    expect(arrived({ bucket: 'Weight loss', result: 'held', activeIn: 'Antibiotics' })).toBe('Arrived in Weight loss · API · held - active in Antibiotics');
+    expect(arrived({ result: 'held', activeIn: null })).toBe('Arrived in Antibiotics · API · held');
+  });
+
+  it('words an arrival that started nothing plainly', () => {
+    expect(arrived({ result: 'blocked' })).toBe('Arrived in Antibiotics · API · number blocked');
+    expect(arrived({ result: 'wrong_number' })).toBe('Arrived in Antibiotics · API · closed as wrong number');
+    expect(arrived({ result: 'mid_flow' })).toBe('Arrived in Antibiotics · API · already answering');
+  });
+
+  it('names a marker\'s bucket when the server sends one - a person in more than one', () => {
+    expect(systemText({ event: 'scored', score: 60, tier: 'WARM', status: 'completed', bucket: 'Weight loss' })).toBe('Scored 60 · WARM · completed · Weight loss');
+    expect(systemText({ event: 'agent_took_over', bucket: 'Antibiotics' })).toBe('Agent took over - automated questions stopped · Antibiotics');
+    expect(systemText({ event: 'phone_took_over', bucket: 'Antibiotics' })).toBe('Phone call - automated questions stopped · Antibiotics');
+    expect(systemText({ event: 'conversation_expired', bucket: 'Antibiotics' })).toBe('Conversation expired · Antibiotics');
+  });
+
+  it('and not when it sends none - a person in one bucket reads as before', () => {
+    expect(systemText({ event: 'conversation_expired', bucket: null })).toBe('Conversation expired');
+    expect(systemText({ event: 'scored', score: 60, tier: 'WARM', status: 'completed' })).toBe('Scored 60 · WARM · completed');
+  });
+
+  it('shows an arrival in the list', () => {
+    render(<Timeline entries={[entry({ kind: 'system', detail: { event: 'arrived', bucket: 'Antibiotics', source: 'API', result: 'started' } })]} />);
+    expect(screen.getByText('Arrived in Antibiotics · API')).toBeDefined();
   });
 });
 

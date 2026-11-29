@@ -545,7 +545,7 @@ async function main(): Promise<void> {
   const kinds = timeline.map((e) => e.kind);
 
   check('it has entries', timeline.length > 0, true);
-  check('the lead arriving is first', timeline[0]?.detail.event, 'lead_received');
+  check('the lead arriving is first, in its bucket (B12)', [timeline[0]?.detail.event, timeline[0]?.detail.bucket], ['arrived', 'Antibiotics']);
   // The first question, and a text for each of the three answers.
   check('the outbound questions are there', kinds.filter((k) => k === 'sms').length, 4);
   // Every text they sent is kept - the one that came before the first question

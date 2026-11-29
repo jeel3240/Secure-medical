@@ -33,6 +33,11 @@ export interface ConversationRow {
   expiresAt?: When | null;
   /** When an agent's text took over from the questions. */
   agentTookOverAt?: When | null;
+  /**
+   * When it began - `created_at`; now when not given. For a check where a lead's
+   * conversations follow one another in time, as the timeline reads them (B12).
+   */
+  startedAt?: When;
 }
 
 /**
@@ -139,10 +144,10 @@ async function writeConversation(q: PoolClient, leadId: number, bucketId: number
     spec.invalidCount ?? 0, spec.score ?? 0, spec.tier ?? null,
   ];
   const time = (when: When | null | undefined) => (when ? at(when, values) : 'NULL');
-  const times = [time(spec.completedAt), time(spec.expiresAt), time(spec.agentTookOverAt)].join(', ');
+  const times = [time(spec.completedAt), time(spec.expiresAt), time(spec.agentTookOverAt), spec.startedAt ? at(spec.startedAt, values) : 'now()'].join(', ');
   return (
     await q.query(
-      `INSERT INTO conversations (lead_id, flow_id, status, step, q1, q2, q3, invalid_count, score, tier, completed_at, expires_at, agent_took_over_at)
+      `INSERT INTO conversations (lead_id, flow_id, status, step, q1, q2, q3, invalid_count, score, tier, completed_at, expires_at, agent_took_over_at, created_at)
        VALUES ($1, (SELECT id FROM flows WHERE bucket_id = $2 AND is_active), $3, $4, $5, $6, $7, $8, $9, $10, ${times})
        RETURNING id`,
       values
