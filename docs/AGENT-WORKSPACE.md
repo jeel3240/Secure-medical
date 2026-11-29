@@ -129,8 +129,10 @@ the agent's own callback, and they may not hold the lead at that moment
 
 `GET /api/leads/:id`, `db/lead-detail.ts` for the query and
 `core/score-breakdown.ts` for the words. It carries the name, phone, email,
-source, `receivedAt`, the newest conversation, the answer chips, the score
-breakdown, the holder (`claimedBy`), `closed`, `aiCallback` and the flags:
+source and `receivedAt` - "Received" and its arrival's source, as the queue has
+them (`QUEUE.md`, "When a lead was received") - the newest conversation, the answer
+chips, the score breakdown, the holder (`claimedBy`), `closed`, `aiCallback` and the
+flags:
 
 | Flag | True when |
 |---|---|
@@ -601,6 +603,7 @@ action recorded.
 
 ## History
 
+- 2026-11-28 · The card's age and source are the newest arrival that made the person new, not `ezt_added_at` and `leads.source` (`QUEUE.md`, "When a lead was received") · Jeel, decision 3 · B11
 - 2026-11-28 · An outcome's words: the lead's screens are `outcomeLabel`'s, the timeline's and Overview's feed linked to their owners rather than written here; `conversation_id` can be null on an outcome the old code saved during 025's deploy, which B19 fills in · review of B01-B06
 - 2026-11-28 · Closed asks why - Sold, Not interested or Wrong number - in a popup, saved in `dispositions.reason`, and each outcome names the conversation it closed (`conversation_id`, filled in for the old ones by migration 025); shown as "Closed · Sold" on every screen. Until then Closed stood for all three, and the note was the only place that said which · Jeel · B04
 - 2026-11-27 · Rewritten to the area standard: dated notes to this History, decisions to a table; callbacks split out to `CALLBACKS.md` and the timeline to `TIMELINE.md`; rules 2b and 2d linked to `STATE-MACHINE.md` rather than restated; the DNC block paths owned here, as "Blocking a number"; "What it needed that did not exist" and the check counts moved here. Merged in: the workspace screen from `FRONTEND.md` ("The workspace on screen"), and why claims never expire from `SCHEMA.md` · docs standard · D20, D26, D09

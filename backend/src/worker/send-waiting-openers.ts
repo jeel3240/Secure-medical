@@ -33,6 +33,7 @@
  */
 
 import { arizonaTime, type ResendOptions } from '../core/resend-args';
+import { RECEIVED_SQL } from '../db/lead-state';
 import { findOpenersNeverSent, type OpenerNeverSent } from '../db/openers-never-sent';
 import type { SendResult } from '../db/outbound';
 import { pool } from '../db/pool';
@@ -53,8 +54,6 @@ const NOBODY_HAS_WORKED_IT = `
   AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.lead_id = l.id)
   AND NOT EXISTS (SELECT 1 FROM messages pm WHERE pm.lead_id = l.id AND pm.sent_by IS NOT NULL)
 `;
-
-const ARRIVED_AT = 'COALESCE(l.ezt_added_at, l.created_at)';
 
 /** The advisory lock that keeps this to one run at a time. */
 const RUN_LOCK = 'send-waiting-openers';
@@ -103,7 +102,7 @@ export async function findWaitingLeads(
   now: number
 ): Promise<WaitingLead[]> {
   const leads = await findOpenersNeverSent(q, {
-    where: `${ARRIVED_AT} >= $1 AND ${ARRIVED_AT} < $2 AND ${NOBODY_HAS_WORKED_IT}`,
+    where: `${RECEIVED_SQL} >= $1 AND ${RECEIVED_SQL} < $2 AND ${NOBODY_HAS_WORKED_IT}`,
     params: [window.from, window.to],
   });
   return withReason(leads, now);
@@ -132,7 +131,7 @@ export async function findExpiredWithoutOpener(
   window: { from: Date; to: Date }
 ): Promise<ExpiredWithoutOpener[]> {
   const { rows } = await q.query(
-    `SELECT l.id, ${ARRIVED_AT} AS arrived_at
+    `SELECT l.id, ${RECEIVED_SQL} AS arrived_at
      FROM leads l
      JOIN LATERAL (
        SELECT c.status, c.expires_at FROM conversations c
@@ -145,7 +144,7 @@ export async function findExpiredWithoutOpener(
          WHERE m.lead_id = l.id AND m.direction = 'outbound'
            AND m.delivery_status IS DISTINCT FROM 'failed'
        )
-       AND ${ARRIVED_AT} >= $1 AND ${ARRIVED_AT} < $2
+       AND ${RECEIVED_SQL} >= $1 AND ${RECEIVED_SQL} < $2
      ORDER BY arrived_at, l.id`,
     [window.from, window.to]
   );

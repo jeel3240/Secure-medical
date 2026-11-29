@@ -87,11 +87,14 @@ changes in one place, not in every check.
 |---|---|
 | `seedLead(db, { phone, ..., conversation })` | The lead - its names, source, `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival, dated `received` |
 | `seedConversation(db, leadId, spec)` | A conversation for a lead made earlier, for a check that starts it later - after a call, say. With it the lead's arrival, unless it has one in that bucket: asking again is not arriving again. `startFlow` (`live-flow.ts`) starts through it |
+| `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as B24 will have. Written directly until B23 takes a person in |
 
 - **`conversation` is required:** `{ start: 'open' }` or `{ start: 'suppressed' }`
   starts it as the poller does (`startConversation`); a row - `{ status, step,
   score, tier, ... }` - writes it as given, on the bucket's active flow; `null` is
-  none, and so no arrival: a lead only a script makes, never intake.
+  none, and so no arrival: a lead only a script makes, never intake. With
+  `arrival: false` the lead has its conversation and no arrival - one the old code
+  took in while 028 was deploying, which B13 fills in.
 - **Times are the database's:** `received`, `completedAt` and `expiresAt` take
   `'now'`, a `Date`, `{ ago: '3 days' }` or `{ in: '7 days' }`, worked out by
   Postgres - the laptop's clock and Docker's can differ by seconds. Two leads that
@@ -286,6 +289,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-11-28 · `seedArrival` and `arrival: false` (`scripts/seed.ts`), for a lead back for a new arrival and one with none; `received-live-check`, the rule for "Received" and its three forms agreeing · B11
 - 2026-11-28 · `dev:ask-again` starts the walk in the lead's own bucket; `rolledBack` hands over its connection, and `live-flow.ts` the antibiotics bucket and its flow · B08
 - 2026-11-28 · "Seeding a lead": `seedLead` and `seedConversation` (`scripts/seed.ts`), the one way a check, the end-to-end script or a dev script makes a lead - with its conversation and arrival, as the poller - and the speed check's load writing arrivals beside it · twenty-four checks wrote leads by hand, setting `ezt_added_at` and `source`, which B11 stops reading and B13 removes · B10
 - 2026-11-28 · `arrivals-upgrade-check`, the fourth upgrade check; an upgrade check writes out the rules it reads by, as it seeds by plain SQL · importing `RECEIVED_SQL` would break the check once B11 makes it read a table 027 does not have · B09

@@ -45,7 +45,7 @@ conversation, each standing on a time that actually exists:
 
 | Event | Placed at | Words |
 |---|---|---|
-| `lead_received` | When the lead reached us (`ezt_added_at`, else `created_at`); carries the source | "Lead received from API" |
+| `lead_received` | "Received" - the newest arrival that made the person new, as on the card (`QUEUE.md`, "When a lead was received"); carries that arrival's source. One event, until B12 shows every arrival | "Lead received from API" |
 | `scored` | `completed_at` once the flow has finished; before that, the last inbound reply - the one that earned the points so far. Only with a score above 0 and a tier | "Scored 60 · HOT · completed" |
 | `agent_took_over` | `agent_took_over_at` (`STATE-MACHINE.md` rule 2b) | "Agent took over - automated questions stopped" |
 | `phone_took_over` | The lead's first answer on the robot's call - or first words to Seri on a call she took, unless the voicemail message took it - or call to us, since the conversation began; only while the questions were still running, and not when an agent's text came first (`STATE-MACHINE.md` rule 2d) | "Phone call - automated questions stopped" |
@@ -224,7 +224,7 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 |---|---|
 | `backend/src/api/lead-workspace.ts` | `GET /api/leads/:id/timeline` |
 | `backend/src/db/timeline.ts` | `getTimeline`, `systemEvents`, `TIMELINE_ACTIONS`, `callAnswers`, `seriPart`, the order |
-| `backend/src/db/lead-state.ts` | `phoneStoppedQuestionsAtSql`, `RECEIVED_SQL`, `newestConversation` |
+| `backend/src/db/lead-state.ts` | `phoneStoppedQuestionsAtSql`, `RECEIVED_SQL`, `SOURCE_SQL`, `newestConversation` |
 | `frontend/src/components/Timeline.tsx` | The list and its words: `callText`, `systemText`, `activityText` |
 | `frontend/src/components/CallAnswers.tsx`, `frontend/src/components/SeriConversation.tsx`, `frontend/src/components/CallTranscript.tsx` | What the lead said on the robot's call; Seri's conversation; a call's transcript |
 | `frontend/src/lib/call-results.ts` | The robot call's result in words |
@@ -263,6 +263,7 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 
 ## History
 
+- 2026-11-28 · "Lead received" is placed at "Received", the newest arrival that made the person new, with that arrival's source - not `ezt_added_at` and `leads.source` · B11
 - 2026-11-28 · An outcome carries why the lead was closed, on the timeline and in the sidebar's dispositions - built by B04, whose commit left this doc as it was · B04, review of B01-B06
 - 2026-11-27 · Written, from `AGENT-WORKSPACE.md`'s "The timeline", the lead card's answer labels and its known gaps; merged in: the Lead Timeline page from `FRONTEND.md`, and the log's place on screen from `AUDIT.md` · docs standard · D22, D26, D10
 - 2026-11-23 · `Timeline`'s `autoScroll`, left over from when the workspace used it, removed with its ref (a `<div>` inside an `<ol>`); the page header's two states written down - Pick up and Resume, "Held by" for anyone else's, a superadmin included · review Q7, R15

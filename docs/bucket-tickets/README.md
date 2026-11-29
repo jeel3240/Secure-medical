@@ -81,7 +81,7 @@ below, is a suggested path through it.
 | B08 | [The flow per bucket](B08-flow-per-bucket.md) | B07 | S | Done 2026-11-28 - migration 027; the flows live check, the poller's tests, every live check and the e2e |
 | B09 | [Migration: bucket arrivals](B09-migration-bucket-arrivals.md) | B07 | M | Done 2026-11-28 - migration 028; the arrivals live and upgrade checks, the poller's tests, every live check and the e2e |
 | B10 | [One seed helper for tests and scripts](B10-seed-helper.md) | B09 | M | Done 2026-11-28 - every live check, the e2e and the speed check, counts unchanged; the seed proved against the poller's rows |
-| B11 | ["Received" and "Source" from arrivals](B11-received-and-source-from-arrivals.md) | B10 | M | To do |
+| B11 | ["Received" and "Source" from arrivals](B11-received-and-source-from-arrivals.md) | B10 | M | Done 2026-11-28 - every reader on the newest arrival; the queue and Admin > Leads within 20% at 50,000 leads |
 | B12 | [Timeline: arrivals and every conversation](B12-timeline-arrivals-and-conversations.md) | B09 | S | To do |
 | B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B23 | S | To do - a later deploy than B11 |
 | | **C. Rules per conversation - one bucket still** | | | |

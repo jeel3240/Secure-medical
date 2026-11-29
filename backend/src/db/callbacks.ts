@@ -5,7 +5,7 @@
  * done from either. AGENT-WORKSPACE.md, "Endpoints"; DESIGN-PROMPT.md 5.
  */
 
-import { newestConversation } from './lead-state';
+import { newestConversation, SOURCE_SQL } from './lead-state';
 import { startOfTodaySql, startOfTomorrowSql } from './sql';
 import { activityInsertSql, type ActivityWriter } from './activity';
 import type { Db } from './flows';
@@ -323,7 +323,8 @@ export async function listCallbacks(opts: {
   const { rows } = await pool.query(
     `SELECT cb.id, cb.lead_id, cb.agent_id, cb.scheduled_at, cb.done_at, cb.reason, cb.note,
             u.name AS agent_name,
-            l.phone, l.first_name, l.last_name, l.source,
+            l.phone, l.first_name, l.last_name,
+            ${SOURCE_SQL} AS source,
             c.tier,
             n.body AS latest_note,
             h.id AS holder_id, h.name AS holder_name,

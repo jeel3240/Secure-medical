@@ -10,7 +10,7 @@
  * Nothing is sent, and nothing is read from EZ Texting.
  */
 import { Pool, type PoolClient } from 'pg';
-import { recordArrival } from '../src/db/arrivals';
+import { recordArrival, type ArrivalResult } from '../src/db/arrivals';
 import { bucketByKey } from '../src/db/buckets';
 import { startConversation } from '../src/db/flows';
 
@@ -68,6 +68,28 @@ export interface SeedLead {
    * that starts it later gives `null` here, then `seedConversation`.
    */
   conversation: ConversationSpec | null;
+  /**
+   * `false`: its conversation, but no arrival - a lead the old poller took in
+   * while 028 was deploying, which B13 fills in. Read as received when its row
+   * was made, with no source (`RECEIVED_SQL`, B11).
+   */
+  arrival?: false;
+}
+
+/** A later arrival of a lead made earlier - a person coming back, or a re-delivery. */
+export interface SeedArrival {
+  result: ArrivalResult;
+  /** When it arrived. */
+  at: When;
+  /** The contact's source at EZ Texting, this time. */
+  source?: string | null;
+  /** Its key or id; antibiotics when not given. */
+  bucket?: BucketRef;
+  /**
+   * The conversation it starts, which `started` needs. None for a re-delivery
+   * that starts nothing - to someone mid-flow, blocked, or a wrong number.
+   */
+  conversation?: ConversationSpec;
 }
 
 export interface Seeded {
@@ -148,6 +170,7 @@ async function seedOn(q: PoolClient, lead: SeedLead): Promise<Seeded> {
   if (spec === null) return { leadId, conversationId: null, arrivalId: null };
 
   const conversationId = await writeConversation(q, leadId, bucketId, spec);
+  if (lead.arrival === false) return { leadId, conversationId, arrivalId: null };
   // Dated as the lead was received, as 028 dated every lead before it.
   const arrivalId = await recordArrival(q, {
     leadId,
@@ -187,6 +210,30 @@ async function conversationOn(q: PoolClient, leadId: number, spec: ConversationS
   return { leadId, conversationId, arrivalId };
 }
 
+async function arrivalOn(q: PoolClient, leadId: number, arrival: SeedArrival): Promise<Seeded> {
+  const bucketId = await bucketOf(q, arrival.bucket);
+  const at = await moment(q, arrival.at);
+  // A person arrives in a bucket again only once their arrival before has been
+  // moved to its "- taken" group (`bucket_arrivals_one_unmoved`, B24): moved here.
+  await q.query(
+    `UPDATE bucket_arrivals SET moved_at = $3 WHERE lead_id = $1 AND bucket_id = $2 AND moved_at IS NULL`,
+    [leadId, bucketId, at]
+  );
+  const conversationId = arrival.conversation ? await writeConversation(q, leadId, bucketId, arrival.conversation) : null;
+  // The same contact, so its first `createdAt`: a returning person keeps it (B24).
+  const { rows } = await q.query(`SELECT ezt_added_at FROM leads WHERE id = $1`, [leadId]);
+  const arrivalId = await recordArrival(q, {
+    leadId,
+    bucketId,
+    eztAddedAt: rows[0].ezt_added_at?.toISOString() ?? null,
+    source: arrival.source ?? null,
+    result: arrival.result,
+    conversationId,
+    arrivedAt: at,
+  });
+  return { leadId, conversationId, arrivalId };
+}
+
 /** On a pool, in a transaction of its own, as the poller's; on a client, inside the caller's. */
 async function inTransaction<T>(db: Pool | PoolClient, fn: (q: PoolClient) => Promise<T>): Promise<T> {
   if (!(db instanceof Pool)) return fn(db);
@@ -216,4 +263,15 @@ export function seedLead(db: Pool | PoolClient, lead: SeedLead): Promise<Seeded>
  */
 export function seedConversation(db: Pool | PoolClient, leadId: number, spec: ConversationSpec, bucket?: BucketRef): Promise<Seeded> {
   return inTransaction(db, (q) => conversationOn(q, leadId, spec, bucket));
+}
+
+/**
+ * Another arrival for a lead made earlier, at a time of the check's own - a
+ * person who comes back (`started`, with the conversation it starts), or a
+ * re-delivery that does not make them new (`mid_flow`) - for a check about
+ * "Received" (B11). Written directly until B23 takes a person in; the arrival
+ * before it in the bucket is marked moved first, as B24 will have.
+ */
+export function seedArrival(db: Pool | PoolClient, leadId: number, arrival: SeedArrival): Promise<Seeded> {
+  return inTransaction(db, (q) => arrivalOn(q, leadId, arrival));
 }

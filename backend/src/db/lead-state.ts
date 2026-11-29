@@ -17,14 +17,107 @@
  */
 
 import { CLOSING_DISPOSITIONS } from '../core/dispositions';
+import { MAKES_NEW } from './arrivals';
 import { wordList } from './sql';
 
 /**
- * When a lead reached us, for `l` (leads): when EZ Texting says it was added,
- * else when we took it in - the queue's age, Admin > Leads' order and Overview's
- * count. One copy since review Q5, 2026-11-23.
+ * Which of a lead's arrivals (`bucket_arrivals`, B09) is its "Received", for
+ * arrivals named `a`: one that made the person new before one that did not,
+ * then the newest, then the highest id. Shared by every form below, so they
+ * cannot disagree, and the order of `bucket_arrivals_received_idx` (migration
+ * 029), so each look-up reads one index entry.
+ *
+ * - **New** - taken into a bucket and asked its questions (`started`), or held
+ *   for an agent to look at first (`held`): `MAKES_NEW`, db/arrivals.ts. A
+ *   re-delivery to someone mid-flow, a blocked number or a wrong number records
+ *   the delivery; it does not make the person new (QUEUE.md, "When a lead was received").
+ * - **With none that is new, the newest of the rest** - a number blocked when it
+ *   arrived, which has only its `blocked` arrival, keeps that arrival's date and
+ *   source rather than losing them.
+ *
+ * Constants, safe to inline (`wordList`).
  */
-export const RECEIVED_SQL = `COALESCE(l.ezt_added_at, l.created_at)`;
+const makesNew = wordList(MAKES_NEW);
+function receivedOrder(a: string): string {
+  return `(${a}.result IN (${makesNew})) DESC, ${a}.arrived_at DESC, ${a}.id DESC`;
+}
+
+/** One column of `l`'s "Received" arrival, or null for a lead with no arrival. */
+function receivedArrival(column: string): string {
+  return `(SELECT a.${column} FROM bucket_arrivals a
+     WHERE a.lead_id = l.id ORDER BY ${receivedOrder('a')} LIMIT 1)`;
+}
+
+/**
+ * When a lead reached us, for `l` (leads) - the queue's age and order, Admin >
+ * Leads' "Received" and order, the card's age, Overview's count, the opener
+ * retry's 24 hours and the resend's window. One copy since review Q5,
+ * 2026-11-23; filter on it with `receivedSinceSql`.
+ *
+ * **The newest arrival** - B11, decision 3 (Jeel, 2026-11-27; BUCKETS.md): a
+ * person who comes back for a new bucket counts as new that day, and sorts as
+ * new (`receivedOrder`). It was `leads.ezt_added_at` - when EZ Texting says the
+ * contact was added, which never moves - and B13 drops that column.
+ *
+ * - **028's backfill dated every lead's arrival with that "Received"**, so no
+ *   lead from before changes its date.
+ * - **One the poller takes in is dated when it took it in** - at most a poll,
+ *   30 seconds by default, after EZ Texting's `createdAt`. A poll walks newest
+ *   first, so one poll's leads are dated in the reverse of their `createdAt`,
+ *   milliseconds apart. No tie-break: no two are equal, and `createdAt` could
+ *   not be one - a person moved into a second bucket keeps the contact's first
+ *   `createdAt` (B24).
+ * - **A lead with no arrival falls back to when we saved it**: one the old
+ *   poller took in while 028 was deploying, until B13 fills those in.
+ */
+export const RECEIVED_SQL = `COALESCE(${receivedArrival('arrived_at')}, l.created_at)`;
+
+/**
+ * Where a lead came from, for `l`: the contact's source at EZ Texting, as the
+ * arrival behind `RECEIVED_SQL` recorded it (B11) - `API`, `WebInterface`. Null
+ * for a lead with no arrival, which B13 fills in. It was `leads.source`, the
+ * first delivery's, which B13 drops.
+ */
+export const SOURCE_SQL = receivedArrival('source');
+
+/**
+ * Every lead's "Received" arrival as a table, joined for `l` and named `ra` -
+ * for a statement that needs it for every lead: one pass over the arrivals,
+ * in `bucket_arrivals_received_idx`'s order, instead of one look-up per lead.
+ * Admin > Leads' list at 50,000 leads: 11 ms against 21 (B11). Read it with
+ * `JOINED_RECEIVED_SQL` and `JOINED_SOURCE_SQL`, which are `RECEIVED_SQL` and
+ * `SOURCE_SQL` for a lead it is joined to.
+ *
+ * Not for a few leads: a join cannot look up only their arrivals, so the queue's
+ * couple of thousand, a card or a callback read `RECEIVED_SQL`.
+ */
+export const RECEIVED_JOIN = `LEFT JOIN (
+    SELECT DISTINCT ON (a.lead_id) a.lead_id, a.arrived_at, a.source
+    FROM bucket_arrivals a
+    ORDER BY a.lead_id, ${receivedOrder('a')}
+  ) ra ON ra.lead_id = l.id`;
+export const JOINED_RECEIVED_SQL = `COALESCE(ra.arrived_at, l.created_at)`;
+export const JOINED_SOURCE_SQL = `ra.source`;
+
+/**
+ * `RECEIVED_SQL >= at`, for `l`, read from the arrivals since `at` instead of
+ * every lead's: the leads whose "Received" arrival is that recent, and those
+ * with no arrival saved that recently. The queue's and Admin > Leads' window
+ * and Overview's count - with `RECEIVED_SQL` worked out for every lead, the
+ * queue's last 7 days took 31 ms at 50,000 leads instead of 12 (B11).
+ * `bucket_arrivals_arrived_idx` (029) finds the recent arrivals. `at` is a
+ * placeholder or an expression, used twice.
+ */
+export function receivedSinceSql(at: string): string {
+  return `l.id IN (
+    SELECT a.lead_id FROM bucket_arrivals a
+    WHERE a.arrived_at >= ${at}
+      AND a.id = (SELECT b.id FROM bucket_arrivals b WHERE b.lead_id = a.lead_id ORDER BY ${receivedOrder('b')} LIMIT 1)
+    UNION ALL
+    SELECT n.id FROM leads n
+    WHERE n.created_at >= ${at} AND NOT EXISTS (SELECT 1 FROM bucket_arrivals b WHERE b.lead_id = n.id)
+  )`;
+}
 
 /**
  * A lead's newest conversation, as a lateral join for `l` (leads), named `c` -

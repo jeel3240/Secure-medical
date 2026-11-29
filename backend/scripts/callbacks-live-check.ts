@@ -14,7 +14,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/callbacks-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seedConversation, seedLead } from './seed';
+import { seedArrival, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { startOfTodaySql, startOfTomorrowSql } from '../src/db/sql';
 import { createCallback, listCallbacks, updateCallback } from '../src/db/callbacks';
@@ -197,6 +197,14 @@ async function main(): Promise<void> {
     const gone = (await listCallbacks({ agentId: sam, when: 'all' })).callbacks.find((c) => c.leadId === other);
     check('but not a deactivated holder', gone?.holder, null);
     await pool.query(`UPDATE users SET is_active = true WHERE id = $1`, [sam]);
+
+    // The source is the newest arrival that made the person new (B11).
+    const sourceNow = async () => (await listCallbacks({ agentId: sam, when: 'all' })).callbacks.find((c) => c.leadId === other)?.lead.source;
+    check('the source, from its arrival', await sourceNow(), 'API');
+    await seedArrival(pool, other, { result: 'started', at: 'now', source: 'WebInterface', conversation: { status: 'completed', step: 3, score: 100, tier: 'HOT' } });
+    check('back for a new arrival: its source this time', await sourceNow(), 'WebInterface');
+    await seedArrival(pool, other, { result: 'mid_flow', at: 'now', source: 'OnlyRedelivered' });
+    check('not a re-delivery\'s', await sourceNow(), 'WebInterface');
   }
 
   console.log('\nbad input');

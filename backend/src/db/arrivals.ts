@@ -10,10 +10,20 @@ import type { Db } from './flows';
 
 /**
  * What taking a person in did - the check `bucket_arrivals_result_known`.
- * Today's poller writes the first two; the rest come with returning people (B23).
+ * Today's poller writes `started` and `blocked`; the rest come with returning
+ * people (B23).
  */
 export const ARRIVAL_RESULTS = ['started', 'held', 'blocked', 'wrong_number', 'mid_flow'] as const;
 export type ArrivalResult = (typeof ARRIVAL_RESULTS)[number];
+
+/**
+ * The results that make a person new: their "Received" is the newest arrival
+ * with one of these (`RECEIVED_SQL`, B11). A re-delivery to someone mid-flow, a
+ * blocked number or a wrong number records the delivery; it does not make the
+ * person new. Written out in `bucket_arrivals_received_idx` (migration 029) as
+ * well: a change here needs a migration that rebuilds that index.
+ */
+export const MAKES_NEW: readonly ArrivalResult[] = ['started', 'held'];
 
 export interface Arrival {
   leadId: number;

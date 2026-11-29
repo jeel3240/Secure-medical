@@ -249,7 +249,8 @@ use the same helper.
 
 Then it stops and logs `opener.gave_up` once. If attempt 1 never happened at
 all - no failed row - the first retry is a minute after the lead arrived. A lead
-more than **24 hours** old is never sent a first question by the retry (`tooOld`
+more than **24 hours** old - from its "Received" (`QUEUE.md`, "When a lead was
+received") - is never sent a first question by the retry (`tooOld`
 in its stats); the full schedule ends about nine hours after the first failure,
 so the cap only catches a lead that was never retried. EZ Texting being down is
 usually minutes, and a first question an hour late is still worth sending - but
@@ -285,7 +286,8 @@ or may have, not blocked - and on top:
 - **only leads the retry has given up on** - attempts used up, or past its day
   (`retryGaveUp`). A lead the retry may still send to is the retry's, so the two
   never text the same lead;
-- **only leads that arrived in the window given** (`--from`, `--to`);
+- **only leads that arrived in the window given** (`--from`, `--to`), by their
+  "Received" - the same rule as the retry's, no copy of its own since B11;
 - **only leads nobody has worked**: not picked up, and no call, outcome,
   callback, note or text of an agent's. Days later, a lead a person has dealt
   with must not get an automated first question.
@@ -419,6 +421,7 @@ in `ENVIRONMENT.md`.
 
 ## History
 
+- 2026-11-28 · The retry's 24 hours and the resend's window count from "Received", the newest arrival that made the person new; the resend's own copy of the old rule, `ARRIVED_AT`, is gone · B11
 - 2026-11-28 · Each new lead's arrival is written in its transaction - `started`, or `blocked` for a suppressed one (rule 9) · the first record of which bucket a person was taken into · B09
 - 2026-11-28 · A new lead starts in its bucket's flow - the one bucket's, looked up once a poll (`onlyBucket`); with a second bucket the poll stops before reading anything (rule 8), until each arrival has a bucket of its own · B08
 - 2026-11-28 · Decisions: the quiet-poll row says what it records - it had read "A quiet poll still writes the checkpoint, so its time says the worker polled - since B06 the `ezt_last_read_at` row says it"; since B06 the record is `ezt_last_read_at` ("A cycle") · review of B01-B06
