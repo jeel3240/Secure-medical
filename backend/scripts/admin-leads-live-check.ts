@@ -344,6 +344,36 @@ async function main(): Promise<void> {
     check('the tab counts count the same leads the window lists', [tabs.counts.all, tabs.total], [tabs.leads.length, tabs.leads.length]);
   }
 
+  // The Call column follows the newest conversation (B16): the robot's call
+  // placed for it, not the lead's newest call whatever its conversation.
+  console.log('\nthe call column, per conversation (B16)');
+  {
+    // Called in the first conversation - a voicemail left - and back for a
+    // second, not called yet.
+    const back = await robotCall('BackUncalled', { result: 'voicemail_left' });
+    await pool.query(`UPDATE conversations SET status = 'expired' WHERE lead_id = $1`, [back]);
+    await seedArrival(pool, back, { result: 'started', at: 'now', source: 'API', conversation: { start: 'open' } });
+    // Not called in the first, which expired; called in the second.
+    const { leadId: later } = await seedLead(pool, {
+      phone: '+15550000781', firstName: 'CalledLater', source: 'API', received: { ago: '3 days' },
+      conversation: { status: 'expired', step: 10 },
+    });
+    await seedArrival(pool, later, { result: 'started', at: 'now', source: 'API', conversation: { start: 'open' } });
+    const laterCall = await startRobotCall(later);
+    if (!laterCall.ok) throw new Error(`the robot's call was refused: ${laterCall.reason}`);
+    await pool.query(`UPDATE calls SET script_result = 'not_interested', outcome = 'answered' WHERE id = $1`, [laterCall.callId]);
+
+    const rows = (await listAdminLeads({ pageSize: 200 })).leads;
+    const callOf = (id: number) => rows.find((l) => l.id === id)?.call;
+    check('a new conversation not called yet: nothing - the first\'s voicemail is not its call', callOf(back), null);
+    check('called in the newest conversation: its call', callOf(later), 'not_interested');
+    const filtered = async (call: 'none' | 'voicemail_left' | 'not_interested') =>
+      (await listAdminLeads({ call, pageSize: 200 })).leads.map((l) => l.id);
+    check('the filter follows it: Not called takes the new conversation', (await filtered('none')).includes(back), true);
+    check('and a voicemail left in the first does not', (await filtered('voicemail_left')).includes(back), false);
+    check('called in the newest: under its result', (await filtered('not_interested')).includes(later), true);
+  }
+
   console.log(verdict());
   await pool.end();
   process.exit(failureCount() === 0 ? 0 : 1);

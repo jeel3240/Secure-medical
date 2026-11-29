@@ -104,7 +104,7 @@ const SQL = `
     c.id   AS conversation_id,
     c.status, c.step, c.score, c.tier, c.end_outcome,
     c.expires_at, c.agent_took_over_at,
-    ${phoneStoppedQuestionsAtSql('c', 'l.id')} AS phone_took_over_at,
+    ${phoneStoppedQuestionsAtSql('c')} AS phone_took_over_at,
     f.key AS flow_key, f.responded_points, f.completed_points,
     cq.key AS question_key, cq.heading AS question_heading,
     -- What they answered, as it was saved - docs/FLOWS.md.
@@ -127,7 +127,7 @@ const SQL = `
     ac.agent_name AS ai_callback_agent
   FROM leads l
   LEFT JOIN ${newestConversation(
-    `c.id, c.status, c.step, c.flow_id, c.current_question_id, c.end_outcome,
+    `c.id, c.lead_id, c.status, c.step, c.flow_id, c.current_question_id, c.end_outcome,
            c.score, c.tier, c.expires_at, c.agent_took_over_at, c.created_at`
   )}
   LEFT JOIN flows f ON f.id = c.flow_id

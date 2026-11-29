@@ -79,6 +79,11 @@ function robotCallText(detail: Record<string, unknown>, author: string | null): 
  */
 export function callText(detail: Record<string, unknown>, author: string | null = null): string {
   const { outcome } = detail;
+  // A robot call names its bucket once the person has been in more than one -
+  // the server sends `bucket` only then, as on the markers (TIMELINE.md, B16).
+  if (detail.direction === 'automated' && typeof detail.bucket === 'string' && detail.bucket) {
+    return `${callText({ ...detail, bucket: null }, author)} · ${detail.bucket}`;
+  }
   // A lead calling us. Missed says it all; an answered one has a length.
   if (detail.direction === 'inbound') {
     if (typeof outcome !== 'string') return 'Incoming call · ringing';

@@ -22,7 +22,7 @@ import { createCallback, updateCallback } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
 import { addNote } from '../src/db/notes';
 import { getTimeline } from '../src/db/timeline';
-import { failAutomatedCall, keepAnswer, linkAutomatedCall, takeTransfer } from '../src/db/auto-calls';
+import { failAutomatedCall, keepAnswer, linkAutomatedCall, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
 import { endAiCall, saveTurn, startAiCall } from '../src/ai/relay-store';
 import { replyAs } from './live-flow';
 
@@ -387,7 +387,7 @@ async function main(): Promise<void> {
   console.log('\narrivals, and every conversation\'s markers (B12)');
   {
     const lead = await makeLead('+15550000501', '3 days');
-    await seedConversation(pool, lead, { status: 'expired', step: 1, score: 30, tier: 'LOW', startedAt: { ago: '3 days' }, expiresAt: { ago: '1 day' } });
+    const { conversationId: antibiotics } = await seedConversation(pool, lead, { status: 'expired', step: 1, score: 30, tier: 'LOW', startedAt: { ago: '3 days' }, expiresAt: { ago: '1 day' } });
     const reply = (ago: string, body: string) =>
       pool.query(
         `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at)
@@ -451,6 +451,19 @@ async function main(): Promise<void> {
     );
     const first = (await getTimeline(single))!.slice(0, 2).map((e) => e.detail.event ?? e.kind);
     check('an arrival and the opener at one instant: the arrival first', first, ['arrived', 'sms']);
+
+    // A robot call names its bucket - its own conversation's, not the newest's -
+    // once the person has been in two, as the markers do (B16).
+    const robotCallOf = async (leadId: number) => (await getTimeline(leadId))!.find((e) => e.kind === 'call' && e.detail.direction === 'automated');
+    const firstBucketsCall = await startAutomatedCall({ leadId: lead, conversationId: antibiotics!, mayRing: () => true });
+    if (!firstBucketsCall.ok) throw new Error(`the robot's call was refused: ${firstBucketsCall.reason}`);
+    check('a robot call placed for the first bucket names it, though a second has begun since', (await robotCallOf(lead))?.detail.bucket, 'Antibiotics');
+    const singleCall = await startRobotCall(single);
+    if (!singleCall.ok) throw new Error(`the robot's call was refused: ${singleCall.reason}`);
+    check('in one bucket, it names none', (await robotCallOf(single))?.detail.bucket, null);
+    await pool.query(`INSERT INTO calls (lead_id, agent_id, direction, outcome, started_at) VALUES ($1, $2, 'outbound', 'answered', now())`, [lead, maya]);
+    const agentsCall = (await getTimeline(lead))!.filter((e) => e.kind === 'call' && e.detail.direction === 'outbound');
+    check('nor does an agent\'s call name one - a call to a person is about the person', [agentsCall.length, agentsCall.some((e) => 'bucket' in e.detail)], [1, false]);
   }
 
   console.log(verdict());

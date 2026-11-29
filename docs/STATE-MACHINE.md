@@ -345,6 +345,15 @@ nothing is sent. The score so far stands.
   stops nothing, as silence on the script stops nothing.
 - **Only a call since this conversation began.** A call to an earlier one stops
   nothing in a new one.
+- **The robot's call is its conversation's** (B16): an answer on it, or words to
+  Seri, count only for the conversation the call was placed for
+  (`calls.conversation_id`, B15). The first bucket's call, answered late once a
+  second bucket's conversation has begun, stops nothing in the second. **A lead
+  ringing us is the person's**: it stops whichever conversation is running, since
+  it is them on the phone, whatever the bucket.
+- **A stop said on the call is the person's too**: it blocks the number and ends
+  every open conversation of theirs (`saveOutcome`, `db/auto-calls.ts`), as a STOP
+  text does.
 - **Not a call where nothing was understood** - silence, or an unclear answer
   and no choice: the lead has told us nothing, and the questions go on. A stop
   said on the call ends the conversation itself (`suppressed`).
@@ -526,7 +535,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 | Every path through the antibiotics flow with its texts, score and tier; No on question 1 to the offers question, none of its endings earning the completion award; one unclear reply - the clarification, a second - `review`, the count reset by a valid answer; STOP on any question, and after `completed`; any reply after the flow ended, after an agent's text (2b) or a phone call (2d) - nothing sent, flagged, STOP still blocking; `responded` once; a five-question flow defined in the test, and rows that lead nowhere or backwards | `backend/src/core/state-machine.test.ts` |
 | Word answers ("yes", "nope", "agent", "learn more") and near-miss numbers ("1.", "Option 2", "#3") counted; a number the question lacks ("3" on question 1), a sentence holding a valid word, `1 no`, over 80 characters - unclear | `backend/src/core/answers.test.ts` |
 | The webhook wiring: the flow advancing, flagging for a person, the lock, the send after the commit, the reply window, a reply before our text (2c) | `backend/src/api/__tests__/webhooks.test.ts` |
-| 2b and 2d through the real reply path: no question, score or clarification after an agent's text, none recorded for a failed or refused one; answered the robot, then "thanks" and "1"; nothing understood, then "1" answered; rang us, then a text; a call before a new conversation; a finished lead who rang; talked to Seri, then "thanks"; a key pressed to her; she spoke and the lead said nothing; her call taken by the voicemail message | `backend/scripts/agent-sms-live-check.ts` |
+| 2b and 2d through the real reply path: no question, score or clarification after an agent's text, none recorded for a failed or refused one; answered the robot, then "thanks" and "1"; nothing understood, then "1" answered; rang us, then a text; a call before a new conversation; a finished lead who rang; talked to Seri, then "thanks"; a key pressed to her; she spoke and the lead said nothing; her call taken by the voicemail message; the first conversation's call answered, and talked on to Seri, after a second began - the second's questions go on - and the lead ringing us then stopping them (B16) | `backend/scripts/agent-sms-live-check.ts` |
 | 2d through the webhook, with the link text | `backend/scripts/end-to-end.ts` |
 | A saved answer keeping its label and points when a choice is renamed and re-scored | `backend/scripts/lead-detail-live-check.ts` |
 | The sweep's statement - only `open`, overdue, no `expires_at` falling back to `created_at` - the database mocked | `backend/src/worker/expiry.test.ts` |
@@ -568,6 +577,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-11-29 · Rule 2d per conversation: the robot's answers and Seri's turns count only for the conversation the call was placed for; a lead ringing us, and a stop said on a call, stay the person's · until then a late answer on the first bucket's call would have stopped the second's questions · B16
 - 2026-11-29 · "When the opener is sent": the retry's 24 hours from the person's arrival for that conversation - a person back for a second bucket is retried as a new lead is · B14
 - 2026-11-27 · Rewritten to the area template: the rules under Rules with their
   numbers, the decisions in a table, test counts dropped; the antibiotics flow

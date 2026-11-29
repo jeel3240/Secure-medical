@@ -87,7 +87,7 @@ below, is a suggested path through it.
 | | **C. Rules per conversation - one bucket still** | | | |
 | B14 | [First-question retry and resend per conversation](B14-opener-retry-per-conversation.md) | B11 | S | Done 2026-11-29 - the retry and the resend read the open conversation, proved against a person back for a second bucket |
 | B15 | [Calls know their conversation](B15-calls-know-their-conversation.md) | B03, B07 | S | Done 2026-11-29 - each robot call names its conversation (030) |
-| B16 | [Readers per conversation](B16-readers-per-conversation.md) | B15 | S | To do |
+| B16 | [Readers per conversation](B16-readers-per-conversation.md) | B15 | S | Done 2026-11-29 - rule 2d, the Call column and the timeline per conversation |
 | B17 | [The dialler per conversation](B17-dialler-per-conversation.md) | B15 | M | To do |
 | B18 | [The script per call](B18-script-per-call.md) | B08, B15 | M | To do |
 | B19 | [Closed and "worked" per conversation](B19-closed-and-worked-per-conversation.md) | B04 | S | To do |

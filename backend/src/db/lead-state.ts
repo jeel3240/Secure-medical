@@ -279,6 +279,10 @@ function nobodyGotBackSince(call: string): string {
  * that call was made, or null - what the queue sorts on, the longest waiting
  * first. One automated call per lead (`calls_one_automated_per_lead`); the
  * LIMIT keeps it one value should a second try ever be allowed.
+ *
+ * **The lead's, whatever the conversation** (B16): the call back is owed to
+ * the person who said yes, so a missed "yes" on the first bucket's call still
+ * stands once a second bucket's conversation has begun.
  */
 const MISSED_YES_CALL = `yc.direction = 'automated' AND yc.script_result = 'transfer_missed'
     AND ${nobodyGotBackSince('yc')}`;
@@ -418,20 +422,25 @@ export const WORKED_SQL = `(
  * call - unless the voicemail message took that call over (T18, A18), when
  * what she heard was a machine's greeting, not the lead.
  *
- * `leadId` and `since` are SQL for the lead's id and the conversation's
- * `created_at`, so a call to an earlier conversation never stops a later one.
+ * For conversation `c` - its `id`, `lead_id` and `created_at` - an alias or
+ * the table's name. **Per conversation** (B16): the robot's answers and Seri's
+ * turns count only on the calls placed for it (`calls.conversation_id`, B15),
+ * so a late answer on the first bucket's call never stops the second's
+ * questions. **A lead ringing us stays the lead's**, from when `c` began: it is
+ * the person on the phone, whatever the bucket - and a call to an earlier
+ * conversation never stops a later one.
  */
-export function phoneTookOverAtSql(leadId: string, since: string): string {
+export function phoneTookOverAtSql(c: string): string {
   return `(
     SELECT min(pt.at) FROM (
-      SELECT ca.created_at AS at FROM call_answers ca
-      WHERE ca.lead_id = ${leadId} AND ca.result = 'choice' AND ca.created_at > ${since}
+      SELECT ca.created_at AS at FROM call_answers ca JOIN calls ac ON ac.id = ca.call_id
+      WHERE ca.lead_id = ${c}.lead_id AND ac.conversation_id = ${c}.id AND ca.result = 'choice' AND ca.created_at > ${c}.created_at
       UNION ALL
       SELECT ic.created_at FROM calls ic
-      WHERE ic.lead_id = ${leadId} AND ic.direction = 'inbound' AND ic.created_at > ${since}
+      WHERE ic.lead_id = ${c}.lead_id AND ic.direction = 'inbound' AND ic.created_at > ${c}.created_at
       UNION ALL
       SELECT st.created_at FROM call_ai_turns st JOIN calls sc ON sc.id = st.call_id
-      WHERE sc.lead_id = ${leadId} AND st.who = 'lead' AND st.created_at > ${since}
+      WHERE sc.conversation_id = ${c}.id AND st.who = 'lead' AND st.created_at > ${c}.created_at
         AND NOT COALESCE(sc.script_result = 'voicemail_left' OR (sc.script_result = 'unanswered' AND sc.answered_by = 'fax'), false)
     ) pt
   )`;
@@ -444,7 +453,7 @@ export function phoneTookOverAtSql(leadId: string, since: string): string {
  * stopped got there before any such call: none can get there after one, since
  * the replies that would take it there are no longer read.
  */
-export function phoneStoppedQuestionsAtSql(c: string, leadId: string): string {
-  const at = phoneTookOverAtSql(leadId, `${c}.created_at`);
+export function phoneStoppedQuestionsAtSql(c: string): string {
+  const at = phoneTookOverAtSql(c);
   return `(CASE WHEN ${c}.status = 'open' OR (${c}.status = 'expired' AND ${at} < ${c}.expires_at) THEN ${at} END)`;
 }

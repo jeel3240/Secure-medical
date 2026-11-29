@@ -240,8 +240,12 @@ command:
    dialler takes it from `stillDue`, asked just before the call, so it is the one
    due then; the dev command takes the lead's newest. The database holds the rest:
    the lead's own conversation, never another's; one automated call per
-   conversation, beside one per lead (`SCHEMA.md`, `calls`). Nothing reads it yet -
-   the script, the dialler's rules and what stops the texts move to it in B16-B18.
+   conversation, beside one per lead (`SCHEMA.md`, `calls`). Read for what the
+   call stops - an answer on it stops only its conversation's questions
+   (`STATE-MACHINE.md` rule 2d) - for Admin > Leads' Call column and for the
+   bucket the timeline names (B16); the dialler's rules and the script move to it
+   in B17 and B18. A stop said on the call, and a missed "yes", stay the
+   person's, whatever the conversation.
 2. **Then Twilio, once** - `integrations/twilio-calls.ts`, the only file that rings a
    phone through Twilio's API. Ten seconds, and the library's own retry off: a
    request Twilio has not answered is given up, never repeated, since it may have
@@ -457,6 +461,7 @@ the hold line in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-11-29 · What a robot call did is read against its own conversation: its answers stop only that conversation's questions, Admin > Leads' Call column is the newest conversation's call, and the timeline names its bucket. A stop said on it and a missed "yes" stay the person's · B16
 - 2026-11-29 · Each robot call names the conversation it is for: `leadsToCall` and `stillDue` return it with the lead, `startAutomatedCall` writes it (migration 030). Built differently: a trigger gives a call the old code writes without one its lead's newest, so the old code still runs while 030 deploys; the foreign key is on the conversation and the lead together · B15
 - 2026-11-27 · Rewritten to the area template and split by topic: the script and
   voicemail to `AUTO-CALL-SCRIPT.md`; who is free, the transfer, the hold line and a

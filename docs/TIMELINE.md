@@ -23,7 +23,7 @@ what happened; the screen decides the icons and wording, as it does for queue ta
 | Source | Entry `kind` | What it carries |
 |---|---|---|
 | `messages` | `inbound` - a reply; `sms` - one of ours (`sent_by` null); `agent_sms` - an agent's own text | The body; for ours and an agent's, `deliveryStatus`; for a reply recorded as an answer, `answer` - the choice's label |
-| `calls` | `call` | `outcome`, `durationSec`, `direction`, `agentId`; on the robot's call `scriptResult` and `answers`; on a call Seri took `seri`; a recorded call's `transcript` |
+| `calls` | `call` | `outcome`, `durationSec`, `direction`, `agentId`; on the robot's call `scriptResult`, `answers` and `bucket`; on a call Seri took `seri`; a recorded call's `transcript` |
 | `notes` | `note` | The body |
 | `callbacks` | `callback` | `scheduledAt`, `doneAt`, `reason`; on one Seri booked, her `note` |
 | `dispositions` | `disposition` | The value, and on a Closed asked why, its `reason` - worded "Disposition: Closed · Sold" (`outcomeLabel`, `AGENT-WORKSPACE.md`, "Dispositions") |
@@ -51,7 +51,7 @@ time that actually exists:
 | `lead_received` | Only for a lead with no arrival - one the old code took in while 028 was deploying, or one a script made: its "Received", which for it is when its row was made (`QUEUE.md`, "When a lead was received") | "Lead received" |
 | `scored` | `completed_at` once the flow has finished; before that, the last inbound reply before the next conversation began - the one that earned the points so far. Only with a score above 0 and a tier | "Scored 60 · HOT · completed" |
 | `agent_took_over` | `agent_took_over_at` (`STATE-MACHINE.md` rule 2b) | "Agent took over - automated questions stopped" |
-| `phone_took_over` | The lead's first answer on the robot's call - or first words to Seri on a call she took, unless the voicemail message took it - or call to us, since the conversation began; only while the questions were still running, and not when an agent's text came first (`STATE-MACHINE.md` rule 2d) | "Phone call - automated questions stopped" |
+| `phone_took_over` | The lead's first answer on the robot's call placed for that conversation - or first words to Seri on such a call, unless the voicemail message took it - or call to us, since the conversation began (B16); only while the questions were still running, and not when an agent's text came first (`STATE-MACHINE.md` rule 2d) | "Phone call - automated questions stopped" |
 | `conversation_expired` | `expires_at`, only when the status is `expired` | "Conversation expired" |
 
 **A marker names its bucket once the person has been in more than one.** Each
@@ -123,6 +123,12 @@ Leads' Call column:
 | `unanswered` | Automated call · no answer - or busy, or failed: Twilio's word for why |
 | `callback_booked` | Automated call · callback booked - Seri's alone |
 | none yet | Automated call · in progress - worded as its own, never as an agent's |
+
+**It names its bucket** - its own conversation's, the one it was placed for - once
+the person has been in more than one, at the end of the line, as the markers do:
+"Automated call · not interested · Weight loss" (`bucket`, B16). With one bucket
+`bucket` is null and the line reads as above. A person's call - an agent's, or the
+lead ringing us - names none: it is about the person, not one bucket.
 
 Under the line, closed until opened like a transcript, **Answers**:
 `Q1 · "yeah sure" → Yes`, `Q2, asked again · pressed 2 → No`, `Q1 · "what is
@@ -244,9 +250,9 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 
 | What | Where |
 |---|---|
-| The merge, the order and the system events against a real database; a reply carrying the answer it was recorded as, when an earlier answer was typed as a word; the robot's call with its result and answers; Seri's conversation on a call she took, and how her part ended; a person in two buckets - both arrivals with their sources, both scores, the first one's expiry in time order and each named, the first score kept at its own reply, a held arrival naming where they were active; in one bucket no marker named; a lead with no arrival placed when its row was made; an arrival before the opener at one instant (B12) | `scripts/timeline-live-check.ts` |
+| The merge, the order and the system events against a real database; a reply carrying the answer it was recorded as, when an earlier answer was typed as a word; the robot's call with its result and answers; Seri's conversation on a call she took, and how her part ended; a person in two buckets - both arrivals with their sources, both scores, the first one's expiry in time order and each named, the first score kept at its own reply, a held arrival naming where they were active; in one bucket no marker named; a lead with no arrival placed when its row was made; an arrival before the opener at one instant (B12); a robot call naming its own conversation's bucket, though a later one has begun, none in one bucket, and an agent's call none (B16) | `scripts/timeline-live-check.ts` |
 | The route: 404 for no such lead | `api/__tests__/timeline.test.ts` |
-| The words, "Delivery failed" on a refused text - ours or an agent's - included; each arrival's, and a marker's bucket only when the server sends one | `components/Timeline.test.tsx`, `pages/workspace/Conversation.test.ts` |
+| The words, "Delivery failed" on a refused text - ours or an agent's - included; each arrival's, and a marker's bucket only when the server sends one; a robot call's bucket at the end of its line, never on a person's call (B16) | `components/Timeline.test.tsx`, `pages/workspace/Conversation.test.ts` |
 | The summary sidebar | `pages/LeadTimelinePage.test.ts` |
 | A call's transcript: closed until asked for, speakers joined, nothing for an unrecorded call | `components/CallTranscript.test.tsx` |
 | The robot call's answers in words - said, pressed, asked again, not understood, stop, nothing said - and the fold | `components/CallAnswers.test.tsx` |
@@ -272,6 +278,7 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 
 ## History
 
+- 2026-11-29 · A robot call names its bucket - its conversation's - once the person has been in more than one; "Phone call - automated questions stopped" counts only the calls placed for that conversation, and a lead ringing us · B16
 - 2026-11-28 · Each arrival is an event - "Arrived in Antibiotics · API", and what came of it when it started nothing - in place of "Lead received", kept only for a lead with no arrival; every conversation's scored, taken-over and expired markers, not only the newest's, each naming its bucket once the person has been in more than one. A score not yet finished stands at the last reply before the next conversation began. Until then a second bucket would have hidden the first one's score and expiry · B12
 - 2026-11-28 · "Lead received" is placed at "Received", the newest arrival that made the person new, with that arrival's source - not `ezt_added_at` and `leads.source` · B11
 - 2026-11-28 · An outcome carries why the lead was closed, on the timeline and in the sidebar's dispositions - built by B04, whose commit left this doc as it was · B04, review of B01-B06

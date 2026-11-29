@@ -348,6 +348,11 @@ async function inCallLock<T>(
  * The script's end, saved only if the call has none yet - never overwritten -
  * and on a stop, the number blocked and the lead's open text conversation
  * ended, as `keepAnswer` describes. True when the result was saved now.
+ *
+ * **A stop is the person's, whatever the conversation** (B16): the call was
+ * placed for one conversation (`calls.conversation_id`), but "stop calling me"
+ * blocks the number and ends every open conversation of the lead's, whichever
+ * bucket it is in - as a STOP text does.
  */
 async function saveOutcome(
   client: PoolClient,
