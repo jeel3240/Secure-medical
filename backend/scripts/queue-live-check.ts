@@ -17,7 +17,7 @@
  * `scripts/live-checks.sh queue`.
  */
 import { check, failureCount, verdict } from './check';
-import { seedLead, type ConversationRow } from './seed';
+import { seedArrival, seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { ANTIBIOTICS_FLOW, startFlow } from './live-flow';
 import { listQueue } from '../src/db/queue';
@@ -428,6 +428,47 @@ async function main() {
   check('a missed "yes" and a due call back of Seri\'s still come first',
     [at(rows, yesB01) < at(rows, newEightyFive), at(rows, seriLead) >= 0 && at(rows, seriLead) < at(rows, newEightyFive)], [true, true]);
   check('two identical rows: the higher id first, so they never swap', at(rows, twinB) + 1, at(rows, twinA));
+
+  // "Received" is the newest arrival that made the person new - B11, decision 3
+  // (BUCKETS.md). Someone who comes back counts as new that day; a re-delivery
+  // to someone mid-flow does not; a lead the old poller took in while 028 was
+  // deploying has no arrival, and reads when we saved it.
+  console.log('\n"Received" and "Source" from the newest arrival (B11)');
+  const minutesAgo = async (iso: string | null) =>
+    Math.round(((await pool.query(`SELECT now() AS t`)).rows[0].t.getTime() - Date.parse(iso!)) / 60_000);
+  const back = await tiered('+15550000411', 'Back', 90 * 1440, 60, 'WARM');
+  await seedArrival(pool, back, {
+    result: 'started', at: { ago: '3 minutes' }, source: 'WebInterface',
+    conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 60, tier: 'WARM' },
+  });
+  const redelivered = await tiered('+15550000412', 'Redelivered', 3 * 1440, 60, 'WARM');
+  await seedArrival(pool, redelivered, { result: 'mid_flow', at: { ago: '1 minute' }, source: 'WebInterface' });
+  const { leadId: gap } = await seedLead(pool, {
+    phone: '+15550000413', firstName: 'Gap', source: 'CORE-G-27', received: { ago: '2 days' },
+    conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 60, tier: 'WARM' }, arrival: false,
+  });
+  // The old column says otherwise, so the check shows which one is read.
+  await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
+  rows = await queueNow();
+  const rowOf = (id: number) => rows.find((l) => l.id === id)!;
+  check('back for a new arrival: received three minutes ago, from its source this time',
+    [await minutesAgo(rowOf(back).receivedAt), rowOf(back).source], [3, 'WebInterface']);
+  check('and sorted as new: above a WARM lead from ten hours ago', at(rows, back) < at(rows, twinB), true);
+  check('re-delivered mid-flow: still received three days ago, from its first source',
+    [await minutesAgo(rowOf(redelivered).receivedAt), rowOf(redelivered).source], [3 * 1440, 'CORE-G-27']);
+  check('and sorted as three days old: below the WARM lead from ten hours ago', at(rows, redelivered) > at(rows, twinA), true);
+  check('no arrival: received when its row was made, with no source',
+    [await minutesAgo(rowOf(gap).receivedAt), rowOf(gap).source], [2 * 1440, null]);
+
+  const ids = async (query: { source?: string[]; since?: Date }) => (await listQueue({ limit: 200, ...query })).leads.map((l) => l.id);
+  const ours11 = (list: number[]) => [back, redelivered, gap].filter((id) => list.includes(id));
+  check('the source filter reads the newest arrival: WebInterface', ours11(await ids({ source: ['WebInterface'] })), [back]);
+  check('the source filter: its first source still finds the re-delivered one', ours11(await ids({ source: ['CORE-G-27'] })), [redelivered]);
+  check('the dropdown offers the new source', (await listQueue()).sources.includes('WebInterface'), true);
+  const daysAgo = async (days: number) => (await pool.query(`SELECT now() - make_interval(days => $1) - interval '1 hour' AS t`, [days])).rows[0].t;
+  check('the last day: only the one back, not the re-delivery a minute ago', ours11(await ids({ since: await daysAgo(0) })), [back]);
+  check('the last two days and an hour: the one with no arrival too', ours11(await ids({ since: await daysAgo(2) })), [back, gap]);
+  check('the last three days and an hour: all three', ours11(await ids({ since: await daysAgo(3) })), [back, redelivered, gap]);
 
   console.log(verdict());
   await pool.end();

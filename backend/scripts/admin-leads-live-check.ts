@@ -11,10 +11,10 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/admin-leads-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seedLead } from './seed';
+import { seedArrival, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { startFlow } from './live-flow';
-import { lastPollAt, listAdminLeads } from '../src/db/leads';
+import { lastPollAt, listAdminLeads, listLeadSources } from '../src/db/leads';
 import { startAutomatedCall } from '../src/db/auto-calls';
 import { bookAiCallback } from '../src/db/callbacks';
 
@@ -293,6 +293,56 @@ async function main(): Promise<void> {
   await setting('ezt_last_read_at', 3);
   check('once EZ Texting has been read: that time, not the checkpoint\'s', await minutesAgo(), 3);
   check('and the poll interval beside it', (await lastPollAt()).intervalSeconds, 30);
+
+  // "Received" and "Source" are the newest arrival that made the person new -
+  // B11, decision 3 (BUCKETS.md) - or, with none, the newest of the rest.
+  console.log('\n"Received" and "Source" from the newest arrival (B11)');
+  {
+    const completed = { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 90, tier: 'HOT' } as const;
+    const seeded = async (phone: string, firstName: string, source: string, ago: string, conversation: Parameters<typeof seedLead>[1]['conversation'], arrival?: false) =>
+      (await seedLead(pool, { phone, firstName, source, received: { ago }, conversation, arrival })).leadId;
+    const yesterday = await seeded('+15550000701', 'Yesterday', 'API', '1 day', completed);
+    const back = await seeded('+15550000702', 'Back', 'OldSource', '90 days', completed);
+    await seedArrival(pool, back, { result: 'started', at: { ago: '3 minutes' }, source: 'WebInterface', conversation: completed });
+    const redelivered = await seeded('+15550000703', 'Redelivered', 'API', '3 days', completed);
+    await seedArrival(pool, redelivered, { result: 'mid_flow', at: { ago: '1 minute' }, source: 'OnlyRedelivered' });
+    const gap = await seeded('+15550000704', 'Gap', 'API', '2 days', completed, false);
+    const blocked = await seeded('+15550000705', 'Blocked', 'Opted', '4 days', { start: 'suppressed' });
+    // The lead row says otherwise, so the checks show the arrival is what is read.
+    await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
+    await pool.query(`UPDATE leads SET created_at = now() - interval '1 day' WHERE id = $1`, [blocked]);
+
+    const dbNow: Date = (await pool.query(`SELECT now() AS t`)).rows[0].t;
+    const all = (await listAdminLeads({ pageSize: 200 })).leads;
+    const shown = (id: number) => {
+      const r = all.find((l) => l.id === id)!;
+      return [Math.round((dbNow.getTime() - Date.parse(r.receivedAt!)) / 60_000), r.source];
+    };
+    const place = (id: number) => all.findIndex((l) => l.id === id);
+    check('back for a new arrival: received three minutes ago, from its source this time', shown(back), [3, 'WebInterface']);
+    check('and listed as new: above yesterday\'s lead', place(back) < place(yesterday), true);
+    check('re-delivered mid-flow: still three days ago, from its first source', shown(redelivered), [3 * 1440, 'API']);
+    check('and listed as three days old: below yesterday\'s lead', place(redelivered) > place(yesterday), true);
+    check('no arrival: when its row was made, with no source', shown(gap), [2 * 1440, null]);
+    check('blocked when it arrived: that arrival\'s date and source', shown(blocked), [4 * 1440, 'Opted']);
+    check('the whole list newest first', all.every((l, i) => i === 0 || Date.parse(all[i - 1].receivedAt!) >= Date.parse(l.receivedAt!)), true);
+
+    const ours = [yesterday, back, redelivered, gap, blocked];
+    const ids = async (query: { source?: string[]; since?: Date }) =>
+      (await listAdminLeads({ pageSize: 200, ...query })).leads.map((l) => l.id).filter((id) => ours.includes(id));
+    check('the source filter reads the newest arrival', await ids({ source: ['WebInterface'] }), [back]);
+    check('a source only an older arrival had finds nobody', await ids({ source: ['OldSource'] }), []);
+    check('nor does one only a re-delivery had', await ids({ source: ['OnlyRedelivered'] }), []);
+    const sources = await listLeadSources();
+    check('the dropdown: each source a lead shows, and none it does not',
+      [sources.includes('WebInterface'), sources.includes('Opted'), sources.includes('OldSource'), sources.includes('OnlyRedelivered')],
+      [true, true, false, false]);
+    const since = async (sql: string) => (await pool.query(`SELECT now() - interval '${sql}' AS t`)).rows[0].t;
+    check('since a day and an hour ago: yesterday\'s and the one back', await ids({ since: await since('25 hours') }), [back, yesterday]);
+    check('since four days and an hour: all five', await ids({ since: await since('97 hours') }), [back, yesterday, gap, redelivered, blocked]);
+    const tabs = await listAdminLeads({ since: await since('25 hours') });
+    check('the tab counts count the same leads the window lists', [tabs.counts.all, tabs.total], [tabs.leads.length, tabs.leads.length]);
+  }
 
   console.log(verdict());
   await pool.end();

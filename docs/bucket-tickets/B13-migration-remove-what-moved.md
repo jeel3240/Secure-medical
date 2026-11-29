@@ -34,7 +34,9 @@ createdAt would go with the columns.
 - `flows.ezt_group` is NULL on every row.
 
 Any code still writing them goes in this ticket: `grep` for each column in `src` and
-`scripts` must find nothing but migrations.
+`scripts` must find nothing but migrations. Among them, found by B11: the checks that
+set `ezt_added_at` to show it is no longer read - queue, Admin > Leads, the lead card,
+Overview and `received-live-check` - lose those lines.
 
 ## Done when
 

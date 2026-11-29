@@ -175,7 +175,7 @@ new bucket's group holds only people the app has never taken in.
 | The first text | The bucket's own first question |
 | Replies | The conversation stays on its bucket's questions to the end |
 | Score and tier | The bucket's own points, on the one shared scale: its best answers reach 100 (`FLOWS.md`: no lead may pass 100), and HOT, WARM and LOW mean the same in every bucket |
-| The queue and Admin > Leads | One list for everyone, with a Bucket column and a Bucket filter. A person's "Received" date is their newest arrival, so someone who comes back for a new bucket counts as new today; on Admin > Leads a held person counts under Needs review |
+| The queue and Admin > Leads | One list for everyone, with a Bucket column and a Bucket filter. A person's "Received" date is their newest arrival, so someone who comes back for a new bucket counts as new today - built by B11 (`QUEUE.md`, "When a lead was received"); on Admin > Leads a held person counts under Needs review |
 | Automated calls | Seri, with the bucket's pack and call lines; switched on or off per bucket. A bucket with no robot script places no call while Seri is off; while OpenAI is down the dialler waits, as it does today; if Seri fails during a call she says one goodbye line and the lead goes to the agents (B51). Antibiotics' robot script still takes its calls when Seri is off or fails. "Worked" means worked since this bucket's conversation began, so a new bucket counts as a new lead and gets its own call |
 | Missed-call text | The bucket's own wording |
 | Seri | The bucket's knowledge pack; switched on or off per bucket |
@@ -274,8 +274,9 @@ still skipped with no trace until B23. What each `result` means:
 
 One arrival without `moved_at` per person and bucket (a unique index): a move that
 failed is retried on the next read, never a second arrival and never a second text.
-The first arrival is what `leads.source` and `ezt_added_at` hold today - 028 wrote
-one per existing lead from them; `group_id` and `group_name` are the bucket's group
+The first arrival is what `leads.source` and `ezt_added_at` hold - 028 wrote one
+per existing lead from them, and since B11 "Received" and "Source" are read from the
+arrivals, not from those columns; `group_id` and `group_name` are the bucket's group
 (B21). Then those columns go (B13). So does `leads.previous_lead_id`, never used
 (`SCHEMA.md`).
 
@@ -445,7 +446,7 @@ only, and is decided when Part 3 starts.
 | The database is kept clean: each fact in one place - what moves to a new table is copied, then removed from the old place - and every rule enforced by the database itself | Jeel | 2026-11-27 |
 | The **Needs review · 2 buckets** tag clears when an agent picks the person up, as Inbound reply does; on Admin > Leads a held person counts under Needs review | Jeel | 2026-11-27 |
 | "Active" in a bucket means: its text questions are open, or an agent holds the person, or they have an open callback, or a review conversation - an active person's new bucket is held | Jeel | 2026-11-27 |
-| A person's "Received" date is their newest arrival, so someone who comes back for a new bucket counts as new today | Jeel | 2026-11-27 |
+| A person's "Received" date is their newest arrival, so someone who comes back for a new bucket counts as new today. Built - B11 | Jeel | 2026-11-27 |
 | "Worked" means worked since this bucket's conversation began: a new bucket counts as a new lead and gets its own call | Jeel | 2026-11-27 |
 | New buckets have no robot call script: their calls are Seri's. While OpenAI is down the dialler waits; if Seri fails during a call she says one goodbye line and the lead goes to the agents. Antibiotics keeps its robot script as it is | Jeel | 2026-11-27 |
 | A lead closed before Closed asked why (no reason saved) starts a new bucket; one saved as the retired "Wrong number" does not | Jeel | 2026-11-27 |
@@ -459,6 +460,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-28 · "Received" and "Source" read from the newest arrival that made the person new (decision 3; `QUEUE.md`, "When a lead was received"), in three forms - a look-up per lead, every lead's at once, a window - each where it is fast, proved to agree; Admin > Leads one statement; two indexes (029). Built differently: a lead whose only arrival is `blocked` reads that arrival, not when its row was made, which would have lost its source; no tie-break on `createdAt` - no two arrivals are dated alike, and a person moved into a second bucket keeps the contact's first one · B11
 - 2026-11-28 · Every lead a check or script makes comes with its conversation and arrival, as the poller's (`scripts/seed.ts`, `TESTING.md`), so B11 and B13 change one helper, not every check · B10
 - 2026-11-28 · `bucket_arrivals` built (028), one per existing lead, and written by today's poller for each new lead in its transaction; its columns moved to `SCHEMA.md`. Built differently: each backfilled arrival's bucket is its first conversation's flow's - antibiotics for every lead - not named by key, so it cannot disagree with its conversation; and a trigger refuses an arrival whose conversation is another lead's or another bucket's, which the ticket had not asked for (rule 6) · B09
 - 2026-11-28 · The code asks for a bucket's active flow, and the one-overall index is gone (027). The poller and Admin > Configuration read "the only bucket" (`onlyBucket`) until each arrival has a bucket (B23) and Admin a picker (B31); with a second bucket the poller stops rather than guess · B08

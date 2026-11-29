@@ -25,7 +25,7 @@
 
 import { CLOSING_DISPOSITIONS, RETIRED_SOLD, SOLD_REASON } from '../core/dispositions';
 import { pool } from './pool';
-import { RECEIVED_SQL } from './lead-state';
+import { receivedSinceSql } from './lead-state';
 import { startOfTodaySql, startOfTomorrowSql, wordList } from './sql';
 
 export type OverviewPeriod = 'today' | '7d' | '30d';
@@ -88,8 +88,9 @@ export interface Overview {
 export async function getOverview(period: OverviewPeriod, timeZone?: string): Promise<Overview> {
   const since = sinceSql(period, timeZone);
 
-  // Leads are counted by when they reached us - the queue's age (`RECEIVED_SQL`).
-  const received = RECEIVED_SQL;
+  // Leads are counted by when they reached us - the queue's age (`RECEIVED_SQL`),
+  // read from the arrivals in the period (B11).
+  const receivedInPeriod = receivedSinceSql(since);
 
   // `closed` and the retired values that meant the same, so leads closed under
   // the old list still count. Constants from core/dispositions.ts, never input.
@@ -107,7 +108,7 @@ export async function getOverview(period: OverviewPeriod, timeZone?: string): Pr
     // presses of the button, so a lead closed twice counted twice.
     pool.query(`
       SELECT
-        (SELECT count(*)::int FROM leads l WHERE ${received} >= ${since}) AS leads_received,
+        (SELECT count(*)::int FROM leads l WHERE ${receivedInPeriod}) AS leads_received,
         -- A lead's first reply ever. A lead writing again weeks later has
         -- already replied, and is not counted a second time.
         (

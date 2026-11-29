@@ -1,6 +1,14 @@
 import type { CallResult } from '../core/call-script';
 import { questionShort } from '../core/questions';
-import { CLOSED_SQL, newestConversation, RECEIVED_SQL, WORKED_SQL } from './lead-state';
+import {
+  CLOSED_SQL,
+  JOINED_RECEIVED_SQL,
+  JOINED_SOURCE_SQL,
+  newestConversation,
+  RECEIVED_JOIN,
+  receivedSinceSql,
+  WORKED_SQL,
+} from './lead-state';
 import { leadSearchSql, pollIntervalSeconds } from './sql';
 import { LAST_READ_AT_SQL } from './poll-state';
 import { pool } from './pool';
@@ -168,23 +176,23 @@ function robotCallSql(leadId: string): string {
   )`;
 }
 
-function buildFilters(query: AdminLeadQuery): { sql: string; values: unknown[] } {
+/**
+ * Every filter but the status - the tab counts are counted without it, so
+ * switching tabs does not change the numbers next to them. The status is
+ * applied to the page alone (`listAdminLeads`). Written for `BASE` with
+ * `RECEIVED_JOIN`.
+ */
+function buildFilters(query: AdminLeadQuery, values: unknown[]): string {
   const clauses: string[] = [];
-  const values: unknown[] = [];
-
-  if (query.status && query.status !== 'all') {
-    values.push(query.status);
-    clauses.push(`${STATUS_SQL} = $${values.length}`);
-  }
 
   if (query.source?.length) {
     values.push(query.source);
-    clauses.push(`l.source = ANY($${values.length}::text[])`);
+    clauses.push(`${JOINED_SOURCE_SQL} = ANY($${values.length}::text[])`);
   }
 
   if (query.since) {
     values.push(query.since);
-    clauses.push(`${RECEIVED_SQL} >= $${values.length}`);
+    clauses.push(receivedSinceSql(`$${values.length}::timestamptz`));
   }
 
   if (query.call) {
@@ -194,85 +202,116 @@ function buildFilters(query: AdminLeadQuery): { sql: string; values: unknown[] }
 
   if (query.q) clauses.push(leadSearchSql(values, query.q));
 
-  return { sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', values };
+  return clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+}
+
+/** How many leads under the filters have this status - one row per status, what the tabs are counted from. */
+interface StatusGroup {
+  status: LeadStatus | null;
+  n: number;
 }
 
 /**
- * One page of leads, and the count under every tab.
+ * One page of leads, and the count under every tab - one statement, each lead
+ * looked at once.
  *
- * **Two statements, each doing its work once** - 2026-10-06. There were three,
- * and each worked out every lead's status and last message from scratch:
+ * - `s` is every lead under the filters, the status aside, with its status
+ *   and its "Received" and source - every lead's at once, `RECEIVED_JOIN`
+ *   (`MATERIALIZED`, so neither use works them out again).
+ * - `grouped` counts `s` by status - the tabs, and the total, which is the
+ *   chosen tab's count or all of them.
+ * - `page` takes its rows from `s` - the status, the order, the limit - and
+ *   only then reads what each row shows: its name and source, its
+ *   conversation, last message, question and the robot's call (T23). Fifty
+ *   look-ups, not one per lead.
  *
- * - The tab counts come first. Nothing in them needs a message, so they no
- *   longer look one up per lead.
- * - The total was a third pass that always came to a number the counts already
- *   held - the chosen tab's, or all of them. It is read from them now.
- * - The page picks its rows first - filter, order, limit - and only then joins
- *   each row's last message, the question it is on and the robot's call (T23):
- *   fifty look-ups, not one per lead in the table. With no status filter and
- *   the index from migration 013 it reads just those fifty leads.
+ * `grouped` is one row, so the page hangs off it with a left join: an empty
+ * page still returns the counts, on a row with no lead.
  *
- * Timed against 50,000 leads: docs/ADMIN-LEADS.md, "How fast it is".
+ * **Why one statement** - B11, 2026-11-28. There were two since 2026-10-06 -
+ * the counts, then the page - and the page ran in the order of
+ * `idx_leads_received` (013), so with no filter it read only its own fifty
+ * leads. "Received" is an arrival now (`RECEIVED_SQL`), which no index on the
+ * lead row can order: every page had to work it out for every lead, the first
+ * page went from 83 ms to 145 at 50,000 leads, and a filtered one worked out
+ * its filter twice, once per statement. In one pass with the counts, which
+ * already looked at every lead, it is worked out once. Timed against 50,000
+ * leads: docs/ADMIN-LEADS.md, "How fast it is".
  */
 export async function listAdminLeads(query: AdminLeadQuery): Promise<AdminLeadPage> {
   const page = Math.max(1, Math.trunc(query.page ?? 1) || 1);
   const pageSize = Math.min(200, Math.max(1, query.pageSize ?? 50));
 
-  // Tab counts ignore the status filter but honour the others, so switching
-  // tabs does not change the numbers next to them.
-  const countFilters = buildFilters({ ...query, status: undefined });
-  const countsResult = await pool.query(
-    `SELECT ${STATUS_SQL} AS status, count(*)::int AS n
-     ${BASE} ${countFilters.sql}
-     GROUP BY 1`,
-    countFilters.values
-  );
-
-  const counts: Record<string, number> = { all: 0 };
-  for (const row of countsResult.rows) {
-    if (row.status) counts[row.status] = row.n;
-    counts.all += row.n;
+  const values: unknown[] = [];
+  const where = buildFilters(query, values);
+  const wanted = query.status && query.status !== 'all' ? query.status : null;
+  let onPage = '';
+  if (wanted) {
+    values.push(wanted);
+    onPage = `WHERE s.status = $${values.length}`;
   }
-  const total = query.status && query.status !== 'all' ? (counts[query.status] ?? 0) : counts.all;
 
-  const { sql: where, values } = buildFilters(query);
-  const rows = await pool.query(
-    `SELECT p.*,
-            COALESCE(m.received_at, m.created_at) AS last_activity_at,
-            m.direction AS last_activity_direction,
-            fq.key AS question_key, fq.heading AS question_heading,
-            ${robotCallSql('p.id')} AS robot_call
-     FROM (
-       SELECT l.id, l.phone, l.first_name, l.last_name, l.source,
-              ${RECEIVED_SQL} AS received_at,
-              ${STATUS_SQL} AS status,
-              c.status AS conversation_status, c.step, c.score, c.tier, c.flow_id, c.current_question_id
+  const { rows } = await pool.query(
+    `WITH s AS MATERIALIZED (
+       SELECT l.id, ${STATUS_SQL} AS status, ${JOINED_RECEIVED_SQL} AS received_at, ${JOINED_SOURCE_SQL} AS source
        ${BASE}
+       ${RECEIVED_JOIN}
        ${where}
-       ORDER BY ${RECEIVED_SQL} DESC, l.id DESC
-       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
-     ) p
+     ),
+     grouped AS (
+       SELECT COALESCE(jsonb_agg(jsonb_build_object('status', g.status, 'n', g.n)), '[]'::jsonb) AS groups
+       FROM (SELECT s.status, count(*)::int AS n FROM s GROUP BY s.status) g
+     )
+     SELECT grouped.groups, page.*
+     FROM grouped
      LEFT JOIN LATERAL (
-       SELECT m.created_at, m.received_at, m.direction
-       FROM messages m
-       -- A send EZ Texting refused is not activity: nothing reached anyone.
-       WHERE m.lead_id = p.id AND m.delivery_status IS DISTINCT FROM 'failed'
-       ORDER BY COALESCE(m.received_at, m.created_at) DESC, m.id DESC
-       LIMIT 1
-     ) m ON true
-     -- By id, or for a row that names no question, by its flow and position.
-     LEFT JOIN LATERAL (
-       SELECT q.key, q.heading FROM flow_questions q
-       WHERE q.id = p.current_question_id
-          OR (p.current_question_id IS NULL AND q.flow_id = p.flow_id AND q.position = p.step)
-       LIMIT 1
-     ) fq ON true
-     ORDER BY p.received_at DESC, p.id DESC`,
+       SELECT p.id, l.phone, l.first_name, l.last_name, p.source, p.received_at, p.status,
+              c.status AS conversation_status, c.step, c.score, c.tier, c.flow_id, c.current_question_id,
+              COALESCE(m.received_at, m.created_at) AS last_activity_at,
+              m.direction AS last_activity_direction,
+              fq.key AS question_key, fq.heading AS question_heading,
+              ${robotCallSql('p.id')} AS robot_call
+       FROM (
+         SELECT s.id, s.status, s.received_at, s.source FROM s
+         ${onPage}
+         ORDER BY s.received_at DESC, s.id DESC
+         LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+       ) p
+       JOIN leads l ON l.id = p.id
+       LEFT JOIN ${newestConversation('c.status, c.step, c.score, c.tier, c.flow_id, c.current_question_id')}
+       LEFT JOIN LATERAL (
+         SELECT m.created_at, m.received_at, m.direction
+         FROM messages m
+         -- A send EZ Texting refused is not activity: nothing reached anyone.
+         WHERE m.lead_id = p.id AND m.delivery_status IS DISTINCT FROM 'failed'
+         ORDER BY COALESCE(m.received_at, m.created_at) DESC, m.id DESC
+         LIMIT 1
+       ) m ON true
+       -- By id, or for a row that names no question, by its flow and position.
+       LEFT JOIN LATERAL (
+         SELECT q.key, q.heading FROM flow_questions q
+         WHERE q.id = c.current_question_id
+            OR (c.current_question_id IS NULL AND q.flow_id = c.flow_id AND q.position = c.step)
+         LIMIT 1
+       ) fq ON true
+     ) page ON true
+     ORDER BY page.received_at DESC, page.id DESC`,
     values
   );
 
+  // Every status the filters let through, the status filter aside; a lead with
+  // no status - no conversation, not blocked - counts under All only.
+  const groups: StatusGroup[] = rows[0]?.groups ?? [];
+  const counts: Record<string, number> = { all: 0 };
+  for (const group of groups) {
+    if (group.status) counts[group.status] = group.n;
+    counts.all += group.n;
+  }
+  const total = wanted ? (counts[wanted] ?? 0) : counts.all;
+  const leads = rows.filter((r) => r.id !== null);
+
   return {
-    leads: rows.rows.map((r) => ({
+    leads: leads.map((r) => ({
       id: r.id,
       phone: r.phone,
       firstName: r.first_name,
@@ -320,10 +359,15 @@ function stepLabel(r: {
   return null;
 }
 
-/** Distinct sources, for the filter dropdown. */
+/**
+ * The sources the list shows, for the filter dropdown: each lead's, from its
+ * "Received" arrival (`SOURCE_SQL`, B11) - so every choice finds the leads it
+ * names, and none is left over from a delivery a newer one replaced.
+ */
 export async function listLeadSources(): Promise<string[]> {
   const { rows } = await pool.query(
-    `SELECT DISTINCT source FROM leads WHERE source IS NOT NULL ORDER BY source`
+    `SELECT DISTINCT ${JOINED_SOURCE_SQL} AS source FROM leads l ${RECEIVED_JOIN}
+     WHERE ${JOINED_SOURCE_SQL} IS NOT NULL ORDER BY 1`
   );
   return rows.map((r) => r.source);
 }

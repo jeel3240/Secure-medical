@@ -20,6 +20,8 @@ import {
   PROMISED_CALLBACK_DUE_SQL,
   promisedCallbackDue,
   RECEIVED_SQL,
+  receivedSinceSql,
+  SOURCE_SQL,
 } from './lead-state';
 import { leadSearchSql, wordList } from './sql';
 import { pool } from './pool';
@@ -196,7 +198,7 @@ function buildSetFilters(query: QueueQuery, values: unknown[]): string {
 
   if (query.since) {
     values.push(query.since);
-    clauses.push(`${RECEIVED_SQL} >= $${values.length}`);
+    clauses.push(receivedSinceSql(`$${values.length}::timestamptz`));
   }
 
   if (query.q) clauses.push(leadSearchSql(values, query.q));
@@ -310,7 +312,8 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
 
   const { rows } = await pool.query<QueueDbRow>(
     `WITH q AS MATERIALIZED (
-       SELECT l.id, l.phone, l.first_name, l.last_name, l.source,
+       SELECT l.id, l.phone, l.first_name, l.last_name,
+              ${SOURCE_SQL} AS source,
               ${RECEIVED_SQL} AS received_at,
               c.id AS conversation_id, c.score, c.tier,
               -- The tier's place, looked up for each queued lead. Not a join on

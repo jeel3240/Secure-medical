@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `028`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `029`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -68,9 +68,9 @@ written.
 | `id` | | primary key | 001 |
 | `phone` | E.164, `+15551234567`. The only stable identity: EZ Texting's contacts have no id of their own, and send the number without the `+` (`EZTEXTING-API.md`) | not null, unique | 001 |
 | `first_name`, `last_name`, `email` | From the contact; may be empty | | 001 |
-| `source` | How the contact was added to EZ Texting - `API` for a partner's lead. Copied to the lead's first arrival (`bucket_arrivals`, 028), which B11 reads in its place; removed in B13 | | 001 |
+| `source` | How the contact was added to EZ Texting - `API` for a partner's lead. Copied to the lead's first arrival (`bucket_arrivals`, 028); no screen reads it since B11, which reads the arrival's; removed in B13 | | 001 |
 | `group_id`, `group_name` | The EZ Texting group it arrived in. Both are kept: the API's group filter matches loosely, so membership is checked again by exact name (`EZTEXTING-API.md`) | | 001 |
-| `ezt_added_at` | The contact's `createdAt` at EZ Texting - not `created_at`, when we first saw it. The poller's checkpoint is on this (`POLLER.md`). Copied to the lead's first arrival, as `source` is | | 001 |
+| `ezt_added_at` | The contact's `createdAt` at EZ Texting - not `created_at`, when we first saw it. The poller's checkpoint is on this (`POLLER.md`). Copied to the lead's first arrival, as `source` is; no screen reads it since B11 - "Received" is the arrival's | | 001 |
 | `previous_lead_id` | Unused. Meant to link a re-delivered lead to an earlier row; one person is one lead instead (`STATE-MACHINE.md`, "A number that comes back"). Removed with the buckets work (`BUCKETS.md`, "The database") | references `leads` | 001 |
 | `assigned_to`, `assigned_at` | Who has claimed the lead, and since when. Both cleared on release; a claim never expires (`AGENT-WORKSPACE.md`) | references `users` | 001 |
 | `has_unread_inbound` | A person has to read a reply - the queue's *Inbound reply* (`STATE-MACHINE.md`, "Which replies need a person"; `QUEUE.md`) | not null, default false | 001 |
@@ -78,7 +78,7 @@ written.
 
 Indexes: `idx_leads_assigned_to`, `idx_leads_created_at` (001); `idx_leads_received`
 on `(COALESCE(ezt_added_at, created_at) DESC, id DESC)`, the order Admin > Leads
-lists them in (013).
+listed them in until B11 - read by nothing since, dropped in B13 (013).
 
 ## `conversations`
 
@@ -519,8 +519,9 @@ One row each time a person is taken into a bucket - so which buckets a person is
 in, and since when. Today's poller writes one for each new lead, in the lead's
 transaction (`recordArrival`, `db/arrivals.ts`; `POLLER.md`); a phone it already
 holds is still skipped, and gets one once returning people are built (B23). What
-the results mean, and the moves, are `BUCKETS.md`'s. Nothing reads it yet: B11
-moves "Received" and "Source" to it.
+the results mean, and the moves, are `BUCKETS.md`'s. A lead's "Received" and
+"Source" are its newest arrival that made the person new (B11; `QUEUE.md`, "When a
+lead was received").
 
 Add-only (`AUDIT.md`): `bucket_arrivals_never_deleted` refuses every delete, and
 `bucket_arrivals_moved_once` every change but filling an empty `moved_at` - once.
@@ -537,9 +538,12 @@ Add-only (`AUDIT.md`): `bucket_arrivals_never_deleted` refuses every delete, and
 | `moved_at` | When the person was moved to the bucket's "- taken" group; empty until then (B24) | | 028 |
 
 Indexes: `bucket_arrivals_one_unmoved`, unique on `(lead_id, bucket_id)` while
-`moved_at` is NULL - one arrival not yet moved per person and bucket;
-`bucket_arrivals_lead_newest_idx` on `(lead_id, arrived_at DESC, id DESC)`, a
-person's newest arrival (028).
+`moved_at` is NULL - one arrival not yet moved per person and bucket (028);
+`bucket_arrivals_received_idx` on `(lead_id, (result IN ('started', 'held')) DESC,
+arrived_at DESC, id DESC)`, with `result` and `source` included - a lead's "Received"
+arrival, read from the index alone (029, in place of 028's
+`bucket_arrivals_lead_newest_idx`); `bucket_arrivals_arrived_idx` on `(arrived_at)`,
+the arrivals since a moment (029).
 
 **Filled in by 028:** one arrival for each lead with a conversation, from its first
 conversation - `started`, or `blocked` when that was suppressed - in that
@@ -624,6 +628,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-28 · Migration 029: `bucket_arrivals_received_idx` and `bucket_arrivals_arrived_idx`, in place of `bucket_arrivals_lead_newest_idx` - "Received" and "Source" read from the arrivals; `leads.source`, `ezt_added_at` and `idx_leads_received` read by no screen since · B11
 - 2026-11-28 · `bucket_arrivals` (028): each time a person is taken into a bucket, add-only but for `moved_at`, with one arrival per existing lead; `leads.source` and `ezt_added_at` copied to it · which buckets a person is in had no home, and a phone that came back left no trace · B09
 - 2026-11-28 · `flows_one_active` dropped (027): one active flow per bucket, no longer one in all - the code asks for a bucket's · B08
 - 2026-11-28 · `buckets` (026), with antibiotics; `flows.bucket_id` and `call_scripts.bucket_id`, and one active flow and script per bucket beside the one-overall indexes the code still relies on; `conversations.flow_id` required · the database knows buckets before any code reads them · B07

@@ -48,6 +48,10 @@ connect".
    └─────────────────┘
 ```
 
+A lead's "Received" date is its newest arrival in a bucket - once returning people
+are taken in (B23), someone who comes back counts as new from that day (`QUEUE.md`,
+"When a lead was received").
+
 ## The other ways the SMS part ends
 
 ```
@@ -131,6 +135,7 @@ order".
 
 ## History
 
+- 2026-11-28 · "Received" is the newest arrival, so a person back for a new bucket counts as new · Jeel, decision 3 · B11
 - 2026-11-28 · Closed asks why · Closed stood for sold, not interested and wrong number alike; Admin counts sales by it, and a new bucket will tell a sale from a wrong number · B04
 - 2026-11-27 · Rewritten as the map: one linked line per status, tag and step, nothing restated; the four "What changed" sections moved here in date order; "built, not yet deployed" for Seri corrected - she has been on production since 2026-11-24, her switch off · D25
 - 2026-11-24 · Seri's switch on Admin > Configuration's Calls tab, as well as `npm run ai-agent -- on|off` · A22

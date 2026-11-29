@@ -14,7 +14,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/lead-detail-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seedConversation, seedLead } from './seed';
+import { seedArrival, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { listQueue } from '../src/db/queue';
@@ -227,6 +227,29 @@ async function main(): Promise<void> {
       refused = err.message;
     });
     check('a saved answer cannot be edited', refused, 'conversation_answers is add-only: rows cannot be changed or deleted');
+  }
+
+  // The card's age and source are the newest arrival that made the person new -
+  // B11, decision 3 (BUCKETS.md) - as the queue's and Admin > Leads' are.
+  console.log('\n"Received" and "Source" from the newest arrival (B11)');
+  {
+    const completed = { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 90, tier: 'HOT' } as const;
+    const dbNow = async (): Promise<number> => (await pool.query(`SELECT now() AS t`)).rows[0].t.getTime();
+    const card = async (id: number) => {
+      const d = (await getLeadDetail(id))!;
+      return [Math.round(((await dbNow()) - Date.parse(d.receivedAt!)) / 60_000), d.source];
+    };
+    const { leadId: back } = await seedLead(pool, { phone: '+15550000301', source: 'OldSource', received: { ago: '90 days' }, conversation: completed });
+    await seedArrival(pool, back, { result: 'started', at: { ago: '3 minutes' }, source: 'WebInterface', conversation: completed });
+    check('back for a new arrival: received three minutes ago, from its source this time', await card(back), [3, 'WebInterface']);
+
+    const { leadId: redelivered } = await seedLead(pool, { phone: '+15550000302', source: 'API', received: { ago: '3 days' }, conversation: { start: 'open' } });
+    await seedArrival(pool, redelivered, { result: 'mid_flow', at: { ago: '1 minute' }, source: 'WebInterface' });
+    check('re-delivered mid-flow: still three days ago, from its first source', await card(redelivered), [3 * 1440, 'API']);
+
+    const { leadId: gap } = await seedLead(pool, { phone: '+15550000303', source: 'API', received: { ago: '2 days' }, conversation: completed, arrival: false });
+    await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
+    check('no arrival: when its row was made, with no source', await card(gap), [2 * 1440, null]);
   }
 
   console.log(verdict());

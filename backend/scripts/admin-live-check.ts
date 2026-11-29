@@ -15,7 +15,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/admin-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seedLead, type ConversationRow } from './seed';
+import { seedArrival, seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { getAdminConfig } from '../src/db/admin-config';
 import { getOverview } from '../src/db/admin-overview';
@@ -256,6 +256,20 @@ async function main(): Promise<void> {
 
     const sevenDay = await getOverview('7d');
     check('7d takes the 3-day-old lead and leaves the 10-day-old one', sevenDay.kpis.leadsReceived, 5);
+
+    // By "Received", the newest arrival that made the person new (B11): someone
+    // back today counts today - once, with two arrivals in the window; a
+    // re-delivery today does not make an old lead new; a lead with no arrival
+    // counts when its row was made, whatever the old column says.
+    const back = await makeLead({ phone: '+15550000721', status: 'expired', daysAgo: 20 });
+    await seedArrival(pool, back, { result: 'started', at: 'now', source: 'API', conversation: { start: 'open' } });
+    const redelivered = await makeLead({ phone: '+15550000722', status: 'open', daysAgo: 20 });
+    await seedArrival(pool, redelivered, { result: 'mid_flow', at: 'now', source: 'API' });
+    const { leadId: gap } = await seedLead(pool, { phone: '+15550000723', source: 'API', conversation: { start: 'open' }, arrival: false });
+    await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '20 days' WHERE id = $1`, [gap]);
+    check('today: the one back and the one with no arrival, not the re-delivery', (await getOverview('today')).kpis.leadsReceived, 6);
+    check('7d: the same two more', (await getOverview('7d')).kpis.leadsReceived, 7);
+    check('30d: all three more, the one back counted once', (await getOverview('30d')).kpis.leadsReceived, 9);
 
     // `since` is where the period starts, not when it was asked (review R14, 2026-11-23).
     const daysBack = (o: { since: string }) => Math.round((Date.now() - Date.parse(o.since)) / 86_400_000);

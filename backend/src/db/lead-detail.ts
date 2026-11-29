@@ -8,7 +8,7 @@
 
 import { pool } from './pool';
 import { questionShort } from '../core/questions';
-import { CLOSED_SQL, MISSED_CALL_SQL, MISSED_YES_SQL, newestConversation, phoneStoppedQuestionsAtSql, RECEIVED_SQL } from './lead-state';
+import { CLOSED_SQL, MISSED_CALL_SQL, MISSED_YES_SQL, newestConversation, phoneStoppedQuestionsAtSql, RECEIVED_SQL, SOURCE_SQL } from './lead-state';
 import { answerChips, scoreBreakdown, type SavedAnswer } from '../core/score-breakdown';
 import type { AnswerChip, BreakdownLine } from '../core/score-breakdown';
 import type { CloseReason } from '../core/dispositions';
@@ -97,7 +97,8 @@ export interface LeadDetail {
  */
 const SQL = `
   SELECT
-    l.id, l.phone, l.first_name, l.last_name, l.email, l.source,
+    l.id, l.phone, l.first_name, l.last_name, l.email,
+    ${SOURCE_SQL} AS source,
     ${RECEIVED_SQL} AS received_at,
     l.has_unread_inbound,
     c.id   AS conversation_id,

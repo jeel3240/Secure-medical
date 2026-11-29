@@ -14,7 +14,7 @@ import { fallbackHandoff, fromHandoff, type Handoff } from '../ai/actions';
 import type { CallDirection } from '../core/calls';
 import type { ActivityAction } from '../core/activity';
 import { questionShort } from '../core/questions';
-import { newestConversation, phoneStoppedQuestionsAtSql, RECEIVED_SQL } from './lead-state';
+import { newestConversation, phoneStoppedQuestionsAtSql, RECEIVED_SQL, SOURCE_SQL } from './lead-state';
 import { wordList } from './sql';
 import { pool } from './pool';
 
@@ -184,7 +184,7 @@ async function systemEvents(leadId: number): Promise<TimelineEntry[]> {
   const { rows } = await pool.query(
     `SELECT
        ${RECEIVED_SQL} AS received_at,
-       l.source,
+       ${SOURCE_SQL} AS source,
        c.status, c.end_outcome, c.score, c.tier, c.expires_at, c.agent_took_over_at, c.completed_at,
        ${phoneStoppedQuestionsAtSql('c', 'l.id')} AS phone_took_over_at,
        (SELECT max(m.received_at) FROM messages m

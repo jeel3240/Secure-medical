@@ -221,11 +221,11 @@ The types are `AdminLeadPage` and `AdminLeadRow` in `db/leads.ts`, copied in
 
 | Field | |
 |---|---|
-| `leads` | The page's rows, newest arrival first. Each: `id`, `phone` (E.164), `firstName`, `lastName`, `source`, `receivedAt`; `status` (one of the tabs - null when none applies, a lead with no conversation yet); `step` ("Q2", "Q1-a", `done`, or null when opted out); `score`, `tier`; `lastActivityAt` and `lastActivityDirection` (`inbound`, `outbound`) - the newest text either way, a send EZ Texting refused left out; `call`, the robot's call, null when it has not called |
+| `leads` | The page's rows, newest arrival first. Each: `id`, `phone` (E.164), `firstName`, `lastName`, `source`, `receivedAt` - "Received" and its arrival's source, as the queue has them (`QUEUE.md`, "When a lead was received"); `status` (one of the tabs - null when none applies, a lead with no conversation yet); `step` ("Q2", "Q1-a", `done`, or null when opted out); `score`, `tier`; `lastActivityAt` and `lastActivityDirection` (`inbound`, `outbound`) - the newest text either way, a send EZ Texting refused left out; `call`, the robot's call, null when it has not called |
 | `counts` | One number per status tab, and `all`. They ignore `status` and honour every other filter, so each tab shows what it would hold |
 | `total` | The rows the current tab holds - `counts[status]`, or `counts.all` |
 | `page`, `pageSize` | The page shown and its size: 50 rows, which the route does not let the request change |
-| `sources` | Every source any lead has, for the Source filter - not only this page's |
+| `sources` | Every source a lead shows, for the Source filter - not only this page's: each lead's "Received" arrival's (`listLeadSources`), so every choice finds the leads it names |
 | `poll` | `at`, when the worker last read EZ Texting, and `intervalSeconds`, its interval - the "Synced with EZ Texting" line ("The page", below) |
 
 **Score and tier are the running values**, returned at every stage. Scoring
@@ -237,33 +237,47 @@ reply yet, and printing it reads as a judgement rather than an absence.
 
 ### The SQL
 
-`listAdminLeads` runs two statements. The tab counts come first, from a query
-that applies every filter except status - so switching tabs does not change the
-numbers beside them - and never looks up a message, since nothing in them needs
-one. Then the page: its rows are picked first - filter, order, limit - and only
-then does each of its fifty rows look up its last message, the question it is
-on and the robot's call. The newest conversation and the last message are
-lateral joins, so the result stays one row per lead however much history
-accumulates.
+`listAdminLeads` is one statement, which looks at each lead once (B11):
+
+- **`s`** - every lead under the filters but the status, with its status, its
+  "Received" and its source, every lead's at once (`RECEIVED_JOIN`);
+  `MATERIALIZED`, so neither use works them out again.
+- **`grouped`** - `s` counted by status: the tabs, which ignore the status filter
+  so switching tabs does not change the numbers beside them, and the total.
+- **`page`** - the rows taken from `s` - the status, the order, the limit - and only
+  then each of its fifty rows' name, conversation, last message, question and the
+  robot's call.
+
+The newest conversation and the last message are lateral joins, so the result
+stays one row per lead however much history accumulates. `grouped` is one row and
+the page hangs off it, so an empty page still returns the counts.
 
 ### How fast it is
 
 A lead's status is worked out, not stored, so the page's cost grows with every
 lead ever received - as the queue's does (`QUEUE.md`, "How fast it is", where the
 index and the `jit` setting are). With 50,000 leads (`npm run speed`) the first
-page reads in about 85 ms, one status tab about 160 ms and a late page about
-125 ms; filtering on one call result asks every lead, one look-up each by the
+page reads in about 92 ms, one status tab about 95 ms and a late page about
+100 ms; filtering on one call result asks every lead, one look-up each by the
 one-call-per-lead index, about 40 ms. History has each measurement. What keeps it
 there, besides the queue's fixes:
 
-- two statements, not three - the total is read from the tab counts;
+- one statement - the counts and the page from one pass over the leads, so a
+  filter is worked out once, and the total is read from the tab counts;
 - the counts look up no message;
-- the page picks its rows first and then looks up fifty rows' details - the Call
+- the page takes its rows first and then looks up fifty rows' details - the Call
   column is one of those, so it costs nothing on an ordinary page;
-- leads are indexed by when they arrived (migration 013), so an unfiltered page
-  reads only its own rows instead of sorting every lead;
+- every lead's "Received" in one pass over the arrivals, in their index's order
+  (`RECEIVED_JOIN`, `bucket_arrivals_received_idx`): 11 ms at 50,000 leads, against
+  21 for a look-up each;
 - "has this lead answered anything?" is one look-up for that conversation, not a
   read of every answer ever given.
+
+**What "Received" from the arrivals cost** (B11). It was `ezt_added_at`, and
+`idx_leads_received` (013) ordered the leads by it, so an unfiltered page read only
+its own fifty. No index on the lead row can order by an arrival, so every page now
+sorts every lead under its filters: the first page is about 10% slower. One status,
+a late page and a search got faster - the filter is no longer worked out twice.
 
 ### The page
 
@@ -356,7 +370,7 @@ list"); the queue and My Callbacks keep theirs in memory and start over.
 ## Data
 
 Reads `leads`, the newest row of `conversations`, `conversation_answers`,
-`flow_questions`, `dnc_list`, `dispositions`, `notes`, `callbacks`, `calls`,
+`bucket_arrivals`, `flow_questions`, `dnc_list`, `dispositions`, `notes`, `callbacks`, `calls`,
 `messages`, `users`, and the `ezt_last_read_at`, `ezt_poll_checkpoint` and
 `poll_interval_seconds` rows of `settings`; writes nothing - `SCHEMA.md`.
 
@@ -366,7 +380,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 |---|---|
 | `backend/src/api/admin/leads.ts` | `GET /api/admin/leads`, superadmin only: `parseStatus`, `parseCall`, and the shared parsers; adds `sources` and `poll` |
 | `backend/src/db/leads.ts` | `STATUS_SQL`, `robotCallSql`, `listAdminLeads`, `stepLabel`, `listLeadSources`, `lastPollAt` |
-| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `WORKED_SQL`, `MISSED_CALL_SQL` - shared with the queue and the lead card |
+| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `WORKED_SQL`, `MISSED_CALL_SQL` - shared with the queue and the lead card; "Received" - `RECEIVED_JOIN` with `JOINED_RECEIVED_SQL` and `JOINED_SOURCE_SQL`, and `receivedSinceSql` (`QUEUE.md`, "When a lead was received") |
 | `backend/src/core/questions.ts` | `questionShort`: "Q2", "Q1-a" |
 | `frontend/src/pages/admin/LeadsPage.tsx` | The page |
 | `frontend/src/lib/leads-view.ts` | The view in the address: `readLeadsView`, `writeLeadsView` |
@@ -378,6 +392,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 | What | Where |
 |---|---|
 | Every SMS status, each kind of agent trace on its own, Closed and a lead closed under a retired value, reopening by a later callback or a text, the tab counts; the Call column - each result, two tracks at once, a "yes" taken reading Working, Calling now and No result by the call's age, a lead never called and an agent's own call reading nothing, the filter alone, with a tab and with the counts, and Not called; a call back Seri booked - Callback booked, not Working, and its filter; each row of the Step table; "Synced" - the last-read row, and the checkpoint's time without it | `scripts/admin-leads-live-check.ts` |
+| "Received" and "Source": someone back for a new arrival listed as new, with its new source; a mid-flow re-delivery not; no arrival, when its row was made; blocked when it arrived, that arrival's; the list newest first; the source filter and the dropdown by the newest arrival, nothing left over from an older one or a re-delivery; the window, and the tab counts under it | `scripts/admin-leads-live-check.ts`, "\"Received\" and \"Source\" from the newest arrival (B11)" |
 | A missed call reopening a closed lead, and an outcome settling it | `scripts/calls-live-check.ts` |
 | A lead someone holds is never closed | `scripts/dispositions-live-check.ts` |
 | The route: superadmin only, each filter refused with its 400 | `api/__tests__/admin-leads.test.ts` |
@@ -391,7 +406,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 - **The Source filter is single-select.** The brief asks for multi-select; the
   API already takes a comma-separated list.
 - **Source reads `API` for every production lead.** It is how the contact was
-  added to EZ Texting (`SCHEMA.md`, `leads.source`), not which partner sent it,
+  added to EZ Texting (`SCHEMA.md`, `bucket_arrivals`), not which partner sent it,
   so on production it tells leads apart not at all - the queue's Source filter
   likewise (`QUEUE.md`). Open: keep the column, or find the partner elsewhere.
 - **Polling, not push.** Five seconds is often enough at 50-100 leads a day; if
@@ -415,6 +430,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-11-28 · "Received" and "Source" from the newest arrival that made the person new (`QUEUE.md`, "When a lead was received"), and the dropdown from what leads show; one statement in place of two. Timed at 50,000 leads, the code before and after, two rounds each on the same laptop: the first page 85.0 and 83.2 ms before, 91.9 and 93.0 after; one status 155.8 and 156.4, 93.7 and 100.1; a late page 121.4 and 124.3, 96.6 and 114.4; a name search 15.8 and 15.4, 12.1 and 11.7; one call result 35.9 and 36.9, 37.6 and 42.4; Seri's call backs 34.0 and 35.0, 33.1 and 34.1. A first version kept the two statements, and the first page took 145 ms: "Received" worked out for every lead, and every lead's conversation looked up before the sort · Jeel, decision 3 · B11
 - 2026-11-28 · Tests: the live check's "Synced" checks listed · review of B01-B06
 - 2026-11-28 · "Synced" reads when EZ Texting was last read (`ezt_last_read_at`), the checkpoint's time its fallback; proved in `admin-leads-live-check.ts` · B06
 - 2026-11-27 · "Source reads `API` for every production lead" added to Not done, from `CLAUDE.md` §10's open items, which named it and nowhere else did · D03

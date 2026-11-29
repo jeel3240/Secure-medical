@@ -75,8 +75,42 @@ completed a second conversation is not dragged back by the first having expired.
    for). An overdue one stays on top until someone calls.
 2. The tier: HOT, then WARM, then LOW - `tiers.sort_order`, as `tier_rank`.
    A lead with no tier comes after LOW.
-3. The most recently received (`RECEIVED_SQL`: `ezt_added_at`, else `created_at`).
+3. The most recently received ("When a lead was received", next).
 4. Id, the higher first, so two identical rows never swap places.
+
+### When a lead was received
+
+"Received" - where the Waiting column counts from, the order's third key, and the
+same date on Admin > Leads, the lead card, the timeline, Overview's Leads in, the
+opener retry's 24 hours and the resend's window - is the lead's **newest arrival
+that made the person new** (`bucket_arrivals`, `SCHEMA.md`), and its source is that
+arrival's: `RECEIVED_SQL` and `SOURCE_SQL`, `db/lead-state.ts` - B11, decision 3 in
+`BUCKETS.md`. It was `leads.ezt_added_at`, EZ Texting's `createdAt`, which never
+moves, and `leads.source`.
+
+| The lead's arrivals | "Received" and source |
+|---|---|
+| One - as every lead has today | That one. A lead from before 028 has the date it had before: 028 dated its arrival with it |
+| A later one that made them new: back for a new bucket, or the same one after a move (`started`), or held for an agent (`held`) | The later one: they count as new that day, and sort as new |
+| A later re-delivery while they answer (`mid_flow`), as a wrong number, or while blocked | Not new: the one before |
+| Only a `blocked` one - opted out when it arrived | That one, so it keeps its date and source |
+| None - taken in by the old code while 028 was deploying, until B13 fills those in | When its row was made, with no source |
+
+Today every lead has one arrival; a second comes once returning people are taken
+in (B23). Among those that made the person new the newest wins, then the higher
+id. A poll dates each lead
+when it takes it in - at most a poll, 30 seconds by default, after its `createdAt` -
+and walks newest first, so one poll's leads are dated in reverse order,
+milliseconds apart. No tie-break: no two are equal, and `createdAt` could not be
+one, since a person moved into a second bucket keeps the contact's first
+`createdAt`.
+
+**Written three ways**, each fast where the others are slow ("How fast it is"), all
+from one order (`receivedOrder`): `RECEIVED_SQL` looks one lead up - the queue's
+couple of thousand, a card, a callback; `RECEIVED_JOIN` reads every lead's at once -
+Admin > Leads; `receivedSinceSql` finds the leads received since a moment from the
+arrivals since then - every window, and Overview. `scripts/received-live-check.ts`
+proves they agree.
 
 The tier says how strong the lead is; inside a tier, speed to contact is what
 matters. So a HOT 85 that arrived two minutes ago comes before a HOT 90 that has
@@ -237,8 +271,8 @@ request, so the cost grows with every lead ever received, not with the size of
 the queue. `npm run speed` (`backend/scripts/speed-check.ts`) loads 50,000 fake
 leads - about a year and a half at 100 a day, with their answers, messages,
 calls, robot calls, call backs, notes and outcomes - and times every screen's
-read. On a laptop the queue as it opens takes about 82 ms, one tier about the
-same, the last 7 days about 13 ms and a name search about 10 ms. History has
+read. On a laptop the queue as it opens takes about 85 ms, one tier about the
+same, the last 7 days about 8 ms and a name search about 10 ms. History has
 each measurement.
 
 What keeps it there:
@@ -248,6 +282,11 @@ What keeps it there:
   page's rows look up their answers, next callback and missed call.
 - **Indexes by lead** - `callbacks (lead_id)`, and agents' own texts in
   `messages` (migration 013).
+- **"Received" from one index entry** - a lead's "Received" arrival, its source
+  beside it (`bucket_arrivals_received_idx`, 029) - and **the window from the
+  arrivals since its start** (`receivedSinceSql`, `bucket_arrivals_arrived_idx`),
+  as `idx_leads_received` (013) once read only the recent leads. With "Received"
+  worked out for every lead, the last 7 days took 31 ms (B11).
 - **`jit=off`** on the app's connections (`db/pool.ts`): Postgres priced these
   statements far above their cost and spent longer compiling them than running
   them.
@@ -315,8 +354,8 @@ table's head a light grey band:
 ## Data
 
 Reads `leads`, the newest row of `conversations`, `conversation_answers`,
-`dnc_list`, `users`, `callbacks`, `calls`, `messages` and `dispositions`; writes
-nothing - `SCHEMA.md`. `assigned_to` is written by claim and release
+`bucket_arrivals`, `dnc_list`, `users`, `callbacks`, `calls`, `messages` and
+`dispositions`; writes nothing - `SCHEMA.md`. `assigned_to` is written by claim and release
 (`AGENT-WORKSPACE.md`, "Claim and release"), and `has_unread_inbound` is
 cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
@@ -327,7 +366,8 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | `backend/src/api/leads.ts` | `GET /api/leads`: parses the filters, calls `listQueue`. Also claim and release |
 | `backend/src/api/filters.ts` | `parseList`, `parseSearch`, `parseSince` - shared with Admin > Leads and the DNC list |
 | `backend/src/db/queue.ts` | `INCLUDED`, the order (`queueOrder`), `listQueue` - the page, the counts and the sources in one statement |
-| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `RECEIVED_SQL`, `newestConversation` |
+| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
+| `backend/src/db/arrivals.ts` | `MAKES_NEW`, the arrivals that make a person new |
 | `backend/src/core/queue-tags.ts` | `queueTag`: which tag wins, pure |
 | `frontend/src/pages/QueuePage.tsx` | The screen; `orderText`, the line that says the order |
 | `frontend/src/components/QueueStatus.tsx` | A tag's icon and words, and which are bold |
@@ -343,6 +383,8 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | A missed "yes", through the real writes (`startAutomatedCall`, `missTransfer`, `startCall`, `setDisposition`): first, before every HOT lead, the longest waiting on top; Wants a call with no score; flagged on the card; in the total under no tier; a robot call ending any other way puts nobody in; the link text, the automated text and an agent's refused text do not clear it; picked up it reads Working and stays first; an agent's call, text or outcome clears it | `scripts/queue-live-check.ts` |
 | Seri's call backs, booked as `/auto/ai-after` books them (`keepCallResult`) and taken by `claimLead`: not due, not in; due, first, no score, tagged nobody's and due; overdue, beside a missed "yes" in promise order; picked up, the agent's, recorded once; put back, still on top and named; a second pick-up leaves it with the first; an outcome finishes it | `scripts/queue-live-check.ts` |
 | A deactivated agent's call back | `scripts/queue-live-check.ts`, "a deactivated agent's call back (D2)" |
+| "Received" and "Source": someone back for a new arrival counts and sorts as new; a mid-flow re-delivery does not; a lead with no arrival reads when its row was made, not the old column; the source filter, the dropdown and the window by them | `scripts/queue-live-check.ts`, "\"Received\" and \"Source\" from the newest arrival (B11)" |
+| The rule for each kind of history - one arrival, back, held, mid-flow, a wrong number, blocked only, blocked then back, back then blocked, none, two at one moment; the three forms agree for every lead and at every window's edge; each reads its index | `scripts/received-live-check.ts` |
 | The missed call: in with no score, reopening a closed lead, its tag, what settles it | `scripts/calls-live-check.ts` |
 | A read lead leaves the queue; a completed one stays | `scripts/read-flag-live-check.ts` |
 | The order line, and the Answers cell's tooltip - each question named on hover, nothing when nothing is answered | `pages/QueuePage.test.ts` |
@@ -385,6 +427,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-11-28 · "Received" and "Source" from the newest arrival that made the person new, not `ezt_added_at` and `leads.source` - "When a lead was received". The window reads the arrivals since its start, and two indexes (029). Timed at 50,000 leads, the code before and after, two rounds each on the same laptop: as it opens 79.2 and 83.5 ms before, 83.3 and 86.7 after; one tier 81.5 and 81.7, 84.3 and 84.4; a name search 10.0 and 10.6, 9.7 and 10.4; the last 7 days 12.9 and 14.7, 8.8 and 7.0. With "Received" worked out for every lead, the last 7 days had taken 31 ms · Jeel, decision 3 · B11
 - 2026-11-28 · Tier first, then newest, after the promised calls: score left the order, `tier_rank` from `tiers.sort_order` took its place, the two ORDER BYs became one `queueOrder`, and the page's line reads "Hot, Warm and Low, newest first". Timed at 50,000 leads on the same laptop: the queue as it opens 83.6 ms before, 82.4 ms after; one tier 87.2 and 82.3; a name search 10.8 and 10.0; the last 7 days 14.5 and 13.0. A first version joined `tiers` in `BASE` and took the queue as it opens to 293 ms, as the join changed the plan for the whole statement; the rank is looked up for each queued lead instead · Jeel · B01
 - 2026-11-27 · Rewritten to the area standard: dated notes to this History, decisions to a table; the polling hook and the on-screen lock handed to `FRONTEND.md`; a call back nobody has to `CALLBACKS.md`; the constant named `AI_CALLBACK_DUE_SQL`, which no longer exists, corrected to `PROMISED_CALLBACK_DUE_SQL`; merged in: the screen from `FRONTEND.md`, and the tier-first decision row from `BUCKETS.md` · docs standard · D17, D27, D45
 - 2026-11-27 · Tier first, then newest decided, not built - raised while planning several buckets (`BUCKETS.md`), built on its own · Jeel · B01

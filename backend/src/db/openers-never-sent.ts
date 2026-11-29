@@ -27,7 +27,7 @@ export interface OpenerNeverSent {
   attempts: number;
   /** When the newest of those failed. Null when none was ever made. */
   lastFailedAt: Date | null;
-  /** When EZ Texting says the lead arrived, else when we saved it. */
+  /** When the lead was received - its newest arrival that made the person new (`RECEIVED_SQL`, B11). */
   arrivedAt: Date;
 }
 

@@ -171,7 +171,7 @@ leads a day the queries are cheap, and a stale counter is worse than a slow one.
 
 | Number | Counts |
 |---|---|
-| Leads in | Leads that arrived from EZ Texting in the period - by when they reached us (`ezt_added_at`, else `created_at`), the same expression as the queue's age |
+| Leads in | Leads received in the period, by "Received", the queue's age: the newest arrival that made the person new, so someone back for a new bucket counts in the period they came back - once, however many arrivals they have (`QUEUE.md`, "When a lead was received") |
 | Replied | Leads whose **first** reply came in the period. A lead from yesterday who first replies today is today's; one writing again weeks later is not counted twice |
 | Completed | Leads who finished their flow's questions in the period, whichever way it ended - a lead who said No and then chose special offers is one. `conversations.completed_at` |
 | Closed | **Leads** closed in the period, not presses of Closed: a lead closed, reopened by a text and closed again is one. It counts `closed` and the retired `sold`, `not_interested` and `wrong_number` (`AGENT-WORKSPACE.md`, "Dispositions") |
@@ -354,6 +354,7 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 
 ## History
 
+- 2026-11-28 · Leads in counts by the newest arrival that made the person new, read from the arrivals in the period (`receivedSinceSql`), not `ezt_added_at` · Jeel, decision 3 · B11
 - 2026-11-28 · Configuration reads the one bucket's active flow (`onlyBucket`); a bucket picker in its place is B31 · B08
 - 2026-11-28 · Tests: the admin live check proves the feed's SQL carries an outcome's reason, where only a frontend test with a hand-built entry did · review of B01-B06
 - 2026-11-28 · Overview counts sold: a Sold total after Closed, and a Sold column per agent - closed with the reason Sold, or the retired `sold`. Closed and sold are counted in one pass over the period's outcomes; counted in two more, Overview at 50,000 leads went from 25 ms to 29 ms, and in one pass it is 24 ms · B05
