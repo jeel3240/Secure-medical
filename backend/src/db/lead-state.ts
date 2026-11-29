@@ -50,9 +50,10 @@ function receivedArrival(column: string): string {
 
 /**
  * When a lead reached us, for `l` (leads) - the queue's age and order, Admin >
- * Leads' "Received" and order, the card's age, Overview's count, the opener
- * retry's 24 hours and the resend's window. One copy since review Q5,
- * 2026-11-23; filter on it with `receivedSinceSql`.
+ * Leads' "Received" and order, the card's age, Overview's count. One copy since
+ * review Q5, 2026-11-23; filter on it with `receivedSinceSql`. The opener retry's
+ * 24 hours and the resend's window read the conversation's own arrival
+ * instead (`conversationArrivedSql`, B14).
  *
  * **The newest arrival** - B11, decision 3 (Jeel, 2026-11-27; BUCKETS.md): a
  * person who comes back for a new bucket counts as new that day, and sorts as
@@ -132,6 +133,42 @@ export function newestConversation(columns: string): string {
     ORDER BY c.created_at DESC, c.id DESC
     LIMIT 1
   ) c ON true`;
+}
+
+/**
+ * A row of the lead's - a message, call, note, callback or outcome, named `row` -
+ * written since conversation `c` began: what belongs to that conversation, for a
+ * rule that must not see the person's earlier ones (B14). Neither `messages` nor
+ * the rest carries a conversation, so this is the scoping, written once.
+ *
+ * - **For the lead's newest conversation**, which is what a rule about the
+ *   conversation under way reads - the open one, or the newest expired. An
+ *   earlier one would take in the rows of every conversation after it.
+ * - **On `created_at`, our own clock** - as the unread flag's backfill compares
+ *   (003); an inbound's `received_at` is EZ Texting's. A reply stored once the
+ *   conversation began was read against it, by the reply flow, whatever it
+ *   answered.
+ * - **The instant it began included**: no row of an earlier conversation is
+ *   written in the transaction that starts a new one, so none shares its
+ *   instant.
+ */
+export function sinceConversationSql(row: string, c: string): string {
+  return `${row}.lead_id = ${c}.lead_id AND ${row}.created_at >= ${c}.created_at`;
+}
+
+/**
+ * When the person arrived for conversation `c`: the arrival that started it
+ * (`bucket_arrivals.conversation_id`, B09), else - a conversation with none,
+ * taken in by the old code while 028 was deploying - when it began. Not the
+ * lead's "Received" (`RECEIVED_SQL`): a later arrival - held for another bucket -
+ * moves that, and says nothing about how long this conversation's first
+ * question has waited (B14). Read by the lead's id, so it walks
+ * `bucket_arrivals_received_idx` (029) rather than every arrival.
+ */
+export function conversationArrivedSql(c: string): string {
+  return `COALESCE((SELECT a.arrived_at FROM bucket_arrivals a
+     WHERE a.lead_id = ${c}.lead_id AND a.conversation_id = ${c}.id
+     ORDER BY a.arrived_at, a.id LIMIT 1), ${c}.created_at)`;
 }
 
 /**

@@ -231,6 +231,15 @@ called - but if it did, a sent one would count as a text of ours that went out
 and end the retries, and a refused one would count as an attempt. Oldest lead
 first: they have been silent the longest.
 
+**All of it is the open conversation's** (B14): the lead's replies, our texts and
+the failed attempts since it began (`sinceConversationSql`, `db/lead-state.ts`).
+`messages` carries no conversation, so "since it began" is how a row is told to be
+its, compared on our own clock (`created_at`). A person back for a second bucket,
+who answered the first and was texted in it, is retried as a new lead is. A reply
+stored since the second began still stops it, whatever it answered: the reply flow
+read it against the open conversation. A block is the number's, whichever
+conversation it came in.
+
 **Sent through `db/outbound.ts`** (`sendOpener`), which writes the row as
 `sending` before the send and records EZ Texting's id after, so a text that went
 out is never marked refused and retried because a database write after it
@@ -248,11 +257,15 @@ use the same helper.
 | 5 | 6 hours after attempt 4 failed |
 
 Then it stops and logs `opener.gave_up` once. If attempt 1 never happened at
-all - no failed row - the first retry is a minute after the lead arrived. A lead
-more than **24 hours** old - from its "Received" (`QUEUE.md`, "When a lead was
-received") - is never sent a first question by the retry (`tooOld`
-in its stats); the full schedule ends about nine hours after the first failure,
-so the cap only catches a lead that was never retried. EZ Texting being down is
+all - no failed row - the first retry is a minute after the lead arrived. A
+conversation more than **24 hours** old - from the person's arrival for it, the
+arrival that started it (`conversationArrivedSql`), or when it began if it has
+none - is never sent a first question by the retry (`tooOld` in its stats). Not
+from "Received" (`QUEUE.md`, "When a lead was received"), as until B14: a later
+arrival - held for another bucket - moves that, while the question waiting is
+still this conversation's, as late as it was. The full schedule ends about nine
+hours after the first failure, so the cap only catches a lead that was never
+retried. EZ Texting being down is
 usually minutes, and a first question an hour late is still worth sending - but
 past the last attempt the failure is not passing, and an endless queue of doomed
 sends would bury a real outage in noise. The lead keeps its failed rows, so an
@@ -286,14 +299,17 @@ or may have, not blocked - and on top:
 - **only leads the retry has given up on** - attempts used up, or past its day
   (`retryGaveUp`). A lead the retry may still send to is the retry's, so the two
   never text the same lead;
-- **only leads that arrived in the window given** (`--from`, `--to`), by their
-  "Received" - the same rule as the retry's, no copy of its own since B11;
-- **only leads nobody has worked**: not picked up, and no call, outcome,
-  callback, note or text of an agent's. Days later, a lead a person has dealt
-  with must not get an automated first question.
+- **only leads that arrived in the window given** (`--from`, `--to`), by the
+  person's arrival for the conversation - what the retry's day counts from, no
+  copy of its own (B14);
+- **only leads nobody has worked since the conversation began**: not picked up
+  now, and no call, outcome, callback, note or text of an agent's since it began
+  (`sinceConversationSql`). Days later, a lead a person has dealt with must not
+  get an automated first question; what a person did in an earlier conversation,
+  for another bucket, was about that one (B14).
 
-A lead whose conversation expired before a first text went out is listed apart
-and never sent to: its conversation is over.
+A lead whose newest conversation expired before a first text went out - none of
+ours since it began - is listed apart and never sent to: its conversation is over.
 
 **How it sends.**
 
@@ -362,6 +378,7 @@ in `ENVIRONMENT.md`.
 | `backend/src/worker/opener.ts` | `sendOpener` - the first question, recorded, its reply window opened |
 | `backend/src/worker/retry-openers.ts` | `retryFailedOpeners`, `retryGaveUp` - the backoff and the 24-hour cap |
 | `backend/src/db/openers-never-sent.ts` | `findOpenersNeverSent` - which leads never got their first question |
+| `backend/src/db/lead-state.ts` | `sinceConversationSql` - a lead's rows since a conversation began; `conversationArrivedSql` - when the person arrived for it (B14) |
 | `backend/src/worker/send-waiting-openers.ts` | The resend after an outage |
 | `backend/src/core/resend-args.ts` | Its arguments, pure |
 | `backend/src/cli/send-waiting-openers.ts` | Its command |
@@ -379,8 +396,8 @@ in `ENVIRONMENT.md`.
 | One contact failing - its lead's insert, or its do-not-call check: the others taken in and texted, `failed` 1, the log line without phone or name, the checkpoint just before it, the next poll taking it in and skipping the rest; two failing, the checkpoint before the older; one inside the overlap, the checkpoint moved back; the read recorded on a quiet poll and on one with a failure, not when the fetch failed | `backend/src/worker/poller.test.ts`, "one contact never stops the rest" |
 | The last read as the health check and "Synced" see it: the row, else the checkpoint's time | `backend/scripts/health-live-check.ts`, `backend/scripts/admin-leads-live-check.ts` |
 | The real poll for an opted-out contact, one released by START, one already blocked - the block and its record | `backend/scripts/activity-live-check.ts` |
-| The backoff and the three must-nots | `backend/scripts/retry-openers-live-check.ts` |
-| The resend: the leads it takes and those it must not, never twice across runs, the pace, stopping and carrying on, a lead that changes while it runs, one run at a time | `backend/scripts/send-waiting-openers-live-check.ts` |
+| The backoff and the three must-nots; a person back for a second bucket - retried with its own first question, the first bucket's reply, sent text and five refused attempts not counted, an attempt at the instant it began counted; a reply since it began still stopping it; its day from its own arrival, not a later held one's; with no arrival, from when the conversation began (B14) | `backend/scripts/retry-openers-live-check.ts` |
+| The resend: the leads it takes and those it must not, never twice across runs, the pace, stopping and carrying on, a lead that changes while it runs, one run at a time; a person back for a second bucket, worked in the first - listed and sent its first question, but not once worked since, nor when its own arrival is before the window though a held one is inside it; the second expired without one, listed apart (B14) | `backend/scripts/send-waiting-openers-live-check.ts` |
 | The resend's arguments | `backend/src/core/resend-args.test.ts` |
 | A contact added, polled and asked its first question | `backend/scripts/end-to-end.ts` |
 
@@ -421,6 +438,7 @@ in `ENVIRONMENT.md`.
 
 ## History
 
+- 2026-11-29 · The retry and the resend look at the open conversation, not the lead's whole past: replies, texts, failed attempts and a person's work since it began, the day and the window from the person's arrival for it. Until then a person back for a second bucket, who had replied to the first, would never have had a failed first question retried; and a held arrival for another bucket would have restarted the day of a question already late. Timed at 50,000 leads with 183 waiting, the code before and after on the same laptop: the retry's read 1.9 ms before, 2.0 after; the resend's 1.8 and 2.1 · B14
 - 2026-11-28 · The retry's 24 hours and the resend's window count from "Received", the newest arrival that made the person new; the resend's own copy of the old rule, `ARRIVED_AT`, is gone · B11
 - 2026-11-28 · Each new lead's arrival is written in its transaction - `started`, or `blocked` for a suppressed one (rule 9) · the first record of which bucket a person was taken into · B09
 - 2026-11-28 · A new lead starts in its bucket's flow - the one bucket's, looked up once a poll (`onlyBucket`); with a second bucket the poll stops before reading anything (rule 8), until each arrival has a bucket of its own · B08

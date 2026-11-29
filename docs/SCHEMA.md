@@ -534,7 +534,7 @@ Add-only (`AUDIT.md`): `bucket_arrivals_never_deleted` refuses every delete, and
 | `arrived_at` | When we took them in - a lead from before 028, its "Received" then: `COALESCE(ezt_added_at, created_at)` | not null, default now() | 028 |
 | `ezt_added_at`, `source` | The contact's `createdAt` and `source` at EZ Texting, as they were then | | 028 |
 | `result` | `started`, `blocked` - the two written today - `held`, `wrong_number`, `mid_flow` | not null, `bucket_arrivals_result_known` | 028 |
-| `conversation_id` | The conversation it started: a `started` arrival's, and a new blocked lead's suppressed one. Its lead's, in its bucket - the trigger `bucket_arrivals_conversation_matches` refuses another's | references `conversations` (`bucket_arrivals_conversation_fk`); `bucket_arrivals_started_has_conversation` | 028 |
+| `conversation_id` | The conversation it started: a `started` arrival's, and a new blocked lead's suppressed one. Its lead's, in its bucket - the trigger `bucket_arrivals_conversation_matches` refuses another's. The opener retry's day counts from it (`conversationArrivedSql`, B14) | references `conversations` (`bucket_arrivals_conversation_fk`); `bucket_arrivals_started_has_conversation` | 028 |
 | `moved_at` | When the person was moved to the bucket's "- taken" group; empty until then (B24) | | 028 |
 
 Indexes: `bucket_arrivals_one_unmoved`, unique on `(lead_id, bucket_id)` while
@@ -628,6 +628,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-29 · `bucket_arrivals.conversation_id` read: the opener retry's 24 hours and the resend's window count from the arrival that started the conversation; no migration · B14
 - 2026-11-28 · Migration 029: `bucket_arrivals_received_idx` and `bucket_arrivals_arrived_idx`, in place of `bucket_arrivals_lead_newest_idx` - "Received" and "Source" read from the arrivals; `leads.source`, `ezt_added_at` and `idx_leads_received` read by no screen since · B11
 - 2026-11-28 · `bucket_arrivals` (028): each time a person is taken into a bucket, add-only but for `moved_at`, with one arrival per existing lead; `leads.source` and `ezt_added_at` copied to it · which buckets a person is in had no home, and a phone that came back left no trace · B09
 - 2026-11-28 · `flows_one_active` dropped (027): one active flow per bucket, no longer one in all - the code asks for a bucket's · B08

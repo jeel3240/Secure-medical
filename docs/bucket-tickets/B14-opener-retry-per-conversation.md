@@ -11,7 +11,7 @@ automated send the lead ever had, and its 24 hours run from the lead's first arr
 (survey and review, 2026-11-27). A returning person's failed weight-loss opener would
 never be retried.
 
-**Depends on:** B11 · **Size:** S · **Status:** To do · **Deploy note:** none.
+**Depends on:** B11 · **Size:** S · **Status:** Done 2026-11-29 - the retry and the resend read the open conversation, proved against a person back for a second bucket · **Deploy note:** none.
 
 ## Build
 
@@ -28,11 +28,11 @@ never be retried.
 
 ## Done when
 
-- [ ] `scripts/retry-openers-live-check.ts`: a lead whose first conversation finished,
+- [x] `scripts/retry-openers-live-check.ts`: a lead whose first conversation finished,
       with a second whose opener failed, is retried; its 24 hours run from the second
       arrival; the first conversation's failures and replies do not count; every
       existing case unchanged.
-- [ ] `scripts/send-waiting-openers-live-check.ts`: the same lead is resendable; one
+- [x] `scripts/send-waiting-openers-live-check.ts`: the same lead is resendable; one
       whose second conversation was worked is not.
 
 ## Tests
@@ -50,7 +50,48 @@ Texts switched off per bucket (B26).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **Two fragments in `db/lead-state.ts`, not one.** `sinceConversationSql(row, c)`
+  is the scoping - the lead's row written since `c` began, on `created_at`, the
+  instant it began included - for messages, calls, notes, callbacks and outcomes
+  alike. `conversationArrivedSql(c)` is when the person arrived for `c`: the arrival
+  whose `conversation_id` is `c.id`, else `c.created_at`. It looks the arrival up by
+  the lead's id, so it walks `bucket_arrivals_received_idx` (029): no new index, no
+  migration.
+- **`findOpenersNeverSent`** reads that arrival once, as a lateral `ar`, so a
+  caller's `narrow` filters on `ar.arrived_at` - the resend's window does.
+  `retryGaveUp` and the schedule are unchanged; only their comments say "for this
+  conversation". The do-not-call check stays the number's.
+- **`findExpiredWithoutOpener` too**, which the ticket did not name: the resend's
+  list of conversations that expired before a first question. Its newest
+  conversation, by its own arrival, and no text of ours since it began - left
+  lead-wide, a returning person whose second conversation expired so would have
+  been missing from the list.
+- **The case that tells "its own arrival" from "Received" is a held one**, which the
+  ticket did not name. Since B11 "Received" is already the newest arrival, so a
+  started second arrival gave the same day either way. A person held for a second
+  bucket while their first question waits moves "Received" to the hold; the
+  question is the first conversation's, as late as it was. Both checks prove it.
+- **The seed:** a lead's conversation now begins when the lead was received, and an
+  arrival's when it arrived, as the poller writes them; `{ start }` takes
+  `startedAt` too. The checks date failed attempts when their lead arrived, which
+  would otherwise have fallen before a conversation begun when the check ran.
+  Every live check passed unchanged.
+- **Counts:** `retry-openers-live-check` 39 to 48 - the second bucket's first
+  question retried, the first bucket's reply, sent text and five refused attempts
+  not counted, an attempt at the instant it began counted, its day from the second
+  arrival; a reply since it began stopping it; a held arrival not restarting the
+  day; with no arrival, the day from when the conversation began.
+  `send-waiting-openers-live-check` 43 to 50 - worked, answered and texted in the
+  first bucket, listed and sent the second's question; not once worked since, nor
+  when its own arrival is before the window though a held one is inside it; the
+  second expired without a first question, listed apart.
+- **Seen failing first:** fifteen breaks, each failing a check - attempts, replies,
+  our texts, each of the five kinds of work and the expired list's texts read
+  lead-wide; "since" without the instant it began, or the whole past; the newest
+  arrival in place of its own; the lead's row in place of the conversation's start;
+  notes not looked at; the window on "Received".
+- **Speed,** at 50,000 leads with 183 waiting, before and after on the same laptop:
+  the retry's read 1.9 ms and 2.0; the resend's 1.8 and 2.1.
 
 ---
 

@@ -14,11 +14,14 @@
  *
  * - **Only leads the retry has given up on** (`retryGaveUp`): never one the
  *   retry may still send to, so the two can never text the same lead.
- * - **Only leads nobody has worked.** Two days on, a lead someone picked up,
- *   called, texted, noted, booked or closed has had a person's attention, and
- *   an automated first question would read as broken. The retry, minutes or
- *   hours after a lead arrives, does not need this rule; a resend days later
- *   does.
+ * - **Only leads nobody has worked since the conversation began.** Two days
+ *   on, a lead someone picked up, called, texted, noted, booked or closed has
+ *   had a person's attention, and an automated first question would read as
+ *   broken. The retry, minutes or hours after a lead arrives, does not need
+ *   this rule; a resend days later does. What a person did in an earlier
+ *   conversation - another bucket's - was about that one (B14).
+ * - **Only leads that arrived in the window** - for this conversation, by its
+ *   own arrival, as the retry's 24 hours count (B14).
  * - **Checked again just before each text,** so a lead who replied, was
  *   blocked or was picked up while the command ran is skipped.
  * - **One text at a time, `--every` apart** - 30 seconds by default.
@@ -33,7 +36,7 @@
  */
 
 import { arizonaTime, type ResendOptions } from '../core/resend-args';
-import { RECEIVED_SQL } from '../db/lead-state';
+import { conversationArrivedSql, sinceConversationSql } from '../db/lead-state';
 import { findOpenersNeverSent, type OpenerNeverSent } from '../db/openers-never-sent';
 import type { SendResult } from '../db/outbound';
 import { pool } from '../db/pool';
@@ -43,16 +46,17 @@ import { sendOpener } from './opener';
 import { retryGaveUp } from './retry-openers';
 
 /**
- * Nobody has done anything with the lead: not holding it, and no call, outcome,
- * callback, note or text of a person's.
+ * Nobody has done anything with the lead since its conversation (`c`) began:
+ * not holding it, and no call, outcome, callback, note or text of a person's
+ * since (`sinceConversationSql`, B14).
  */
 const NOBODY_HAS_WORKED_IT = `
   l.assigned_to IS NULL
-  AND NOT EXISTS (SELECT 1 FROM calls k WHERE k.lead_id = l.id)
-  AND NOT EXISTS (SELECT 1 FROM dispositions dp WHERE dp.lead_id = l.id)
-  AND NOT EXISTS (SELECT 1 FROM callbacks cb WHERE cb.lead_id = l.id)
-  AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.lead_id = l.id)
-  AND NOT EXISTS (SELECT 1 FROM messages pm WHERE pm.lead_id = l.id AND pm.sent_by IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM calls k WHERE ${sinceConversationSql('k', 'c')})
+  AND NOT EXISTS (SELECT 1 FROM dispositions dp WHERE ${sinceConversationSql('dp', 'c')})
+  AND NOT EXISTS (SELECT 1 FROM callbacks cb WHERE ${sinceConversationSql('cb', 'c')})
+  AND NOT EXISTS (SELECT 1 FROM notes n WHERE ${sinceConversationSql('n', 'c')})
+  AND NOT EXISTS (SELECT 1 FROM messages pm WHERE ${sinceConversationSql('pm', 'c')} AND pm.sent_by IS NOT NULL)
 `;
 
 /** The advisory lock that keeps this to one run at a time. */
@@ -102,7 +106,7 @@ export async function findWaitingLeads(
   now: number
 ): Promise<WaitingLead[]> {
   const leads = await findOpenersNeverSent(q, {
-    where: `${RECEIVED_SQL} >= $1 AND ${RECEIVED_SQL} < $2 AND ${NOBODY_HAS_WORKED_IT}`,
+    where: `ar.arrived_at >= $1 AND ar.arrived_at < $2 AND ${NOBODY_HAS_WORKED_IT}`,
     params: [window.from, window.to],
   });
   return withReason(leads, now);
@@ -124,28 +128,31 @@ function withReason(leads: OpenerNeverSent[], now: number): WaitingLead[] {
 /**
  * Leads in the window whose conversation expired before any first text went
  * out. Too late to ask them anything - the conversation is over - so they are
- * listed for the person running this, and never sent to.
+ * listed for the person running this, and never sent to. The newest
+ * conversation, by its own arrival, and no text of ours since it began - an
+ * earlier conversation's texts were not its first question (B14).
  */
 export async function findExpiredWithoutOpener(
   q: Querier,
   window: { from: Date; to: Date }
 ): Promise<ExpiredWithoutOpener[]> {
   const { rows } = await q.query(
-    `SELECT l.id, ${RECEIVED_SQL} AS arrived_at
+    `SELECT l.id, ar.arrived_at
      FROM leads l
      JOIN LATERAL (
-       SELECT c.status, c.expires_at FROM conversations c
+       SELECT c.id, c.lead_id, c.status, c.expires_at, c.created_at FROM conversations c
        WHERE c.lead_id = l.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1
      ) c ON true
+     CROSS JOIN LATERAL (SELECT ${conversationArrivedSql('c')} AS arrived_at) ar
      WHERE c.status = 'expired'
        AND c.expires_at IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM messages m
-         WHERE m.lead_id = l.id AND m.direction = 'outbound'
+         WHERE ${sinceConversationSql('m', 'c')} AND m.direction = 'outbound'
            AND m.delivery_status IS DISTINCT FROM 'failed'
        )
-       AND ${RECEIVED_SQL} >= $1 AND ${RECEIVED_SQL} < $2
-     ORDER BY arrived_at, l.id`,
+       AND ar.arrived_at >= $1 AND ar.arrived_at < $2
+     ORDER BY ar.arrived_at, l.id`,
     [window.from, window.to]
   );
   return rows.map((row) => ({ leadId: row.id as number, arrivedAt: new Date(row.arrived_at as Date) }));
