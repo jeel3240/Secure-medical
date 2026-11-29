@@ -88,6 +88,17 @@ export function insideCallHours(now: Date, hours: CallHours): boolean {
   return hours.days.has(day) && minute >= hours.startMinute && minute < hours.endMinute;
 }
 
+/**
+ * A robot call that is due: the lead, and the conversation it is for - the
+ * lead's newest, whose first question went out unanswered. The call records the
+ * conversation (`calls.conversation_id`, B15), so each conversation gets its own
+ * call and its bucket's script.
+ */
+export interface DueCall {
+  leadId: number;
+  conversationId: number;
+}
+
 /** How many calls the robot may place now, from who can take a "yes" - `callsToPlace`. */
 export interface DialRoom {
   /** People free to take a transfer (`FREE_SQL`). */

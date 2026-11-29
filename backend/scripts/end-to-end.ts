@@ -648,7 +648,7 @@ async function main(): Promise<void> {
     dialRoom,
     leadsToCall: (opts) => leadsToCall({ ...opts, only }),
     stillDue: (opts) => stillDue({ ...opts, only }),
-    placeAutoCall: (id) => placeAutoCall({ leadId: id, settings: TWILIO, numbers }),
+    placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers }),
     withDialLock,
   };
 
@@ -814,7 +814,7 @@ async function main(): Promise<void> {
     ...dialler,
     leadsToCall: (opts) => leadsToCall({ ...opts, only: seriOnly }),
     stillDue: (opts) => stillDue({ ...opts, only: seriOnly }),
-    placeAutoCall: (id) => placeAutoCall({ leadId: id, settings: TWILIO, numbers: seriNumbers }),
+    placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers: seriNumbers }),
     seriReady: seriState({
       on: () => readAiAgentOn(pool, OPENAI_KEY),
       paused: () => fallbackStreak(pool, REFUSED_PAUSE_MINUTES),

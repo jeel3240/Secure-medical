@@ -3,7 +3,7 @@
  * Twilio are replaced: what is under test is the order of a look, and that it
  * never places more than there is room for.
  */
-import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
+import { DEFAULT_CALL_HOURS, type DueCall } from '../core/auto-dial';
 import { dialDueLeads, stopChange, worthLogging, type DialDeps } from './auto-calls';
 import type { PlaceAutoCallResult } from './place-auto-call';
 
@@ -12,10 +12,14 @@ const NOON = new Date('2026-10-26T19:00:00Z');
 const EARLY = new Date('2026-10-26T17:00:00Z');
 const SINCE = new Date('2026-10-20T00:00:00Z');
 
+/** Lead `leadId`'s due call, for its conversation `leadId + 500`. */
+const call = (leadId: number): DueCall => ({ leadId, conversationId: leadId + 500 });
+const calls = (...leadIds: number[]) => leadIds.map(call);
+
 function deps(over: Partial<DialDeps> = {}) {
   const order: string[] = [];
-  const leadsToCall = jest.fn(async (opts: { limit: number }) => [101, 102, 103].slice(0, opts.limit));
-  const placeAutoCall = jest.fn(async (leadId: number): Promise<PlaceAutoCallResult> => ({ kind: 'placed', callId: leadId + 1000 }));
+  const leadsToCall = jest.fn(async (opts: { limit: number }) => calls(101, 102, 103).slice(0, opts.limit));
+  const placeAutoCall = jest.fn(async (due: DueCall): Promise<PlaceAutoCallResult> => ({ kind: 'placed', callId: due.leadId + 1000 }));
   const d: DialDeps = {
     closeUnplacedCalls: async () => {
       order.push('close');
@@ -32,7 +36,7 @@ function deps(over: Partial<DialDeps> = {}) {
       return { free: 1, perPerson: 2, underway: 0, onHold: false, silent: 0, scripted: true, refused: false };
     },
     leadsToCall,
-    stillDue: async () => true,
+    stillDue: async ({ leadId }) => call(leadId),
     placeAutoCall,
     withDialLock: async (look) => look(),
     ...over,
@@ -60,8 +64,17 @@ describe('one look', () => {
     const { deps: d, leadsToCall, placeAutoCall } = deps();
     const look = await dialDueLeads(d, NOON);
     expect(leadsToCall).toHaveBeenCalledWith({ now: NOON, since: SINCE, waitMinutes: 60, limit: 2 });
-    expect(placeAutoCall.mock.calls.map(([id]) => id)).toEqual([101, 102]);
+    expect(placeAutoCall.mock.calls.map(([due]) => due)).toEqual(calls(101, 102));
     expect(look).toMatchObject({ inside: true, room: 2, due: 2, placed: 2 });
+  });
+
+  it('each call is placed for the conversation it is due for when asked again - not the one first listed (B15)', async () => {
+    const { deps: d, placeAutoCall } = deps({ stillDue: async ({ leadId }) => ({ leadId, conversationId: 900 + leadId }) });
+    await dialDueLeads(d, NOON);
+    expect(placeAutoCall.mock.calls.map(([due]) => due)).toEqual([
+      { leadId: 101, conversationId: 1001 },
+      { leadId: 102, conversationId: 1002 },
+    ]);
   });
 
   it('no room - nobody free, or a lead on hold: no lead is even looked up', async () => {
@@ -90,7 +103,7 @@ describe('one look', () => {
     const { deps: d } = deps({
       dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, scripted: true, refused: false }),
       placeAutoCall: async () => results.shift() ?? { kind: 'unconfirmed', callId: 4 },
-      leadsToCall: async () => [1, 2, 3, 4],
+      leadsToCall: async () => calls(1, 2, 3, 4),
     });
     expect(await dialDueLeads(d, NOON)).toMatchObject({ due: 4, placed: 1, refused: 1, failed: 1, unconfirmed: 1 });
   });
@@ -101,7 +114,7 @@ describe('one look', () => {
       const placeAutoCall = jest.fn(async (): Promise<PlaceAutoCallResult> => results.shift() ?? { kind: 'placed', callId: 2 });
       const { deps: d } = deps({
         dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, scripted: true, refused: false }),
-        leadsToCall: async () => [1, 2, 3, 4],
+        leadsToCall: async () => calls(1, 2, 3, 4),
         placeAutoCall,
       });
       const look = await dialDueLeads(d, NOON);
@@ -111,9 +124,9 @@ describe('one look', () => {
   });
 
   it('each lead asked again just before its call - one that replied or was picked up meanwhile is skipped', async () => {
-    const { deps: d, placeAutoCall } = deps({ stillDue: async ({ leadId }) => leadId !== 101 });
+    const { deps: d, placeAutoCall } = deps({ stillDue: async ({ leadId }) => (leadId !== 101 ? call(leadId) : null) });
     const look = await dialDueLeads(d, NOON);
-    expect(placeAutoCall.mock.calls.map(([id]) => id)).toEqual([102]);
+    expect(placeAutoCall.mock.calls.map(([due]) => due.leadId)).toEqual([102]);
     expect(look).toMatchObject({ due: 2, skipped: 1, placed: 1 });
   });
 

@@ -17,12 +17,13 @@
  * `scripts/live-checks.sh queue`.
  */
 import { check, failureCount, verdict } from './check';
+import { startRobotCall } from './robot-call';
 import { seedArrival, seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { ANTIBIOTICS_FLOW, startFlow } from './live-flow';
 import { listQueue } from '../src/db/queue';
 import { getLeadDetail } from '../src/db/lead-detail';
-import { keepCallResult, startAutomatedCall, missTransfer } from '../src/db/auto-calls';
+import { keepCallResult, missTransfer } from '../src/db/auto-calls';
 import { createCallback, listCallbacks } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
 import { startCall } from '../src/db/calls';
@@ -233,7 +234,7 @@ async function main() {
   // (`missTransfer`), an agent's call (`startCall`), an outcome
   // (`setDisposition`). The robot calls only leads who never replied: no score.
   const robotCall = async (leadId: number, minutesAgo: number, result: 'transfer_missed' | 'voicemail_left') => {
-    const started = await startAutomatedCall({ leadId, mayRing: () => true });
+    const started = await startRobotCall(leadId);
     if (!started.ok) throw new Error(`the robot's call was refused: ${started.reason}`);
     if (result === 'transfer_missed') await missTransfer(started.callId);
     else await pool.query(`UPDATE calls SET script_result = $2 WHERE id = $1`, [started.callId, result]);
@@ -302,7 +303,7 @@ async function main() {
   // lead up (`claimLead`). The robot calls only leads who never replied: no score.
   console.log('\nSeri\'s call backs (A16)');
   const seriBook = async (leadId: number, minutesFromNow: number) => {
-    const started = await startAutomatedCall({ leadId, mayRing: () => true });
+    const started = await startRobotCall(leadId);
     if (!started.ok) throw new Error(`the robot's call was refused: ${started.reason}`);
     const at = new Date(Date.now() + minutesFromNow * 60_000);
     await keepCallResult({ callId: started.callId, result: 'callback_booked', blockNumber: false, callback: { at, note: 'Wants to order', timeZone: 'America/New_York' } });

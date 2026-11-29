@@ -16,6 +16,7 @@
  *   scripts/live-checks.sh ai-agent
  */
 import { check, failureCount, refusedBy, verdict } from './check';
+import { newestConversationOf } from './robot-call';
 import { seedLead } from './seed';
 import { seriGreeting } from '../src/ai/answer';
 import { fallbackStreak } from '../src/ai/health';
@@ -45,12 +46,13 @@ async function refuseIfNotEmpty(): Promise<void> {
 let phones = 0;
 async function makeLead(): Promise<number> {
   phones++;
-  return (await seedLead(pool, { phone: `+1555000${String(phones).padStart(4, '0')}`, conversation: null })).leadId;
+  return (await seedLead(pool, { phone: `+1555000${String(phones).padStart(4, '0')}`, conversation: { start: 'open' } })).leadId;
 }
 
 async function makeCall(leadId: number, direction: 'automated' | 'outbound', agentId: number | null = null): Promise<number> {
   const { rows } = await pool.query(
-    `INSERT INTO calls (lead_id, agent_id, direction, twilio_call_sid) VALUES ($1, $2, $3, $4) RETURNING id`,
+    `INSERT INTO calls (lead_id, agent_id, direction, twilio_call_sid, conversation_id)
+     VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'automated' THEN ${newestConversationOf('$1::int')} END) RETURNING id`,
     [leadId, agentId, direction, `CA-check-${leadId}-${direction}`]
   );
   return rows[0].id;

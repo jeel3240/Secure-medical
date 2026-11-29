@@ -46,9 +46,11 @@ async function main() {
      VALUES ('+15555550101', 'Maya', 'Chen', 'CORE-G-27', now() - interval '3 days', $1, now()) RETURNING id`,
     [nora]
   );
+  // Begun when the lead arrived, before its robot call: 030 gives the call the
+  // conversation it was placed for, and stops on a call older than every one.
   await one(
-    `INSERT INTO conversations (lead_id, status, step, score, tier, flow_id, completed_at, end_outcome)
-     VALUES ($1, 'completed', NULL, 85, 'HOT', (SELECT id FROM flows WHERE is_active), now() - interval '3 days', 'completed') RETURNING id`,
+    `INSERT INTO conversations (lead_id, status, step, score, tier, flow_id, completed_at, end_outcome, created_at)
+     VALUES ($1, 'completed', NULL, 85, 'HOT', (SELECT id FROM flows WHERE is_active), now() - interval '3 days', 'completed', now() - interval '3 days') RETURNING id`,
     [maya]
   );
   await one(

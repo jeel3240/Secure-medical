@@ -24,7 +24,8 @@
  * Run it with the others: scripts/live-checks.sh auto-calls
  */
 import { check, failureCount, verdict } from './check';
-import { seedConversation, seedLead } from './seed';
+import { newestConversationOf, startRobotCall } from './robot-call';
+import { seedArrival, seedLead, type ConversationSpec } from './seed';
 import {
   actOnVerdict,
   callsOnHold,
@@ -54,8 +55,12 @@ async function refuseIfNotEmpty(): Promise<void> {
   }
 }
 
-async function makeLead(phone: string): Promise<number> {
-  return (await seedLead(pool, { phone, firstName: 'Pat', conversation: null })).leadId;
+/**
+ * A lead the robot calls: one whose conversation it is placed for - waiting on
+ * its first question unless `conversation` says otherwise (B15).
+ */
+async function makeLead(phone: string, conversation: ConversationSpec = { start: 'open' }): Promise<number> {
+  return (await seedLead(pool, { phone, firstName: 'Pat', conversation })).leadId;
 }
 
 /** An object with its keys in order - Postgres keeps a JSON object's keys in its own order. */
@@ -82,9 +87,9 @@ async function scriptResult(callId: number): Promise<string | null> {
 }
 
 /** A placed call, linked to its Twilio call - as after `/auto/answer`. */
-async function placedCall(phone: string, callSid: string): Promise<{ leadId: number; callId: number }> {
-  const leadId = await makeLead(phone);
-  const started = await startAutomatedCall({ leadId, mayRing: ANY });
+async function placedCall(phone: string, callSid: string, conversation?: ConversationSpec): Promise<{ leadId: number; callId: number }> {
+  const leadId = await makeLead(phone, conversation);
+  const started = await startRobotCall(leadId);
   const callId = started.ok ? started.callId : 0;
   await linkAutomatedCall(callId, callSid);
   return { leadId, callId };
@@ -112,7 +117,7 @@ async function main(): Promise<void> {
   let callId = 0;
   const pat = await makeLead('+15550000501');
   {
-    const started = await startAutomatedCall({ leadId: pat, mayRing: ANY });
+    const started = await startRobotCall(pat);
     check('allowed, with the number to ring', started.ok && started.phone, '+15550000501');
     callId = started.ok ? started.callId : 0;
     check('its row: automated, nobody\'s, not yet at Twilio, not ended', await callRow(callId), {
@@ -134,14 +139,14 @@ async function main(): Promise<void> {
 
   console.log('\nrefused - no row, and the refusal recorded');
   {
-    const again = await startAutomatedCall({ leadId: pat, mayRing: ANY });
+    const again = await startRobotCall(pat);
     check('a second call to the same lead', again, { ok: false, reason: 'already_called' });
     check('still one call', await automatedCalls(pat), 1);
     check('recorded, why', (await lastRecord(pat)).detail, { reason: 'already_called', direction: 'automated' });
 
     const blocked = await makeLead('+15550000502');
     await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15550000502', 'sms_stop')`);
-    check('a blocked number', await startAutomatedCall({ leadId: blocked, mayRing: ANY }), {
+    check('a blocked number', await startRobotCall(blocked), {
       ok: false,
       reason: 'blocked',
     });
@@ -151,22 +156,20 @@ async function main(): Promise<void> {
     await pool.query(
       `INSERT INTO dnc_list (phone, reason, released_at, released_reason) VALUES ('+15550000503', 'sms_stop', now(), 'sms_start')`
     );
-    check('a block since released does not stop it', (await startAutomatedCall({ leadId: released, mayRing: ANY })).ok, true);
+    check('a block since released does not stop it', (await startRobotCall(released)).ok, true);
 
     const stranger = await makeLead('+15550000504');
     const asked: string[] = [];
-    const notOurs = await startAutomatedCall({
-      leadId: stranger,
-      mayRing: (phone) => {
-        asked.push(phone);
-        return false;
-      },
+    const notOurs = await startRobotCall(stranger, (phone) => {
+      asked.push(phone);
+      return false;
     });
     check('a number that is not one of ours, outside production', notOurs, { ok: false, reason: 'not_test_number' });
     check('the lead\'s own number is the one asked about', asked, ['+15550000504']);
     check('no row for it', await automatedCalls(stranger), 0);
 
-    check('an unknown lead', await startAutomatedCall({ leadId: 999999, mayRing: ANY }), {
+    // No lead, so no conversation to name: refused before anything is written.
+    check('an unknown lead', await startAutomatedCall({ leadId: 999999, conversationId: 0, mayRing: ANY }), {
       ok: false,
       reason: 'not_found',
     });
@@ -178,7 +181,7 @@ async function main(): Promise<void> {
 
     const scriptless = await makeLead('+15550000505');
     await pool.query(`UPDATE call_scripts SET is_active = false`);
-    check('no active script - nothing to say', await startAutomatedCall({ leadId: scriptless, mayRing: ANY }), {
+    check('no active script - nothing to say', await startRobotCall(scriptless), {
       ok: false,
       reason: 'no_script',
     });
@@ -228,7 +231,7 @@ async function main(): Promise<void> {
   console.log('\nTwilio refused the lead\'s number');
   {
     const lee = await makeLead('+15550000506');
-    const started = await startAutomatedCall({ leadId: lee, mayRing: ANY });
+    const started = await startRobotCall(lee);
     const refusedId = started.ok ? started.callId : 0;
     await failAutomatedCall(refusedId, { status: 400, code: 21211, forTheNumber: true });
     const row = await callRow(refusedId);
@@ -252,13 +255,13 @@ async function main(): Promise<void> {
       [lee]
     );
     check('only once - a second failure changes nothing and records nothing', rows[0].n, 1);
-    check('and the lead is never called again', (await startAutomatedCall({ leadId: lee, mayRing: ANY })).ok, false);
+    check('and the lead is never called again', (await startRobotCall(lee)).ok, false);
   }
 
   console.log('\nTwilio refused it for our account - not the lead\'s call');
   {
     const kim = await makeLead('+15550000599');
-    const first = await startAutomatedCall({ leadId: kim, mayRing: ANY });
+    const first = await startRobotCall(kim);
     const firstId = first.ok ? first.callId : 0;
     await failAutomatedCall(firstId, { status: 401, code: 20003, forTheNumber: false });
     const row = await callRow(firstId);
@@ -270,21 +273,21 @@ async function main(): Promise<void> {
       'not_placed',
       20003,
     ]);
-    const again = await startAutomatedCall({ leadId: kim, mayRing: ANY });
+    const again = await startRobotCall(kim);
     check('the lead can be called again - the database allows a second row', again.ok, true);
     const againId = again.ok ? again.callId : 0;
     let second = 'accepted';
     try {
-      await pool.query(`INSERT INTO calls (lead_id, direction, started_at) VALUES ($1, 'automated', now())`, [kim]);
+      await pool.query(`INSERT INTO calls (lead_id, conversation_id, direction, started_at) VALUES ($1, ${newestConversationOf('$1::int')}, 'automated', now())`, [kim]);
     } catch (err) {
       second = (err as { constraint?: string }).constraint ?? 'refused';
     }
     check('but while that one is being placed, the database refuses a third', second, 'calls_one_automated_per_lead');
     await failAutomatedCall(againId, { status: 429, code: 20429, forTheNumber: false });
-    const third = await startAutomatedCall({ leadId: kim, mayRing: ANY });
+    const third = await startRobotCall(kim);
     const thirdId = third.ok ? third.callId : 0;
     await failAutomatedCall(thirdId, { status: 403, code: null, forTheNumber: false });
-    check('after three not placed: the lead\'s call counts as used', await startAutomatedCall({ leadId: kim, mayRing: ANY }), {
+    check('after three not placed: the lead\'s call counts as used', await startRobotCall(kim), {
       ok: false,
       reason: 'already_called',
     });
@@ -295,8 +298,8 @@ async function main(): Promise<void> {
   {
     const sam = await makeLead('+15550000507');
     const results = await Promise.all([
-      startAutomatedCall({ leadId: sam, mayRing: ANY }),
-      startAutomatedCall({ leadId: sam, mayRing: ANY }),
+      startRobotCall(sam),
+      startRobotCall(sam),
     ]);
     check(
       'one placed, the other refused as already called',
@@ -361,9 +364,8 @@ async function main(): Promise<void> {
 
   console.log('\nstop - the number blocked, once (T13), and the text questions ended');
   {
-    const { leadId, callId } = await placedCall('+15550000511', 'CA-STOP-1');
     // Still waiting on the first text's question, as most leads the robot calls are.
-    await seedConversation(pool, leadId, { start: 'open' });
+    const { leadId, callId } = await placedCall('+15550000511', 'CA-STOP-1');
     const stop = {
       callId,
       step: q1,
@@ -395,8 +397,9 @@ async function main(): Promise<void> {
         .rows[0].n;
     check('the same request again does not block it again', await blocks('+15550000511'), 1);
 
-    const { leadId: finishedLead, callId: finishedCall } = await placedCall('+15550000520', 'CA-STOP-3');
-    await seedConversation(pool, finishedLead, { status: 'completed', step: 30, score: 60, tier: 'WARM', completedAt: 'now' });
+    const { leadId: finishedLead, callId: finishedCall } = await placedCall('+15550000520', 'CA-STOP-3', {
+      status: 'completed', step: 30, score: 60, tier: 'WARM', completedAt: 'now',
+    });
     await keepAnswer({ ...stop, callId: finishedCall });
     check('a conversation already finished keeps its status', await conversations(finishedLead), ['completed']);
 
@@ -722,6 +725,78 @@ async function main(): Promise<void> {
       'voicemail',
     ]);
     check('Twilio asked once', asked.length, 1);
+  }
+
+  console.log('\neach robot call knows the conversation it is for (B15)');
+  {
+    const conversationOfCall = async (callId: number) =>
+      (await pool.query(`SELECT conversation_id FROM calls WHERE id = $1`, [callId])).rows[0].conversation_id;
+    const conversationsOf = async (leadId: number): Promise<number[]> =>
+      (await pool.query(`SELECT id FROM conversations WHERE lead_id = $1 ORDER BY created_at, id`, [leadId])).rows.map((r) => r.id);
+    const refusal = async (q: { query: typeof pool.query }, sql: string, values: unknown[]) => {
+      try {
+        await q.query(sql, values);
+        return '';
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+
+    const { leadId: una, callId: unaCall } = await placedCall('+15550000630', 'CA-B15-1');
+    const [unaConversation] = await conversationsOf(una);
+    check('a placed call carries the conversation it is for', await conversationOfCall(unaCall), unaConversation);
+
+    // Back for a second conversation: a call named for the first keeps it - the
+    // code writes the conversation; nothing guesses over it.
+    const { leadId: back, conversationId: first } = await seedLead(pool, {
+      phone: '+15550000631', firstName: 'Pat', received: { ago: '10 days' },
+      conversation: { status: 'completed', step: 30, score: 60, tier: 'WARM', completedAt: { ago: '9 days' } },
+    });
+    await seedArrival(pool, back, { result: 'started', at: { ago: '1 day' }, conversation: { start: 'open' } });
+    const named = await startAutomatedCall({ leadId: back, conversationId: first!, mayRing: ANY });
+    check('named for an earlier conversation, it keeps that one', named.ok ? await conversationOfCall(named.callId) : named.reason, first);
+
+    const other = await makeLead('+15550000632');
+    const stranger = await makeLead('+15550000633');
+    let foreign = '';
+    try {
+      await startAutomatedCall({ leadId: stranger, conversationId: (await conversationsOf(other))[0], mayRing: ANY });
+    } catch (err) {
+      foreign = (err as Error).message;
+    }
+    check('another lead\'s conversation: refused (calls_conversation_fk)', /calls_conversation_fk/.test(foreign), true);
+    check('and nothing written - no call, no record of one', (await pool.query(
+      `SELECT (SELECT count(*)::int FROM calls WHERE lead_id = $1) AS calls,
+              (SELECT count(*)::int FROM activity_log WHERE lead_id = $1 AND action = 'call.started') AS started`, [stranger])).rows[0],
+      { calls: 0, started: 0 });
+
+    const { leadId: none } = await seedLead(pool, { phone: '+15550000634', firstName: 'Pat', conversation: null });
+    check('an automated call with no conversation: refused (calls_automated_has_conversation)',
+      /calls_automated_has_conversation/.test(await refusal(pool, `INSERT INTO calls (lead_id, direction, started_at) VALUES ($1, 'automated', now())`, [none])), true);
+    const nora = (await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('nora-b15@example.com', 'x', 'Nora', 'agent') RETURNING id`)).rows[0].id;
+    check('an agent\'s call to the same lead needs none',
+      await refusal(pool, `INSERT INTO calls (lead_id, agent_id, direction, started_at) VALUES ($1, $2, 'outbound', now())`, [none, nora]), '');
+
+    // One per conversation, with the per-lead index gone - as B17 will have it -
+    // and the same exception, a call Twilio never placed. Rolled back after.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DROP INDEX calls_one_automated_per_lead');
+      const second = `INSERT INTO calls (lead_id, conversation_id, direction, started_at) VALUES ($1, $2, 'automated', now())`;
+      await client.query('SAVEPOINT again');
+      const twice = await refusal(client, second, [una, unaConversation]);
+      await client.query('ROLLBACK TO SAVEPOINT again');
+      check('a second automated call for one conversation: refused (calls_one_automated_per_conversation)',
+        /calls_one_automated_per_conversation/.test(twice), true);
+      await client.query(`UPDATE calls SET script_result = 'not_placed', outcome = 'failed', ended_at = now() WHERE id = $1`, [unaCall]);
+      check('after one Twilio never placed, the conversation can be called', await refusal(client, second, [una, unaConversation]), '');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+    check('the per-lead index is back, as B17 leaves it until then',
+      (await pool.query(`SELECT count(*)::int AS n FROM pg_indexes WHERE indexname = 'calls_one_automated_per_lead'`)).rows[0].n, 1);
   }
 
   console.log(verdict());

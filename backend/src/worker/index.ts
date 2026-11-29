@@ -53,7 +53,7 @@ function autoDialler(): DialDeps | null {
     dialRoom,
     leadsToCall: (opts) => leadsToCall({ ...opts, only }),
     stillDue: (opts) => stillDue({ ...opts, only }),
-    placeAutoCall: (leadId) => placeAutoCall({ leadId, settings, numbers }),
+    placeAutoCall: (call) => placeAutoCall({ ...call, settings, numbers }),
     withDialLock,
     seriReady: seriState({
       on: () => readAiAgentOn(pool, config.openai.apiKey),

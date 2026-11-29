@@ -16,8 +16,9 @@
  * Run it with the others: scripts/live-checks.sh hold-offers
  */
 import { check, failureCount, verdict } from './check';
+import { newestConversationOf, startRobotCall } from './robot-call';
 import { seedLead } from './seed';
-import { holdCall, linkAutomatedCall, missTransfer, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
+import { holdCall, linkAutomatedCall, missTransfer, takeTransfer } from '../src/db/auto-calls';
 import {
   endOffer,
   endStaleOffers,
@@ -65,9 +66,9 @@ async function freePerson(email: string): Promise<number> {
 /** A lead's automated call, answered, put on hold `minutesAgo` ago. */
 async function onHold(phone: string, callSid: string, minutesAgo: number): Promise<number> {
   const lead = (
-    await seedLead(pool, { phone, firstName: 'Pat', conversation: null })
+    await seedLead(pool, { phone, firstName: 'Pat', conversation: { start: 'open' } })
   ).leadId;
-  const started = await startAutomatedCall({ leadId: lead, mayRing: () => true });
+  const started = await startRobotCall(lead);
   const callId = started.ok ? started.callId : 0;
   await linkAutomatedCall(callId, callSid);
   await holdCall(callId);
@@ -171,11 +172,11 @@ async function main(): Promise<void> {
     // Another lead's "yes" ringing its transfer (T20 review): whoever it rings
     // is free in seconds, or on it - coming either way.
     const other = (
-      await seedLead(pool, { phone: '+15550000799', firstName: 'Pat', conversation: null })
+      await seedLead(pool, { phone: '+15550000799', firstName: 'Pat', conversation: { start: 'open' } })
     ).leadId;
     const ringing = (
       await pool.query(
-        `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, 'CA-RING-9', 'automated', now()) RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-9', 'automated', now()) RETURNING id`,
         [other]
       )
     ).rows[0].id as number;

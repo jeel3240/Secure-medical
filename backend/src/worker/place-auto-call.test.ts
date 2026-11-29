@@ -23,7 +23,7 @@ import { placeAutoCall } from './place-auto-call';
 
 const SETTINGS = { callerId: '+14805308582', publicUrl: 'https://calls.example.com' } as TwilioSettings;
 const ONLY_OURS: AutoCallNumbers = { only: new Set(['+16025550123']), invalid: 0 };
-const place = () => placeAutoCall({ leadId: 7, settings: SETTINGS, numbers: ONLY_OURS });
+const place = () => placeAutoCall({ leadId: 7, conversationId: 70, settings: SETTINGS, numbers: ONLY_OURS });
 
 beforeEach(() => {
   startAutomatedCall.mockReset().mockResolvedValue({ ok: true, callId: 42, phone: '+16025550123' });
@@ -37,6 +37,11 @@ it('writes the row first, then asks Twilio to ring the lead for it, then keeps T
   expect(startAutomatedCall.mock.invocationCallOrder[0]).toBeLessThan(placeAutomatedCall.mock.invocationCallOrder[0]);
   expect(placeAutomatedCall).toHaveBeenCalledWith(SETTINGS, { to: '+16025550123', callId: 42 });
   expect(linkAutomatedCall).toHaveBeenCalledWith(42, 'CA900');
+});
+
+it('the row names the lead and the conversation the call is for (B15)', async () => {
+  await place();
+  expect(startAutomatedCall).toHaveBeenCalledWith(expect.objectContaining({ leadId: 7, conversationId: 70 }));
 });
 
 it('the row is told which numbers may ring - only ours, outside production', async () => {

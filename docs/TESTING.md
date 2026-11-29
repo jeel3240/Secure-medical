@@ -111,6 +111,15 @@ changes in one place, not in every check.
 - **Proved against the poller:** `scripts/arrivals-live-check.ts` seeds an open and
   a blocked lead beside two the real poll took in, and checks the rows are the same.
 
+**A robot call** a check starts by hand goes through `startRobotCall`
+(`scripts/robot-call.ts`): the real `startAutomatedCall`, for the lead's newest
+conversation, as the dialler names it - so the lead needs a conversation, as every
+lead the robot calls has (B15). A check about the conversation itself - an earlier
+one, another lead's - calls `startAutomatedCall` with the one it means. A robot
+call's row written by hand names it too, with `newestConversationOf` - never left to
+030's bridge, which only `calls-upgrade-check` relies on, and which B13 drops; every
+other check passes with the bridge gone.
+
 Not through it: the upgrade checks, which seed an old version's shape by plain SQL
 ("Upgrade checks"); the speed check's bulk load, which writes the same three rows
 for 50,000 leads in three statements; and `scripts/arrivals-live-check.ts`'s own
@@ -293,6 +302,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-11-29 · `startRobotCall` and `newestConversationOf` (`scripts/robot-call.ts`), the one way a check starts a robot call or writes one by hand, now that it names its conversation; `calls-upgrade-check`; the checks whose robot called a lead with no conversation give it one, as the robot never calls such a lead, and `harness-upgrade-check`'s conversation begins when its lead did · B15
 - 2026-11-29 · A seeded conversation begins as its lead or arrival does, not when the check ran, and `{ start }` takes `startedAt` too (`scripts/seed.ts`) · the retry and the resend count what happened since a conversation began, and a check's failed attempts, dated when its lead arrived, would have fallen before a conversation begun later; every check passed unchanged · B14
 - 2026-11-28 · A conversation row takes `startedAt` (`scripts/seed.ts`), for the timeline check's person in two buckets · B12
 - 2026-11-28 · `seedArrival` and `arrival: false` (`scripts/seed.ts`), for a lead back for a new arrival and one with none; `received-live-check`, the rule for "Received" and its three forms agreeing · B11

@@ -159,8 +159,13 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 
 `main` and production hold 001 to 024. `dev` adds 025 (B04, why a lead was
 closed), 026 (B07, buckets), 027 (B08, one active flow per bucket), 028 (B09,
-bucket arrivals) and 029 (B11, the indexes "Received" reads). The next migration is
-030.
+bucket arrivals), 029 (B11, the indexes "Received" reads) and 030 (B15, each robot
+call's conversation). The next migration is 031.
+
+**A rule the old code would break gets a bridge.** 030 requires a conversation on
+every automated call, which the code before it never writes; a trigger fills one in
+for such a call, so the old code runs on while 030 deploys, and a later deploy drops
+the trigger (B13) - `SCHEMA.md`, `calls`.
 
 ## When it goes wrong
 

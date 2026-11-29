@@ -17,6 +17,7 @@
  * Run it with the others: scripts/live-checks.sh auto-dial
  */
 import { check, failureCount, verdict } from './check';
+import { newestConversationId, startRobotCall } from './robot-call';
 import { seedLead } from './seed';
 import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
 import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
@@ -69,12 +70,17 @@ async function person(email: string, free: boolean): Promise<number> {
   return rows[0].id;
 }
 
-const due = (opts: Partial<{ now: Date; since: Date; only: string[] | null; limit: number }> = {}) =>
-  leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only: null, limit: 100, ...opts });
+/** The leads due, by id - each call's conversation is checked on its own ("the conversation it is for"). */
+const due = async (opts: Partial<{ now: Date; since: Date; only: string[] | null; limit: number }> = {}) =>
+  (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only: null, limit: 100, ...opts })).map((call) => call.leadId);
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
   const maya = await person('maya@example.com', false);
+  // Conversation ids far from lead ids: in a fresh database each lead's one
+  // conversation would share its lead's id, and a call naming the one for the
+  // other would pass unseen (B15).
+  await pool.query(`SELECT setval('conversations_id_seq', 1000)`);
 
   console.log('\nwhen automated calls were switched on - each time afresh');
   {
@@ -147,7 +153,7 @@ async function main(): Promise<void> {
       [released]
     );
     const called = await lead({ sent });
-    await startAutomatedCall({ leadId: called, mayRing: () => true });
+    await startRobotCall(called);
     const finished = await lead({ sent, status: 'completed' });
     const expired = await lead({ sent, status: 'expired' });
     const stopped = await lead({ sent, status: 'suppressed' });
@@ -175,7 +181,7 @@ async function main(): Promise<void> {
     check('the new leads first, then the waiting ones, oldest first', await due({ only }), [newer, newest, oldest, older]);
     check('the room goes to the new leads first', await due({ only, limit: 2 }), [newer, newest]);
     check('and what is left to the waiting ones', await due({ only, limit: 3 }), [newer, newest, oldest]);
-    check('asked again just before its call: still due', await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: oldest }), true);
+    check('asked again just before its call: still due', (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: oldest })) !== null, true);
     await pool.query(`INSERT INTO messages (lead_id, direction, body) VALUES ($1, 'inbound', 'stop texting')`, [older]);
     await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [newest, maya]);
     check('the same rules as any lead: one who replied, one picked up - never', await due({ only }), [newer, oldest]);
@@ -187,12 +193,12 @@ async function main(): Promise<void> {
     const tried = await lead({ sent: new Date(NOW.getTime() - minutes(200)), phone: only[0] });
     const fresh = await lead({ sent: new Date(NOW.getTime() - minutes(100)), phone: only[1] });
     const notPlaced = async () => {
-      const s = await startAutomatedCall({ leadId: tried, mayRing: () => true });
+      const s = await startRobotCall(tried);
       await failAutomatedCall(s.ok ? s.callId : 0, { status: 429, code: 20429, forTheNumber: false });
     };
     await notPlaced();
     check('refused for our account: still called - after a lead not tried, though older', await due({ only }), [fresh, tried]);
-    check('asked again just before its call: still due', await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: tried }), true);
+    check('asked again just before its call: still due', (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: tried })) !== null, true);
     await notPlaced();
     await notPlaced();
     check('three times: its call counts as used', await due({ only }), [fresh]);
@@ -237,7 +243,7 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE settings SET value = '5' WHERE key = 'auto_call_calls_per_person'`);
 
     const going = await lead({ sent: new Date(NOW.getTime() - minutes(90)) });
-    const started = await startAutomatedCall({ leadId: going, mayRing: () => true });
+    const started = await startRobotCall(going);
     const callId = started.ok ? started.callId : 0;
     await linkAutomatedCall(callId, 'CA-DIAL-1');
     check('another going: two', (await dialRoom()).underway, 2);
@@ -258,7 +264,7 @@ async function main(): Promise<void> {
 
     // Twilio's reports not reaching us: a call placed a while ago, never heard of.
     const quiet = await lead({ sent: new Date(NOW.getTime() - minutes(90)) });
-    const q = await startAutomatedCall({ leadId: quiet, mayRing: () => true });
+    const q = await startRobotCall(quiet);
     const quietId = q.ok ? q.callId : 0;
     await linkAutomatedCall(quietId, 'CA-QUIET-1');
     await pool.query(`UPDATE calls SET started_at = now() - interval '5 minutes' WHERE id = $1`, [quietId]);
@@ -275,14 +281,14 @@ async function main(): Promise<void> {
 
     // Twilio refusing our calls: one not placed, just now.
     const refusedLead = await lead({ sent: new Date(NOW.getTime() - minutes(90)) });
-    const r = await startAutomatedCall({ leadId: refusedLead, mayRing: () => true });
+    const r = await startRobotCall(refusedLead);
     const refusedId = r.ok ? r.callId : 0;
     await failAutomatedCall(refusedId, { status: 401, code: 20003, forTheNumber: false });
     check('Twilio refused one for our account just now: paused', (await dialRoom()).refused, true);
     await pool.query(`UPDATE calls SET ended_at = now() - interval '16 minutes' WHERE id = $1`, [refusedId]);
     check('fifteen minutes on: no longer', (await dialRoom()).refused, false);
     const n = await lead({ sent: new Date(NOW.getTime() - minutes(90)) });
-    const nr = await startAutomatedCall({ leadId: n, mayRing: () => true });
+    const nr = await startRobotCall(n);
     await failAutomatedCall(nr.ok ? nr.callId : 0, { status: 400, code: 21211, forTheNumber: true });
     check('Twilio refusing a lead\'s number does not pause it', (await dialRoom()).refused, false);
   }
@@ -301,8 +307,8 @@ async function main(): Promise<void> {
       leadsToCall: (opts) => leadsToCall({ ...opts, only }),
       stillDue: (opts) => stillDue({ ...opts, only }),
       // Twilio not asked: the row is what counts here.
-      placeAutoCall: async (leadId) => {
-        const started = await startAutomatedCall({ leadId, mayRing: () => true });
+      placeAutoCall: async ({ leadId, conversationId }) => {
+        const started = await startAutomatedCall({ leadId, conversationId, mayRing: () => true });
         if (started.ok) placed.push(leadId);
         return started.ok ? { kind: 'placed', callId: started.callId } : { kind: 'refused', reason: started.reason };
       },
@@ -329,11 +335,11 @@ async function main(): Promise<void> {
   console.log('\na call that never reached Twilio');
   {
     const stale = await lead({ sent: new Date(NOW.getTime() - minutes(90)) });
-    const s = await startAutomatedCall({ leadId: stale, mayRing: () => true });
+    const s = await startRobotCall(stale);
     const staleId = s.ok ? s.callId : 0;
     await pool.query(`UPDATE calls SET started_at = now() - interval '11 minutes' WHERE id = $1`, [staleId]);
     const fresh = await lead({ sent: new Date(NOW.getTime() - minutes(90)) });
-    const f = await startAutomatedCall({ leadId: fresh, mayRing: () => true });
+    const f = await startRobotCall(fresh);
     const freshId = f.ok ? f.callId : 0;
     const before = await closeUnplacedCalls();
     const { rows } = await pool.query(
@@ -359,19 +365,22 @@ async function main(): Promise<void> {
   {
     const due = { now: NOW, since: SINCE, waitMinutes: 60, only: null };
     const ready = await lead({ sent: new Date(NOW.getTime() - minutes(70)) });
-    check('still due', await stillDue({ ...due, leadId: ready }), true);
+    check('still due - for its newest conversation, which the call records (B15)', await stillDue({ ...due, leadId: ready }), {
+      leadId: ready,
+      conversationId: await newestConversationId(pool, ready),
+    });
     await pool.query(`INSERT INTO messages (lead_id, direction, body) VALUES ($1, 'inbound', 'call me later')`, [ready]);
-    check('replied meanwhile: no longer', await stillDue({ ...due, leadId: ready }), false);
+    check('replied meanwhile: no longer', await stillDue({ ...due, leadId: ready }), null);
     const picked = await lead({ sent: new Date(NOW.getTime() - minutes(70)) });
     await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [picked, maya]);
-    check('picked up meanwhile: no longer', await stillDue({ ...due, leadId: picked }), false);
+    check('picked up meanwhile: no longer', await stillDue({ ...due, leadId: picked }), null);
   }
 
   console.log('\nhow far back it looks');
   {
     const old = await lead({ sent: new Date(NOW.getTime() - minutes(70)), arrived: new Date('2026-09-20T12:00:00Z') });
     const looked = await leadsToCall({ now: NOW, since: new Date('2026-01-01T00:00:00Z'), waitMinutes: 60, only: null, limit: 100 });
-    check('a lead from over 30 days back is not looked at - no conversation stays open that long', looked.includes(old), false);
+    check('a lead from over 30 days back is not looked at - no conversation stays open that long', looked.some((call) => call.leadId === old), false);
   }
 
   console.log(verdict());

@@ -13,6 +13,7 @@
  * Run it with the others: scripts/live-checks.sh call-script
  */
 import { check, failureCount, rolledBack, verdict } from './check';
+import { newestConversationOf } from './robot-call';
 import { seedLead } from './seed';
 import type { CallScript } from '../src/core/call-script';
 import { ANTIBIOTICS_CALL } from '../src/core/call-script-fixtures';
@@ -212,9 +213,9 @@ async function main(): Promise<void> {
 
   console.log('\nwhat a lead said - added, never changed');
   {
-    const lead = [{ id: (await seedLead(pool, { phone: '+15550000801', firstName: 'Ana', conversation: null })).leadId }];
+    const lead = [{ id: (await seedLead(pool, { phone: '+15550000801', firstName: 'Ana', conversation: { start: 'open' } })).leadId }];
     const { rows: call } = await pool.query(
-      `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, 'AUTO-801', 'automated', now()) RETURNING id`,
+      `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, ${newestConversationOf('$1::int')}, 'AUTO-801', 'automated', now()) RETURNING id`,
       [lead[0].id]
     );
     const q1 = script!.steps[0];
