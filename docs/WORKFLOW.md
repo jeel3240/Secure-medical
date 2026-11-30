@@ -161,8 +161,8 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 closed), 026 (B07, buckets), 027 (B08, one active flow per bucket), 028 (B09,
 bucket arrivals), 029 (B11, the indexes "Received" reads), 030 (B15, each robot
 call's conversation), 031 (B17, one robot call per conversation, no longer per
-lead) and 032 (B18, one active robot script per bucket, no longer one in all). The
-next migration is 033.
+lead), 032 (B18, one active robot script per bucket, no longer one in all) and 033
+(B33, the missed-call text and line per bucket). The next migration is 034.
 
 **A rule the old code would break gets a bridge.** 030 requires a conversation on
 every automated call, which the code before it never writes; a trigger fills one in
@@ -180,6 +180,7 @@ the trigger (B13) - `SCHEMA.md`, `calls`.
 
 ## History
 
+- 2026-11-30 · 033 on `dev`: the missed-call words per bucket; `settings.message_missed_call` kept for the old code while it deploys, B13 deleting it · B33
 - 2026-11-30 · 032 on `dev`: one active robot script in all dropped, one per bucket kept - safe while the old code runs, which reads "the active script", and only antibiotics' is · B18
 - 2026-11-30 · 031 on `dev`: one robot call per lead dropped, one per conversation kept - safe while the old code runs, which checks for a lead's call itself before each insert · B17
 - 2026-11-28 · 029 on `dev`: the indexes "Received" and "Source" read, now that they come from the arrivals · B11

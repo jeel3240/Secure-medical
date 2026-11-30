@@ -32,6 +32,17 @@ export async function onlyBucket(q: Db): Promise<number> {
   return rows[0].id;
 }
 
+/**
+ * The bucket a lead is in now - its newest conversation's, by its flow - as SQL
+ * for the bucket's id, for `lead`, an SQL expression for the lead's id. Null for a
+ * lead with no conversation. What follows a lead outside a conversation reads it:
+ * the missed-call text and line (B33).
+ */
+export function leadBucketIdSql(lead: string): string {
+  return `(SELECT lf.bucket_id FROM conversations lc JOIN flows lf ON lf.id = lc.flow_id
+           WHERE lc.lead_id = ${lead} ORDER BY lc.created_at DESC, lc.id DESC LIMIT 1)`;
+}
+
 /** A bucket's id by its key - `antibiotics`. Null when there is no such bucket. */
 export async function bucketByKey(q: Db, key: string): Promise<number | null> {
   const { rows } = await q.query(`SELECT id FROM buckets WHERE key = $1`, [key]);

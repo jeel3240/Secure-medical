@@ -133,8 +133,8 @@ describe('a lead calling our number', () => {
     expect(ringAgentTwiml(SETTINGS, 21, lead, 'CA300')).not.toContain('<Say>');
   });
 
-  it('unanswered, tells the lead we will call back and hangs up', () => {
-    expect(missedCallTwiml()).toMatch(/<Say>.*will call you back.*<\/Say><Hangup\/>/);
+  it('unanswered, says the line it is given - the lead\'s bucket\'s - and hangs up', () => {
+    expect(missedCallTwiml('Thanks for calling. We will call you back.')).toMatch(/<Say>Thanks for calling\. We will call you back\.<\/Say><Hangup\/>/);
   });
 
   it('answered and over, has nothing more to say', () => {

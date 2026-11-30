@@ -354,6 +354,7 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 
 ## History
 
+- 2026-11-30 · Configuration's missed-call text is the one bucket's (`buckets.missed_call_text`), not the settings row · B33
 - 2026-11-30 · Configuration reads the one bucket's robot script (`loadBucketScript`), now that there is one active per bucket · B18
 - 2026-11-28 · Leads in counts by the newest arrival that made the person new, read from the arrivals in the period (`receivedSinceSql`), not `ezt_added_at` · Jeel, decision 3 · B11
 - 2026-11-28 · Configuration reads the one bucket's active flow (`onlyBucket`); a bucket picker in its place is B31 · B08

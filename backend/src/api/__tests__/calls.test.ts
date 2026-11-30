@@ -28,8 +28,14 @@ jest.mock('../../db/calls', () => ({
   recordAnsweredBy: (...a: AnsweredArgs) => recordAnsweredBy(...a),
   takeIncomingCall: (callSid: string, agentId: number) => takeIncomingCall(callSid, agentId),
   incomingTakenBy: (callSid: string) => incomingTakenBy(callSid),
+  missedCallSpeech: (who: SpeechArgs[0]) => missedCallSpeech(who),
 }));
 const incomingTakenBy = jest.fn<Promise<number | null>, [string]>();
+type SpeechArgs = Parameters<typeof import('../../db/calls').missedCallSpeech>;
+const missedCallSpeech = jest.fn<Promise<string | null>, SpeechArgs>();
+/** A lead's bucket's line - B33. */
+const BUCKET_LINE = 'Thank you for calling the weight-loss line. We will call you back shortly. Goodbye.';
+const NEUTRAL_LINE = 'Thank you for calling. Our team member is not available right now. Goodbye.';
 
 type RecordingArgs = Parameters<typeof import('../../db/transcripts').saveRecording>;
 const saveRecording = jest.fn<Promise<boolean>, RecordingArgs>();
@@ -68,6 +74,7 @@ beforeEach(() => {
   incomingTakenBy.mockReset().mockResolvedValue(19);
   saveRecording.mockReset().mockResolvedValue(true);
   sendMissedCallText.mockReset().mockResolvedValue(true);
+  missedCallSpeech.mockReset().mockResolvedValue(BUCKET_LINE);
   setRingable.mockReset().mockResolvedValue({ takingCalls: true, takingCallsWhy: 'by_hand' });
 });
 
@@ -439,14 +446,33 @@ describe('a lead calling our number', () => {
     expect(sendMissedCallText).not.toHaveBeenCalled();
   });
 
-  it('with no agent to ring: says we will call back, and texts the lead', async () => {
+  it('with no agent to ring: the lead\'s bucket\'s line, and the lead texted (B33)', async () => {
     startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 7, firstReport: true });
     const { app } = await buildApp({ twilio: SETTINGS });
     const res = await fromTwilio(app, INCOMING, A_RING);
 
-    expect(res.text).toContain('will call you back');
+    expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+    expect(missedCallSpeech).toHaveBeenCalledWith({ leadId: 7 });
     expect(res.text).not.toContain('<Dial');
     expect(sendMissedCallText).toHaveBeenCalledWith(7);
+  });
+
+  it('a lead whose bucket line cannot be found - no conversation: the neutral line', async () => {
+    startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 7, firstReport: true });
+    missedCallSpeech.mockResolvedValue(null);
+    const { app } = await buildApp({ twilio: SETTINGS });
+    expect((await fromTwilio(app, INCOMING, A_RING)).text).toContain(`<Say>${NEUTRAL_LINE}</Say>`);
+  });
+
+  it('the line cannot be read - the database failing: the neutral line, logged, never Twilio\'s error', async () => {
+    startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 7, firstReport: false });
+    missedCallSpeech.mockRejectedValue(new Error('connection refused'));
+    const error = jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
+    const { app } = await buildApp({ twilio: SETTINGS });
+    const res = await fromTwilio(app, INCOMING, A_RING);
+    expect([res.status, res.text.includes(`<Say>${NEUTRAL_LINE}</Say>`)]).toEqual([200, true]);
+    expect(error).toHaveBeenCalledWith('call.missed_line_failed', expect.objectContaining({ leadId: 7 }));
+    error.mockRestore();
   });
 
   it('a retried webhook does not text the lead a second time', async () => {
@@ -456,10 +482,11 @@ describe('a lead calling our number', () => {
     expect(sendMissedCallText).not.toHaveBeenCalled();
   });
 
-  it('from a number we hold no lead for: the message, and no text', async () => {
+  it('from a number we hold no lead for: the neutral line - no brand, no promise - and no text (B33)', async () => {
     const { app } = await buildApp({ twilio: SETTINGS });
     const res = await fromTwilio(app, INCOMING, A_RING);
-    expect(res.text).toContain('will call you back');
+    expect(res.text).toContain(`<Say>${NEUTRAL_LINE}</Say>`);
+    expect(missedCallSpeech).not.toHaveBeenCalled();
     expect(sendMissedCallText).not.toHaveBeenCalled();
   });
 
@@ -468,7 +495,7 @@ describe('a lead calling our number', () => {
     const { app } = await buildApp({ twilio: SETTINGS });
     const res = await fromTwilio(app, INCOMING, A_RING);
     expect(res.status).toBe(200);
-    expect(res.text).toContain('will call you back');
+    expect(res.text).toContain(`<Say>${NEUTRAL_LINE}</Say>`);
   });
 
   it('is refused unsigned, like every Twilio webhook', async () => {
@@ -481,7 +508,7 @@ describe('a lead calling our number', () => {
     it.each(['no-answer', 'busy', 'failed', 'canceled'])('%s: the lead hears that we will call back', async (status) => {
       const { app } = await buildApp({ twilio: SETTINGS });
       const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: status });
-      expect(res.text).toContain('will call you back');
+      expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
     });
 
     it('records the missed call itself - an agent with no browser open sends no report of their own', async () => {
@@ -497,7 +524,7 @@ describe('a lead calling our number', () => {
       const { app } = await buildApp({ twilio: SETTINGS });
       const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
       expect(res.status).toBe(200);
-      expect(res.text).toContain('will call you back');
+      expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
     });
 
     it('answered: nothing more is said', async () => {
@@ -604,7 +631,7 @@ describe('a lead calling our number', () => {
         const res = await fromTwilio(app, GROUP_AFTER, { CallSid: 'CA300', DialCallStatus: 'completed', DialCallDuration: '0' });
         expect(incomingTakenBy).toHaveBeenCalledWith('CA300');
         expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0 });
-        expect(res.text).toContain('will call you back');
+        expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
         expect(sendMissedCallText).toHaveBeenCalledWith(7);
       });
 
@@ -613,7 +640,8 @@ describe('a lead calling our number', () => {
         const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
         const res = await fromTwilio(app, GROUP_AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
         expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0 });
-        expect(res.text).toContain('will call you back');
+        expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+        expect(missedCallSpeech).toHaveBeenCalledWith({ callSid: 'CA300' });
         expect(sendMissedCallText).toHaveBeenCalledWith(7);
       });
 

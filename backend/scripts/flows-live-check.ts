@@ -13,7 +13,7 @@
  * `scripts/live-checks.sh flows` gives it a scratch database.
  */
 import { check, failureCount, rolledBack, verdict } from './check';
-import { seedLead } from './seed';
+import { bucketInsertSql, seedLead } from './seed';
 import { getAdminConfig } from '../src/db/admin-config';
 import { bucketByKey, MoreThanOneBucket, onlyBucket } from '../src/db/buckets';
 import { loadFlow, startConversation } from '../src/db/flows';
@@ -122,7 +122,7 @@ async function main(): Promise<void> {
     const flow = (key: string, bucket: string, active: boolean) =>
       `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id)
        VALUES ('${key}', '${key}', 10, 'x', ${active}, (SELECT id FROM buckets WHERE key = '${bucket}'))`;
-    const twoBuckets = `INSERT INTO buckets (key, name) VALUES ('second', 'Second')`;
+    const twoBuckets = bucketInsertSql('second', 'Second');
 
     check(
       'one active flow in all is no longer a rule: its index is gone (027)',
@@ -166,7 +166,7 @@ async function main(): Promise<void> {
     check('with one bucket, the only bucket is antibiotics', await onlyBucket(pool), await antibiotics());
 
     const seen = await rolledBack(pool, async (tried, client) => {
-      await tried(`INSERT INTO buckets (key, name) VALUES ('second', 'Second')`);
+      await tried(bucketInsertSql('second', 'Second'));
       await tried(
         `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id)
          SELECT 'other', 'Other', 10, 'x', true, id FROM buckets WHERE key = 'second'`
@@ -200,7 +200,7 @@ async function main(): Promise<void> {
       );
 
       // A bucket with no active flow: nothing to start, and it says which.
-      await tried(`INSERT INTO buckets (key, name) VALUES ('third', 'Third')`);
+      await tried(bucketInsertSql('third', 'Third'));
       const third = (await bucketByKey(client, 'third'))!;
       let none = '';
       await startConversation(client, await lead('+15550000898'), 'open', third).catch((err: Error) => (none = err.message));

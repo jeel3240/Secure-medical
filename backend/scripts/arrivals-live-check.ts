@@ -11,7 +11,7 @@
  *   scripts/live-checks.sh arrivals
  */
 import { check, failureCount, refusedBy, rolledBack, verdict } from './check';
-import { seedConversation, seedLead } from './seed';
+import { seedBucket, seedConversation, seedLead } from './seed';
 import { antibiotics, ANTIBIOTICS_FLOW } from './live-flow';
 import { recordArrival } from '../src/db/arrivals';
 import { pool } from '../src/db/pool';
@@ -153,11 +153,7 @@ async function main() {
     );
 
     // A second bucket, with a flow, and a conversation of Ada's in it.
-    const second = await id(`INSERT INTO buckets (key, name) VALUES ('second', 'Second') RETURNING id`);
-    const flow = await id(
-      `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id) VALUES ('second', 'Second', 10, 'x', true, $1) RETURNING id`,
-      [second]
-    );
+    const { bucketId: second, flowId: flow } = await seedBucket(pool, { key: 'second', name: 'Second' });
     const elsewhere = await id(`INSERT INTO conversations (lead_id, flow_id, status, score) VALUES ($1, $2, 'completed', 0) RETURNING id`, [ada, flow]);
     check(
       'another bucket\'s conversation',

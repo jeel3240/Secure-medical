@@ -523,6 +523,8 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `key` | Stable name for code: `antibiotics`. A log line carries the id, `bucketId` - `bucketKey` or `name` would be redacted (`LOGGING.md`, "Redaction") | not null, `buckets_key_unique` | 026 |
 | `name` | What the screens show: "Antibiotics" | not null, `buckets_name_unique` | 026 |
 | `created_at` | | not null, default now() | 026 |
+| `missed_call_text` | The text a lead whose call nobody answered is sent (`INCOMING-CALLS.md`, "A missed call"); `{first_name}` filled in. Antibiotics' copied from `settings.message_missed_call` | not null | 033 |
+| `missed_call_speech` | The line that lead hears before the call ends. Antibiotics' the words the code spoke before 033 | not null | 033 |
 
 ## `bucket_arrivals`
 
@@ -584,7 +586,7 @@ its own transaction, and records it; a file is never run twice.
 | `ezt_last_read_at` | When the poller last read EZ Texting, failed contacts or not - what health and Admin > Leads' "Synced" call the last poll (`LOGGING.md`, "Health endpoint"). The time is in `value` and `updated_at` alike | no migration: the poller writes it, through `markEztRead` (B06) | `db/poll-state.ts`, `db/health.ts`, `db/leads.ts` |
 | `expiry_days` | Days a lead has to reply to a text | `7` (001) | `db/sql.ts` (`readExpiryDays`) |
 | `max_invalid_before_review` | Unclear replies before a conversation goes to review | `1` (001) | `api/reply-flow.ts` |
-| `message_missed_call` | The text after a call to us nobody answered | 007; reworded for eDrugstore by 012 | `db/lead-texts.ts` |
+| `message_missed_call` | The text after a call to us nobody answered, until 033 copied it into `buckets.missed_call_text`. Read only by the code from before it, while 033 deploys; B13 deletes it, a deploy later | 007; reworded for eDrugstore by 012 | nothing since B33 |
 | `question_1`-`question_3`, `message_clarify_1`-`message_clarify_3`, `message_thanks`, `message_review`, `message_stop` | The first flow's words. Not read: a flow's words are in its rows, and EZ Texting sends its own STOP confirmation | 001 | nothing |
 | `auto_call_hours_start`, `auto_call_hours_end`, `auto_call_time_zone`, `auto_call_days` | When automated calls go out | `11:00`, `17:00`, `America/Phoenix`, `mon,tue,wed,thu,fri` (015) | `db/call-script.ts` (`readCallHours`) |
 | `auto_call_wait_minutes` | How long after the first text, with no reply, a lead is called | `60` (015) | `db/call-script.ts` |
@@ -639,6 +641,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-30 · Migration 033: `buckets.missed_call_text` and `missed_call_speech`, antibiotics' copied from `settings.message_missed_call` and the code's line; it stops if another bucket exists or the copy differs; the settings row kept for the old code, deleted by B13 · B33
 - 2026-11-30 · `dispositions.conversation_id` read by `CLOSED_SQL`: a Closed counts for its conversation; a null one by 025's rule, no migration · B19
 - 2026-11-30 · Migration 032: `call_scripts_one_active` (015), at most one active script in all, dropped - one per bucket (026) is the rule, as each call reads its own bucket's · B18
 - 2026-11-30 · Migration 031: `calls_one_automated_per_lead` (014) dropped - one robot call per conversation (030) is the rule. It was unique on `lead_id` where `direction = 'automated'` and `script_result` is not `not_placed` · a person back for a new bucket counts as a new lead, with its own call · B17

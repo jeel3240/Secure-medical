@@ -110,6 +110,11 @@ async function main(): Promise<void> {
     check('one that runs past 160 characters is flagged as two segments', [afterQ2No?.segments, afterQ2No?.costsExtraSegment], [2, true]);
     check('including the review message, sent after a second unclear reply', config.messages.some((m) => m.key === 'review'), true);
     check('and the eDrugstore missed-call text', config.messages.find((m) => m.key === 'missed_call')?.body.startsWith('eDrugstore:'), true);
+    check('the bucket\'s, not the settings row the old code reads (B33)',
+      config.messages.find((m) => m.key === 'missed_call')?.body,
+      (await pool.query(`SELECT missed_call_text FROM buckets WHERE key = 'antibiotics'`)).rows[0].missed_call_text);
+    await pool.query(`UPDATE settings SET value = 'old words' WHERE key = 'message_missed_call'`);
+    check('the settings row changed: still the bucket\'s', (await getAdminConfig()).messages.find((m) => m.key === 'missed_call')?.body.startsWith('eDrugstore:'), true);
     check('nothing still says Secure Medical', config.messages.some((m) => /secure medical/i.test(m.body)), false);
 
     check('the maximum is computed from the rules', config.scoring.maxScore, 100);

@@ -121,6 +121,7 @@ a reply and the next question; the text after a missed call logs
 | `call.incoming` | info | A lead rang us: `leadId` and the `agentId` rung; or `ring: 'group'` and `rung`, how many, when everyone free rang for a lead nobody owns; or `missed: true` and `known` when nobody could be rung | `api/twilio-webhooks.ts` |
 | `call.incoming_failed` | error | The database failed on an incoming call | `api/twilio-webhooks.ts` |
 | `call.missed_not_recorded` | error | A missed call's end could not be saved | `api/twilio-webhooks.ts` |
+| `call.missed_line_failed` | error | The missed-call line could not be read, so the caller heard the neutral one: `leadId`, `callSid` (B33) | `api/twilio-webhooks.ts` |
 | `call.ring_not_taken` | warn | A ring to everyone free that Twilio said `completed` but nobody took - its only accept refused: a missed call. `dialStatus` | `api/twilio-webhooks.ts` |
 | `call.taken` | info | Someone accepted a call that rang everyone free: `agentId`, `leadId`, `tookOverFrom` when the lead was someone else's | `api/twilio-webhooks.ts` |
 | `call.take_refused` | warn | A second accept, or an account deactivated: `reason` - `taken`, `inactive`, `not_found` | `api/twilio-webhooks.ts` |
@@ -322,6 +323,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-11-30 · `call.missed_line_failed` · B33
 - 2026-11-28 · `poll.failed` also when there is more than one bucket, before anything is read · B08
 - 2026-11-28 · `poll.failed` names every way a poll fails, the database's included, and what each leaves of the checkpoint; the health endpoint says a refused contact never makes the `poller` check degraded, so its log line is the only sign · review of B01-B06
 - 2026-11-28 · `poll.contact_failed`, and `failed` on `poll.tick`; the `poller` check reads when EZ Texting was last read (`ezt_last_read_at`), the checkpoint's `updated_at` its fallback · B06

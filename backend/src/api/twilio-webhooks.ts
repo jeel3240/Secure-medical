@@ -57,6 +57,7 @@ import {
 import {
   agentIdFromIdentity,
   answeredByFor,
+  NEUTRAL_MISSED_CALL_SPEECH,
   outcomeForStatus,
   REFUSAL_SPEECH,
   talkSeconds,
@@ -290,6 +291,21 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    * lead that we will call back. Safe to call for every report of the same
    * call: only the first is recorded, and only that one sends the text.
    */
+  /**
+   * The words a caller nobody answered hears (B33): their lead's bucket's line, by
+   * the lead or by the call - or the neutral one for a number we hold no lead for,
+   * and when it cannot be read: the caller is listening, and hears something
+   * rather than Twilio's "application error".
+   */
+  const missedLine = async (who: { leadId?: number | null; callSid?: string }): Promise<string> => {
+    try {
+      return (await db().missedCallSpeech(who)) ?? NEUTRAL_MISSED_CALL_SPEECH;
+    } catch (err) {
+      log.error('call.missed_line_failed', { leadId: who.leadId ?? null, callSid: who.callSid ?? null, err: errText(err) });
+      return NEUTRAL_MISSED_CALL_SPEECH;
+    }
+  };
+
   const recordEnd = async (callSid: string, status: unknown, duration: unknown): Promise<void> => {
     const outcome = outcomeForStatus(status);
     if (!callSid || !outcome) return;
@@ -377,7 +393,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         incoming = await db().startIncomingCall({ callSid, fromPhone, ringFree: deps.autoCalls });
       } catch (err) {
         log.error('call.incoming_failed', { callSid, err: errText(err) });
-        res.send(missedCallTwiml());
+        res.send(missedCallTwiml(NEUTRAL_MISSED_CALL_SPEECH));
         return;
       }
 
@@ -396,7 +412,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       if (incoming.kind === 'missed' && incoming.firstReport) {
         await leadTexts().sendMissedCallText(incoming.leadId);
       }
-      res.send(missedCallTwiml());
+      res.send(missedCallTwiml(incoming.kind === 'missed' ? await missedLine({ leadId: incoming.leadId }) : NEUTRAL_MISSED_CALL_SPEECH));
     })
   );
 
@@ -452,7 +468,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         // The lead is listening: they still hear the message.
         log.error('call.missed_not_recorded', { callSid: field(body, 'CallSid'), err: errText(err) });
       }
-      res.send(missedCallTwiml());
+      res.send(missedCallTwiml(await missedLine({ callSid: field(body, 'CallSid') })));
     })
   );
 

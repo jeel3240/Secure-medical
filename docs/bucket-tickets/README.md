@@ -83,7 +83,7 @@ below, is a suggested path through it.
 | B10 | [One seed helper for tests and scripts](B10-seed-helper.md) | B09 | M | Done 2026-11-28 - every live check, the e2e and the speed check, counts unchanged; the seed proved against the poller's rows |
 | B11 | ["Received" and "Source" from arrivals](B11-received-and-source-from-arrivals.md) | B10 | M | Done 2026-11-28 - every reader on the newest arrival; the queue and Admin > Leads within 20% at 50,000 leads |
 | B12 | [Timeline: arrivals and every conversation](B12-timeline-arrivals-and-conversations.md) | B09 | S | Done 2026-11-28 - each arrival and every conversation's markers, proved against a person in two buckets |
-| B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B15, B23 | S | To do - a later deploy than B11 |
+| B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B15, B23, B33 | S | To do - a later deploy than B11 |
 | | **C. Rules per conversation - one bucket still** | | | |
 | B14 | [First-question retry and resend per conversation](B14-opener-retry-per-conversation.md) | B11 | S | Done 2026-11-29 - the retry and the resend read the open conversation, proved against a person back for a second bucket |
 | B15 | [Calls know their conversation](B15-calls-know-their-conversation.md) | B03, B07 | S | Done 2026-11-29 - each robot call names its conversation (030) |
@@ -107,7 +107,7 @@ below, is a suggested path through it.
 | B31 | [Admin > Configuration: a bucket picker](B31-config-bucket-picker.md) | B08, B18, B33, B35 | M | To do |
 | B32 | [Admin > Configuration: switches per bucket](B32-config-bucket-switches.md) | B26, B34 | M | Waits on the client |
 | | **F. Calls per bucket - Seri's for every new bucket** | | | |
-| B33 | [Missed-call text and line per bucket](B33-missed-call-per-bucket.md) | B07 | S | To do |
+| B33 | [Missed-call text and line per bucket](B33-missed-call-per-bucket.md) | B07 | S | Done 2026-11-30 - each bucket's missed-call text and line; a neutral line for a number with no lead |
 | B34 | [Calls per bucket](B34-calls-per-bucket.md) | B17 | M | To do |
 | B50 | [The call lines per bucket](B50-call-lines-per-bucket.md) | B07, B18 | M | To do |
 | B51 | [Seri failing on a bucket with no script](B51-seri-fallback-with-no-script.md) | B15, B18, B35 | S | Waits on A22 (via B35) |
