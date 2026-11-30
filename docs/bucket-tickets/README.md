@@ -100,7 +100,7 @@ below, is a suggested path through it.
 | B25 | [The switch-over, and `EZT_GROUP` retired](B25-switch-over.md) | B24 | S | Waits on the client - deploys with B24 |
 | B26 | [Texts switch per bucket](B26-texts-switch-per-bucket.md) | B24 | S | Waits on the client |
 | | **E. Screens** | | | |
-| B27 | [Queue: Bucket column and filter](B27-queue-bucket-column.md) | B07 | M | To do |
+| B27 | [Queue: Bucket column and filter](B27-queue-bucket-column.md) | B07 | M | Done 2026-11-30 - each lead's bucket, the filter and counts, shown with more than one bucket |
 | B28 | [Queue: Needs review · 2 buckets](B28-queue-two-buckets-tag.md) | B09, B23 | S | To do |
 | B29 | [Admin > Leads: Bucket column and filter](B29-admin-leads-bucket.md) | B07, B28 | S | To do |
 | B30 | [Lead page: the person's buckets](B30-lead-page-bucket-badges.md) | B09, B12 | S | To do |

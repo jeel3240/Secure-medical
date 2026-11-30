@@ -304,6 +304,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-11-30 · The speed check times the queue filtered to one bucket · B27
 - 2026-11-30 · `seedBucket`: a check's own bucket, with its own robot script when asked · B18
 - 2026-11-30 · The speed check times the robot's look (`leadsToCall`), which B17 changed from every lead's newest conversation to the open conversations · B17
 - 2026-11-29 · `startRobotCall` and `newestConversationOf` (`scripts/robot-call.ts`), the one way a check starts a robot call or writes one by hand, now that it names its conversation; `calls-upgrade-check`; the checks whose robot called a lead with no conversation give it one, as the robot never calls such a lead, and `harness-upgrade-check`'s conversation begins when its lead did · B15

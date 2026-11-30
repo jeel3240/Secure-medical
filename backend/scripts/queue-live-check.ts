@@ -18,10 +18,10 @@
  */
 import { check, failureCount, verdict } from './check';
 import { startRobotCall } from './robot-call';
-import { seedArrival, seedLead, type ConversationRow } from './seed';
+import { seedArrival, seedBucket, seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { ANTIBIOTICS_FLOW, startFlow } from './live-flow';
-import { listQueue } from '../src/db/queue';
+import { bucketKeys, listQueue } from '../src/db/queue';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { keepCallResult, missTransfer } from '../src/db/auto-calls';
 import { createCallback, listCallbacks } from '../src/db/callbacks';
@@ -503,6 +503,43 @@ async function main() {
       conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 85, tier: 'HOT' },
     });
     check('a new conversation begun after it: in the queue', await inQueue(oldCode), true);
+  }
+
+  // Each lead's bucket, and the filter (B27).
+  console.log('\nthe Bucket column and filter (B27)');
+  {
+    check('one bucket: every row antibiotics\', and the list holds it alone',
+      [[...new Set((await queueNow()).map((l) => l.bucket.key))], (await listQueue()).buckets.map((b) => b.key)], [['antibiotics'], ['antibiotics']]);
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+    const done = { status: 'completed' as const, step: 1, q1: '1', q2: '1', q3: '1', score: 80, tier: 'HOT' as const };
+    const { leadId: wendy } = await seedLead(pool, { phone: '+15550000431', firstName: 'Wendy', source: 'API', bucket: weightloss.bucketId, conversation: done });
+    const { leadId: wes } = await seedLead(pool, { phone: '+15550000432', firstName: 'Wes', source: 'CORE-G-31', bucket: weightloss.bucketId, conversation: { ...done, tier: 'LOW', score: 30 } });
+    // Back for weight loss after antibiotics: the newest conversation's bucket.
+    const switched = await tiered('+15550000433', 'Switched', 3 * 1440, 70, 'WARM');
+    await seedArrival(pool, switched, { result: 'started', at: { ago: '2 minutes' }, source: 'API', bucket: weightloss.bucketId, conversation: done });
+
+    const all = await listQueue({ limit: 500 });
+    const bucketOf = (id: number) => all.leads.find((l) => l.id === id)?.bucket;
+    check('a lead\'s bucket is its newest conversation\'s, with its name', [bucketOf(wendy), bucketOf(switched)], [
+      { key: 'weightloss', name: 'Weight loss' },
+      { key: 'weightloss', name: 'Weight loss' },
+    ]);
+    check('the rest: antibiotics', bucketOf(oldNinety), { key: 'antibiotics', name: 'Antibiotics' });
+    const inWeightloss = all.leads.filter((l) => l.bucket.key === 'weightloss').length;
+    check('every bucket listed, in the order made, each counted', all.buckets, [
+      { key: 'antibiotics', name: 'Antibiotics', n: all.total - inWeightloss },
+      { key: 'weightloss', name: 'Weight loss', n: 3 },
+    ]);
+    check('the filter keeps that bucket\'s leads alone', (await listQueue({ bucket: ['weightloss'], limit: 500 })).leads.map((l) => l.id).sort((a, b) => a - b),
+      [wendy, wes, switched].sort((a, b) => a - b));
+    const filtered = await listQueue({ bucket: ['weightloss'], limit: 500 });
+    check('with it, the tier pills and the total count that bucket', [filtered.counts, filtered.total], [{ all: 3, HOT: 2, LOW: 1 }, 3]);
+    check('and the bucket list still counts every bucket - its own filter ignored', filtered.buckets.map((b) => b.n), all.buckets.map((b) => b.n));
+    check('the sources offered are that bucket\'s', filtered.sources, ['API', 'CORE-G-31']);
+    const hotOnly = await listQueue({ tier: ['HOT'], limit: 500 });
+    check('the bucket counts follow the other filters: Hot only', hotOnly.buckets.find((b) => b.key === 'weightloss')?.n, 2);
+    check('both buckets at once: everyone', (await listQueue({ bucket: ['antibiotics', 'weightloss'], limit: 500 })).total, all.total);
+    check('the keys the filter takes, for the route\'s check', await bucketKeys(), ['antibiotics', 'weightloss']);
   }
 
   console.log(verdict());

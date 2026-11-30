@@ -188,6 +188,7 @@ async function main(): Promise<void> {
   await time('one tier', () => listQueue({ tier: ['HOT'] }));
   await time('a name search', () => listQueue({ q: 'Lead123' }));
   await time('the last 7 days', () => listQueue({ since: new Date(Date.now() - 7 * 864e5) }));
+  await time('one bucket (B27)', () => listQueue({ bucket: ['antibiotics'] }));
 
   console.log('\nAdmin > Leads');
   await time('every lead, first page', () => listAdminLeads({}));

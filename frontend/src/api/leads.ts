@@ -88,6 +88,12 @@ export interface QueueTag {
   due?: true;
 }
 
+/** A bucket, as the queue names it - QueueBucketName in backend/src/db/queue.ts. */
+export interface QueueBucketName {
+  key: string;
+  name: string;
+}
+
 /** Mirrors QueueRow in backend/src/db/queue.ts. */
 export interface QueueLead {
   id: number;
@@ -95,6 +101,8 @@ export interface QueueLead {
   firstName: string | null;
   lastName: string | null;
   source: string | null;
+  /** The bucket of the lead's newest conversation (B27). */
+  bucket: QueueBucketName;
   receivedAt: string | null;
   score: number;
   tier: string | null;
@@ -113,6 +121,8 @@ export interface QueueResponse {
   /** Per tier plus `all`, ignoring the tier filter, so the pills keep their numbers. */
   counts: Record<string, number>;
   sources: string[];
+  /** Every bucket, each with how many are queued in it, ignoring the bucket filter (B27). */
+  buckets: (QueueBucketName & { n: number })[];
   total: number;
   limit: number;
 }
@@ -120,6 +130,8 @@ export interface QueueResponse {
 export interface QueueQuery {
   tier?: string[];
   source?: string[];
+  /** Bucket keys (B27). */
+  bucket?: string[];
   since?: string;
   q?: string;
 }
@@ -128,6 +140,7 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueueResponse> 
   const params: Record<string, string> = {};
   if (query.tier?.length) params.tier = query.tier.join(',');
   if (query.source?.length) params.source = query.source.join(',');
+  if (query.bucket?.length) params.bucket = query.bucket.join(',');
   if (query.since && query.since !== 'all') params.since = query.since;
   if (query.q) params.q = query.q;
 

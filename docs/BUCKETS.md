@@ -311,7 +311,7 @@ by the migration that adds it.
 | Missed-call text | One `settings` row, `message_missed_call` | One per bucket |
 | Seri's knowledge | Three files in `backend/src/ai/knowledge/` | A pack per bucket |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
-| Queue, Admin > Leads | No bucket | Bucket column and filter; the **Needs review · 2 buckets** tag |
+| Queue, Admin > Leads | The queue's Bucket column and filter, shown with more than one bucket (B27); Admin > Leads has no bucket | The same on Admin > Leads (B29); the **Needs review · 2 buckets** tag (B28) |
 | Wrap up's Closed | Asks why - Sold, Not interested or Wrong number - and saves it with the outcome (B04) | The reason decides whether a new bucket starts (B22) |
 | A closed lead | Reopened by four things (`CLOSED_SQL`) | Also by a new bucket starting, when closed as Sold or Not interested |
 | Admin > Configuration | Shows the one bucket | A bucket picker at the top; the Calls tab shows that bucket's calls and Seri switches, and its robot script if it has one |
@@ -460,6 +460,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-30 · The queue's Bucket column and filter, each lead's newest conversation's bucket, shown only with more than one bucket (`QUEUE.md`) · B27
 - 2026-11-30 · A Closed counts only for the conversation it closed, and Admin > Leads' Working only for work since the newest conversation began - a person back for a new bucket reads as a new lead there (decisions 4 and 5). Built differently: no migration filling in the outcomes the old code saves without a conversation during the deploy - they are read by when they were saved - and the reason required split off to B52, so Phase 8's one deploy needs neither a second migration nor a refused Closed · B19
 - 2026-11-30 · Each robot call speaks its own bucket's script: every webhook, the link, a transfer from Seri and her stop line read it through the call's conversation, and a bucket with no script is never called (`no_script`). Migration 032 drops one active script in all · B18
 - 2026-11-30 · The robot calls a person once for each conversation, by that conversation's rules - worked, a reply, its call and three `not_placed`, its 30 days - so a new bucket gets its own call (decision 4); migration 031 drops one call per lead. Built beyond the ticket: the look reads the open conversations, not every lead, 1 ms at 50,000 leads from 5 (`AUTO-CALLS.md`, "When a lead is called") · B17
