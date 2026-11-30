@@ -75,7 +75,7 @@ A calling number per bucket.
 - **The neutral line** (`NEUTRAL_MISSED_CALL_SPEECH`): "Thank you for calling. Our team
   member is not available right now. Goodbye." No brand, and no "will call you back":
   a number we hold no lead for is never called back - nothing records it but the log.
-  For Jeel to approve, as the ticket says.
+  Approved by Jeel, 2026-11-30.
 - **Admin > Configuration** shows the one bucket's text.
 - **The log key** stays `message_missed_call`, so log searches keep working.
 - **Checks that made a bucket by hand** now get one with its words: five through
