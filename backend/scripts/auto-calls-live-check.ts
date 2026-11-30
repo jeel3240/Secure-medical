@@ -282,7 +282,7 @@ async function main(): Promise<void> {
     } catch (err) {
       second = (err as { constraint?: string }).constraint ?? 'refused';
     }
-    check('but while that one is being placed, the database refuses a third', second, 'calls_one_automated_per_lead');
+    check('but while that one is being placed, the database refuses a third', second, 'calls_one_automated_per_conversation');
     await failAutomatedCall(againId, { status: 429, code: 20429, forTheNumber: false });
     const third = await startRobotCall(kim);
     const thirdId = third.ok ? third.callId : 0;
@@ -294,8 +294,11 @@ async function main(): Promise<void> {
     check('three rows, all kept', await automatedCalls(kim), 3);
   }
 
-  console.log('\ntwo placements racing for one lead');
+  console.log('\ntwo placements racing for one conversation');
   {
+    check('one per conversation is the only index on it - one per lead gone (031, B17)',
+      (await pool.query(`SELECT indexname FROM pg_indexes WHERE indexname LIKE 'calls_one_automated%' ORDER BY 1`)).rows.map((r) => r.indexname),
+      ['calls_one_automated_per_conversation']);
     const sam = await makeLead('+15550000507');
     const results = await Promise.all([
       startRobotCall(sam),
@@ -755,6 +758,11 @@ async function main(): Promise<void> {
     await seedArrival(pool, back, { result: 'started', at: { ago: '1 day' }, conversation: { start: 'open' } });
     const named = await startAutomatedCall({ leadId: back, conversationId: first!, mayRing: ANY });
     check('named for an earlier conversation, it keeps that one', named.ok ? await conversationOfCall(named.callId) : named.reason, first);
+    // The new conversation has its own call (B17): one for the first does not use it.
+    const newest = await startRobotCall(back);
+    check('the newest has its own call - the person\'s second', newest.ok ? await conversationOfCall(newest.callId) : newest.reason, (await conversationsOf(back))[1]);
+    check('and only one: a third, for it, refused as already called', await startRobotCall(back), { ok: false, reason: 'already_called' });
+    check('as is one more for the first', await startAutomatedCall({ leadId: back, conversationId: first!, mayRing: ANY }), { ok: false, reason: 'already_called' });
 
     const other = await makeLead('+15550000632');
     const stranger = await makeLead('+15550000633');
@@ -777,26 +785,13 @@ async function main(): Promise<void> {
     check('an agent\'s call to the same lead needs none',
       await refusal(pool, `INSERT INTO calls (lead_id, agent_id, direction, started_at) VALUES ($1, $2, 'outbound', now())`, [none, nora]), '');
 
-    // One per conversation, with the per-lead index gone - as B17 will have it -
-    // and the same exception, a call Twilio never placed. Rolled back after.
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query('DROP INDEX calls_one_automated_per_lead');
-      const second = `INSERT INTO calls (lead_id, conversation_id, direction, started_at) VALUES ($1, $2, 'automated', now())`;
-      await client.query('SAVEPOINT again');
-      const twice = await refusal(client, second, [una, unaConversation]);
-      await client.query('ROLLBACK TO SAVEPOINT again');
-      check('a second automated call for one conversation: refused (calls_one_automated_per_conversation)',
-        /calls_one_automated_per_conversation/.test(twice), true);
-      await client.query(`UPDATE calls SET script_result = 'not_placed', outcome = 'failed', ended_at = now() WHERE id = $1`, [unaCall]);
-      check('after one Twilio never placed, the conversation can be called', await refusal(client, second, [una, unaConversation]), '');
-    } finally {
-      await client.query('ROLLBACK');
-      client.release();
-    }
-    check('the per-lead index is back, as B17 leaves it until then',
-      (await pool.query(`SELECT count(*)::int AS n FROM pg_indexes WHERE indexname = 'calls_one_automated_per_lead'`)).rows[0].n, 1);
+    // One per conversation - the only index on it since B17 - and the same
+    // exception, a call Twilio never placed.
+    const second = `INSERT INTO calls (lead_id, conversation_id, direction, started_at) VALUES ($1, $2, 'automated', now())`;
+    check('a second automated call for one conversation: refused (calls_one_automated_per_conversation)',
+      /calls_one_automated_per_conversation/.test(await refusal(pool, second, [una, unaConversation])), true);
+    await pool.query(`UPDATE calls SET script_result = 'not_placed', outcome = 'failed', ended_at = now() - interval '1 hour' WHERE id = $1`, [unaCall]);
+    check('after one Twilio never placed, the conversation can be called', await refusal(pool, second, [una, unaConversation]), '');
   }
 
   console.log(verdict());

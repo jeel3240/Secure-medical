@@ -4,7 +4,9 @@
  * it - agent and incoming calls none, and nothing else changes; the migration
  * stops, changing nothing, on an automated call older than every conversation of
  * its lead; and the code from before 030, still running while it deploys, writes
- * calls that keep every rule. The pattern: docs/TESTING.md, "Upgrade checks".
+ * calls that keep every rule. Then 031 (B17) over the same rows: one robot call
+ * per lead gone, one per conversation kept. The pattern: docs/TESTING.md,
+ * "Upgrade checks".
  *
  * It migrates the database itself, so it refuses one that has been migrated:
  *
@@ -139,6 +141,17 @@ async function main() {
   migrateTo();
   check('every call still names its conversation', (await rowsOf('calls')).filter((r) => before.some((b) => b.id === r.id)).map((r) => r.conversation_id),
     after.map((r) => r.conversation_id));
+
+  // 031 (B17): Sam's earlier conversation was never called; the old code's call
+  // above was for the newest.
+  check('031: one robot call per lead is gone, one per conversation stays',
+    (await pool.query(`SELECT indexname FROM pg_indexes WHERE indexname LIKE 'calls_one_automated%' ORDER BY 1`)).rows.map((r) => r.indexname),
+    ['calls_one_automated_per_conversation']);
+  const samFirst = await id(`SELECT id FROM conversations WHERE lead_id = $1 AND status = 'completed'`, [sam]);
+  check('a call for a lead\'s other conversation: accepted - the person\'s second',
+    await refusal(`INSERT INTO calls (lead_id, conversation_id, direction, started_at) VALUES ($1, $2, 'automated', now())`, [sam, samFirst]), '');
+  check('a second for the newest: still refused',
+    /calls_one_automated_per_conversation/.test(await refusal(`INSERT INTO calls (lead_id, conversation_id, direction, started_at) VALUES ($1, $2, 'automated', now())`, [sam, samOpen])), true);
 
   console.log(verdict());
   await pool.end();

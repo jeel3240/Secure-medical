@@ -159,16 +159,15 @@ rule, by the trigger `calls_conversation_bridge`; on a lead with none it is refu
 A call that names its conversation keeps it. B13 drops the trigger, in a deploy after
 production writes the column itself.
 
-Indexes: `idx_calls_lead_id` (001); `calls_one_automated_per_lead`, unique on `lead_id`
-where `direction = 'automated'` and `script_result` is not `not_placed` - one robot
-call per lead, a call Twilio never placed for our account's reasons left out
-(014); `calls_under_way_by_agent` on `agent_id` where `outcome IS NULL`, read by
-`FREE_SQL` (017); `calls_on_hold` on `held_at` for the calls waiting now (019);
-`calls_ended_by_agent` on `(agent_id, ended_at)`, read by `JUST_OFF_A_CALL_SQL`
-(020); `calls_conversation_idx` on `conversation_id`, a conversation's calls (030);
-`calls_one_automated_per_conversation`, unique on `conversation_id` with the same
-condition as `calls_one_automated_per_lead` - one robot call per conversation, beside
-the per-lead one until B17 drops it (030).
+Indexes: `idx_calls_lead_id` (001); `calls_under_way_by_agent` on `agent_id` where
+`outcome IS NULL`, read by `FREE_SQL` (017); `calls_on_hold` on `held_at` for the
+calls waiting now (019); `calls_ended_by_agent` on `(agent_id, ended_at)`, read by
+`JUST_OFF_A_CALL_SQL` (020); `calls_conversation_idx` on `conversation_id`, a
+conversation's calls (030); `calls_one_automated_per_conversation`, unique on
+`conversation_id` where `direction = 'automated'` and `script_result` is not
+`not_placed` - one robot call per conversation, a call Twilio never placed for our
+account's reasons left out (030). A person has one for each conversation: a new
+bucket's gets its own call (`AUTO-CALLS.md`, "When a lead is called").
 
 ## `dispositions`
 
@@ -640,6 +639,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-30 · Migration 031: `calls_one_automated_per_lead` (014) dropped - one robot call per conversation (030) is the rule. It was unique on `lead_id` where `direction = 'automated'` and `script_result` is not `not_placed` · a person back for a new bucket counts as a new lead, with its own call · B17
 - 2026-11-29 · Migration 030: `calls.conversation_id`, filled in for every automated call, required on one, the lead's own; one automated call per conversation beside one per lead; the bridge for the code still running while it deploys · a call knew only its lead, and B16-B18 need its conversation · B15
 - 2026-11-29 · `bucket_arrivals.conversation_id` read: the opener retry's 24 hours and the resend's window count from the arrival that started the conversation; no migration · B14
 - 2026-11-28 · Migration 029: `bucket_arrivals_received_idx` and `bucket_arrivals_arrived_idx`, in place of `bucket_arrivals_lead_newest_idx` - "Received" and "Source" read from the arrivals; `leads.source`, `ezt_added_at` and `idx_leads_received` read by no screen since · B11

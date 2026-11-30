@@ -2,6 +2,7 @@ import type { CallResult } from '../core/call-script';
 import { questionShort } from '../core/questions';
 import {
   CLOSED_SQL,
+  isNewestConversationSql,
   JOINED_RECEIVED_SQL,
   JOINED_SOURCE_SQL,
   newestConversation,
@@ -154,17 +155,15 @@ const STATUS_SQL = `
  * its lead's newest conversation (`calls.conversation_id`, B15) - B16 - so a
  * second bucket's row never shows the first's call, and with none yet the lead
  * reads Not called. A conversation's call is newest when none of its lead's
- * conversations began after it. A call Twilio never placed (`not_placed` - our
- * account's problem) is not the conversation's: with only those, the lead reads
- * Not called. One per conversation (`calls_one_automated_per_conversation`).
+ * conversations began after it (`isNewestConversationSql`). A call Twilio never
+ * placed (`not_placed` - our account's problem) is not the conversation's: with
+ * only those, the lead reads Not called. One per conversation
+ * (`calls_one_automated_per_conversation`).
  */
 const CALL_COLUMN_CALLS = `calls ac
     JOIN conversations cc ON cc.id = ac.conversation_id
     WHERE ac.direction = 'automated' AND ac.script_result IS DISTINCT FROM 'not_placed'
-      AND NOT EXISTS (
-        SELECT 1 FROM conversations n
-        WHERE n.lead_id = ac.lead_id AND (n.created_at, n.id) > (cc.created_at, cc.id)
-      )`;
+      AND ${isNewestConversationSql('cc')}`;
 
 /**
  * What the Call column says of the call `ac`. A call ends with a result:

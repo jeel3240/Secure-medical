@@ -186,7 +186,7 @@ Three JSON files in `backend/src/ai/knowledge/` - the approved answers and rules
 | OpenAI gives no first word in **4 seconds** | "One moment..."; still nothing 4 seconds later: `fallback`, `model_slow` - the script takes the call |
 | OpenAI errors, or the socket or the relay fails | `fallback` - `model_failed`, `socket_error`, `relay_failed` - and the script takes the call |
 | The line drops - the api restarting, the network | Twilio reconnects and the call is picked back up (section 2, "When the line drops"); the script takes the call only when that fails |
-| **OpenAI down before calling** | The robot places no calls (below). Each lead gets one robot call, so a lead is never spent on a broken Seri |
+| **OpenAI down before calling** | The robot places no calls (below). Each conversation gets one robot call, so a lead's is never spent on a broken Seri |
 | Her last **3 calls** all fell back | The robot pauses 15 minutes, as when Twilio refuses a call (`REFUSED_PAUSE_MINUTES`) |
 | A sentence holds a price, medical advice, a diagnosis or an offer we don't make | It is replaced before it is said (below) |
 | Someone else connects to the relay | Refused before any WebSocket opens (`AI-RELAY.md`, "Who may connect") |
@@ -341,6 +341,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-11-30 · "OpenAI down before calling": each conversation gets one robot call, not each lead · B17
 - 2026-11-27 · Rewritten to the Area template: the brain (section 12) to `AI-BRAIN.md`; the relay's settings, the TwiML, Twilio's messages and her tones to `AI-RELAY.md`; what she knows (section 5) to `AI-KNOWLEDGE.md`; section 8 is "Tests", section 9 "Data", sections 10 and 11 "Not done"; the call-by-call notes to the As built of A02, A09, A21 and A34; each ticket's build notes left in its ticket; "The seven decisions" (eight rows) into "Decisions"; the "Build tracker" section dropped - it said 22 tickets, and the tracker is the tracker. Fixed: lines that described the removed one-request brain - her instructions of about 3,500 words, the actions as OpenAI tools, the notes after the lead's turns; `Caddyfile` for `caddy/Caddyfile`; the TwiML's greeting, sent with its tone · D43, D42
 - 2026-11-24 · On production through PR #31, migrations 022-024, with her switch off; the key set in the server's `.env`. Her switch on Admin > Configuration's Calls tab, beside the command · A22
 - 2026-11-23 · After the review (`docs/REVIEW-2026-11-22.md`): `caddy/Caddyfile` in its own folder, mounted and watched, so a pull that changes it reaches Caddy by itself (Q11); a deactivated agent's call back counts as nobody's (D2); the docs read again against the code (R1-R9)

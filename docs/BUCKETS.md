@@ -287,7 +287,7 @@ arrivals, not from those columns; `group_id` and `group_name` are the bucket's g
 | `flows` | `bucket_id`, required, and one active flow per bucket in place of one overall - built by B07 and B08 (`SCHEMA.md`, `flows`). `flows.ezt_group`, never read, goes |
 | `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, goes in B18. Only antibiotics has a script; a new bucket has none. The voicemail, link and stop lines leave it for `buckets` (B50) |
 | `conversations` | No new column: the bucket is its flow's, so the two cannot disagree. `flow_id` is required - built by B07 |
-| `calls` | `conversation_id` on an automated call, required, the lead's own (030, B15). One per conversation (`calls_one_automated_per_conversation`, 030) beside `calls_one_automated_per_lead`, keeping its `not_placed` exception; B17 drops the per-lead one |
+| `calls` | `conversation_id` on an automated call, required, the lead's own (030, B15). One per conversation (`calls_one_automated_per_conversation`, 030), keeping its `not_placed` exception; one per lead dropped (031, B17) |
 | `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. The route requires the reason from B19 |
 | `settings` | `message_missed_call` and `ai_agent` move into `buckets`. The robot's hours stay one setting for all, unless the client answers otherwise |
 
@@ -307,7 +307,7 @@ by the migration that adds it.
 | `conversations` | One open per lead (001) | Unchanged; its bucket comes from its flow |
 | `flows` | One active (`is_active`); `flows.ezt_group` exists but is not read (012, `FLOWS.md`) | One per bucket |
 | `call_scripts` | One active (`call_scripts_one_active`, 015) | Antibiotics' only; a new bucket has none |
-| `calls` | One automated call per lead (`calls_one_automated_per_lead`, 014) | One per conversation, so each bucket gets its call |
+| `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One `settings` row, `message_missed_call` | One per bucket |
 | Seri's knowledge | Three files in `backend/src/ai/knowledge/` | A pack per bucket |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
@@ -379,8 +379,8 @@ What the answers mean for the build:
 - Each list can be a bucket of its own. Its reminders are fixed calls, not
   conversations - the client's answer: never Seri - so Part 2 brings back a script
   per list, built on antibiotics' robot script code; Part 1's new buckets have none.
-- A second call breaks today's one robot call per lead
-  (`calls_one_automated_per_lead`).
+- A second call breaks today's one robot call per conversation
+  (`calls_one_automated_per_conversation`).
 - The texts the app sends on its own - the missed-call text, the link after a "yes"
   (`db/lead-texts.ts`) - must never reach a list's people.
 - 100,000 people in one list is twice what the speed check loads in total (50,000
@@ -460,6 +460,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-30 · The robot calls a person once for each conversation, by that conversation's rules - worked, a reply, its call and three `not_placed`, its 30 days - so a new bucket gets its own call (decision 4); migration 031 drops one call per lead. Built beyond the ticket: the look reads the open conversations, not every lead, 1 ms at 50,000 leads from 5 (`AUTO-CALLS.md`, "When a lead is called") · B17
 - 2026-11-29 · What a robot call did is read against its own conversation (`STATE-MACHINE.md` rule 2d; `ADMIN-LEADS.md`, the Call column; `TIMELINE.md`): the first bucket's call never stops or shows as the second's. A lead ringing us, a stop said on a call and a missed "yes" stay the person's. Built differently: a robot call names its bucket on the timeline only once the person has been in more than one, as the markers do (B12) · B16
 - 2026-11-29 · Each robot call records the conversation it was placed for (030; `AUTO-CALLS.md`, "How a call is placed"), filled in for every one before. Built differently: a trigger gives a call the old code writes without one its lead's newest, so the old code runs on while 030 deploys - B13 drops it; the foreign key is on the conversation and the lead together, so a call cannot name another lead's; a check's robot call goes through `startRobotCall` (`scripts/robot-call.ts`) · B15
 - 2026-11-29 · The first-question retry and the resend read the open conversation, not the lead's whole past (`POLLER.md`, "Retrying a failed opener"): a person back for a second bucket is retried and resent as a new lead is. Built differently: two shared fragments, the scoping and the conversation's own arrival; the resend's list of conversations that expired with no first question scoped too; a held arrival, not a started one, is what tells the conversation's own arrival from "Received" · B14

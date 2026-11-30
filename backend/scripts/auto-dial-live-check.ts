@@ -9,16 +9,18 @@
  * at the switch-on; that a lead whose hour ended overnight is first at 11am; that
  * the room counts five calls for each person free (T29) and the robot's calls
  * still going, and is nothing while a lead waits on hold; that two workers never dial at once;
- * and that a call that never reached Twilio is closed. Getting those wrong
- * calls a lead who already replied, holds a new lead up behind the backlog,
- * or rings more leads than anyone can take.
+ * and that a call that never reached Twilio is closed; and that a person back
+ * for a new bucket is called for that conversation, whatever happened in the
+ * first (B17). Getting those wrong calls a lead who already replied, holds a
+ * new lead up behind the backlog, rings more leads than anyone can take, or
+ * never calls a returning person at all.
  *
  * It writes rows, so it refuses to run against a database that holds leads.
  * Run it with the others: scripts/live-checks.sh auto-dial
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationId, startRobotCall } from './robot-call';
-import { seedLead } from './seed';
+import { seedArrival, seedLead } from './seed';
 import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
 import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
 import {
@@ -59,6 +61,24 @@ async function lead(opts: { sent: Date | null; arrived?: Date; status?: string; 
     [id, opts.sent, opts.status ?? 'open']
   );
   return id;
+}
+
+/**
+ * A person back for a new bucket (B17): their first conversation, begun at
+ * `first` - ten days before the second when not given - and expired; then a
+ * second, begun at `began`, its first text out at `sent`. Both in the one bucket
+ * there is: the dialler reads conversations, never buckets.
+ */
+async function backAgain(opts: { phone: string; began: Date; sent: Date; first?: Date }): Promise<{ id: number; first: number; second: number }> {
+  const firstAt = opts.first ?? new Date(opts.began.getTime() - 10 * 864e5);
+  const { leadId, conversationId: first } = await seedLead(pool, { phone: opts.phone, firstName: 'Pat', received: firstAt, conversation: { start: 'open' } });
+  await pool.query(
+    `UPDATE conversations SET status = 'expired', question_sent_at = $2, expires_at = $2::timestamptz + interval '7 days' WHERE id = $1`,
+    [first, firstAt]
+  );
+  const { conversationId: second } = await seedArrival(pool, leadId, { result: 'started', at: opts.began, conversation: { start: 'open' } });
+  await pool.query(`UPDATE conversations SET question_sent_at = $2, expires_at = $2::timestamptz + interval '7 days' WHERE id = $1`, [second, opts.sent]);
+  return { id: leadId, first: first!, second: second! };
 }
 
 async function person(email: string, free: boolean): Promise<number> {
@@ -380,7 +400,126 @@ async function main(): Promise<void> {
   {
     const old = await lead({ sent: new Date(NOW.getTime() - minutes(70)), arrived: new Date('2026-09-20T12:00:00Z') });
     const looked = await leadsToCall({ now: NOW, since: new Date('2026-01-01T00:00:00Z'), waitMinutes: 60, only: null, limit: 100 });
-    check('a lead from over 30 days back is not looked at - no conversation stays open that long', looked.some((call) => call.leadId === old), false);
+    check('a conversation begun over 30 days back is not looked at - none stays open that long', looked.some((call) => call.leadId === old), false);
+  }
+
+  console.log('\na person back for a new bucket - called again, for that conversation (B17)');
+  {
+    // The second conversation began after the switch-on, the first - and the
+    // lead row - before it; its first text went out an hour ago.
+    const began = new Date(NOW.getTime() - minutes(75));
+    const sent = new Date(NOW.getTime() - minutes(61));
+    const inFirst = new Date(began.getTime() - 9 * 864e5);
+    const only: string[] = [];
+    const back = (opts: { first?: Date } = {}) => {
+      only.push(`+155500094${String(only.length + 1).padStart(2, '0')}`);
+      return backAgain({ phone: only[only.length - 1], began, sent, ...opts });
+    };
+    const robotCall = async (leadId: number, conversationId: number) => {
+      const s = await startAutomatedCall({ leadId, conversationId, mayRing: () => true });
+      if (!s.ok) throw new Error(`robot call refused: ${s.reason}`);
+      return s.callId;
+    };
+    /** A call of the robot's Twilio never placed, for that conversation - an hour ago, so the robot is not paused. */
+    const notPlaced = async (leadId: number, conversationId: number) => {
+      const callId = await robotCall(leadId, conversationId);
+      await failAutomatedCall(callId, { status: 429, code: 20429, forTheNumber: false });
+      await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE id = $1`, [callId]);
+    };
+
+    // Due for the second conversation, whatever happened in the first.
+    const sold = await back();
+    await pool.query(`INSERT INTO notes (lead_id, agent_id, body, created_at) VALUES ($1, $2, 'ordered', $3)`, [sold.id, maya, inFirst]);
+    await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at, done_at, created_at) VALUES ($1, $2, $3, $3, $3)`, [sold.id, maya, inFirst]);
+    await pool.query(
+      `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, direction, started_at, ended_at, outcome, duration_sec, created_at)
+       VALUES ($1, $2, 'CA-B17-SOLD', 'outbound', $3, $3, 'answered', 300, $3)`,
+      [sold.id, maya, inFirst]
+    );
+    await pool.query(`INSERT INTO messages (lead_id, direction, body, sent_by, created_at) VALUES ($1, 'outbound', 'your order is on its way', $2, $3)`, [
+      sold.id,
+      maya,
+      inFirst,
+    ]);
+    await pool.query(
+      `INSERT INTO dispositions (lead_id, agent_id, value, reason, conversation_id, created_at) VALUES ($1, $2, 'closed', 'sold', $3, $4)`,
+      [sold.id, maya, sold.first, inFirst]
+    );
+    const soldRobot = await robotCall(sold.id, sold.first);
+    await pool.query(`UPDATE calls SET outcome = 'answered', script_result = 'transferred', ended_at = $2 WHERE id = $1`, [soldRobot, inFirst]);
+    const repliedBefore = await back();
+    await pool.query(`INSERT INTO messages (lead_id, direction, body, created_at) VALUES ($1, 'inbound', 'who is this', $2)`, [repliedBefore.id, inFirst]);
+    await pool.query(
+      `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at, outcome, duration_sec, ended_at, created_at)
+       VALUES ($1, 'IN-B17-1', 'inbound', $2, 'missed', 0, $2, $2)`,
+      [repliedBefore.id, inFirst]
+    );
+    const calledBefore = await back();
+    const firstCall = await robotCall(calledBefore.id, calledBefore.first);
+    await pool.query(`UPDATE calls SET outcome = 'answered', script_result = 'not_interested', ended_at = $2 WHERE id = $1`, [firstCall, inFirst]);
+    const notPlacedBefore = await back();
+    for (let i = 0; i < 3; i++) await notPlaced(notPlacedBefore.id, notPlacedBefore.first);
+    const oldLead = await back({ first: new Date(NOW.getTime() - 60 * 864e5) });
+    const triedOnce = await back();
+    await notPlaced(triedOnce.id, triedOnce.second);
+
+    // Not due: what stops a call happened in the second.
+    const repliedNow = await back();
+    await pool.query(`INSERT INTO messages (lead_id, direction, body) VALUES ($1, 'inbound', 'not now')`, [repliedNow.id]);
+    const rangNow = await back();
+    await pool.query(
+      `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at, outcome, duration_sec, ended_at) VALUES ($1, 'IN-B17-2', 'inbound', now(), 'missed', 0, now())`,
+      [rangNow.id]
+    );
+    const workedNow = await back();
+    await pool.query(`INSERT INTO messages (lead_id, direction, body, sent_by) VALUES ($1, 'outbound', 'hi, it is Maya', $2)`, [workedNow.id, maya]);
+    const closedNow = await back();
+    await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value, reason, conversation_id) VALUES ($1, $2, 'closed', 'not_interested', $3)`, [
+      closedNow.id,
+      maya,
+      closedNow.second,
+    ]);
+    const heldNow = await back();
+    await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = $3 WHERE id = $1`, [heldNow.id, maya, inFirst]);
+    const calledNow = await back();
+    await robotCall(calledNow.id, calledNow.second);
+    const notPlacedNow = await back();
+    for (let i = 0; i < 3; i++) await notPlaced(notPlacedNow.id, notPlacedNow.second);
+    // The newest is the one read: expired, with an older one somehow left open.
+    const olderOpen = await back();
+    await pool.query(`UPDATE conversations SET status = 'expired' WHERE id = $1`, [olderOpen.second]);
+    await pool.query(`UPDATE conversations SET status = 'open' WHERE id = $1`, [olderOpen.first]);
+
+    // One whose only conversation began before the switch-on, texted before all of them.
+    only.push('+15550009499');
+    const waiting = await lead({ sent: new Date('2026-10-19T20:00:00Z'), arrived: new Date('2026-10-19T19:30:00Z'), phone: '+15550009499' });
+
+    const picked = await due({ only });
+    const pickedAnyway = { sold, repliedBefore, calledBefore, notPlacedBefore, oldLead };
+    for (const [why, p] of Object.entries(pickedAnyway)) check(`picked, for the second conversation: ${why} in the first`, picked.includes(p.id), true);
+    const stopped = { repliedNow, rangNow, workedNow, closedNow, heldNow, calledNow, notPlacedNow, olderOpen };
+    for (const [why, p] of Object.entries(stopped)) check(`not picked: ${why}`, picked.includes(p.id), false);
+    check(
+      'new by when the conversation began, not the lead; fewest not placed for it; then oldest - the waiting one last',
+      picked,
+      [sold.id, repliedBefore.id, calledBefore.id, notPlacedBefore.id, oldLead.id, triedOnce.id, waiting]
+    );
+    check('each call for the second conversation', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100 })).slice(0, 3), [
+      { leadId: sold.id, conversationId: sold.second },
+      { leadId: repliedBefore.id, conversationId: repliedBefore.second },
+      { leadId: calledBefore.id, conversationId: calledBefore.second },
+    ]);
+    check('asked again just before its call: due, for the second', await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: calledBefore.id }), {
+      leadId: calledBefore.id,
+      conversationId: calledBefore.second,
+    });
+    const secondCall = await startAutomatedCall({ leadId: calledBefore.id, conversationId: calledBefore.second, mayRing: () => true });
+    check('placed - a second robot call for the person, the first for that conversation', secondCall.ok, true);
+    check('both kept', (await pool.query(`SELECT conversation_id FROM calls WHERE lead_id = $1 AND direction = 'automated' ORDER BY id`, [calledBefore.id])).rows.map((r) => r.conversation_id), [
+      calledBefore.first,
+      calledBefore.second,
+    ]);
+    check('then no longer due', (await due({ only })).includes(calledBefore.id), false);
   }
 
   console.log(verdict());

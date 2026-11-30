@@ -68,27 +68,41 @@ automated calls are on and calling is set up (`worker/auto-calls.ts`,
 `dialDueLeads`). So a call goes out within a tick of the hour being up - the half
 minute's wait plus the tick's other work, the poll first.
 
-A lead is called (`leadsToCall`, `db/auto-dial.ts`) when:
+A lead is called (`leadsToCall`, `db/auto-dial.ts`) for its newest conversation -
+the one the call records (B15) - and **by that conversation alone** (B17): a person
+back for a new bucket counts as a new lead, with its own robot call (`BUCKETS.md`,
+decision 4). It is called when:
 
-- its first text went out at least `auto_call_wait_minutes` (60) ago - the
-  conversation's `question_sent_at` - and that conversation is still open: not
-  answered, expired or stopped;
-- it has not replied - no text from it, **and no call from it either**: a lead
-  reaching us by phone is a person's to deal with;
-- nobody holds it, and nobody has worked it (`WORKED_SQL`, `db/lead-state.ts`: a
-  note, a callback, an outcome - Closed among them - an agent's call or text);
-- its number is not blocked (a block lifted by START is not), and it has not had its
-  robot call - a call Twilio never placed is not one, up to three ("When Twilio
-  refuses").
+- that conversation's first text went out at least `auto_call_wait_minutes` (60)
+  ago - its `question_sent_at` - and it is still open: not answered, expired or
+  stopped;
+- the lead has not replied since the conversation began - no text from it, **and no
+  call from it either**: a lead reaching us by phone is a person's to deal with;
+- nobody holds it, and nobody has worked it since the conversation began
+  (`workedSinceSql`, `db/lead-state.ts`: a note, a callback, an outcome - Closed
+  among them - an agent's call or text);
+- its number is not blocked (a block lifted by START is not) - a block is the
+  person's, whatever the bucket - and the conversation has not had its robot call: a
+  call Twilio never placed is not one, up to three ("When Twilio refuses").
 
-**The order.** New leads first - those that arrived after `auto_calls_since`, when
-automated calls were last switched on ("Leads already waiting") - then the ones
-already waiting. Within each, those Twilio has refused fewest times for our account
-first (`not_placed`), so the first try after a pause goes to a lead it has not
-tried; then oldest first, by when the first text went out. A lead whose hour ended
-outside the calling hours is called at the start of the next ones, before newer
-leads. Only leads from the last 30 days are looked at (`LOOK_BACK_DAYS`): no
-conversation stays open that long.
+So nothing from an earlier conversation stops a later one's call - closed as sold, a
+reply, an agent's work, the robot's call. Texts, notes, outcomes and an agent's calls
+count from the instant the conversation began, on our own clock
+(`sinceConversationSql`, B14); the robot's calls by the conversation they name. Whoever
+holds the lead now stops it, whenever they picked it up.
+
+**The order.** New leads first - those whose conversation began after
+`auto_calls_since`, when automated calls were last switched on ("Leads already
+waiting") - then the ones already waiting. Within each, those Twilio has refused
+fewest times for our account for that conversation first (`not_placed`), so the first
+try after a pause goes to a lead it has not tried; then oldest first, by when the
+first text went out. A lead whose hour ended outside the calling hours is called at
+the start of the next ones, before newer leads. Only conversations begun in the last
+30 days are looked at (`LOOK_BACK_DAYS`): none stays open that long.
+
+**How fast it is.** The look reads the open conversations, each kept when it is its
+lead's newest (`isNewestConversationSql`), not every lead: about 1 ms at 50,000 leads
+(`npm run speed`, "the robot").
 
 **The hours** are `auto_call_hours_start` and `_end` in `auto_call_time_zone`, on
 `auto_call_days` (`readCallHours`, `db/call-script.ts`), checked in that zone
@@ -116,16 +130,17 @@ called too. Nothing is started or stopped by hand.
   going ("Traffic") - oldest first, so the lead nearest expiring goes first. Inside
   the calling hours only, as every call. With people free and no new lead due, the
   first calls after switching on go to them.
-- **Once, as every lead.**
+- **Once for each conversation, as every lead.**
 - **Switched off and on again:** the leads that arrived while it was off are waiting
   ones too, called after the new ones.
 
 **When they were switched on.** When the worker starts with automated calls on after
 they were off - or never on before - now is when they were switched on
 (`recordAutoCallsSwitch`, `settings.auto_calls_on` and `auto_calls_since`). It
-decides only the order: `leadsToCall` puts the leads that arrived after it first
-(`ORDER BY l.created_at > since DESC`), and those that arrived before it - while
-automated calls were off, or before they were ever on - after them. A restart while
+decides only the order: `leadsToCall` puts the leads whose conversation began after
+it first (`ORDER BY c.created_at > since DESC`), and
+those whose began before it - while automated calls were off, or before they were
+ever on - after them. A restart while
 on changes nothing. Each switch-on is recorded with the start it replaced
 (`auto_calls.switched_on`). A value in `auto_calls_since` that is not a time is an
 error, never a guess (`autoCallsSince`). Switching the robot on and off is the
@@ -166,7 +181,7 @@ Nothing at all is placed while:
   minutes ago (`SILENT_AFTER_MINUTES`, `SILENT_FOR_MINUTES`) with neither an end nor
   Twilio's verdict on who answered; every call has one or the other within a minute
   and a half, ringing out included. Each new call would reach a lead as Twilio's
-  "application error" and use up the one call they get. Logged once, as an error,
+  "application error" and use up the one call their conversation gets. Logged once, as an error,
   `auto_call.webhooks_silent` - `PUBLIC_URL` wrong, the api down, or switched off
   without the worker;
 - **no call script is active** - logged once, `auto_call.no_script`;
@@ -177,13 +192,14 @@ Nothing at all is placed while:
   once a minute and only when there is room to place calls
   (`ai_agent.openai_down`), or her last three calls all falling back to the script,
   the latest within the same 15 minutes (`ai_agent.fallbacks_paused`) - `AI-AGENT.md`.
-  A lead's one call is never spent on a broken Seri. With her off, neither is
+  A conversation's one call is never spent on a broken Seri. With her off, neither is
   asked: the script needs no OpenAI.
 
 **One look at a time.** The room and the leads are read holding an advisory lock
 (`withDialLock`), so two workers never dial together; a connection whose lock could
-not be let go is thrown away, never handed back holding it. The same lead is never
-called twice regardless (`startAutomatedCall`, `calls_one_automated_per_lead`).
+not be let go is thrown away, never handed back holding it. The same conversation is
+never called twice regardless (`startAutomatedCall`,
+`calls_one_automated_per_conversation`).
 
 **Calls that never reached Twilio.** A call of the robot's whose placing Twilio never
 confirmed - its row is left when Twilio's answer does not come, in case it went
@@ -194,16 +210,16 @@ for it (`linkAutomatedCall`).
 
 ### When Twilio refuses
 
-Each lead gets one robot call, and a problem with our own Twilio account - a wrong
+Each conversation gets one robot call, and a problem with our own Twilio account - a wrong
 key, the account suspended, too many requests - must not use it up: otherwise, with
 5 people free, 5 leads every half minute would be refused, none ever called.
 
 - **Refused for the lead's own number** - not a valid number, not reachable, or one
   Twilio will not call (Twilio's codes 13223, 13224, 21211, 21214, 21216, 21217;
-  `refusedForTheNumber`, `core/auto-dial.ts`): the lead's call, used - `failed`,
+  `refusedForTheNumber`, `core/auto-dial.ts`): the conversation's call, used - `failed`,
   `unanswered`, `auto_call.failed`. Trying again would only be refused again.
 - **Refused for any other reason** - the key, the account, a limit, a setting, or no
-  code at all: **not the lead's call**. The row is kept, ended `failed` with
+  code at all: **not the conversation's call**. The row is kept, ended `failed` with
   `script_result` `not_placed`, its `call.ended` saying `reason: not_placed` with
   Twilio's status and code (`failAutomatedCall`); `auto_call.not_placed` (error).
   The lead stays due.
@@ -214,15 +230,18 @@ key, the account suspended, too many requests - must not use it up: otherwise, w
   minutes** after a `not_placed` (`REFUSED_PAUSE_MINUTES`, `dialRoom`'s `refused`).
   Then it tries again: one call first, to a lead it has not tried, and carries on if
   Twilio takes it. A long outage costs one try every 15 minutes, never a lead.
-- **Three `not_placed` and the lead's call counts as used** (`NOT_PLACED_LIMIT`,
-  `automatedCallUsedSql`, `db/auto-calls.ts`) - so a refusal of the lead's own that
-  we take for ours cannot hold the robot on that lead for ever.
+- **Three `not_placed` for one conversation and its call counts as used**
+  (`NOT_PLACED_LIMIT`, `automatedCallUsedSql`, `db/auto-calls.ts`) - so a refusal of
+  the lead's own that we take for ours cannot hold the robot on that lead for ever.
+  Counted per conversation (B17): a person back for a new bucket starts from none.
 
 A `not_placed` call never reached the lead, so no screen shows it: not the
 timeline, not the incoming-call card, and Admin > Leads reads Not called. The
-database keeps the rule: `calls_one_automated_per_lead` (migration 014) covers every
-automated call but `not_placed` ones - so a lead can have a fresh row after one, and
-two placements still cannot race, since a row being placed has no result yet.
+database keeps the rule: `calls_one_automated_per_conversation` (migration 030) covers
+every automated call but `not_placed` ones - so a conversation can have a fresh row
+after one, and two placements still cannot race, since a row being placed has no
+result yet. One per lead (`calls_one_automated_per_lead`, 014) kept the same rule
+until migration 031 dropped it (B17): it would refuse a new bucket's call.
 
 ### How a call is placed
 
@@ -233,19 +252,20 @@ command:
    with the lead locked: the call's `calls` row (`direction = 'automated'`, no
    agent) and its `call.started` record. It refuses, writing no row and recording
    `call.refused` with why: `not_found`; `blocked` (the do-not-call list);
-   `already_called` (one automated call per lead); `no_script` (none active);
+   `already_called` (the conversation has had its call, asked of that conversation -
+   B17); `no_script` (none active);
    `not_test_number`.
    **The row names the conversation the call is for** (`conversation_id`, B15):
    the lead's newest, the one whose unanswered first question made it due. The
    dialler takes it from `stillDue`, asked just before the call, so it is the one
    due then; the dev command takes the lead's newest. The database holds the rest:
    the lead's own conversation, never another's; one automated call per
-   conversation, beside one per lead (`SCHEMA.md`, `calls`). Read for what the
-   call stops - an answer on it stops only its conversation's questions
-   (`STATE-MACHINE.md` rule 2d) - for Admin > Leads' Call column and for the
-   bucket the timeline names (B16); the dialler's rules and the script move to it
-   in B17 and B18. A stop said on the call, and a missed "yes", stay the
-   person's, whatever the conversation.
+   conversation (`SCHEMA.md`, `calls`). Read for what the call stops - an answer on
+   it stops only its conversation's questions (`STATE-MACHINE.md` rule 2d) - for
+   Admin > Leads' Call column and for the bucket the timeline names (B16), and for
+   whether the conversation has had its call (B17); the script moves to it in B18.
+   A stop said on the call, and a missed "yes", stay the person's, whatever the
+   conversation.
 2. **Then Twilio, once** - `integrations/twilio-calls.ts`, the only file that rings a
    phone through Twilio's API. Ten seconds, and the library's own retry off: a
    request Twilio has not answered is given up, never repeated, since it may have
@@ -303,10 +323,11 @@ with that number. It needs, in the environment the api runs with: calling set up
 webhook addresses, so the number and the TwiML App are not involved. It refuses in
 production (`NODE_ENV`). Setting up the dev number: `TWILIO-SETUP.md`.
 
-One phone gets one automated call - one lead per number, one call per lead - so two
-flags, for the local database only:
+One phone gets one automated call - one lead per number, one call per conversation,
+and a test lead has one - so two flags, for the local database only:
 
-- `--again`: when the lead holding the number has had its call, the number is given
+- `--again`: when the lead holding the number has had its call - for its newest
+  conversation, the one a call is for - the number is given
   to a fresh test lead, as if the partner had sent it new, and that lead is called -
   otherwise the lead holding it is. The old one keeps all its history under a
   made-up number, `+1555` and its id; nothing is deleted.
@@ -357,10 +378,11 @@ Code comments quote this doc's sections by name. Those that moved are now:
 
 ## Rules
 
-1. **One call per lead**, an hour after its first text, and only while it has not
-   replied by text or phone, nobody holds or has worked it, its number is not
-   blocked and its conversation is open. No second call, whatever happened on the
-   first.
+1. **One call per conversation**, an hour after its first text, and only while the
+   lead has not replied by text or phone since it began, nobody holds the lead or has
+   worked it since, its number is not blocked and the conversation is open. No second
+   call for it, whatever happened on the first; a person back for a new bucket is
+   called for that one (B17).
 2. **Only inside the calling hours** - 11:00 to 17:00 America/Phoenix, Monday to
    Friday, from `settings`. A lead whose hour ends outside them is called at the
    start of the next, before newer leads.
@@ -403,7 +425,8 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 |---|---|
 | `backend/src/worker/auto-calls.ts` | One look of the robot's: close calls that never reached Twilio, inside the hours only, the room, the leads due, each asked again and placed (`dialDueLeads`); nothing while Seri is on and cannot take calls |
 | `backend/src/worker/index.ts` | Runs the look last on each tick; records the switch-on at start (`recordAutoCallsSwitch`); logs each stop once |
-| `backend/src/db/auto-dial.ts` | `leadsToCall`, `stillDue` - each due call with its conversation; `dialRoom`, `closeUnplacedCalls`, `withDialLock`, `recordAutoCallsSwitch`, `autoCallsSince` |
+| `backend/src/db/auto-dial.ts` | `leadsToCall`, `stillDue` - each due call with its conversation, by that conversation's rules (B17); `dialRoom`, `closeUnplacedCalls`, `withDialLock`, `recordAutoCallsSwitch`, `autoCallsSince` |
+| `backend/src/db/lead-state.ts` | The rules' parts the look shares: `workedSinceSql`, `sinceConversationSql`, `isNewestConversationSql` |
 | `backend/src/core/auto-dial.ts` | Pure: `insideCallHours`, `callsToPlace`, `refusedForTheNumber`, `UNDER_WAY_MINUTES`; `DueCall`, a lead and the conversation its call is for |
 | `backend/src/worker/place-auto-call.ts` | `placeAutoCall` - the row, then Twilio, then its answer; whose refusal it is |
 | `backend/src/db/auto-calls.ts` | The call in the database: `startAutomatedCall`, `linkAutomatedCall`, `failAutomatedCall`, `settleAutomatedCall`, `automatedCallUsedSql`, `NOT_PLACED_LIMIT` - and the script's and the transfer's writes (`AUTO-CALL-SCRIPT.md`, `AUTO-CALL-TRANSFER.md`) |
@@ -420,22 +443,23 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 
 | What | Where |
 |---|---|
-| Who is picked and when: the wait, the hours and days in the zone, held, worked, Closed, blocked, replied, rang us, already called, the order - new first, fewest `not_placed`, oldest; the room, the lock, closing calls that never reached Twilio; the leads already waiting; the pause after a refusal; the setting read every look; a call still due, for its newest conversation (B15) | `scripts/auto-dial-live-check.ts` |
-| Placing one call: the row, every refusal, linking, failing, two placements racing; refused for the number or for our account; used after three `not_placed`; the row's conversation - the one it is for, an earlier one when named, another lead's refused, none refused, none needed on an agent's call, one per conversation with the per-lead index gone and a `not_placed` one not counting (B15) | `scripts/auto-calls-live-check.ts` |
-| 030 over calls in 029's shape: each automated call the conversation it was placed in - one, two, two begun at once - agent and incoming calls none, nothing else changed; stopping on a call older than every conversation; the code before 030 placing a call while it deploys | `scripts/calls-upgrade-check.ts` |
+| Who is picked and when: the wait, the hours and days in the zone, held, worked, Closed, blocked, replied, rang us, already called, the order - new first, fewest `not_placed`, oldest; the room, the lock, closing calls that never reached Twilio; the leads already waiting; the pause after a refusal; the setting read every look; a call still due, for its newest conversation (B15); a person back for a new bucket - called for it whatever happened in the first (Closed as sold, worked, a reply, a robot call, three `not_placed`), not once a reply, a call, work, a hold, its call or three `not_placed` came in it, nor for an older conversation left open; new by when it began, its 30 days counted from it (B17) | `scripts/auto-dial-live-check.ts` |
+| Placing one call: the row, every refusal, linking, failing, two placements racing for one conversation; refused for the number or for our account; used after three `not_placed`; the row's conversation - the one it is for, an earlier one when named, another lead's refused, none refused, none needed on an agent's call, one per conversation and a `not_placed` one not counting (B15); one per lead gone, a person's second call for a new conversation, and none more (B17) | `scripts/auto-calls-live-check.ts` |
+| 030 over calls in 029's shape: each automated call the conversation it was placed in - one, two, two begun at once - agent and incoming calls none, nothing else changed; stopping on a call older than every conversation; the code before 030 placing a call while it deploys; then 031: one per lead gone, a call for a lead's other conversation accepted, a second for one refused | `scripts/calls-upgrade-check.ts` |
+| How long a look takes at 50,000 leads | `npm run speed` (`TESTING.md`, "The speed check") |
 | The hours, the days, malformed settings; the room; whose refusal it is | `src/core/auto-dial.test.ts`, `src/db/call-hours.test.ts`, `src/db/calls-per-person.test.ts` |
 | A look's order and stops; the placing path; each call placed for the conversation it is due for when asked again, and the row told it (B15) | `src/worker/auto-calls.test.ts`, `src/worker/place-auto-call.test.ts` |
 | What Twilio is asked for; no retry | `src/integrations/twilio-calls.test.ts` |
 | The webhooks: signed, unsigned, another row's, 404 off | `src/api/__tests__/auto-call-webhooks.test.ts` |
-| Admin > Leads' Call column, Not called; the call settings on Admin > Configuration; not on the timeline when `not_placed` | `scripts/admin-leads-live-check.ts`, `scripts/admin-live-check.ts`, `scripts/timeline-live-check.ts` |
+| Admin > Leads' Call column, Not called - the newest conversation's call, a person called in both conversations showing the second (B16, B17); the call settings on Admin > Configuration; not on the timeline when `not_placed` | `scripts/admin-leads-live-check.ts`, `scripts/admin-live-check.ts`, `scripts/timeline-live-check.ts` |
 | The whole path: automated calls on, three leads who never replied - Casey says yes and Maya takes it, Riley's yes rings out, Avery says no and then yes to the link - Twilio stubbed at its HTTP boundary and its webhooks posted signed | `npm run e2e` (`scripts/end-to-end.ts`, steps 10 to 13) |
 
 The script's and the transfer's own tests are in their docs.
 
 ## Not done
 
-- **A second call.** One per lead; a second try may come later, when Jeel says, or
-  if the client asks for one.
+- **A second call for one conversation.** One each; a second try may come later,
+  when Jeel says, or if the client asks for one.
 - **A day-3 reminder text** for leads still silent - a separate task once calling is
   stable, if the client agrees.
 - **Calling in each lead's own time zone.** The hours are Arizona's for every lead.
@@ -455,12 +479,14 @@ The script's and the transfer's own tests are in their docs.
 | A Twilio problem with our own account must not use up a lead's call - fixed before the deploy | Jeel | 2026-10-29 |
 | Five calls at once for each person free, not one: most calls are not answered, or answered and not a "yes", so one each kept people waiting | Jeel | 2026-11-02 |
 | Seri, the AI agent, runs the whole call from the start when switched on, with this script as her backup - in place of taking over only when a lead says something outside the script | Jeel | 2026-11-11 |
+| A person back for a new bucket counts as a new lead, with its own robot call: one call per conversation, and "worked" counted from when it began (`BUCKETS.md`, decision 4) | Jeel | 2026-11-27 |
 
 The script's decisions are in `AUTO-CALL-SCRIPT.md`; who is rung, the switch and
 the hold line in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-11-30 · The robot calls a person once for each conversation: whether it is due - worked, a reply, a call from them, its robot call, three `not_placed`, its 30 days - is that conversation's, so a person back for a new bucket gets that bucket's call; new first by when the conversation began. Migration 031 drops one call per lead. Built beyond the ticket: the look reads the open conversations, not every lead - 1.0 ms at 50,000 leads, 4.7 before, dev and the branch on the same database · B17
 - 2026-11-29 · What a robot call did is read against its own conversation: its answers stop only that conversation's questions, Admin > Leads' Call column is the newest conversation's call, and the timeline names its bucket. A stop said on it and a missed "yes" stay the person's · B16
 - 2026-11-29 · Each robot call names the conversation it is for: `leadsToCall` and `stillDue` return it with the lead, `startAutomatedCall` writes it (migration 030). Built differently: a trigger gives a call the old code writes without one its lead's newest, so the old code still runs while 030 deploys; the foreign key is on the conversation and the lead together · B15
 - 2026-11-27 · Rewritten to the area template and split by topic: the script and

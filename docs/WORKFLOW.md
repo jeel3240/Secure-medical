@@ -159,8 +159,9 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 
 `main` and production hold 001 to 024. `dev` adds 025 (B04, why a lead was
 closed), 026 (B07, buckets), 027 (B08, one active flow per bucket), 028 (B09,
-bucket arrivals), 029 (B11, the indexes "Received" reads) and 030 (B15, each robot
-call's conversation). The next migration is 031.
+bucket arrivals), 029 (B11, the indexes "Received" reads), 030 (B15, each robot
+call's conversation) and 031 (B17, one robot call per conversation, no longer per
+lead). The next migration is 032.
 
 **A rule the old code would break gets a bridge.** 030 requires a conversation on
 every automated call, which the code before it never writes; a trigger fills one in
@@ -178,6 +179,7 @@ the trigger (B13) - `SCHEMA.md`, `calls`.
 
 ## History
 
+- 2026-11-30 · 031 on `dev`: one robot call per lead dropped, one per conversation kept - safe while the old code runs, which checks for a lead's call itself before each insert · B17
 - 2026-11-28 · 029 on `dev`: the indexes "Received" and "Source" read, now that they come from the arrivals · B11
 - 2026-11-28 · 028 on `dev`: `bucket_arrivals`, one per existing lead · B09
 - 2026-11-28 · 027 on `dev`: `flows_one_active` dropped · B08

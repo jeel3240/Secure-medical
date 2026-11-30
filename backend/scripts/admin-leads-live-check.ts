@@ -367,11 +367,24 @@ async function main(): Promise<void> {
     const callOf = (id: number) => rows.find((l) => l.id === id)?.call;
     check('a new conversation not called yet: nothing - the first\'s voicemail is not its call', callOf(back), null);
     check('called in the newest conversation: its call', callOf(later), 'not_interested');
-    const filtered = async (call: 'none' | 'voicemail_left' | 'not_interested') =>
+    const filtered = async (call: 'none' | 'voicemail_left' | 'not_interested' | 'link_sent') =>
       (await listAdminLeads({ call, pageSize: 200 })).leads.map((l) => l.id);
     check('the filter follows it: Not called takes the new conversation', (await filtered('none')).includes(back), true);
     check('and a voicemail left in the first does not', (await filtered('voicemail_left')).includes(back), false);
     check('called in the newest: under its result', (await filtered('not_interested')).includes(later), true);
+
+    // Called again, for the new conversation (B17) - a second robot call for the
+    // person, which one call per lead refused until then.
+    const again = await startRobotCall(back);
+    if (!again.ok) throw new Error(`the second call was refused: ${again.reason}`);
+    await pool.query(`UPDATE calls SET script_result = 'link_sent', outcome = 'answered' WHERE id = $1`, [again.callId]);
+    const calledTwice = (await listAdminLeads({ pageSize: 200 })).leads.find((l) => l.id === back);
+    check('called in both: the second call\'s result', calledTwice?.call, 'link_sent');
+    check('under its filter', (await filtered('link_sent')).includes(back), true);
+    check('and neither under Not called nor under the first call\'s', [(await filtered('none')).includes(back), (await filtered('voicemail_left')).includes(back)], [
+      false,
+      false,
+    ]);
   }
 
   console.log(verdict());
