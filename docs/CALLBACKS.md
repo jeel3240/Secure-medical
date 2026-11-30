@@ -111,7 +111,7 @@ with the lead is `AI-AGENT.md` section 4.
 - **On Admin > Leads**, the Call column reads Callback booked (`ADMIN-LEADS.md`,
   "Call").
 - **Not a person's work:** a lead whose only trace is her booking is not Working
-  (`WORKED_SQL`) - no person has been near it, as with a robot call nobody took.
+  (`workedSinceSql`) - no person has been near it, as with a robot call nobody took.
 - **Before its time** it changes nothing in the queue; with no score, the lead is
   not in it at all. **Once due**, it puts the lead at the top of the queue,
   "Callback · 3:00 PM" in bold (`QUEUE.md`, "The order"), until it is done. An
@@ -266,6 +266,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-11-30 · `WORKED_SQL` renamed: the traces are `workedSinceSql`'s · B19
 - 2026-11-27 · Written, from `AGENT-WORKSPACE.md`'s "Callbacks" and `QUEUE.md`'s Seri's call backs and deactivated agents' call backs; the pick-up rule owned here; merged in: My Callbacks on screen from `FRONTEND.md`, and that a missed call's callback is first under Today from the old `TWILIO.md` · docs standard · D21, D26, D38
 - 2026-11-23 · A deactivated agent's open call backs are nobody's: no name in the queue, a due one at the top, taken on a pick-up with `from`, on the taker's My Callbacks. Before, one stayed in the deactivated agent's name - on nobody's My Callbacks and not on Overview, a promised call nobody would make unless a superadmin moved it by hand · review D2
 - 2026-11-22 · Today and Upcoming split at the viewer's real midnight on the two days a year the clocks change: today's start plus a day was 24 hours on, an hour off it · review M11

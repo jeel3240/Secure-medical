@@ -130,11 +130,13 @@ order".
 | An expired or closed lead texts us | `QUEUE.md`, "Who is in it"; `ADMIN-LEADS.md`, "Closed" |
 | A lead calls our number and nobody answers | `INCOMING-CALLS.md`, "A missed call"; `CALLBACKS.md`, "A missed call's callback" |
 | An agent books a callback after closing a lead | `ADMIN-LEADS.md`, "Closed" |
+| A closed person is back for a new bucket - a new lead there, by the new conversation's rules | `ADMIN-LEADS.md`, "Closed"; `BUCKETS.md` |
 | An opted-out lead texts START | `STATE-MACHINE.md`, "Opting back in" |
 | An agent picks a lead up and releases it without doing anything | `AGENT-WORKSPACE.md`, "Claim and release" |
 
 ## History
 
+- 2026-11-30 · A closed person back for a new bucket is a new lead there: a Closed counts only for the conversation it closed · decisions 4 and 5 · B19
 - 2026-11-28 · "Received" is the newest arrival, so a person back for a new bucket counts as new · Jeel, decision 3 · B11
 - 2026-11-28 · Closed asks why · Closed stood for sold, not interested and wrong number alike; Admin counts sales by it, and a new bucket will tell a sale from a wrong number · B04
 - 2026-11-27 · Rewritten as the map: one linked line per status, tag and step, nothing restated; the four "What changed" sections moved here in date order; "built, not yet deployed" for Seri corrected - she has been on production since 2026-11-24, her switch off · D25

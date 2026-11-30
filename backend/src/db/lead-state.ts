@@ -373,6 +373,21 @@ export const PROMISED_CALLBACK_DUE_AT_SQL = `(SELECT min(dc.scheduled_at) FROM c
  *   workspace showed Closed already selected to the agent holding it. Saving
  *   an outcome releases the lead, so it reads Closed again from then on.
  *
+ * **For the conversation it closed** (B19, `BUCKETS.md` decisions 4 and 5): the
+ * newest outcome counts only while the conversation it was saved against is
+ * still the lead's newest. A person back for a new bucket is a new lead there:
+ * its conversation - started only after Sold, Not interested or no reason
+ * (B22); a wrong number starts none - reopens them, and they read by its rules.
+ * An outcome saved without its conversation - on a lead with none, or by the old
+ * code while 025 deployed - is the newest one begun at or before it, 025's rule,
+ * read here rather than filled in: so the one deploy that carries 025 needs no
+ * second migration after it.
+ *
+ * **For `l` and its newest conversation `c`** (`newestConversation`, with `c.id`
+ * and `c.created_at`; null-extended for a lead with none), which every reader -
+ * the queue, Admin > Leads, the lead card - already joins: compared with it, not
+ * looked up again. Looked up, it took the queue from 83 ms to 99 at 50,000 leads.
+ *
  * Written as EXISTS rather than `latest IN (...)`: a lead with no disposition
  * has a NULL newest one, `NULL IN (...)` is NULL rather than false, and an
  * earlier version dropped every lead nobody had closed from the queue. The
@@ -382,12 +397,14 @@ export const CLOSED_SQL = `(
   EXISTS (
     SELECT 1
     FROM (
-      SELECT cd.value, cd.created_at FROM dispositions cd
+      SELECT cd.value, cd.created_at, cd.conversation_id FROM dispositions cd
       WHERE cd.lead_id = l.id
       ORDER BY cd.created_at DESC, cd.id DESC
       LIMIT 1
     ) newest
     WHERE newest.value IN (${closingList})
+      AND (newest.conversation_id = c.id
+           OR (newest.conversation_id IS NULL AND (c.id IS NULL OR newest.created_at >= c.created_at)))
       AND NOT EXISTS (
         SELECT 1 FROM callbacks rc
         WHERE rc.lead_id = l.id AND rc.done_at IS NULL AND rc.created_at > newest.created_at
@@ -411,30 +428,58 @@ export const CLOSED_SQL = `(
  *
  * **Since** `since` - a time, as SQL - the traces left from then on, the instant
  * included: worked in this conversation, for a rule about it (B17, decision 4: a
- * new bucket counts as a new lead). Whoever holds the lead now counts whenever
- * they picked it up: they are working it now. Null: ever - `WORKED_SQL`.
+ * new bucket counts as a new lead) - the dialler's, and Admin > Leads' Working
+ * (B19). Whoever holds the lead now counts whenever they picked it up: they are
+ * working it now. Null: ever.
  */
 export function workedSinceSql(since: string | null): string {
-  const from = (row: string) => (since === null ? '' : ` AND ${row}.created_at >= ${since}`);
+  const from = (t: Trace) => (since === null ? '' : ` AND ${t.alias}.created_at >= ${since}`);
   return `(
-  EXISTS (SELECT 1 FROM users wu WHERE wu.id = l.assigned_to AND wu.is_active)
-  OR EXISTS (SELECT 1 FROM notes wn WHERE wn.lead_id = l.id${from('wn')})
-  OR EXISTS (SELECT 1 FROM callbacks wc WHERE wc.lead_id = l.id AND wc.reason <> 'ai_booked'${from('wc')})
-  OR EXISTS (SELECT 1 FROM dispositions wd WHERE wd.lead_id = l.id${from('wd')})
-  -- A call an agent placed or answered. A missed incoming call is the lead's
-  -- doing, not an agent's work; nor is an automated call nobody took (T4) -
-  -- answered by the lead, it still had no person on it.
-  OR EXISTS (
-    SELECT 1 FROM calls wk
-    WHERE wk.lead_id = l.id${from('wk')}
-      AND (wk.direction = 'outbound' OR (wk.outcome = 'answered' AND wk.agent_id IS NOT NULL))
-  )
-  OR EXISTS (SELECT 1 FROM messages wm WHERE wm.lead_id = l.id AND wm.sent_by IS NOT NULL${from('wm')})
+  ${HELD_SQL}
+  ${TRACES.map((t) => `OR EXISTS (SELECT 1 FROM ${t.table} ${t.alias} WHERE ${t.alias}.lead_id = l.id${t.kept ? ` AND ${t.kept}` : ''}${from(t)})`).join('\n  ')}
 )`;
 }
 
-/** Worked, ever - `workedSinceSql`. Admin > Leads' Working, until B19 counts it per conversation. */
-export const WORKED_SQL = workedSinceSql(null);
+/** Someone holds the lead now - an active user. */
+const HELD_SQL = `EXISTS (SELECT 1 FROM users wu WHERE wu.id = l.assigned_to AND wu.is_active)`;
+
+/** A kind of trace an agent leaves: its table, alias, and which of its rows count. */
+interface Trace {
+  table: string;
+  alias: string;
+  kept: string | null;
+}
+
+const TRACES: Trace[] = [
+  { table: 'notes', alias: 'wn', kept: null },
+  { table: 'callbacks', alias: 'wc', kept: `wc.reason <> 'ai_booked'` },
+  { table: 'dispositions', alias: 'wd', kept: null },
+  // A call an agent placed or answered. A missed incoming call is the lead's
+  // doing, not an agent's work; nor is an automated call nobody took (T4) -
+  // answered by the lead, it still had no person on it.
+  { table: 'calls', alias: 'wk', kept: `(wk.direction = 'outbound' OR (wk.outcome = 'answered' AND wk.agent_id IS NOT NULL))` },
+  { table: 'messages', alias: 'wm', kept: `wm.sent_by IS NOT NULL` },
+];
+
+/**
+ * Worked in `l`'s newest conversation `c` - `workedSinceSql` from when it began -
+ * for a read of every lead: Admin > Leads' Working (B19). A lead with no
+ * conversation: worked ever.
+ *
+ * **Worked ever, when that is the same thing**: a conversation begun no later
+ * than its lead's row - every lead's one conversation, written with it by the
+ * poller - precedes everything anyone did to the lead, so all of it counts. Read
+ * so, each kind of trace is looked through once for every lead. Only a person
+ * whose newest conversation began after their row - back for a new bucket - is
+ * looked up from when it began. Looked up for every lead, it took Admin > Leads'
+ * first page from 92 ms to 140 at 50,000 leads; each trace checked against its
+ * lead's conversations, to 103.
+ */
+export const WORKED_IN_NEWEST_CONVERSATION_SQL = `(CASE
+  WHEN c.created_at IS NULL OR c.created_at <= l.created_at THEN ${workedSinceSql(null)}
+  ELSE ${workedSinceSql('c.created_at')}
+END)`;
+
 
 /**
  * When a phone call stopped the text questions of a conversation - 2026-10-27,

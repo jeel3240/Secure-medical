@@ -471,6 +471,40 @@ async function main() {
   check('the last two days and an hour: the one with no arrival too', ours11(await ids({ since: await daysAgo(2) })), [back, gap]);
   check('the last three days and an hour: all three', ours11(await ids({ since: await daysAgo(3) })), [back, redelivered, gap]);
 
+  // Closed, then back for a new bucket - in the queue by the new conversation's
+  // rules, like a new lead (B19, decisions 4 and 5).
+  console.log('\nclosed, then back for a new conversation (B19)');
+  {
+    const inQueue = async (id: number) => (await queueNow()).some((l) => l.id === id);
+    const sold = await tiered('+15550000421', 'SoldBack', 5 * 1440, 90, 'HOT');
+    await setDisposition(sold, michael, 'closed', 'sold');
+    check('closed as sold: out of the queue', await inQueue(sold), false);
+    await seedArrival(pool, sold, {
+      result: 'started', at: { ago: '3 minutes' }, source: 'API',
+      conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 80, tier: 'HOT' },
+    });
+    check('back, its new questions answered HOT: in the queue, as a new lead', await inQueue(sold), true);
+    check('by the new conversation: HOT, 80', (await queueNow()).filter((l) => l.id === sold).map((l) => [l.tier, l.score]), [['HOT', 80]]);
+    await setDisposition(sold, michael, 'closed', 'not_interested');
+    check('closed in the newest: out, as today', await inQueue(sold), false);
+
+    const partway = await tiered('+15550000422', 'PartwayBack', 5 * 1440, 60, 'WARM');
+    await setDisposition(partway, michael, 'closed', 'not_interested');
+    await seedArrival(pool, partway, { result: 'started', at: { ago: '2 minutes' }, source: 'API', conversation: { status: 'open', step: 20, q1: '1', score: 20 } });
+    check('back, partway through the new questions: not in the queue - as any lead partway', await inQueue(partway), false);
+    check('and not Closed on its card', (await getLeadDetail(partway))?.closed ?? null, null);
+
+    // The old code's outcome, saved without its conversation while 025 deployed.
+    const oldCode = await tiered('+15550000423', 'OldCodeBack', 5 * 1440, 90, 'HOT');
+    await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value, created_at) VALUES ($1, $2, 'closed', now() - interval '1 day')`, [oldCode, michael]);
+    check('closed by the old code, no conversation saved: out', await inQueue(oldCode), false);
+    await seedArrival(pool, oldCode, {
+      result: 'started', at: { ago: '1 minute' }, source: 'API',
+      conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 85, tier: 'HOT' },
+    });
+    check('a new conversation begun after it: in the queue', await inQueue(oldCode), true);
+  }
+
   console.log(verdict());
   await pool.end();
   process.exit(failureCount() === 0 ? 0 : 1);

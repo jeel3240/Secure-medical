@@ -62,9 +62,13 @@ async function main(): Promise<void> {
     `INSERT INTO users (email, password_hash, name, role, is_active) VALUES ('gone@x.test', 'x', 'Gone', 'agent', false) RETURNING id`
   );
   const gone = g[0].id;
+  // Saved against the lead's newest conversation, as the app saves every outcome
+  // (B04); one the old code saved without it is its own case (B19).
   const disposition = (id: number, value: string, ago = 0) =>
     pool.query(
-      `INSERT INTO dispositions (lead_id, agent_id, value, created_at) VALUES ($1, $2, $3, now() - ($4 || ' minutes')::interval)`,
+      `INSERT INTO dispositions (lead_id, agent_id, value, conversation_id, created_at)
+       VALUES ($1, $2, $3, (SELECT c.id FROM conversations c WHERE c.lead_id = $1 ORDER BY c.created_at DESC, c.id DESC LIMIT 1),
+               now() - ($4 || ' minutes')::interval)`,
       [id, maya, value, String(ago)]
     );
 
@@ -385,6 +389,43 @@ async function main(): Promise<void> {
       false,
       false,
     ]);
+  }
+
+  // Closed, then back for a new bucket - a new lead there (B19, decisions 4 and 5):
+  // read by the new conversation's rules, its first bucket's work not counted.
+  console.log('\nclosed, then back for a new conversation (B19)');
+  {
+    const statusOf = async (id: number) => (await listAdminLeads({ pageSize: 200 })).leads.find((l) => l.id === id)?.status;
+    const back = async (id: number) => {
+      await pool.query(`UPDATE conversations SET created_at = now() - interval '5 days' WHERE lead_id = $1`, [id]);
+      // Now: after everything saved in the first, as a person comes back.
+      await seedArrival(pool, id, { result: 'started', at: 'now', source: 'API', conversation: { status: 'open', step: 10 } });
+    };
+    const sold = await lead('SoldThenBack', COMPLETED);
+    await pool.query(`INSERT INTO notes (lead_id, agent_id, body, created_at) VALUES ($1, $2, 'ordered', now() - interval '4 days')`, [sold, maya]);
+    await disposition(sold, 'closed');
+    check('closed as sold: Closed', await statusOf(sold), 'closed');
+    await back(sold);
+    check('back for a new conversation, not answered yet: Awaiting reply - not Closed, not Working', await statusOf(sold), 'awaiting_reply');
+    check('and off the Closed tab', (await listAdminLeads({ status: 'closed', pageSize: 200 })).leads.some((l) => l.id === sold), false);
+    await pool.query(`INSERT INTO notes (lead_id, agent_id, body) VALUES ($1, $2, 'called about weight loss')`, [sold, maya]);
+    check('worked in the new one: Working', await statusOf(sold), 'working');
+    await disposition(sold, 'closed');
+    check('closed in the new one: Closed again', await statusOf(sold), 'closed');
+
+    // An outcome the old code saved without its conversation, while 025 deployed:
+    // the newest one begun at or before it.
+    const oldCode = await lead('OldCodeClosed', COMPLETED);
+    await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value) VALUES ($1, $2, 'closed')`, [oldCode, maya]);
+    check('saved without its conversation: Closed, the conversation it was saved in', await statusOf(oldCode), 'closed');
+    await back(oldCode);
+    check('then a new conversation began after it: Awaiting reply', await statusOf(oldCode), 'awaiting_reply');
+    const noConversation = (await seedLead(pool, { phone: '+15550000799', firstName: 'NoConversation', conversation: null })).leadId;
+    await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value) VALUES ($1, $2, 'closed')`, [noConversation, maya]);
+    check('a lead with no conversation closed: Closed', await statusOf(noConversation), 'closed');
+    const workedNoConversation = (await seedLead(pool, { phone: '+15550000798', firstName: 'NotedNoConversation', conversation: null })).leadId;
+    await pool.query(`INSERT INTO notes (lead_id, agent_id, body) VALUES ($1, $2, 'x')`, [workedNoConversation, maya]);
+    check('and one worked: Working - any work counts', await statusOf(workedNoConversation), 'working');
   }
 
   console.log(verdict());
