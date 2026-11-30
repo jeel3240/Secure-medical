@@ -297,3 +297,70 @@ export function seedConversation(db: Pool | PoolClient, leadId: number, spec: Co
 export function seedArrival(db: Pool | PoolClient, leadId: number, arrival: SeedArrival): Promise<Seeded> {
   return inTransaction(db, (q) => arrivalOn(q, leadId, arrival));
 }
+
+/** A bucket of a check's own, for a check about several. */
+export interface SeedBucket {
+  key: string;
+  name: string;
+  /**
+   * Its own robot script, active (B18): antibiotics' copied, each line it says or
+   * texts starting with the bucket's name and a colon, so a check can tell whose
+   * words a call speaks. None when not given, as every new bucket (Jeel,
+   * 2026-11-27).
+   */
+  script?: boolean;
+}
+
+/**
+ * Makes a bucket, as a migration adding one would: with its own flow, active,
+ * holding no questions - a check gives that bucket's conversations as rows - and,
+ * when asked, its own robot script. Returns their ids.
+ */
+export function seedBucket(
+  db: Pool | PoolClient,
+  bucket: SeedBucket
+): Promise<{ bucketId: number; flowId: number; scriptId: number | null }> {
+  return inTransaction(db, async (q) => {
+    const bucketId: number = (await q.query(`INSERT INTO buckets (key, name) VALUES ($1, $2) RETURNING id`, [bucket.key, bucket.name])).rows[0].id;
+    const flowId: number = (
+      await q.query(
+        `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id) VALUES ($1, $2, 10, 'x', true, $3) RETURNING id`,
+        [bucket.key, bucket.name, bucketId]
+      )
+    ).rows[0].id;
+    if (!bucket.script) return { bucketId, flowId, scriptId: null };
+
+    const said = (column: string) => `$2::text || ': ' || ${column}`;
+    const antibiotics = `(SELECT id FROM call_scripts WHERE key = 'antibiotics')`;
+    const scriptId: number = (
+      await q.query(
+        `INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body,
+                                   hold_body, hold_next_body, hold_place_body, link_text, is_active, bucket_id)
+         SELECT $1, $2, voice, opt_out_words, ${said('opt_out_body')}, ${said('no_response_body')}, ${said('voicemail_body')},
+                ${said('busy_body')}, ${said('hold_body')}, ${said('hold_next_body')}, ${said('hold_place_body')}, ${said('link_text')},
+                true, $3
+         FROM call_scripts WHERE id = ${antibiotics}
+         RETURNING id`,
+        [bucket.key, bucket.name, bucketId]
+      )
+    ).rows[0].id;
+    await q.query(
+      `INSERT INTO call_steps (script_id, key, position, heading, body, repeat_body)
+       SELECT $1, key, position, heading, ${said('body')}, ${said('repeat_body')} FROM call_steps WHERE script_id = ${antibiotics}`,
+      [scriptId, bucket.name]
+    );
+    // Each choice on its own script's step, leading to its own script's next.
+    await q.query(
+      `INSERT INTO call_choices (script_id, step_id, key, label, words, reply_body, next_step_id, ending)
+       SELECT $1, ns.id, c.key, c.label, c.words, ${said('c.reply_body')},
+              (SELECT nn.id FROM call_steps nn JOIN call_steps nx ON nx.key = nn.key WHERE nn.script_id = $1 AND nx.id = c.next_step_id),
+              c.ending
+       FROM call_choices c
+       JOIN call_steps os ON os.id = c.step_id
+       JOIN call_steps ns ON ns.script_id = $1 AND ns.key = os.key
+       WHERE c.script_id = ${antibiotics}`,
+      [scriptId, bucket.name]
+    );
+    return { bucketId, flowId, scriptId };
+  });
+}

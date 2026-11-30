@@ -18,6 +18,14 @@ It is the antibiotics bucket's script (`call_scripts.bucket_id`): every script i
 in a bucket, and a bucket has at most one active - a new bucket's calls are Seri's
 (`BUCKETS.md`).
 
+**A call speaks its own bucket's script.** Every webhook, the link it texts, the
+offer a transfer from Seri rings with, and Seri's stop line read the script of the
+call's conversation's bucket - through the conversation's flow
+(`loadScriptForCall`, `conversationScriptIdSql`, `db/call-script.ts`) - fresh each
+time, so a script changed by migration applies from the next request. A call whose
+bucket has no active script is never placed (`startAutomatedCall`, `no_script`).
+Each bucket may have its own active script; antibiotics' is the only one.
+
 As it is said. The app only texts, so the client's email branch and the email line
 in the voicemail are dropped; a lead who does not want a text is a No. The opening
 says the offer first and ends on one short yes-or-no question, in Google's
@@ -160,7 +168,7 @@ was.
   agent's DNC, so a later START is never read as an answer to a question nobody is
   asking. The DNC page names the reason "Said stop on automated call".
 - **A yes to the link is texted** (`sendCallLinkText`, `db/lead-texts.ts`): the
-  active script's `link_text`, on the lead's thread like every automated text, and
+  call's own script's `link_text`, on the lead's thread like every automated text, and
   refused for a blocked number. Only for the first copy of the request - the one that
   kept the answer - so Twilio repeating it never texts twice; and after Twilio has
   its answer, so the lead hears "check your SMS" without waiting on EZ Texting. A yes
@@ -276,7 +284,7 @@ whose yes must ring.
 
 | What | Where |
 |---|---|
-| The script | `call_scripts` - one per script, each in a bucket, only one active and at most one per bucket; with the lines every step shares: stop, no response, voicemail, busy, hold and the place on hold (`hold_next_body`, `hold_place_body`), the link text and the voice. `call_steps` - the questions, each with its repeat line. `call_choices` - each answer: key, label, accepted words, reply, and either the next step or an ending (`transfer`, `send_link`, `declined`), never both. Seeded by migration 015, changed by 018 and 019, put in the antibiotics bucket by 026 |
+| The script | `call_scripts` - one per script, each in a bucket, at most one active per bucket; with the lines every step shares: stop, no response, voicemail, busy, hold and the place on hold (`hold_next_body`, `hold_place_body`), the link text and the voice. `call_steps` - the questions, each with its repeat line. `call_choices` - each answer: key, label, accepted words, reply, and either the next step or an ending (`transfer`, `send_link`, `declined`), never both. Seeded by migration 015, changed by 018 and 019, put in the antibiotics bucket by 026 |
 | What the lead said | `call_answers`, one add-only row per answer: what Twilio heard, how sure, keys pressed, the choice it matched |
 | The confidence an answer needs | `settings.auto_call_min_confidence`, 0.4 |
 | The result | `calls.script_result`, `answered_by` and `outcome` (`AUTO-CALLS.md`, "Data") |
@@ -286,10 +294,8 @@ whose yes must ring.
 The columns are in `SCHEMA.md`. **The script's own words are on its `call_scripts`
 row**, not in `settings`: they are the script's words, in eDrugstore's voice, and a
 script for another group brings its own; `settings` keeps only the call center's
-numbers. **Not the SMS flow's tables:** only one flow can be active, and two active
-flows would make every poll fail (`startConversation`, `db/flows.ts`); the SMS rules
-- points for replying, whole-reply matching, the endings the queue reads - do not
-fit a call.
+numbers. **Not the SMS flow's tables:** the SMS rules - points for replying,
+whole-reply matching, the endings the queue reads - do not fit a call.
 
 ## Code
 
@@ -297,13 +303,13 @@ fit a call.
 |---|---|
 | `backend/src/core/call-script.ts` | The script's types and every pure rule: `firstAsk`, `afterAnswer`, `handleAnswer`, `splitForListening`, `answerRecord`; voicemail's `machineVerdict`, `onVerdict`, `voicemailLine`, `spokenNumber` |
 | `backend/src/core/answers.ts` | `matchSpokenChoice` - a spoken or keyed answer; `matchChoice`, the SMS one |
-| `backend/src/db/call-script.ts` | `loadActiveCallScript`, `loadCallScript`, `readMinConfidence` |
+| `backend/src/db/call-script.ts` | `loadScriptForCall` - a call's own bucket's script; `conversationScriptIdSql`, the same as SQL; `loadBucketScript`, `loadCallScript`, `readMinConfidence` |
 | `backend/src/db/auto-calls.ts` | `keepAnswer`, `settleAutomatedCall`, `actOnVerdict`, `takenByVerdict` |
 | `backend/src/db/calls.ts` | `TAKEN_BY_VERDICT_SQL`, `recordAnsweredBy` |
-| `backend/src/db/lead-texts.ts` | `sendCallLinkText` - the link; the missed-call text too |
+| `backend/src/db/lead-texts.ts` | `sendCallLinkText` - the call's own script's link; the missed-call text too |
 | `backend/src/integrations/twilio.ts` | The call's TwiML: the question and its `<Gather>`, Deepgram (`SPEECH_MODEL`), the hints, `voicemailTwiml` |
 | `backend/src/integrations/twilio-calls.ts` | `replaceCall` - the message in place of whatever the call is doing |
-| `backend/src/api/twilio-webhooks.ts` | `/auto/answer`, `/auto/gather`, `/auto/status`, `/auto/amd` |
+| `backend/src/api/twilio-webhooks.ts` | `/auto/answer`, `/auto/gather`, `/auto/status`, `/auto/amd` - each reading the script of the call it answers (`loadScript(callId)`) |
 | `backend/src/core/call-script-fixtures.ts` | The script as a constant, for tests only - the live check holds it to the database |
 | `backend/src/db/migrations/015_call_script.sql`, `018_call_opening_and_voice.sql`, `019_hold_line.sql` | The script's tables and words |
 
@@ -313,12 +319,12 @@ fit a call.
 |---|---|
 | Every way an answer is read: keys, numbers said, stop, confidence, words inside a sentence, unclear, silence | `src/core/answers.spoken.test.ts` |
 | Every path of the script, a broken script four ways, the hang-up cases, the listening split, the voicemail rule and the message's words | `src/core/call-script.test.ts` |
-| The script as agreed, word for word against the fixture; its guards; answers add-only; every script in a bucket, one active per bucket, the one-overall index still there | `scripts/call-script-live-check.ts` |
+| The script as agreed, word for word against the fixture; its guards; answers add-only; every script in a bucket, one active per bucket, an active one in each of two buckets, the one-overall index gone (032) | `scripts/call-script-live-check.ts` |
 | The script lands in antibiotics, unchanged | `scripts/buckets-upgrade-check.ts` |
-| One answer per asking, a result never overwritten, a stop blocking once and ending the conversation, the end settling an unfinished script; each voicemail branch on a real row, an answer during a takeover waiting, two verdicts at once | `scripts/auto-calls-live-check.ts` |
+| One answer per asking, a result never overwritten, a stop blocking once and ending the conversation, the end settling an unfinished script; each voicemail branch on a real row, an answer during a takeover waiting, two verdicts at once; each call its own bucket's script - first question, voicemail, stop line, Seri's settings and the offer her transfer rings with - a person in two buckets each call its own, a bucket with no script never called (B18) | `scripts/auto-calls-live-check.ts` |
 | An automated call `voicemail` only when taken over | `scripts/calls-live-check.ts` |
-| The link and the missed-call text: their words, the thread, a blocked number getting neither | `scripts/lead-texts-live-check.ts` |
-| The webhooks: each path, the same request twice, after a takeover | `src/api/__tests__/auto-call-webhooks.test.ts` |
+| The link and the missed-call text: their words, the thread, a blocked number getting neither; each call's link its own bucket's, none for another lead's call (B18) | `scripts/lead-texts-live-check.ts` |
+| The webhooks: each path, the same request twice, after a takeover; every route reading the script of the call it answers (B18) | `src/api/__tests__/auto-call-webhooks.test.ts` |
 | The TwiML: the split, Deepgram, the message | `src/integrations/twilio.test.ts` |
 | Casey's yes, Riley's key 1, Avery's no and then yes to the link | `npm run e2e`, steps 11 to 13 |
 
@@ -354,6 +360,7 @@ fit a call.
 
 ## History
 
+- 2026-11-30 · A call speaks its own bucket's script - every webhook, the link, a transfer from Seri and her stop line, through the call's conversation; a bucket with no script is not called; one active script per bucket, not one in all (migration 032). Removed from "Data", no longer true since B08: "only one flow can be active, and two active flows would make every poll fail (`startConversation`, `db/flows.ts`)" · B18
 - 2026-11-28 · The script is the antibiotics bucket's; at most one active per bucket, beside one overall · B07
 - 2026-11-27 · Written from `AUTO-CALLS.md`'s "The script", "Understanding an
   answer", "What the call does after each answer" and "Voicemail", to the area

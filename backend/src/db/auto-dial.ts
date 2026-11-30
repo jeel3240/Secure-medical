@@ -107,7 +107,8 @@ export const REFUSED_PAUSE_MINUTES = 15;
  *   who answered - every call has one or the other within a minute and a half,
  *   ringing out included. Twilio's reports are not reaching us - `PUBLIC_URL`
  *   wrong, the api down, or it was switched off without the worker.
- * - **Scripted**: a call script is active.
+ * - **Scripted**: a call script is active, in any bucket - each call is held
+ *   to its own bucket's when placed (`startAutomatedCall`, B18).
  * - **Refused**: a call of its ended `not_placed` in the last
  *   `REFUSED_PAUSE_MINUTES` - Twilio refused it for our account's reasons
  *   (`failAutomatedCall`), or never confirmed it (`closeUnplacedCalls`).

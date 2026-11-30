@@ -66,7 +66,10 @@ class FakeStore implements RelayStore {
   }
 
   settings: CallSettings = { script: ANTIBIOTICS_CALL, hours: DEFAULT_CALL_HOURS };
-  async callSettings(): Promise<CallSettings> {
+  /** The calls whose settings were asked for - each its own bucket's script (B18). */
+  settingsFor: number[] = [];
+  async callSettings(callId: number): Promise<CallSettings> {
+    this.settingsFor.push(callId);
     return this.settings;
   }
 
@@ -225,6 +228,7 @@ describe('a call Seri takes', () => {
     await until(() => store.turns.length === 1, 'the greeting');
 
     expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeVersion: KNOWLEDGE.version }]);
+    expect(store.settingsFor).toEqual([7]);
     expect(store.turns).toEqual([{ callId: 7, who: 'seri', text: 'Hi, is this John?' }]);
     expect(events('ai_relay.started')).toEqual([{ callId: 7, leadId: 3, callSid: 'CA1' }]);
   });
@@ -524,7 +528,7 @@ describe('Seri talks (A11)', () => {
     expect(c.received.at(-1)).toEqual({ type: 'end', handoffData: '{"action":"transfer_to_agent"}' });
   });
 
-  it('no call script active: closed as a failure, and never started', async () => {
+  it('no call script for the call\'s bucket: closed as a failure, and never started', async () => {
     store.settings = { script: null, hours: DEFAULT_CALL_HOURS };
     const c = await connected();
     c.send(SETUP);

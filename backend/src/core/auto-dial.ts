@@ -114,7 +114,7 @@ export interface DialRoom {
    * end, no verdict: Twilio's reports are not reaching us (T20 review).
    */
   silent: number;
-  /** A call script is active - with none, a call has nothing to say. */
+  /** A call script is active, in any bucket - with none, a call has nothing to say. Each call is then held to its own bucket's (`startAutomatedCall`, B18). */
   scripted: boolean;
   /**
    * Twilio refused one of its calls for our account's reasons, or never

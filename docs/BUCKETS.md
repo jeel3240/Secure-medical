@@ -285,7 +285,7 @@ arrivals, not from those columns; `group_id` and `group_name` are the bucket's g
 | Table | Change |
 |---|---|
 | `flows` | `bucket_id`, required, and one active flow per bucket in place of one overall - built by B07 and B08 (`SCHEMA.md`, `flows`). `flows.ezt_group`, never read, goes |
-| `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, goes in B18. Only antibiotics has a script; a new bucket has none. The voicemail, link and stop lines leave it for `buckets` (B50) |
+| `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, dropped (032, B18). Only antibiotics has a script; a new bucket has none. The voicemail, link and stop lines leave it for `buckets` (B50) |
 | `conversations` | No new column: the bucket is its flow's, so the two cannot disagree. `flow_id` is required - built by B07 |
 | `calls` | `conversation_id` on an automated call, required, the lead's own (030, B15). One per conversation (`calls_one_automated_per_conversation`, 030), keeping its `not_placed` exception; one per lead dropped (031, B17) |
 | `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. The route requires the reason from B19 |
@@ -306,7 +306,7 @@ by the migration that adds it.
 | `leads` | One per phone (`phone` unique, 001) | Unchanged |
 | `conversations` | One open per lead (001) | Unchanged; its bucket comes from its flow |
 | `flows` | One active (`is_active`); `flows.ezt_group` exists but is not read (012, `FLOWS.md`) | One per bucket |
-| `call_scripts` | One active (`call_scripts_one_active`, 015) | Antibiotics' only; a new bucket has none |
+| `call_scripts` | One active per bucket; each call speaks its own bucket's - built by B07 and B18 | Antibiotics' only; a new bucket has none |
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One `settings` row, `message_missed_call` | One per bucket |
 | Seri's knowledge | Three files in `backend/src/ai/knowledge/` | A pack per bucket |
@@ -460,6 +460,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-30 · Each robot call speaks its own bucket's script: every webhook, the link, a transfer from Seri and her stop line read it through the call's conversation, and a bucket with no script is never called (`no_script`). Migration 032 drops one active script in all · B18
 - 2026-11-30 · The robot calls a person once for each conversation, by that conversation's rules - worked, a reply, its call and three `not_placed`, its 30 days - so a new bucket gets its own call (decision 4); migration 031 drops one call per lead. Built beyond the ticket: the look reads the open conversations, not every lead, 1 ms at 50,000 leads from 5 (`AUTO-CALLS.md`, "When a lead is called") · B17
 - 2026-11-29 · What a robot call did is read against its own conversation (`STATE-MACHINE.md` rule 2d; `ADMIN-LEADS.md`, the Call column; `TIMELINE.md`): the first bucket's call never stops or shows as the second's. A lead ringing us, a stop said on a call and a missed "yes" stay the person's. Built differently: a robot call names its bucket on the timeline only once the person has been in more than one, as the markers do (B12) · B16
 - 2026-11-29 · Each robot call records the conversation it was placed for (030; `AUTO-CALLS.md`, "How a call is placed"), filled in for every one before. Built differently: a trigger gives a call the old code writes without one its lead's newest, so the old code runs on while 030 deploys - B13 drops it; the foreign key is on the conversation and the lead together, so a call cannot name another lead's; a check's robot call goes through `startRobotCall` (`scripts/robot-call.ts`) · B15

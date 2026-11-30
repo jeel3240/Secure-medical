@@ -184,7 +184,8 @@ Nothing at all is placed while:
   "application error" and use up the one call their conversation gets. Logged once, as an error,
   `auto_call.webhooks_silent` - `PUBLIC_URL` wrong, the api down, or switched off
   without the worker;
-- **no call script is active** - logged once, `auto_call.no_script`;
+- **no call script is active**, in any bucket - logged once, `auto_call.no_script`;
+  each call is held to its own bucket's when placed ("How a call is placed");
 - **Twilio refused one of its calls for our account's reasons, or never confirmed
   placing it, in the last 15 minutes** - logged once, as an error,
   `auto_call.twilio_refusing` ("When Twilio refuses");
@@ -253,7 +254,7 @@ command:
    agent) and its `call.started` record. It refuses, writing no row and recording
    `call.refused` with why: `not_found`; `blocked` (the do-not-call list);
    `already_called` (the conversation has had its call, asked of that conversation -
-   B17); `no_script` (none active);
+   B17); `no_script` (the conversation's bucket has no active script, B18);
    `not_test_number`.
    **The row names the conversation the call is for** (`conversation_id`, B15):
    the lead's newest, the one whose unanswered first question made it due. The
@@ -263,7 +264,8 @@ command:
    conversation (`SCHEMA.md`, `calls`). Read for what the call stops - an answer on
    it stops only its conversation's questions (`STATE-MACHINE.md` rule 2d) - for
    Admin > Leads' Call column and for the bucket the timeline names (B16), and for
-   whether the conversation has had its call (B17); the script moves to it in B18.
+   whether the conversation has had its call (B17), and for the script it speaks -
+   its bucket's (B18, `AUTO-CALL-SCRIPT.md`, "The script").
    A stop said on the call, and a missed "yes", stay the person's, whatever the
    conversation.
 2. **Then Twilio, once** - `integrations/twilio-calls.ts`, the only file that rings a
@@ -486,6 +488,7 @@ the hold line in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-11-30 · Each call speaks its own bucket's script, and is not placed when its bucket has none (`no_script`) · B18
 - 2026-11-30 · The robot calls a person once for each conversation: whether it is due - worked, a reply, a call from them, its robot call, three `not_placed`, its 30 days - is that conversation's, so a person back for a new bucket gets that bucket's call; new first by when the conversation began. Migration 031 drops one call per lead. Built beyond the ticket: the look reads the open conversations, not every lead - 1.0 ms at 50,000 leads, 4.7 before, dev and the branch on the same database · B17
 - 2026-11-29 · What a robot call did is read against its own conversation: its answers stop only that conversation's questions, Admin > Leads' Call column is the newest conversation's call, and the timeline names its bucket. A stop said on it and a missed "yes" stay the person's · B16
 - 2026-11-29 · Each robot call names the conversation it is for: `leadsToCall` and `stillDue` return it with the lead, `startAutomatedCall` writes it (migration 030). Built differently: a trigger gives a call the old code writes without one its lead's newest, so the old code still runs while 030 deploys; the foreign key is on the conversation and the lead together · B15

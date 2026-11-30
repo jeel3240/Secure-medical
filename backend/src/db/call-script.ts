@@ -106,9 +106,39 @@ export async function readCallHours(q: Db): Promise<CallHours> {
   };
 }
 
-/** The script calls use - null when there is none. */
-export async function loadActiveCallScript(q: Db): Promise<CallScript | null> {
-  const { rows } = await q.query(`SELECT id FROM call_scripts WHERE is_active`);
+/**
+ * The id of the active robot script of conversation `conversation`'s bucket - an
+ * SQL expression for the conversation's id - or null when that bucket has none,
+ * as every new bucket (Jeel, 2026-11-27). A conversation's bucket is its flow's
+ * (B07); a bucket has one active script at most
+ * (`call_scripts_one_active_per_bucket`). How the robot's code finds a script
+ * since B18 - through the call's conversation, never "the one active" - so a
+ * call speaks its own bucket's words.
+ */
+export function conversationScriptIdSql(conversation: string): string {
+  return `(SELECT bs.id FROM conversations bv
+           JOIN flows bf ON bf.id = bv.flow_id
+           JOIN call_scripts bs ON bs.bucket_id = bf.bucket_id AND bs.is_active
+           WHERE bv.id = ${conversation})`;
+}
+
+/**
+ * The script of the robot's call `callId`: its conversation's bucket's active one
+ * (B18), read fresh on every webhook. Null when that bucket has none, or the row
+ * is not an automated call.
+ */
+export async function loadScriptForCall(q: Db, callId: number): Promise<CallScript | null> {
+  const { rows } = await q.query(
+    `SELECT ${conversationScriptIdSql('k.conversation_id')} AS id FROM calls k WHERE k.id = $1 AND k.direction = 'automated'`,
+    [callId]
+  );
+  const id: number | null = rows[0]?.id ?? null;
+  return id === null ? null : loadCallScript(q, id);
+}
+
+/** The bucket's active script - null when it has none. */
+export async function loadBucketScript(q: Db, bucketId: number): Promise<CallScript | null> {
+  const { rows } = await q.query(`SELECT id FROM call_scripts WHERE bucket_id = $1 AND is_active`, [bucketId]);
   return rows[0] ? loadCallScript(q, rows[0].id) : null;
 }
 

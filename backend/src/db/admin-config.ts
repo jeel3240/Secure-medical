@@ -30,7 +30,7 @@ import { questionShort } from '../core/questions';
 import { pool } from './pool';
 import { NAME_FALLBACK, SEGMENT_LIMIT } from '../core/messages';
 import {
-  loadActiveCallScript,
+  loadBucketScript,
   readCallHours,
   readCallsPerPerson,
   readHoldMaxSeconds,
@@ -156,7 +156,7 @@ export interface AdminConfig {
    * note differently then, rather than showing "there" as if it were a name.
    */
   longestNameIsFallback: boolean;
-  /** The automated call's active script, every line in order - null when none is active (T24). */
+  /** The bucket's active robot script, every line in order - null when it has none (T24; the one bucket's, B18). */
   callScript: { key: string; name: string; voice: string; lines: CallLine[] } | null;
   callSettings: CallSettings;
   /**
@@ -282,11 +282,12 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
   // One read at a time: eleven at once, with the call settings', took more than the pool's ten connections on a page
   // polled every 5 seconds (review M18, 2026-11-22). Each is quick.
   const settingsRows = await pool.query(`SELECT key, value FROM settings`);
-  // The one bucket's flow (B08) - a bucket picker in its place is B31.
-  const activeFlow = await pool.query(`SELECT id, key, name FROM flows WHERE is_active AND bucket_id = $1`, [await onlyBucket(pool)]);
+  // The one bucket's flow (B08) and robot script (B18) - a bucket picker in its place is B31.
+  const bucketId = await onlyBucket(pool);
+  const activeFlow = await pool.query(`SELECT id, key, name FROM flows WHERE is_active AND bucket_id = $1`, [bucketId]);
   const tierRows = await pool.query(`SELECT name, min_score, max_score FROM tiers ORDER BY sort_order`);
   const name = await longestFirstName();
-  const script = await loadActiveCallScript(pool);
+  const script = await loadBucketScript(pool, bucketId);
   const call = await callSettings(calling);
   const aiSwitch = await readAiAgentSwitch(pool);
 

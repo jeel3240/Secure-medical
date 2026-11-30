@@ -421,7 +421,7 @@ The automated call's script, as rows - its own tables, not the SMS flow's
 | `hold_body` | Before the music, when someone is on a call | not null |
 | `hold_next_body`, `hold_place_body` | The lead's place in line: "You are next.", "You are number {place} in line." | not null (019); `call_scripts_hold_place_says_place`: says `{place}` |
 | `link_text` | The text sent on a "yes" to the link | not null |
-| `is_active` | The script its bucket's robot calls use | not null, default false; `call_scripts_one_active_per_bucket`: at most one per bucket (026); `call_scripts_one_active`: at most one in all (015) - the code reads "the active script" (`AUTO-CALL-SCRIPT.md`) |
+| `is_active` | The script its bucket's robot calls use - each call reads its own bucket's (`AUTO-CALL-SCRIPT.md`, "The script") | not null, default false; `call_scripts_one_active_per_bucket`: at most one per bucket (026) |
 | `created_at` | | not null, default now() |
 | `bucket_id` | The bucket it is the script of. A bucket may have none: a new bucket's calls are Seri's (`BUCKETS.md`) | not null, references `buckets` (`call_scripts_bucket_fk`) (026) |
 
@@ -639,6 +639,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-30 · Migration 032: `call_scripts_one_active` (015), at most one active script in all, dropped - one per bucket (026) is the rule, as each call reads its own bucket's · B18
 - 2026-11-30 · Migration 031: `calls_one_automated_per_lead` (014) dropped - one robot call per conversation (030) is the rule. It was unique on `lead_id` where `direction = 'automated'` and `script_result` is not `not_placed` · a person back for a new bucket counts as a new lead, with its own call · B17
 - 2026-11-29 · Migration 030: `calls.conversation_id`, filled in for every automated call, required on one, the lead's own; one automated call per conversation beside one per lead; the bridge for the code still running while it deploys · a call knew only its lead, and B16-B18 need its conversation · B15
 - 2026-11-29 · `bucket_arrivals.conversation_id` read: the opener retry's 24 hours and the resend's window count from the arrival that started the conversation; no migration · B14
