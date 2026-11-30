@@ -23,6 +23,7 @@ import {
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
+import { conversationScriptIdSql } from './call-script';
 import { bookAiCallback } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
 import { takeCallWithLead, type TakeCallResult } from './claims';
@@ -39,7 +40,8 @@ import { pool } from './pool';
  *   `calls_one_automated_per_conversation`) - one Twilio placed, or refused for
  *   the lead's number, or `NOT_PLACED_LIMIT` it would not place
  *   (`automatedCallUsedSql`);
- * - `no_script` - no call script is active, so there is nothing to say;
+ * - `no_script` - the conversation's bucket has no active call script (B18),
+ *   so there is nothing to say;
  * - `not_test_number` - outside production, the number is not one of ours
  *   (`AUTO_CALL_TEST_NUMBERS`).
  */
@@ -98,7 +100,7 @@ export async function startAutomatedCall(opts: {
       `SELECT l.phone,
               EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL) AS blocked,
               ${automatedCallUsedSql('$2::int')} AS called,
-              EXISTS (SELECT 1 FROM call_scripts s WHERE s.is_active) AS scripted
+              ${conversationScriptIdSql('$2::int')} IS NOT NULL AS scripted
        FROM leads l
        WHERE l.id = $1
        FOR UPDATE OF l`,
@@ -570,7 +572,8 @@ export interface TransferContext {
   /**
    * The step of the lead's last chosen answer - the "yes" being put through; a
    * ring shows its heading. A call Seri took, with no answer on the script:
-   * the active script's first step, the offer her call is about (A14).
+   * the call's script's first step, the offer her call is about (A14) - its
+   * bucket's (B18).
    */
   yesStepId: number | null;
 }
@@ -593,8 +596,9 @@ export async function transferContext(callId: number): Promise<TransferContext |
             COALESCE(
               (SELECT a.step_id FROM call_answers a
                WHERE a.call_id = c.id AND a.result = 'choice' ORDER BY a.id DESC LIMIT 1),
-              (SELECT s.id FROM call_steps s JOIN call_scripts sc ON sc.id = s.script_id
-               WHERE c.ai_started_at IS NOT NULL AND sc.is_active ORDER BY s.position LIMIT 1)
+              (SELECT s.id FROM call_steps s
+               WHERE c.ai_started_at IS NOT NULL AND s.script_id = ${conversationScriptIdSql('c.conversation_id')}
+               ORDER BY s.position LIMIT 1)
             ) AS yes_step_id
      FROM calls c JOIN leads l ON l.id = c.lead_id
      WHERE c.id = $1 AND c.direction = 'automated'`,

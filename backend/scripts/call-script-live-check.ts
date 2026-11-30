@@ -1,10 +1,11 @@
 /**
  * Proves migrations 015, 018 and 019 and db/call-script.ts against a real
  * Postgres - T6, docs/AUTO-CALLS.md - and what 026 (B07) added: the script in
- * the antibiotics bucket, at most one active per bucket.
+ * the antibiotics bucket, at most one active per bucket; and since B18, one per
+ * bucket only (032) - a call reads its own bucket's (`loadScriptForCall`).
  *
  * What a mock cannot show: that the script in the database is the one agreed,
- * word for word, as 015 seeds it and 018 changes it; that the guards on the tables hold - one active script, a choice that
+ * word for word, as 015 seeds it and 018 changes it; that the guards on the tables hold - one active script per bucket, a choice that
  * either leads on or ends, never into another script, never on 9; and that
  * what a lead said can be added and never changed. Getting those wrong is a
  * call that says the wrong thing, loops, or loses the record of an answer.
@@ -17,7 +18,7 @@ import { newestConversationOf } from './robot-call';
 import { seedLead } from './seed';
 import type { CallScript } from '../src/core/call-script';
 import { ANTIBIOTICS_CALL } from '../src/core/call-script-fixtures';
-import { loadActiveCallScript } from '../src/db/call-script';
+import { loadBucketScript } from '../src/db/call-script';
 import { pool } from '../src/db/pool';
 
 
@@ -53,7 +54,8 @@ async function main(): Promise<void> {
   }
 
   console.log('\nthe script, as agreed');
-  const script = await loadActiveCallScript(pool);
+  const antibiotics: number = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id;
+  const script = await loadBucketScript(pool, antibiotics);
   {
     check('there is one, and it is active', script?.key, 'antibiotics');
     check('spoken in its voice - Kore, chosen by ear (018)', script?.voice, 'Google.en-US-Chirp3-HD-Kore');
@@ -130,23 +132,23 @@ async function main(): Promise<void> {
        VALUES ('${key}', '${key}', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x', ${active}, (SELECT id FROM buckets WHERE key = '${bucket}'))`;
 
     check(
+      'one active script in all is gone (032, B18) - one per bucket is the rule',
+      (await pool.query(`SELECT indexname FROM pg_indexes WHERE indexname LIKE 'call_scripts_one_active%' ORDER BY 1`)).rows.map((r) => r.indexname),
+      ['call_scripts_one_active_per_bucket']
+    );
+    check(
       'a second active script in the same bucket is refused, by the bucket\'s index',
-      await rolledBack(pool, async (tried) => {
-        // Both indexes would refuse it; the old one goes - in this transaction
-        // only - so the refusal is the bucket's own.
-        await tried('DROP INDEX call_scripts_one_active');
-        return tried(script('again', 'antibiotics', true));
-      }),
+      await rolledBack(pool, (tried) => tried(script('again', 'antibiotics', true))),
       'call_scripts_one_active_per_bucket'
     );
-    const [inTheOther, withoutTheOld] = await rolledBack(pool, async (tried) => {
-      await tried(`INSERT INTO buckets (key, name) VALUES ('second', 'Second')`);
-      const refused = await tried(script('other', 'second', true));
-      await tried('DROP INDEX call_scripts_one_active');
-      return [refused, await tried(script('other', 'second', true))];
-    });
-    check('an active script in each of two buckets: the old index, still there, refuses it', inTheOther, 'call_scripts_one_active');
-    check('and the bucket\'s index alone allows it', withoutTheOld, 'allowed');
+    check(
+      'an active script in each of two buckets: allowed',
+      await rolledBack(pool, async (tried) => {
+        await tried(`INSERT INTO buckets (key, name) VALUES ('second', 'Second')`);
+        return tried(script('other', 'second', true));
+      }),
+      'allowed'
+    );
     check(
       'a script in no bucket is refused',
       /null value in column "bucket_id"/.test(
@@ -182,12 +184,12 @@ async function main(): Promise<void> {
       );
 
     check(
-      'a second active script is refused',
+      'a second active script in the bucket is refused',
       await refusedBy(
         `INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body, hold_body, hold_next_body, hold_place_body, link_text, is_active, bucket_id)
          VALUES ('other', 'Other', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x', true, (SELECT id FROM buckets WHERE key = 'antibiotics'))`
       ),
-      'call_scripts_one_active'
+      'call_scripts_one_active_per_bucket'
     );
     check(
       'a place line that does not say the place is refused (019)',

@@ -89,7 +89,7 @@ below, is a suggested path through it.
 | B15 | [Calls know their conversation](B15-calls-know-their-conversation.md) | B03, B07 | S | Done 2026-11-29 - each robot call names its conversation (030) |
 | B16 | [Readers per conversation](B16-readers-per-conversation.md) | B15 | S | Done 2026-11-29 - rule 2d, the Call column and the timeline per conversation |
 | B17 | [The dialler per conversation](B17-dialler-per-conversation.md) | B15 | M | Done 2026-11-30 - each conversation gets its own robot call; 031 drops one per lead |
-| B18 | [The script per call](B18-script-per-call.md) | B08, B15 | M | To do |
+| B18 | [The script per call](B18-script-per-call.md) | B08, B15 | M | Done 2026-11-30 - each robot call speaks its own bucket's script; 032 drops one active in all |
 | B19 | [Closed and "worked" per conversation](B19-closed-and-worked-per-conversation.md) | B04 | S | To do |
 | | **D. Several buckets in intake - waits on the client's OK for two groups** | | | |
 | B20 | [EZ Texting: groups and moving a contact](B20-ezt-client-groups-and-moves.md) | - | S | Waits on the client |

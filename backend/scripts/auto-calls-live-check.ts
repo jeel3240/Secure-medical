@@ -25,7 +25,9 @@
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationOf, startRobotCall } from './robot-call';
-import { seedArrival, seedLead, type ConversationSpec } from './seed';
+import { seedArrival, seedBucket, seedLead, type ConversationSpec } from './seed';
+import { pgRelayStore } from '../src/ai/relay-store';
+import { loadScriptForCall } from '../src/db/call-script';
 import {
   actOnVerdict,
   callsOnHold,
@@ -59,8 +61,8 @@ async function refuseIfNotEmpty(): Promise<void> {
  * A lead the robot calls: one whose conversation it is placed for - waiting on
  * its first question unless `conversation` says otherwise (B15).
  */
-async function makeLead(phone: string, conversation: ConversationSpec = { start: 'open' }): Promise<number> {
-  return (await seedLead(pool, { phone, firstName: 'Pat', conversation })).leadId;
+async function makeLead(phone: string, conversation: ConversationSpec = { start: 'open' }, bucket?: number): Promise<number> {
+  return (await seedLead(pool, { phone, firstName: 'Pat', conversation, bucket })).leadId;
 }
 
 /** An object with its keys in order - Postgres keeps a JSON object's keys in its own order. */
@@ -87,8 +89,8 @@ async function scriptResult(callId: number): Promise<string | null> {
 }
 
 /** A placed call, linked to its Twilio call - as after `/auto/answer`. */
-async function placedCall(phone: string, callSid: string, conversation?: ConversationSpec): Promise<{ leadId: number; callId: number }> {
-  const leadId = await makeLead(phone, conversation);
+async function placedCall(phone: string, callSid: string, conversation?: ConversationSpec, bucket?: number): Promise<{ leadId: number; callId: number }> {
+  const leadId = await makeLead(phone, conversation, bucket);
   const started = await startRobotCall(leadId);
   const callId = started.ok ? started.callId : 0;
   await linkAutomatedCall(callId, callSid);
@@ -792,6 +794,55 @@ async function main(): Promise<void> {
       /calls_one_automated_per_conversation/.test(await refusal(pool, second, [una, unaConversation])), true);
     await pool.query(`UPDATE calls SET script_result = 'not_placed', outcome = 'failed', ended_at = now() - interval '1 hour' WHERE id = $1`, [unaCall]);
     check('after one Twilio never placed, the conversation can be called', await refusal(pool, second, [una, unaConversation]), '');
+  }
+
+  console.log('\neach call speaks its own bucket\'s script (B18)');
+  {
+    // Two buckets with a script each, a third with none - as every new bucket.
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true });
+    const noScript = await seedBucket(pool, { key: 'skincare', name: 'Skin care' });
+    const open: ConversationSpec = { status: 'open', step: 10 };
+    const antibioticsCall = await placedCall('+15550000650', 'CA-B18-A');
+    const weightlossCall = await placedCall('+15550000651', 'CA-B18-W', open, weightloss.bucketId);
+    const said = async (callId: number) => {
+      const s = await loadScriptForCall(pool, callId);
+      return s && { key: s.key, first: s.steps[0].body, voicemail: s.voicemailBody, stop: s.optOutBody };
+    };
+    const antibiotics = await said(antibioticsCall.callId);
+    check('a call in antibiotics: antibiotics\' script', antibiotics?.key, 'antibiotics');
+    check('a call in weight loss: its own - its first question, voicemail and stop line',
+      await said(weightlossCall.callId), {
+        key: 'weightloss',
+        first: `Weight loss: ${antibiotics?.first}`,
+        voicemail: `Weight loss: ${antibiotics?.voicemail}`,
+        stop: `Weight loss: ${antibiotics?.stop}`,
+      });
+    check('Seri\'s settings for each call: its own bucket\'s script',
+      [(await pgRelayStore(pool).callSettings(antibioticsCall.callId)).script?.key, (await pgRelayStore(pool).callSettings(weightlossCall.callId)).script?.key],
+      ['antibiotics', 'weightloss']);
+
+    // A call Seri took, with no answer on the script: the ring shows its own script's first step (A14).
+    await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = ANY($1)`, [[antibioticsCall.callId, weightlossCall.callId]]);
+    const firstStep = async (scriptKey: string) =>
+      (await pool.query(`SELECT s.id FROM call_steps s JOIN call_scripts c ON c.id = s.script_id WHERE c.key = $1 ORDER BY s.position LIMIT 1`, [scriptKey])).rows[0].id;
+    check('a transfer from Seri: the offer is its own script\'s first step',
+      [(await transferContext(antibioticsCall.callId))?.yesStepId, (await transferContext(weightlossCall.callId))?.yesStepId],
+      [await firstStep('antibiotics'), await firstStep('weightloss')]);
+
+    // Back for weight loss after an antibiotics call: each call keeps its own.
+    const back = await makeLead('+15550000652');
+    const first = await startRobotCall(back);
+    await pool.query(`UPDATE conversations SET status = 'expired' WHERE lead_id = $1`, [back]);
+    await seedArrival(pool, back, { result: 'started', at: 'now', bucket: weightloss.bucketId, conversation: open });
+    const second = await startRobotCall(back);
+    check('a person in both: the first call still antibiotics\', the second weight loss\'',
+      [first.ok && (await said(first.callId))?.key, second.ok && (await said(second.callId))?.key], ['antibiotics', 'weightloss']);
+
+    // A bucket with no script: nothing to say, so no call.
+    const { leadId: none } = await seedLead(pool, { phone: '+15550000653', firstName: 'Pat', bucket: noScript.bucketId, conversation: open });
+    check('a bucket with no script: refused, nothing to say - never another bucket\'s', await startRobotCall(none), { ok: false, reason: 'no_script' });
+    check('recorded as refused', (await lastRecord(none)).detail.reason, 'no_script');
+    check('and no script for a row that is not a robot call', await loadScriptForCall(pool, 999999), null);
   }
 
   console.log(verdict());

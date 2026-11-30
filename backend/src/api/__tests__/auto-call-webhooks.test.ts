@@ -65,7 +65,7 @@ jest.mock('../../db/presence', () => ({
   switchOffAfterMissedRing: (...a: unknown[]) => switchOffAfterMissedRing(...a),
   someoneOnOrJustOffCall: (...a: unknown[]) => someoneOnOrJustOffCall(...a),
 }));
-const loadActiveCallScript = jest.fn<Promise<CallScript | null>, unknown[]>();
+const loadScriptForCall = jest.fn<Promise<CallScript | null>, unknown[]>();
 const readMinConfidence = jest.fn<Promise<number>, unknown[]>();
 const readRingSeconds = jest.fn<Promise<number>, unknown[]>();
 const readHoldMaxSeconds = jest.fn<Promise<number>, unknown[]>();
@@ -74,7 +74,7 @@ type Hours = Awaited<ReturnType<typeof import('../../db/call-script').readCallHo
 const readCallHours = jest.fn<Promise<Hours>, unknown[]>();
 jest.mock('../../db/call-script', () => ({
   readCallHours: (...a: unknown[]) => readCallHours(...a),
-  loadActiveCallScript: (...a: unknown[]) => loadActiveCallScript(...a),
+  loadScriptForCall: (...a: unknown[]) => loadScriptForCall(...a),
   readMinConfidence: (...a: unknown[]) => readMinConfidence(...a),
   readRingSeconds: (...a: unknown[]) => readRingSeconds(...a),
   readHoldMaxSeconds: (...a: unknown[]) => readHoldMaxSeconds(...a),
@@ -96,10 +96,10 @@ jest.mock('../../db/calls', () => ({
   recordAnsweredBy: (...a: unknown[]) => recordAnsweredBy(...a),
 }));
 const sendMissedCallText = jest.fn();
-const sendCallLinkText = jest.fn<Promise<boolean>, [number]>();
+const sendCallLinkText = jest.fn<Promise<boolean>, [number, number]>();
 jest.mock('../../db/lead-texts', () => ({
   sendMissedCallText: (...a: unknown[]) => sendMissedCallText(...a),
-  sendCallLinkText: (leadId: number) => sendCallLinkText(leadId),
+  sendCallLinkText: (leadId: number, callId: number) => sendCallLinkText(leadId, callId),
 }));
 const poolQuery = jest.fn(async (_sql: string, _values?: unknown[]): Promise<{ rows: unknown[]; rowCount: number }> => ({ rows: [], rowCount: 1 }));
 jest.mock('../../db/pool', () => ({ pool: { query: (...a: [string, unknown[]?]) => poolQuery(...a) } }));
@@ -175,7 +175,7 @@ beforeEach(() => {
   endOffer.mockReset().mockResolvedValue(19);
   transferRings.mockReset().mockResolvedValue([]);
   readRingSeconds.mockReset().mockResolvedValue(25);
-  loadActiveCallScript.mockReset().mockResolvedValue(ANTIBIOTICS_CALL);
+  loadScriptForCall.mockReset().mockResolvedValue(ANTIBIOTICS_CALL);
   readMinConfidence.mockReset().mockResolvedValue(0.4);
   finishCall.mockReset().mockResolvedValue({ recorded: true, missedLeadId: null });
   recordAnsweredBy.mockReset().mockResolvedValue(true);
@@ -220,6 +220,28 @@ describe('who may reach them', () => {
   });
 });
 
+describe('each route reads the script of the call it answers - its bucket\'s (B18)', () => {
+  const CALL = 77;
+  const live = { CallSid: 'CA900', CallStatus: 'in-progress' };
+  const routes: [string, string, Record<string, string>][] = [
+    ['/auto/answer', `/api/webhooks/twilio/auto/answer?call=${CALL}`, live],
+    ['/auto/gather', `/api/webhooks/twilio/auto/gather?call=${CALL}&step=${OFFER_STEP}&try=1`, { ...live, SpeechResult: 'yes please', Confidence: '0.9' }],
+    ['/auto/ai-after, Seri failing', `/api/webhooks/twilio/auto/ai-after?call=${CALL}`, { ...live, SessionStatus: 'failed', SessionId: 'VX1', ErrorCode: '64105' }],
+    ['/auto/amd, a beep', `/api/webhooks/twilio/auto/amd?call=${CALL}`, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' }],
+    ['/auto/after, the lead\'s own agent not taking it', `/api/webhooks/twilio/auto/after?call=${CALL}&step=${OFFER_STEP}&holder=21`, { ...live, DialCallStatus: 'no-answer' }],
+    ['/auto/after, an offer not taken', `/api/webhooks/twilio/auto/after?call=${CALL}&step=${OFFER_STEP}&offer=7`, { ...live, DialCallStatus: 'no-answer' }],
+    ['/auto/hold', `/api/webhooks/twilio/auto/hold?call=${CALL}`, live],
+    ['/auto/offer', `/api/webhooks/twilio/auto/offer?call=${CALL}&offer=7`, live],
+  ];
+  it.each(routes)('%s', async (_route, path, params) => {
+    const { app } = await on();
+    await fromTwilio(app, path, params);
+    await afterResponse();
+    expect(loadScriptForCall).toHaveBeenCalled();
+    expect(loadScriptForCall.mock.calls.map((args) => args[1])).toEqual(loadScriptForCall.mock.calls.map(() => CALL));
+  });
+});
+
 describe('the lead picks up', () => {
   it('a second of quiet, then question 1, listening - on the row the address names, linked to Twilio\'s id', async () => {
     const { app } = await on();
@@ -248,12 +270,12 @@ describe('the lead picks up', () => {
     linkAutomatedCall.mockResolvedValue(false);
     const { app } = await on();
     expect((await fromTwilio(app, ANSWER, PICKED_UP)).text).toMatch(/<Response><Hangup\/><\/Response>$/);
-    expect(loadActiveCallScript).not.toHaveBeenCalled();
+    expect(loadScriptForCall).not.toHaveBeenCalled();
   });
 
   it('no script, or the database failing: the call ends quietly - never Twilio\'s "application error"', async () => {
     const { app } = await on();
-    loadActiveCallScript.mockResolvedValue(null);
+    loadScriptForCall.mockResolvedValue(null);
     expect((await fromTwilio(app, ANSWER, PICKED_UP)).text).toMatch(/<Hangup\/>/);
     linkAutomatedCall.mockRejectedValue(new Error('connection refused'));
     const failed = await fromTwilio(app, ANSWER, PICKED_UP);
@@ -334,7 +356,7 @@ describe('the call goes to Seri (A13)', () => {
 
   it('no script active: the call ends, Seri or not - it is her backup, and her stop line', async () => {
     seriRows('on');
-    loadActiveCallScript.mockResolvedValue(null);
+    loadScriptForCall.mockResolvedValue(null);
     const { app } = await withKey();
     expect((await fromTwilio(app, ANSWER, PICKED_UP)).text).toMatch(/<Response><Hangup\/><\/Response>$/);
   });
@@ -508,7 +530,7 @@ describe('after Seri (A14)', () => {
     expect(keepCallResult).toHaveBeenCalledWith({ callId: 42, result: 'link_sent', blockNumber: false, callback: null });
     await afterResponse();
     expect(sendCallLinkText).toHaveBeenCalledTimes(1);
-    expect(sendCallLinkText).toHaveBeenCalledWith(7);
+    expect(sendCallLinkText).toHaveBeenCalledWith(7, 42);
 
     keepCallResult.mockResolvedValue({ saved: false, leadId: 7, takenByVerdict: false, callbackId: null });
     await fromTwilio(app, AFTER, ended({ action: 'send_link' }));
@@ -567,7 +589,7 @@ describe('after Seri (A14)', () => {
     });
 
     it('no script active: the call ends quietly', async () => {
-      loadActiveCallScript.mockResolvedValue(null);
+      loadScriptForCall.mockResolvedValue(null);
       const { app } = await on();
       expect((await fromTwilio(app, AFTER, failed)).text).toMatch(/<Response><Hangup\/><\/Response>$/);
     });
@@ -589,7 +611,7 @@ describe('after Seri (A14)', () => {
       const { app } = await on();
       await fromTwilio(app, AFTER, hungUp);
       await afterResponse();
-      expect(sendCallLinkText).toHaveBeenCalledWith(7);
+      expect(sendCallLinkText).toHaveBeenCalledWith(7, 42);
     });
 
     it('before she ended with anything: nothing saved, nothing rung - the call\'s end says hung_up', async () => {
@@ -597,7 +619,7 @@ describe('after Seri (A14)', () => {
       const res = await fromTwilio(app, AFTER, hungUp);
       expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
       expect(keepCallResult).toHaveBeenCalledWith({ callId: 42, result: null, blockNumber: false, callback: null });
-      expect(loadActiveCallScript).not.toHaveBeenCalled();
+      expect(loadScriptForCall).not.toHaveBeenCalled();
     });
   });
 
@@ -671,7 +693,7 @@ describe('the lead answers (T13)', () => {
       expect(kept()).toMatchObject({ result: 'link_sent' });
       await new Promise((resolve) => setImmediate(resolve));
       expect(sendCallLinkText).toHaveBeenCalledTimes(1);
-      expect(sendCallLinkText).toHaveBeenCalledWith(7);
+      expect(sendCallLinkText).toHaveBeenCalledWith(7, 42);
       expect(keepAnswer.mock.invocationCallOrder[0]).toBeLessThan(sendCallLinkText.mock.invocationCallOrder[0]);
     });
 
@@ -687,7 +709,7 @@ describe('the lead answers (T13)', () => {
       const { app } = await on();
       await fromTwilio(app, gather(LINK_STEP, 1), { ...yesToLink, CallStatus: 'completed' });
       await new Promise((resolve) => setImmediate(resolve));
-      expect(sendCallLinkText).toHaveBeenCalledWith(7);
+      expect(sendCallLinkText).toHaveBeenCalledWith(7, 42);
     });
 
     it('Twilio has its answer without waiting on the text', async () => {
@@ -1142,7 +1164,7 @@ describe('who picked up', () => {
     });
 
     it('no script: nothing to say, nothing done', async () => {
-      loadActiveCallScript.mockResolvedValue(null);
+      loadScriptForCall.mockResolvedValue(null);
       const { app } = await on();
       await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
       await afterResponse();

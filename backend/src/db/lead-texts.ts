@@ -10,8 +10,8 @@
  *   back." They heard the same on the phone; the text is what is still there
  *   an hour later. Its words are `settings.message_missed_call`.
  * - **The link** - T14, AUTO-CALLS.md: a lead who said yes to it on the
- *   automated call. Its words are the active call script's `link_text`, the
- *   link the SMS flow already sends.
+ *   automated call. Its words are that call's script's `link_text` - its
+ *   bucket's (B18) - the link the SMS flow already sends.
  *
  * Never throw. The call has already been recorded; a text that could not be
  * sent must not turn Twilio's request into a failure it retries.
@@ -19,6 +19,7 @@
 
 import { renderMessage } from '../core/messages';
 import { errText, log } from '../lib/log';
+import { conversationScriptIdSql } from './call-script';
 import { sendAndRecord } from './outbound';
 import { pool } from './pool';
 
@@ -61,15 +62,25 @@ export async function sendMissedCallText(leadId: number): Promise<boolean> {
   return sendWords(leadId, 'message_missed_call', `SELECT value AS words FROM settings WHERE key = 'message_missed_call'`);
 }
 
-/** The link a lead said yes to on the automated call - the active script's `link_text`. */
-export async function sendCallLinkText(leadId: number): Promise<boolean> {
-  return sendWords(leadId, 'call_link_text', `SELECT link_text AS words FROM call_scripts WHERE is_active`);
+/**
+ * The link the lead `leadId` said yes to on the robot's call `callId` - that
+ * call's script's `link_text` (B18): its bucket's, never another's. None when the
+ * call is not the lead's.
+ */
+export async function sendCallLinkText(leadId: number, callId: number): Promise<boolean> {
+  return sendWords(
+    leadId,
+    'call_link_text',
+    `SELECT s.link_text AS words FROM calls k JOIN call_scripts s ON s.id = ${conversationScriptIdSql('k.conversation_id')}
+     WHERE k.id = $1 AND k.lead_id = $2 AND k.direction = 'automated'`,
+    [callId, leadId]
+  );
 }
 
 /** Reads a text's words with `sql`, then sends them. Missing words are `sms.no_template`. */
-async function sendWords(leadId: number, key: string, sql: string): Promise<boolean> {
+async function sendWords(leadId: number, key: string, sql: string, values: unknown[] = []): Promise<boolean> {
   try {
-    const { rows } = await pool.query<{ words: string }>(sql);
+    const { rows } = await pool.query<{ words: string }>(sql, values);
     return sendLeadText(leadId, key, rows[0]?.words ?? null);
   } catch (err) {
     log.error('sms.failed', { leadId, key, err: errText(err) });

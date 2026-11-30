@@ -9,7 +9,9 @@
 (`backend/src/ai/relay-store.ts`, which already knows the call). With two buckets, a
 weight-loss call would speak antibiotics' words.
 
-**Depends on:** B08, B15 · **Size:** M · **Status:** To do · **Deploy note:** a
+**Depends on:** B08, B15 · **Size:** M · **Status:** Done 2026-11-30 - each robot call
+speaks its own bucket's script; migration 032 drops one active script in all ·
+**Deploy note:** a
 migration that only drops an index, after the code stops relying on it.
 
 ## Build
@@ -33,16 +35,16 @@ migration that only drops an index, after the code stops relying on it.
 
 ## Done when
 
-- [ ] `scripts/auto-calls-live-check.ts` (or a new `script-per-call-live-check.ts`):
+- [x] `scripts/auto-calls-live-check.ts` (or a new `script-per-call-live-check.ts`):
       two buckets, each with an active script - a call on bucket B's conversation gets
       B's first question, B's link text and B's voicemail line; a call on A's gets A's.
-- [ ] `scripts/call-script-live-check.ts`: one active script per bucket; two active in
+- [x] `scripts/call-script-live-check.ts`: one active script per bucket; two active in
       two buckets allowed.
-- [ ] `src/api/__tests__/auto-call-webhooks.test.ts`: every route asks for the script
+- [x] `src/api/__tests__/auto-call-webhooks.test.ts`: every route asks for the script
       of the call it is handling.
-- [ ] `src/ai/relay.test.ts`: `callSettings` asked with the call.
-- [ ] `scripts/lead-texts-live-check.ts`: the link is the call's script's.
-- [ ] `npm run e2e` passes (one bucket, unchanged words).
+- [x] `src/ai/relay.test.ts`: `callSettings` asked with the call.
+- [x] `scripts/lead-texts-live-check.ts`: the link is the call's script's.
+- [x] `npm run e2e` passes (one bucket, unchanged words).
 
 ## Tests
 
@@ -60,7 +62,42 @@ The dialler's per-bucket robot switch (B34); Admin's picker (B31).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **`conversationScriptIdSql(conversation)`** (`db/call-script.ts`): the active
+  script of a conversation's bucket, as SQL - conversation, its flow, the flow's
+  bucket, that bucket's active script. `loadScriptForCall(q, callId)` reads it for a
+  call; the link text, `transferContext` and `startAutomatedCall` use the SQL
+  itself, so each is one query, as before. `loadBucketScript(q, bucketId)` is Admin >
+  Configuration's, for `onlyBucket`. `loadActiveCallScript` is gone.
+- **The webhooks:** `loadScript(callId)` on all eight reads - the ticket's seven
+  routes, `/auto/after` twice (the lead's own agent not taking it, and an offer not
+  taken).
+- **The link:** `sendCallLinkText(leadId, callId)` reads the words through the call,
+  and only when the call is that lead's - a mismatched pair sends nothing
+  (`sms.no_template`). In `/auto/ai-after` the link is set inside a callback, which
+  the compiler cannot follow, so its variable is cast rather than narrowed to null.
+- **`startAutomatedCall`'s `no_script`** now means the conversation's bucket has no
+  active script. `dialRoom`'s `scripted` still asks whether any bucket has one: B34
+  makes the dialler per bucket. Until then a lead in a bucket with no script would be
+  refused, and recorded, on each look - none can exist before B24 starts a second
+  bucket's conversations.
+- **Seri's relay** asks `callSettings(callId)` for the call named in `setup`. A call
+  that is not a robot call now gets no script and closes as `no_script` before
+  `startAiCall` refuses it by name; Twilio only connects her to calls we placed.
+- **`seedBucket`** (`scripts/seed.ts`): a check's own bucket with its flow and, when
+  asked, a copy of antibiotics' script with every line starting with the bucket's
+  name - built beyond the ticket, so the checks see whose words a call speaks.
+- **Fixed in passing:** `AUTO-CALL-SCRIPT.md`'s "Data" still said only one flow can
+  be active, untrue since B08.
+- **Counts:** `auto-calls-live-check` 141 to 149, `lead-texts-live-check` 16 to 20,
+  `call-script-live-check` 39 - its three checks of the old index rewritten as the
+  index gone, one per bucket, two buckets allowed; `auto-call-webhooks.test.ts` 126
+  to 134; `relay.test.ts` 49, the call asked for checked in the setup test.
+- **Seen failing first:** twelve breaks, each failing a check - the call's script
+  any active one, or the first; the link the first active script's, or for any
+  lead's call; Seri's transfer offer always antibiotics'; placing asking whether any
+  script is active; Seri's settings for another call; the relay asking with no call;
+  `/auto/offer` and `/auto/amd` reading another call's script; the webhooks' loader
+  ignoring the call; 032 leaving the old index.
 
 ---
 

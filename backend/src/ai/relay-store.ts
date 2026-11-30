@@ -17,7 +17,7 @@ import { TAKEN_BY_VERDICT_SQL } from '../db/calls';
 import type { CallHours } from '../core/auto-dial';
 import type { CallScript } from '../core/call-script';
 import { recordActivity } from '../db/activity';
-import { loadActiveCallScript, readCallHours } from '../db/call-script';
+import { loadScriptForCall, readCallHours } from '../db/call-script';
 import type { Db } from '../db/flows';
 import { freePeople, someoneOnOrJustOffCall } from '../db/presence';
 import { fallbackHandoff, fromHandoff, type Handoff } from './actions';
@@ -72,7 +72,7 @@ export interface Turn {
   data?: unknown;
 }
 
-/** What a call of hers reads once, at the start: the script's stop line and words, and the agents' hours. */
+/** What a call of hers reads once, at the start: its script's stop line and words - its bucket's (B18) - and the agents' hours. */
 export interface CallSettings {
   script: CallScript | null;
   hours: CallHours;
@@ -83,7 +83,7 @@ export interface RelayStore {
   startAiCall(input: { callId: number; callSid: string; knowledgeVersion: string }): Promise<StartResult>;
   resumeAiCall(input: { callId: number; callSid: string; attempt: number | null }): Promise<ResumeResult>;
   saveTurn(turn: Turn): Promise<void>;
-  callSettings(): Promise<CallSettings>;
+  callSettings(callId: number): Promise<CallSettings>;
   whoIsThere(callId: number): Promise<WhoIsThere>;
   endAiCall(callId: number, handoff: Handoff): Promise<boolean>;
   verdict(callId: number): Promise<VerdictState>;
@@ -316,8 +316,8 @@ export function pgRelayStore(pool: Pool): RelayStore {
     startAiCall: (input) => startAiCall(pool, input),
     resumeAiCall: (input) => resumeAiCall(pool, input),
     saveTurn: (turn) => saveTurn(pool, turn),
-    callSettings: async () => {
-      const [script, hours] = await Promise.all([loadActiveCallScript(pool), readCallHours(pool)]);
+    callSettings: async (callId) => {
+      const [script, hours] = await Promise.all([loadScriptForCall(pool, callId), readCallHours(pool)]);
       return { script, hours };
     },
     whoIsThere: (callId) => whoIsThere(pool, callId),

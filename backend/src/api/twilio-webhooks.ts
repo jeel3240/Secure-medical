@@ -159,7 +159,7 @@ function autoCalls() {
     endOffer: offers.endOffer,
     readOfferRingSeconds: () => script.readOfferRingSeconds(pool),
     transferRings: twilioCalls.transferRings,
-    loadScript: () => script.loadActiveCallScript(pool),
+    loadScript: (callId: number) => script.loadScriptForCall(pool, callId),
     readMinConfidence: () => script.readMinConfidence(pool),
     readRingSeconds: () => script.readRingSeconds(pool),
     readCallHours: () => script.readCallHours(pool),
@@ -628,7 +628,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           return;
         }
         // Read first, for her too: she says its stop line, and it is her backup (A14).
-        const script = await autoCalls().loadScript();
+        const script = await autoCalls().loadScript(call.callId);
         if (!script) {
           log.error('auto_call.no_script', { callId: call.callId });
           res.send(hangupTwiml());
@@ -660,7 +660,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     asyncHandler(async (req, res) => {
       res.type('text/xml');
       /** The lead to text the link to, once Twilio has its answer. */
-      let linkFor: number | null = null;
+      let linkFor: { leadId: number; callId: number } | null = null;
       try {
         const call = await automatedCall(req);
         const stepId = autoCallId(req.query.step);
@@ -671,7 +671,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           return;
         }
         const ac = autoCalls();
-        const [script, minConfidence] = await Promise.all([ac.loadScript(), ac.readMinConfidence()]);
+        const [script, minConfidence] = await Promise.all([ac.loadScript(call.callId), ac.readMinConfidence()]);
         if (!script) {
           log.error('auto_call.no_script', { callId: call.callId });
           res.send(hangupTwiml());
@@ -728,7 +728,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         // Texted once - only for the first copy of this request, `kept` - and
         // after Twilio has its answer, so the lead hears "check your SMS"
         // without waiting on EZ Texting (T14).
-        if (outcome.sendLink && kept && leadId !== null) linkFor = leadId;
+        if (outcome.sendLink && kept && leadId !== null) linkFor = { leadId, callId: call.callId };
 
         if (yes) {
           res.send(await yesTwiml(call, script, yes, { id: stepId, heading: step?.heading ?? '' }));
@@ -741,7 +741,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       }
       // Never throws: a text that could not be sent is logged, and the call's
       // answer is already saved as `link_sent`.
-      if (linkFor !== null) await leadTexts().sendCallLinkText(linkFor);
+      if (linkFor !== null) await leadTexts().sendCallLinkText(linkFor.leadId, linkFor.callId);
     })
   );
 
@@ -762,7 +762,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    * the link to - once, for the request that saved `link_sent` - so it goes
    * after Twilio has its answer, as on the script (T14).
    */
-  const afterSeriTwiml = async (req: Request, textLink: (leadId: number) => void): Promise<string> => {
+  const afterSeriTwiml = async (req: Request, textLink: (link: { leadId: number; callId: number }) => void): Promise<string> => {
     const call = await automatedCall(req);
     if (!call) {
       log.warn('auto_call.unknown_call', { path: req.path, callId: req.query.call });
@@ -812,7 +812,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         callback: booking ? booking.callback : null,
       });
       if (takenByVerdict) log.info('auto_call.after_takeover', { callId: call.callId, path: req.path });
-      else if (next.sendLink && saved && leadId !== null) textLink(leadId);
+      else if (next.sendLink && saved && leadId !== null) textLink({ leadId, callId: call.callId });
       if (callbackId !== null) {
         log.info('auto_call.callback_booked', { callId: call.callId, callbackId });
         if (booking?.refused) log.error('auto_call.callback_time_refused', { callId: call.callId, callbackId, why: booking.refused });
@@ -820,7 +820,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       return hangupTwiml();
     }
 
-    const script = await ac.loadScript();
+    const script = await ac.loadScript(call.callId);
     if (!script) {
       log.error('auto_call.no_script', { callId: call.callId });
       return hangupTwiml();
@@ -860,9 +860,10 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       res.type('text/xml');
       let reply = hangupTwiml();
       /** The lead to text the link to, once Twilio has its answer. */
-      let linkFor: number | null = null;
+      // Set in the callback, which the compiler cannot follow: typed, not narrowed to null.
+      let linkFor = null as { leadId: number; callId: number } | null;
       try {
-        reply = await afterSeriTwiml(req, (leadId) => (linkFor = leadId));
+        reply = await afterSeriTwiml(req, (link) => (linkFor = link));
       } catch (err) {
         log.error('auto_call.ai_after_failed', { callId: req.query.call, err: errText(err) });
         reply = hangupTwiml();
@@ -870,7 +871,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       res.send(reply);
       // Never throws: a text that could not be sent is logged, and the result
       // is already saved as `link_sent`.
-      if (linkFor !== null) await leadTexts().sendCallLinkText(linkFor);
+      if (linkFor !== null) await leadTexts().sendCallLinkText(linkFor.leadId, linkFor.callId);
     })
   );
 
@@ -911,7 +912,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         const verdict = machineVerdict(raw);
         if (!recorded || !verdict || verdict === 'person') return;
         const ac = autoCalls();
-        const script = await ac.loadScript();
+        const script = await ac.loadScript(call.callId);
         if (!script) {
           log.error('auto_call.no_script', { callId: call.callId });
           return;
@@ -1017,7 +1018,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           const agentId = await ac.endOffer(call.callId, offerId, outcome);
           missed = { callId: call.callId, callSid: call.callSid, rung: agentId === null ? [] : [agentId], hungUp };
           log.info('auto_call.offer_not_taken', { callId: call.callId, offerId, agentId, outcome, dialStatus: status });
-          const script = hungUp ? null : await ac.loadScript();
+          const script = hungUp ? null : await ac.loadScript(call.callId);
           if (hungUp) await ac.missTransfer(call.callId);
           else if (script) reply = backOnHold(call.callId, script);
         } else {
@@ -1031,7 +1032,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           };
           const ringOthers = holder !== null && !hungUp;
           const [script, free, context, onCall] = await Promise.all([
-            ac.loadScript(),
+            ac.loadScript(call.callId),
             ringOthers ? ac.freePeople() : Promise.resolve([]),
             ringOthers ? ac.transferContext(call.callId) : Promise.resolve(null),
             hungUp ? Promise.resolve(false) : ac.someoneOnOrJustOffCall(call.callId),
@@ -1114,7 +1115,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         }
         const ac = autoCalls();
         const [script, state, live, maxSeconds] = await Promise.all([
-          ac.loadScript(),
+          ac.loadScript(call.callId),
           ac.holdState(call.callId),
           ac.liveOffer(call.callId),
           ac.readHoldMaxSeconds(),
@@ -1182,7 +1183,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           res.send(reply);
           return;
         }
-        const [script, offer] = await Promise.all([ac.loadScript(), ac.liveOffer(call.callId, offerId)]);
+        const [script, offer] = await Promise.all([ac.loadScript(call.callId), ac.liveOffer(call.callId, offerId)]);
         if (!script) {
           log.error('auto_call.no_script', { callId: call.callId });
         } else if (offer) {

@@ -114,7 +114,7 @@ settings it reads.
 | Messages (Texts tab) | One more row, last: **Call · link**, the text a "yes" to the link sends - counted for length and segments like every other text |
 
 **The robot's own readers, not the rows** - `db/call-script.ts`:
-`loadActiveCallScript`, `readCallHours`, `readRingSeconds`,
+`loadBucketScript` - the one bucket's, until the bucket picker (B31) - `readCallHours`, `readRingSeconds`,
 `readOfferRingSeconds`, `readHoldMaxSeconds`, `readMinConfidence`,
 `readCallsPerPerson`. A setting the robot cannot read shows what it uses instead -
 `25:00` as a start shows 11:00 AM, as the robot calls at 11 - so the page never
@@ -354,6 +354,7 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 
 ## History
 
+- 2026-11-30 · Configuration reads the one bucket's robot script (`loadBucketScript`), now that there is one active per bucket · B18
 - 2026-11-28 · Leads in counts by the newest arrival that made the person new, read from the arrivals in the period (`receivedSinceSql`), not `ezt_added_at` · Jeel, decision 3 · B11
 - 2026-11-28 · Configuration reads the one bucket's active flow (`onlyBucket`); a bucket picker in its place is B31 · B08
 - 2026-11-28 · Tests: the admin live check proves the feed's SQL carries an outcome's reason, where only a frontend test with a hand-built entry did · review of B01-B06

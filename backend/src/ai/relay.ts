@@ -356,7 +356,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       clearTimeout(setupTimer);
       if (msg.type !== 'setup') return refuse('no_setup', { first: msg.type });
       if (msg.callId === null || msg.callSid === '') return refuse('bad_setup');
-      const settings = await deps.store.callSettings();
+      const settings = await deps.store.callSettings(msg.callId);
       const script = settings.script;
       if (!script) {
         // Nothing to take her stop line and words from. The action URL is
