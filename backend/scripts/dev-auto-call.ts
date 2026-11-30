@@ -11,16 +11,18 @@
  * environment as the api answering them: calling set up with a public address
  * Twilio can reach (a tunnel), and `AUTO_CALLS=on`.
  *
- * One automated call per lead, as in production: a lead already called is
- * refused. Placed through `worker/place-auto-call.ts`, the dialler's own path.
+ * One automated call per conversation, as in production (B17): a lead already
+ * called for its newest conversation is refused. Placed through
+ * `worker/place-auto-call.ts`, the dialler's own path.
  *
  * Testing needs more calls than that to one phone (T13), so two flags, both
  * for this local database only and neither touching the production path:
  *
- * - `--again`: when the lead holding the number has had its call, the number
- *   is given to a fresh test lead - as if the partner had sent it new - and
- *   that lead is called. The old lead keeps all its history under a made-up
- *   number, `+1555` and its id; nothing is deleted.
+ * - `--again`: when the lead holding the number has had its call - for its
+ *   newest conversation, the one a call is for - the number is given to a
+ *   fresh test lead, as if the partner had sent it new, and that lead is
+ *   called. The old lead keeps all its history under a made-up number,
+ *   `+1555` and its id; nothing is deleted.
  * - `--unblock`: lifts the block a "stop" test left on the number, recorded as
  *   released for `dev_test`, so the next test can call it.
  *
@@ -41,7 +43,7 @@ import { seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { readExpiryDays } from '../src/db/sql';
 import { placeAutoCall, type PlaceAutoCallResult } from '../src/worker/place-auto-call';
-import { newestConversationId } from './robot-call';
+import { newestConversationId, newestConversationOf } from './robot-call';
 import { phoneFromArg } from './dev-phone';
 
 async function main(): Promise<number> {
@@ -142,10 +144,10 @@ async function giveConversation(leadId: number): Promise<boolean> {
 }
 
 /**
- * The lead to call for `--again`: the one holding the number, unless it has
- * had its automated call - then a fresh test lead with the same name takes the
- * number, and the old one keeps its history under `+1555` and its id. One
- * transaction, with the old lead locked.
+ * The lead to call for `--again`: the one holding the number, unless its newest
+ * conversation has had its automated call (B17) - then a fresh test lead with
+ * the same name takes the number, and the old one keeps its history under
+ * `+1555` and its id. One transaction, with the old lead locked.
  */
 async function freshLeadIfCalled(phone: string): Promise<number | null> {
   const client = await pool.connect();
@@ -153,7 +155,7 @@ async function freshLeadIfCalled(phone: string): Promise<number | null> {
     await client.query('BEGIN');
     const { rows } = await client.query(
       `SELECT l.id, l.first_name, l.last_name,
-              EXISTS (SELECT 1 FROM calls c WHERE c.lead_id = l.id AND c.direction = 'automated') AS called
+              EXISTS (SELECT 1 FROM calls k WHERE k.conversation_id = ${newestConversationOf('l.id')} AND k.direction = 'automated') AS called
        FROM leads l WHERE l.phone = $1 FOR UPDATE`,
       [phone]
     );

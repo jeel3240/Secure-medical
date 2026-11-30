@@ -347,7 +347,7 @@ async function main(): Promise<void> {
     // Another of the robot's calls ringing its transfer (T20 review): whoever
     // it rings is free again in seconds, or on it.
     const step = (await pool.query(`SELECT id, key FROM call_steps WHERE key = 'q1'`)).rows[0];
-    // One robot call per lead: each its own.
+    // One robot call per conversation: each its own lead's.
     const robotCall = async (sid: string, phone: string, choiceKey: string, label: string): Promise<number> => {
       const own = (
         await seedLead(pool, { phone, firstName: 'Pat', conversation: { start: 'open' } })

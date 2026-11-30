@@ -19,6 +19,7 @@
  */
 import { applyReply } from '../src/api/reply-flow';
 import { getAdminConfig } from '../src/db/admin-config';
+import { leadsToCall } from '../src/db/auto-dial';
 import { getOverview } from '../src/db/admin-overview';
 import { listCallbacks } from '../src/db/callbacks';
 import { getLeadDetail } from '../src/db/lead-detail';
@@ -211,6 +212,10 @@ async function main(): Promise<void> {
       }
     });
   }
+
+  console.log('\nthe robot - a look every half minute (AUTO-CALLS.md)');
+  const now = new Date();
+  await time('the leads due (B17)', () => leadsToCall({ now, since: new Date(now.getTime() - 864e5), waitMinutes: 60, only: null, limit: 50 }));
 
   console.log('\nthe rest');
   await time('My Callbacks, today', () => listCallbacks({ agentId: 3, when: 'today', timeZone: 'America/Phoenix' }));

@@ -565,9 +565,9 @@ async function main(): Promise<void> {
       'calls_outbound_has_agent'
     );
     check(
-      'a second automated call to the same lead is refused - one per lead',
+      'a second automated call for the same conversation is refused - one per conversation (B17)',
       await refusedBy(`INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction) VALUES ($1, ${newestConversationOf('$1::int')}, 'AUTO-1B', 'automated')`, [robotOnly]),
-      'calls_one_automated_per_lead'
+      'calls_one_automated_per_conversation'
     );
     check(
       'a script result only on an automated call',

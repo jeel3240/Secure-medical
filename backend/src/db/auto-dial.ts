@@ -9,7 +9,7 @@ import { UNDER_WAY_MINUTES, type DialRoom, type DueCall } from '../core/auto-dia
 import { activityInsertSql, recordActivity } from './activity';
 import { automatedCallUsedSql, ON_HOLD_SQL } from './auto-calls';
 import { readCallsPerPerson, readHoldMaxSeconds } from './call-script';
-import { newestConversation, WORKED_SQL } from './lead-state';
+import { isNewestConversationSql, sinceConversationSql, workedSinceSql } from './lead-state';
 import { withTryLock } from './locks';
 import { pool } from './pool';
 import { FREE_SQL } from './presence';
@@ -151,39 +151,49 @@ export async function dialRoom(): Promise<DialRoom> {
 }
 
 /**
- * The leads to call now, oldest first - "When a lead is called". A lead is
+ * The leads to call now, oldest first - "When a lead is called". Each is
+ * called for its newest conversation `c`, the one these rules read, which the
+ * call records (B15) - **and the rules are that conversation's** (B17, decision
+ * 4: a new bucket counts as a new lead, with its own robot call). A lead is
  * called when:
  *
- * - its first text went out at least `waitMinutes` ago (`question_sent_at` of
- *   its conversation), and that conversation is still open - not answered,
- *   expired or stopped;
- * - it has not replied - no text from it, and no call from it either: either
- *   is a lead reaching us, and a person's to deal with;
- * - nobody holds it, and nobody has worked it (`WORKED_SQL`: a note, a
- *   callback, an outcome - Closed among them - an agent's call or text);
- * - its number is not blocked, and it has not had its robot call - a call
- *   Twilio never placed (`not_placed`) is not one, up to `NOT_PLACED_LIMIT`
- *   (`automatedCallUsedSql`).
+ * - `c` is still open - not answered, expired or stopped - and its first text
+ *   went out at least `waitMinutes` ago (`question_sent_at`);
+ * - it has not replied since `c` began - no text from it, and no call from it
+ *   either: either is a lead reaching us, and a person's to deal with;
+ * - nobody holds it, and nobody has worked it since `c` began
+ *   (`workedSinceSql`: a note, a callback, an outcome - Closed among them - an
+ *   agent's call or text);
+ * - its number is not blocked - the person's, whatever the bucket - and `c` has
+ *   not had its robot call - a call Twilio never placed (`not_placed`) is not
+ *   one, up to `NOT_PLACED_LIMIT` (`automatedCallUsedSql`).
+ *
+ * So what happened in an earlier conversation - Closed as sold, a reply, a
+ * robot call - never stops a later one's call.
  *
  * Every such lead is called, whenever it arrived - the leads already waiting
  * when automated calls were switched on too (Jeel, 2026-10-29). New leads
- * first - those that arrived after `since`, when they were last switched on
- * (`recordAutoCallsSwitch`) - so a new lead's call an hour after its text is
- * not held up by the waiting ones, which fill the room left. Within each,
- * fewest calls Twilio never placed first - so after a pause the robot tries a
- * lead it has not, rather than the same one again - then oldest first, by when
- * the first text went out: a lead whose hour ended outside the calling hours
- * is called at their start, before newer ones; and the waiting lead nearest
- * expiring goes first.
+ * first - those whose conversation began after `since`, when they were last
+ * switched on (`recordAutoCallsSwitch`) - so a new lead's call an hour after its
+ * text is not held up by the waiting ones, which fill the room left. Within
+ * each, fewest calls Twilio never placed for `c` first - so after a pause the
+ * robot tries a lead it has not, rather than the same one again - then oldest
+ * first, by when the first text went out: a lead whose hour ended outside the
+ * calling hours is called at their start, before newer ones; and the waiting
+ * lead nearest expiring goes first.
  * `only`, outside production, is the test numbers - the only ones looked at,
  * so a laptop's fake leads are never even tried. `leadId` asks about that one
  * lead alone - again, just before its call (`stillDue`). `now` is a parameter
- * so the live check can stand at any time. Only leads from the last
- * `LOOK_BACK_DAYS` are looked at: a conversation ends long before that
- * (`expiry_days`, 7), so nothing due is missed, and the look stays small.
+ * so the live check can stand at any time. Only conversations begun in the last
+ * `LOOK_BACK_DAYS` are looked at: one ends long before that (`expiry_days`, 7),
+ * so nothing due is missed, and the look stays small.
  *
- * Each with the conversation it is for - the newest, the one these rules read -
- * which the call records (B15).
+ * **Read from the open conversations**, not from every lead: each kept when it
+ * is its lead's newest (`isNewestConversationSql`) - `newestConversation`'s
+ * rule, without finding every lead's newest first. Until B17 the lead's age
+ * narrowed the look; the conversation's does now, and only an open one can be
+ * due. About 1 ms at 50,000 leads, 5 before (`AUTO-CALLS.md`, "When a lead is
+ * called").
  */
 export async function leadsToCall(opts: {
   now: Date;
@@ -196,21 +206,22 @@ export async function leadsToCall(opts: {
   if (opts.limit <= 0) return [];
   const { rows } = await pool.query<{ id: number; conversation_id: number }>(
     `SELECT l.id, c.id AS conversation_id
-     FROM leads l
-     JOIN ${newestConversation('c.id, c.status, c.question_sent_at')}
-     WHERE l.created_at > $1::timestamptz - interval '${LOOK_BACK_DAYS} days'
+     FROM conversations c
+     JOIN leads l ON l.id = c.lead_id
+     WHERE c.status = 'open'
+       AND c.created_at > $1::timestamptz - interval '${LOOK_BACK_DAYS} days'
+       AND ${isNewestConversationSql('c')}
        AND ($6::int IS NULL OR l.id = $6)
-       AND c.status = 'open'
        AND c.question_sent_at <= $1::timestamptz - ($3 || ' minutes')::interval
        AND l.assigned_to IS NULL
-       AND NOT ${WORKED_SQL}
-       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.lead_id = l.id AND m.direction = 'inbound')
-       AND NOT EXISTS (SELECT 1 FROM calls ic WHERE ic.lead_id = l.id AND ic.direction = 'inbound')
-       AND NOT ${automatedCallUsedSql('l.id')}
+       AND NOT ${workedSinceSql('c.created_at')}
+       AND NOT EXISTS (SELECT 1 FROM messages m WHERE ${sinceConversationSql('m', 'c')} AND m.direction = 'inbound')
+       AND NOT EXISTS (SELECT 1 FROM calls ic WHERE ${sinceConversationSql('ic', 'c')} AND ic.direction = 'inbound')
+       AND NOT ${automatedCallUsedSql('c.id')}
        AND NOT EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL)
        AND ($4::text[] IS NULL OR l.phone = ANY($4::text[]))
-     ORDER BY l.created_at > $2 DESC,
-              (SELECT count(*) FROM calls nc WHERE nc.lead_id = l.id AND nc.direction = 'automated'
+     ORDER BY c.created_at > $2 DESC,
+              (SELECT count(*) FROM calls nc WHERE nc.conversation_id = c.id AND nc.direction = 'automated'
                  AND nc.script_result = 'not_placed'),
               c.question_sent_at, l.id
      LIMIT $5`,
@@ -219,13 +230,14 @@ export async function leadsToCall(opts: {
   return rows.map((r) => ({ leadId: r.id, conversationId: r.conversation_id }));
 }
 
-/** How far back `leadsToCall` looks - far longer than a conversation stays open. */
+/** How far back `leadsToCall` looks, by when a conversation began - far longer than one stays open. */
 export const LOOK_BACK_DAYS = 30;
 
 /**
  * Whether the lead `leadId` is still due, asked just before its call (T20
  * review): the calls of one look go out one after another, each waiting on
- * Twilio, and meanwhile a lead may reply, ring us, be picked up or worked.
+ * Twilio, and meanwhile a lead may reply, ring us, be picked up or worked - or
+ * come back for a new bucket, whose conversation is then the one due.
  * The same rules as `leadsToCall`, for that lead alone: its call, with the
  * conversation it is for now, or null when it is no longer due.
  */
@@ -272,8 +284,8 @@ const DIAL_LOCK = 'auto_dial';
 /**
  * Runs `look` holding the dial lock, or not at all - null - when another worker
  * holds it: two looks at once would each see the same room and the same leads.
- * (The same lead is never called twice regardless - `startAutomatedCall` locks
- * it, and the database allows one automated call per lead.)
+ * (The same conversation is never called twice regardless - `startAutomatedCall`
+ * locks its lead, and the database allows one automated call per conversation.)
  */
 export async function withDialLock<T>(look: () => Promise<T>): Promise<T | null> {
   return withTryLock(DIAL_LOCK, look);

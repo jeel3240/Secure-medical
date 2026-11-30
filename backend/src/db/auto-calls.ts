@@ -33,10 +33,12 @@ import { pool } from './pool';
  *
  * - `not_found` - no such lead;
  * - `blocked` - the number is on the do-not-call list;
- * - `already_called` - one automated call per lead (decided 2026-10-17; the
- *   database refuses a second, `calls_one_automated_per_lead`) - one Twilio
- *   placed, or refused for the lead's number, or `NOT_PLACED_LIMIT` it would
- *   not place (`automatedCallUsedSql`);
+ * - `already_called` - the conversation has had its automated call (one per
+ *   lead, decided 2026-10-17; one per conversation since B17, a new bucket
+ *   counting as a new lead; the database refuses a second,
+ *   `calls_one_automated_per_conversation`) - one Twilio placed, or refused for
+ *   the lead's number, or `NOT_PLACED_LIMIT` it would not place
+ *   (`automatedCallUsedSql`);
  * - `no_script` - no call script is active, so there is nothing to say;
  * - `not_test_number` - outside production, the number is not one of ours
  *   (`AUTO_CALL_TEST_NUMBERS`).
@@ -46,22 +48,25 @@ export type AutoCallRefusal = 'not_found' | 'blocked' | 'already_called' | 'no_s
 export type StartAutoCallResult = { ok: true; callId: number; phone: string } | { ok: false; reason: AutoCallRefusal };
 
 /**
- * How many times Twilio may refuse a lead's call for our account's reasons, or
- * never confirm it (`not_placed`), before the lead's call counts as used all
- * the same - so a refusal of the lead's own that we take for ours cannot hold
- * the robot on that lead for ever.
+ * How many times Twilio may refuse a conversation's call for our account's
+ * reasons, or never confirm it (`not_placed`), before its call counts as used
+ * all the same - so a refusal of the lead's own that we take for ours cannot
+ * hold the robot on that lead for ever. Counted per conversation (B17): a
+ * person back for a new bucket starts again from none.
  */
 export const NOT_PLACED_LIMIT = 3;
 
 /**
- * Whether the lead `lead` (an SQL expression) has had its one automated call:
- * any but those Twilio never placed (`not_placed`), or `NOT_PLACED_LIMIT` of
- * those. The first part is what `calls_one_automated_per_lead` keeps.
+ * Whether the conversation `conversation` (an SQL expression for its id) has had
+ * its one automated call: any but those Twilio never placed (`not_placed`), or
+ * `NOT_PLACED_LIMIT` of those. The first part is what
+ * `calls_one_automated_per_conversation` keeps. Per conversation, not per lead,
+ * since B17: a person called in one bucket is called again in the next.
  */
-export function automatedCallUsedSql(lead: string): string {
-  return `(EXISTS (SELECT 1 FROM calls uc WHERE uc.lead_id = ${lead} AND uc.direction = 'automated'
+export function automatedCallUsedSql(conversation: string): string {
+  return `(EXISTS (SELECT 1 FROM calls uc WHERE uc.conversation_id = ${conversation} AND uc.direction = 'automated'
                 AND uc.script_result IS DISTINCT FROM 'not_placed')
-        OR (SELECT count(*) FROM calls uc WHERE uc.lead_id = ${lead} AND uc.direction = 'automated'
+        OR (SELECT count(*) FROM calls uc WHERE uc.conversation_id = ${conversation} AND uc.direction = 'automated'
                 AND uc.script_result = 'not_placed') >= ${NOT_PLACED_LIMIT})`;
 }
 
@@ -73,7 +78,9 @@ export function automatedCallUsedSql(lead: string): string {
  *
  * The row names `conversationId`, the conversation the call is for (B15): the
  * lead's own - the database refuses another's (`calls_conversation_fk`) - and
- * one automated call each (`calls_one_automated_per_conversation`).
+ * one automated call each (`calls_one_automated_per_conversation`). Whether it
+ * has had its call is asked of that conversation (B17): a call in an earlier
+ * one does not stop it.
  *
  * A refusal writes no row; its `call.refused` record is the only trace, as
  * for an agent's refused call.
@@ -90,12 +97,12 @@ export async function startAutomatedCall(opts: {
     const { rows } = await client.query<{ phone: string; blocked: boolean; called: boolean; scripted: boolean }>(
       `SELECT l.phone,
               EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL) AS blocked,
-              ${automatedCallUsedSql('l.id')} AS called,
+              ${automatedCallUsedSql('$2::int')} AS called,
               EXISTS (SELECT 1 FROM call_scripts s WHERE s.is_active) AS scripted
        FROM leads l
        WHERE l.id = $1
        FOR UPDATE OF l`,
-      [opts.leadId]
+      [opts.leadId, opts.conversationId]
     );
 
     const lead = rows[0];

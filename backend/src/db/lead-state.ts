@@ -136,6 +136,21 @@ export function newestConversation(columns: string): string {
 }
 
 /**
+ * Whether conversation `c` - its `id`, `lead_id` and `created_at` - is its
+ * lead's newest: none of the lead's began after it, by `newestConversation`'s
+ * order. That rule turned round, for a read that starts from conversations or
+ * calls rather than from leads, and so need not find every lead's newest first:
+ * the dialler (`leadsToCall`, B17) and Admin > Leads' Call column
+ * (`CALL_COLUMN_CALLS`, B16).
+ */
+export function isNewestConversationSql(c: string): string {
+  return `NOT EXISTS (
+    SELECT 1 FROM conversations n
+    WHERE n.lead_id = ${c}.lead_id AND (n.created_at, n.id) > (${c}.created_at, ${c}.id)
+  )`;
+}
+
+/**
  * A row of the lead's - a message, call, note, callback or outcome, named `row` -
  * written since conversation `c` began: what belongs to that conversation, for a
  * rule that must not see the person's earlier ones (B14). Neither `messages` nor
@@ -277,8 +292,9 @@ function nobodyGotBackSince(call: string): string {
  *
  * `MISSED_YES_SQL` says whether the lead has one; `MISSED_YES_AT_SQL` when
  * that call was made, or null - what the queue sorts on, the longest waiting
- * first. One automated call per lead (`calls_one_automated_per_lead`); the
- * LIMIT keeps it one value should a second try ever be allowed.
+ * first. A lead may have more than one robot call - one for each conversation
+ * (`calls_one_automated_per_conversation`, B17); the LIMIT keeps it one value,
+ * the first still waiting.
  *
  * **The lead's, whatever the conversation** (B16): the call back is owed to
  * the person who said yes, so a missed "yes" on the first bucket's call still
@@ -392,22 +408,33 @@ export const CLOSED_SQL = `(
  *
  * A call back Seri booked (`ai_booked`, A15) is not a trace: no person has
  * been near the lead yet, as with a robot call nobody took (T4).
+ *
+ * **Since** `since` - a time, as SQL - the traces left from then on, the instant
+ * included: worked in this conversation, for a rule about it (B17, decision 4: a
+ * new bucket counts as a new lead). Whoever holds the lead now counts whenever
+ * they picked it up: they are working it now. Null: ever - `WORKED_SQL`.
  */
-export const WORKED_SQL = `(
+export function workedSinceSql(since: string | null): string {
+  const from = (row: string) => (since === null ? '' : ` AND ${row}.created_at >= ${since}`);
+  return `(
   EXISTS (SELECT 1 FROM users wu WHERE wu.id = l.assigned_to AND wu.is_active)
-  OR EXISTS (SELECT 1 FROM notes wn WHERE wn.lead_id = l.id)
-  OR EXISTS (SELECT 1 FROM callbacks wc WHERE wc.lead_id = l.id AND wc.reason <> 'ai_booked')
-  OR EXISTS (SELECT 1 FROM dispositions wd WHERE wd.lead_id = l.id)
+  OR EXISTS (SELECT 1 FROM notes wn WHERE wn.lead_id = l.id${from('wn')})
+  OR EXISTS (SELECT 1 FROM callbacks wc WHERE wc.lead_id = l.id AND wc.reason <> 'ai_booked'${from('wc')})
+  OR EXISTS (SELECT 1 FROM dispositions wd WHERE wd.lead_id = l.id${from('wd')})
   -- A call an agent placed or answered. A missed incoming call is the lead's
   -- doing, not an agent's work; nor is an automated call nobody took (T4) -
   -- answered by the lead, it still had no person on it.
   OR EXISTS (
     SELECT 1 FROM calls wk
-    WHERE wk.lead_id = l.id
+    WHERE wk.lead_id = l.id${from('wk')}
       AND (wk.direction = 'outbound' OR (wk.outcome = 'answered' AND wk.agent_id IS NOT NULL))
   )
-  OR EXISTS (SELECT 1 FROM messages wm WHERE wm.lead_id = l.id AND wm.sent_by IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM messages wm WHERE wm.lead_id = l.id AND wm.sent_by IS NOT NULL${from('wm')})
 )`;
+}
+
+/** Worked, ever - `workedSinceSql`. Admin > Leads' Working, until B19 counts it per conversation. */
+export const WORKED_SQL = workedSinceSql(null);
 
 /**
  * When a phone call stopped the text questions of a conversation - 2026-10-27,

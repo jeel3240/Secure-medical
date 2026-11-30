@@ -170,8 +170,9 @@ number with no file, and a database already past it.
 ## The speed check
 
 How fast every screen's read is with a lot of leads: it loads 50,000 fake leads
-into an empty scratch database and times the function behind each screen, and the
-reply path (`backend/scripts/speed-check.ts`; `QUEUE.md`, "How fast it is"). The
+into an empty scratch database and times the function behind each screen, the
+reply path and the robot's look for the leads due, every half minute
+(`backend/scripts/speed-check.ts`; `QUEUE.md`, "How fast it is"). The
 numbers depend on the machine: compare runs on the same one, before and after a
 change.
 
@@ -302,6 +303,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-11-30 · The speed check times the robot's look (`leadsToCall`), which B17 changed from every lead's newest conversation to the open conversations · B17
 - 2026-11-29 · `startRobotCall` and `newestConversationOf` (`scripts/robot-call.ts`), the one way a check starts a robot call or writes one by hand, now that it names its conversation; `calls-upgrade-check`; the checks whose robot called a lead with no conversation give it one, as the robot never calls such a lead, and `harness-upgrade-check`'s conversation begins when its lead did · B15
 - 2026-11-29 · A seeded conversation begins as its lead or arrival does, not when the check ran, and `{ start }` takes `startedAt` too (`scripts/seed.ts`) · the retry and the resend count what happened since a conversation began, and a check's failed attempts, dated when its lead arrived, would have fallen before a conversation begun later; every check passed unchanged · B14
 - 2026-11-28 · A conversation row takes `startedAt` (`scripts/seed.ts`), for the timeline check's person in two buckets · B12
