@@ -93,6 +93,27 @@ export const SILENT_FOR_MINUTES = 60;
 export const REFUSED_PAUSE_MINUTES = 15;
 
 /**
+ * Whether the bucket `b` places robot calls (B34): its calls switched on, and a
+ * call script active in it. Seri needs the script too, for now: her stop line
+ * and words are its, and it takes the call when she fails - so a call with
+ * none would be hung up when answered (`/auto/answer`), spending the
+ * conversation's one call. B50 moves those lines onto the bucket; Seri on is
+ * then enough.
+ */
+const CALLABLE_BUCKET_SQL = `(b.calls_on AND EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active))`;
+
+/**
+ * The flows whose conversations may be called - their bucket's (B34) - read
+ * once per look, as a list: a join to flows and buckets for each conversation
+ * cost the dialler more in planning than in running (`AUTO-CALLS.md`, "When a
+ * lead is called").
+ */
+const CALLABLE_FLOWS_SQL = `ARRAY(SELECT f.id FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE ${CALLABLE_BUCKET_SQL})`;
+
+/** When the bucket of the conversation `c` last had its calls switched on (B34) - null for never. */
+const BUCKET_CALLS_SINCE_SQL = `(SELECT b.calls_since FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE f.id = c.flow_id)`;
+
+/**
  * Who can take a "yes" now, against the robot's calls still going -
  * `callsToPlace` - and what stops it altogether.
  *
@@ -107,8 +128,11 @@ export const REFUSED_PAUSE_MINUTES = 15;
  *   who answered - every call has one or the other within a minute and a half,
  *   ringing out included. Twilio's reports are not reaching us - `PUBLIC_URL`
  *   wrong, the api down, or it was switched off without the worker.
- * - **Scripted**: a call script is active, in any bucket - each call is held
- *   to its own bucket's when placed (`startAutomatedCall`, B18).
+ * - **Calls on**: some bucket has its robot calls switched on (B34) - none, and
+ *   nothing is placed, by decision rather than by fault.
+ * - **Scripted**: one of those buckets has a call script active - none, and no
+ *   call would have anything to say. Each call is held to its own bucket's
+ *   switch and script when placed (`startAutomatedCall`, B18, B34).
  * - **Refused**: a call of its ended `not_placed` in the last
  *   `REFUSED_PAUSE_MINUTES` - Twilio refused it for our account's reasons
  *   (`failAutomatedCall`), or never confirmed it (`closeUnplacedCalls`).
@@ -120,6 +144,7 @@ export async function dialRoom(): Promise<DialRoom> {
     underway: number;
     on_hold: boolean;
     silent: number;
+    calls_on: boolean;
     scripted: boolean;
     refused: boolean;
   }>(
@@ -133,7 +158,8 @@ export async function dialRoom(): Promise<DialRoom> {
                AND c.outcome IS NULL AND c.answered_by IS NULL
                AND c.started_at < now() - interval '${SILENT_AFTER_MINUTES} minutes'
                AND c.started_at > now() - interval '${SILENT_FOR_MINUTES} minutes') AS silent,
-            EXISTS (SELECT 1 FROM call_scripts s WHERE s.is_active) AS scripted,
+            EXISTS (SELECT 1 FROM buckets b WHERE b.calls_on) AS calls_on,
+            EXISTS (SELECT 1 FROM buckets b WHERE ${CALLABLE_BUCKET_SQL}) AS scripted,
             EXISTS (SELECT 1 FROM calls c
                     WHERE c.direction = 'automated' AND c.script_result = 'not_placed'
                       AND c.ended_at > now() - interval '${REFUSED_PAUSE_MINUTES} minutes') AS refused`,
@@ -146,6 +172,7 @@ export async function dialRoom(): Promise<DialRoom> {
     underway: r.underway,
     onHold: r.on_hold,
     silent: r.silent,
+    callsOn: r.calls_on,
     scripted: r.scripted,
     refused: r.refused,
   };
@@ -167,7 +194,9 @@ export async function dialRoom(): Promise<DialRoom> {
  *   agent's call or text);
  * - its number is not blocked - the person's, whatever the bucket - and `c` has
  *   not had its robot call - a call Twilio never placed (`not_placed`) is not
- *   one, up to `NOT_PLACED_LIMIT` (`automatedCallUsedSql`).
+ *   one, up to `NOT_PLACED_LIMIT` (`automatedCallUsedSql`);
+ * - `c`'s bucket - its flow's - places robot calls: switched on, with a script
+ *   (`CALLABLE_BUCKET_SQL`, `CALLABLE_FLOWS_SQL`, B34).
  *
  * So what happened in an earlier conversation - Closed as sold, a reply, a
  * robot call - never stops a later one's call.
@@ -176,7 +205,10 @@ export async function dialRoom(): Promise<DialRoom> {
  * when automated calls were switched on too (Jeel, 2026-10-29). New leads
  * first - those whose conversation began after `since`, when they were last
  * switched on (`recordAutoCallsSwitch`) - so a new lead's call an hour after its
- * text is not held up by the waiting ones, which fill the room left. Within
+ * text is not held up by the waiting ones, which fill the room left. New, too,
+ * only after its bucket's calls were last switched on (`buckets.calls_since`,
+ * the later of the two, B34): a bucket switched on later has its backlog
+ * waiting behind the other buckets' new leads, not ahead of them. Within
  * each, fewest calls Twilio never placed for `c` first - so after a pause the
  * robot tries a lead it has not, rather than the same one again - then oldest
  * first, by when the first text went out: a lead whose hour ended outside the
@@ -210,6 +242,7 @@ export async function leadsToCall(opts: {
      FROM conversations c
      JOIN leads l ON l.id = c.lead_id
      WHERE c.status = 'open'
+       AND c.flow_id = ANY (${CALLABLE_FLOWS_SQL})
        AND c.created_at > $1::timestamptz - interval '${LOOK_BACK_DAYS} days'
        AND ${isNewestConversationSql('c')}
        AND ($6::int IS NULL OR l.id = $6)
@@ -221,7 +254,7 @@ export async function leadsToCall(opts: {
        AND NOT ${automatedCallUsedSql('c.id')}
        AND NOT EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL)
        AND ($4::text[] IS NULL OR l.phone = ANY($4::text[]))
-     ORDER BY c.created_at > $2 DESC,
+     ORDER BY c.created_at > GREATEST($2::timestamptz, ${BUCKET_CALLS_SINCE_SQL}) DESC,
               (SELECT count(*) FROM calls nc WHERE nc.conversation_id = c.id AND nc.direction = 'automated'
                  AND nc.script_result = 'not_placed'),
               c.question_sent_at, l.id

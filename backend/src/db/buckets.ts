@@ -5,6 +5,9 @@
  * call script, what Seri knows for it. The app runs one, antibiotics. Every flow
  * and call script is in one, and a conversation is in its flow's.
  */
+import type { Pool } from 'pg';
+import type { SwitchedBy } from '../core/activity';
+import { recordActivity } from './activity';
 import type { Db } from './flows';
 
 /**
@@ -43,8 +46,106 @@ export function leadBucketIdSql(lead: string): string {
            WHERE lc.lead_id = ${lead} ORDER BY lc.created_at DESC, lc.id DESC LIMIT 1)`;
 }
 
+/**
+ * Whether the bucket of the conversation `conversation` (an SQL expression for
+ * its id) has its robot calls switched on (B34) - false for no such
+ * conversation.
+ */
+export function conversationCallsOnSql(conversation: string): string {
+  return `COALESCE((SELECT cb.calls_on FROM conversations cv JOIN flows cf ON cf.id = cv.flow_id
+                    JOIN buckets cb ON cb.id = cf.bucket_id WHERE cv.id = ${conversation}), false)`;
+}
+
 /** A bucket's id by its key - `antibiotics`. Null when there is no such bucket. */
 export async function bucketByKey(q: Db, key: string): Promise<number | null> {
   const { rows } = await q.query(`SELECT id FROM buckets WHERE key = $1`, [key]);
   return rows[0]?.id ?? null;
+}
+
+/** A bucket as the `bucket` command shows it. */
+export interface BucketSwitches {
+  id: number;
+  key: string;
+  name: string;
+  callsOn: boolean;
+  /** It has a call script active - without one its calls go nowhere (`leadsToCall`, B34). */
+  scripted: boolean;
+}
+
+/** Every bucket, oldest first, with its switches. */
+export async function listBuckets(q: Db): Promise<BucketSwitches[]> {
+  const { rows } = await q.query(
+    `SELECT b.id, b.key, b.name, b.calls_on AS "callsOn",
+            EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active) AS scripted
+     FROM buckets b ORDER BY b.id`
+  );
+  return rows;
+}
+
+/** What switching a bucket's robot calls did. */
+export interface CallsSwitch {
+  from: boolean;
+  to: boolean;
+  /** False when it already said so: nothing written, nothing recorded. */
+  changed: boolean;
+  /** When its calls were last switched on, as it stands now - null when never. */
+  since: Date | null;
+}
+
+/**
+ * Switches a bucket's robot calls on or off (B34), and records it in the
+ * activity log in the same transaction - `bucket.switched`, `which: 'calls'`
+ * (docs/AUDIT.md). Switched on, its `calls_since` is now: its leads already
+ * waiting then are called after every bucket's new ones (`leadsToCall`); the
+ * time it replaced is kept in the record. Switched off, it is left as it was.
+ * Setting it to what it already says writes nothing. The bucket's row is
+ * locked, so two at once take turns. Null when there is no such bucket.
+ *
+ * A call already going goes on: the switch is read when a call is placed
+ * (`leadsToCall`, `startAutomatedCall`).
+ */
+export async function switchCalls(
+  pool: Pool,
+  bucketId: number,
+  on: boolean,
+  by: SwitchedBy = { via: 'command' }
+): Promise<CallsSwitch | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query<{ calls_on: boolean; calls_since: Date | null }>(
+      `SELECT calls_on, calls_since FROM buckets WHERE id = $1 FOR UPDATE`,
+      [bucketId]
+    );
+    const was = rows[0];
+    if (!was || was.calls_on === on) {
+      await client.query('COMMIT');
+      return was ? { from: was.calls_on, to: on, changed: false, since: was.calls_since } : null;
+    }
+    const { rows: written } = await client.query<{ calls_since: Date | null }>(
+      `UPDATE buckets SET calls_on = $2::boolean, calls_since = CASE WHEN $2::boolean THEN now() ELSE calls_since END
+       WHERE id = $1 RETURNING calls_since`,
+      [bucketId, on]
+    );
+    const since = written[0].calls_since;
+    await recordActivity(client, {
+      action: 'bucket.switched',
+      actorId: by.via === 'website' ? by.userId : null,
+      detail: {
+        bucketId,
+        which: 'calls',
+        from: was.calls_on,
+        to: on,
+        via: by.via,
+        ...(on ? { since, previousSince: was.calls_since } : {}),
+      },
+    });
+    await client.query('COMMIT');
+    return { from: was.calls_on, to: on, changed: true, since };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }

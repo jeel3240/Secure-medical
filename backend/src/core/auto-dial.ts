@@ -114,7 +114,16 @@ export interface DialRoom {
    * end, no verdict: Twilio's reports are not reaching us (T20 review).
    */
   silent: number;
-  /** A call script is active, in any bucket - with none, a call has nothing to say. Each call is then held to its own bucket's (`startAutomatedCall`, B18). */
+  /**
+   * Some bucket has its robot calls switched on (B34). None is a decision, not a
+   * fault - the stop it gives is said quietly (`worker/auto-calls.ts`).
+   */
+  callsOn: boolean;
+  /**
+   * One of those buckets has a call script active - with none, a call has nothing
+   * to say; so never while `callsOn` is false. Each call is then held to its own
+   * bucket's switch and script (`startAutomatedCall`, B18, B34).
+   */
   scripted: boolean;
   /**
    * Twilio refused one of its calls for our account's reasons, or never
@@ -131,7 +140,8 @@ export interface DialRoom {
  * None either while Twilio's reports are not reaching us - each call would
  * reach a lead as Twilio's error, and use up the one call they get - nor a
  * while after Twilio refused one for our account's reasons, nor with no
- * script to say.
+ * script to say in a bucket whose calls are on - none when every bucket's are
+ * off (B34).
  */
 export function callsToPlace(room: DialRoom): number {
   if (room.onHold || room.silent > 0 || room.refused || !room.scripted) return 0;

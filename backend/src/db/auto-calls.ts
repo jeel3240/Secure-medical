@@ -23,6 +23,7 @@ import {
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
+import { conversationCallsOnSql } from './buckets';
 import { conversationScriptIdSql } from './call-script';
 import { bookAiCallback } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
@@ -40,12 +41,14 @@ import { pool } from './pool';
  *   `calls_one_automated_per_conversation`) - one Twilio placed, or refused for
  *   the lead's number, or `NOT_PLACED_LIMIT` it would not place
  *   (`automatedCallUsedSql`);
+ * - `bucket_off` - the conversation's bucket has its robot calls switched off
+ *   (B34): switched off since the dialler looked;
  * - `no_script` - the conversation's bucket has no active call script (B18),
  *   so there is nothing to say;
  * - `not_test_number` - outside production, the number is not one of ours
  *   (`AUTO_CALL_TEST_NUMBERS`).
  */
-export type AutoCallRefusal = 'not_found' | 'blocked' | 'already_called' | 'no_script' | 'not_test_number';
+export type AutoCallRefusal = 'not_found' | 'blocked' | 'already_called' | 'bucket_off' | 'no_script' | 'not_test_number';
 
 export type StartAutoCallResult = { ok: true; callId: number; phone: string } | { ok: false; reason: AutoCallRefusal };
 
@@ -82,7 +85,9 @@ export function automatedCallUsedSql(conversation: string): string {
  * lead's own - the database refuses another's (`calls_conversation_fk`) - and
  * one automated call each (`calls_one_automated_per_conversation`). Whether it
  * has had its call is asked of that conversation (B17): a call in an earlier
- * one does not stop it.
+ * one does not stop it. Its bucket's switch and script are read here too, under
+ * the lock (B18, B34): the dialler looked a moment before, and either may have
+ * changed since.
  *
  * A refusal writes no row; its `call.refused` record is the only trace, as
  * for an agent's refused call.
@@ -96,10 +101,11 @@ export async function startAutomatedCall(opts: {
   try {
     await client.query('BEGIN');
 
-    const { rows } = await client.query<{ phone: string; blocked: boolean; called: boolean; scripted: boolean }>(
+    const { rows } = await client.query<{ phone: string; blocked: boolean; called: boolean; calls_on: boolean; scripted: boolean }>(
       `SELECT l.phone,
               EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL) AS blocked,
               ${automatedCallUsedSql('$2::int')} AS called,
+              ${conversationCallsOnSql('$2::int')} AS calls_on,
               ${conversationScriptIdSql('$2::int')} IS NOT NULL AS scripted
        FROM leads l
        WHERE l.id = $1
@@ -114,11 +120,13 @@ export async function startAutomatedCall(opts: {
         ? 'blocked'
         : lead.called
           ? 'already_called'
-          : !lead.scripted
-            ? 'no_script'
-            : !opts.mayRing(lead.phone)
-              ? 'not_test_number'
-              : null;
+          : !lead.calls_on
+            ? 'bucket_off'
+            : !lead.scripted
+              ? 'no_script'
+              : !opts.mayRing(lead.phone)
+                ? 'not_test_number'
+                : null;
 
     if (refusal) {
       // An unknown lead has no row to point at; its id is kept in the detail.

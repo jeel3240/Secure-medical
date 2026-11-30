@@ -82,6 +82,14 @@ export const ACTIVITY_ACTIONS = [
    */
   'ai_agent.switched',
   /**
+   * A bucket's switch changed - `detail.bucketId`, `which` (`calls`, B34), `from`
+   * and `to`, and `via`: `command` - run on the server, so no actor - or
+   * `website`. Switching calls on overwrites `buckets.calls_since`, so `since`
+   * and `previousSince` keep both (AUTO-CALLS.md, "When a lead is called").
+   * Only when it really changed.
+   */
+  'bucket.switched',
+  /**
    * Seri took an automated call: the relay's `setup` - `detail.callId` and
    * `knowledgeVersion`, the version of her knowledge files (A10, AI-AGENT.md
    * section 9). The system's doing. Once per call.
@@ -126,6 +134,13 @@ export const ACTIVITY_ACTIONS = [
 ] as const;
 
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+
+/**
+ * Who changed a switch: the server command, run by no user of the app, or a
+ * superadmin on the website - the actor. Seri's (`switchAiAgent`) and a
+ * bucket's (`switchCalls`).
+ */
+export type SwitchedBy = { via: 'command' } | { via: 'website'; userId: number };
 
 export interface ActivityEntry {
   action: ActivityAction;

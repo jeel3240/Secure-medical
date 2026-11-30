@@ -67,10 +67,11 @@ const dialler = autoDialler();
 
 /**
  * Why the robot stopped - a lead waited on hold too long to be real, Twilio
- * went silent, Twilio refused our calls, no script, OpenAI down or Seri's
- * calls falling back (A17) - logged once when it starts and once when it ends,
- * not every half minute (T20 review). Waiting on hold is the robot working as
- * it should, so it is not an alarm.
+ * went silent, Twilio refused our calls, every bucket's calls switched off
+ * (B34), no script, OpenAI down or Seri's calls falling back (A17) - logged
+ * once when it starts and once when it ends, not every half minute (T20
+ * review). Waiting on hold is the robot working as it should, so it is not an
+ * alarm; nor is calls switched off, someone's decision.
  */
 let stoppedFor: DialLook['stopped'] = null;
 function noteStop(look: DialLook): void {
@@ -79,6 +80,7 @@ function noteStop(look: DialLook): void {
   const { now } = change;
   if (now === 'silent') log.error('auto_call.webhooks_silent', { calls: look.silent });
   else if (now === 'refused') log.error('auto_call.twilio_refusing', {});
+  else if (now === 'calls_off') log.info('auto_call.calls_off', {});
   else if (now === 'no_script') log.error('auto_call.no_script', {});
   else if (now === 'openai_down') log.error('ai_agent.openai_down', { err: look.aiError });
   else if (now === 'ai_fallbacks') log.error('ai_agent.fallbacks_paused', { minutes: REFUSED_PAUSE_MINUTES });

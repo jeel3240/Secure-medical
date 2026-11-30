@@ -55,11 +55,11 @@ export interface DialLook {
   room: number;
   /**
    * Why there was none, when it was not only nobody free: a lead on hold,
-   * Twilio silent, Twilio refusing our calls a short while ago, no script; and
-   * with Seri on, OpenAI not answering, or her last three calls falling back
-   * (A17).
+   * Twilio silent, Twilio refusing our calls a short while ago, every bucket's
+   * calls switched off (B34), no script in those on; and with Seri on, OpenAI
+   * not answering, or her last three calls falling back (A17).
    */
-  stopped: 'on_hold' | 'silent' | 'refused' | 'no_script' | 'openai_down' | 'ai_fallbacks' | null;
+  stopped: 'on_hold' | 'silent' | 'refused' | 'calls_off' | 'no_script' | 'openai_down' | 'ai_fallbacks' | null;
   /** OpenAI's failure when it was down: its status and code (`plainError`). */
   aiError: string | null;
   /** The robot's calls Twilio has said nothing about since they were placed (`dialRoom`). */
@@ -113,9 +113,11 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
         ? 'silent'
         : room.refused
           ? 'refused'
-          : !room.scripted
-            ? 'no_script'
-            : null;
+          : !room.callsOn
+            ? 'calls_off'
+            : !room.scripted
+              ? 'no_script'
+              : null;
     look.room = callsToPlace(room);
     if (look.room === 0) return;
     // Asked only with room to place calls: OpenAI is not checked to place none.

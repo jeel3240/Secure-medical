@@ -11,18 +11,21 @@
  * still going, and is nothing while a lead waits on hold; that two workers never dial at once;
  * and that a call that never reached Twilio is closed; and that a person back
  * for a new bucket is called for that conversation, whatever happened in the
- * first (B17). Getting those wrong calls a lead who already replied, holds a
- * new lead up behind the backlog, rings more leads than anyone can take, or
- * never calls a returning person at all.
+ * first (B17); and that only a bucket with its calls on and a script is called,
+ * one switched on later keeping its backlog behind the others' new leads (B34).
+ * Getting those wrong calls a lead who already replied, holds a
+ * new lead up behind the backlog, rings more leads than anyone can take,
+ * never calls a returning person at all, or calls a bucket nobody switched on.
  *
  * It writes rows, so it refuses to run against a database that holds leads.
  * Run it with the others: scripts/live-checks.sh auto-dial
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationId, startRobotCall } from './robot-call';
-import { seedArrival, seedLead } from './seed';
+import { seedArrival, seedBucket, seedLead } from './seed';
 import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
 import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
+import { bucketByKey, switchCalls } from '../src/db/buckets';
 import {
   autoCallsSince,
   closeUnplacedCalls,
@@ -249,6 +252,7 @@ async function main(): Promise<void> {
       underway: 1,
       onHold: false,
       silent: 0,
+      callsOn: true,
       scripted: true,
       refused: false,
     });
@@ -278,6 +282,7 @@ async function main(): Promise<void> {
       underway: 1,
       onHold: false,
       silent: 0,
+      callsOn: true,
       scripted: true,
       refused: false,
     });
@@ -520,6 +525,69 @@ async function main(): Promise<void> {
       calledBefore.second,
     ]);
     check('then no longer due', (await due({ only })).includes(calledBefore.id), false);
+  }
+
+  console.log('\neach bucket\'s calls switched on or off (B34)');
+  {
+    const only: string[] = [];
+    const phone = () => {
+      only.push(`+155500095${String(only.length + 1).padStart(2, '0')}`);
+      return only[only.length - 1];
+    };
+    const at = (h: number, m = 0) => new Date(Date.UTC(2026, 9, 26, h, m));
+    /** A lead in the bucket, its conversation begun at `began`, its first text out at `sent`. */
+    const inBucket = async (bucket: number, began: Date, sent: Date) => {
+      const { leadId } = await seedLead(pool, { phone: phone(), firstName: 'Pat', received: began, bucket, conversation: { status: 'open', step: 10 } });
+      await pool.query(`UPDATE conversations SET question_sent_at = $2, expires_at = $2::timestamptz + interval '7 days' WHERE lead_id = $1`, [leadId, sent]);
+      return leadId;
+    };
+    const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
+    const hair = await seedBucket(pool, { key: 'haircare', name: 'Hair care', script: true });
+    const skin = await seedBucket(pool, { key: 'skincare', name: 'Skin care', calls: true });
+    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true });
+
+    // Antibiotics, on from the start: one new - begun after SINCE - one waiting since before it.
+    const antibioticsNew = await lead({ sent: at(16, 5), arrived: at(16), phone: phone() });
+    const antibioticsWaiting = await lead({ sent: new Date('2026-10-19T20:00:00Z'), arrived: new Date('2026-10-19T19:30:00Z'), phone: phone() });
+    // Weight loss: one begun before its switch-on at 17:00 - texted before antibiotics' new one - one after;
+    // and one begun before automated calls were switched on at all (SINCE).
+    const weightWaiting = await inBucket(weight.bucketId, at(15), at(15, 5));
+    const weightNew = await inBucket(weight.bucketId, at(17, 30), at(17, 35));
+    const weightOld = await inBucket(weight.bucketId, new Date('2026-10-19T21:00:00Z'), new Date('2026-10-19T21:05:00Z'));
+    // Hair care, its calls off - as every new bucket starts; skin care on, with no script.
+    const hairLead = await inBucket(hair.bucketId, at(16), at(16, 5));
+    const skinLead = await inBucket(skin.bucketId, at(16), at(16, 5));
+
+    check('a new bucket\'s calls start off: none of its leads, nor of one with no script', await due({ only }), [antibioticsNew, antibioticsWaiting]);
+    check('asked again just before its call: not due', await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: weightNew }), null);
+
+    await switchCalls(pool, weight.bucketId, true);
+    await pool.query(`UPDATE buckets SET calls_since = $2 WHERE id = $1`, [weight.bucketId, at(17)]);
+    check(
+      'weight loss switched on at 17:00: its lead from after it among the new, its backlog after every bucket\'s new leads',
+      await due({ only }),
+      [antibioticsNew, weightNew, antibioticsWaiting, weightOld, weightWaiting]
+    );
+    check('asked again just before its call: due, for its conversation', (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: weightNew }))?.leadId, weightNew);
+    await pool.query(`UPDATE buckets SET calls_since = '2026-10-01T00:00:00Z' WHERE id = $1`, [weight.bucketId]);
+    check(
+      'switched on before automated calls were: theirs is the start that counts - the later of the two',
+      await due({ only }),
+      [weightWaiting, antibioticsNew, weightNew, antibioticsWaiting, weightOld]
+    );
+
+    await switchCalls(pool, antibiotics, false);
+    check('antibiotics switched off: only weight loss is called', await due({ only }), [weightWaiting, weightNew, weightOld]);
+    check('still some bucket on, with a script', [(await dialRoom()).callsOn, (await dialRoom()).scripted], [true, true]);
+    await switchCalls(pool, weight.bucketId, false);
+    check('only skin care on - no script in any bucket on: nothing to say', [(await dialRoom()).callsOn, (await dialRoom()).scripted], [true, false]);
+    check('and none of its leads due', await due({ only }), []);
+    await switchCalls(pool, skin.bucketId, false);
+    check('every bucket off: by decision, not for want of a script', [(await dialRoom()).callsOn, (await dialRoom()).scripted], [false, false]);
+    await switchCalls(pool, hair.bucketId, true);
+    check('hair care on, with its script: called', [(await dialRoom()).scripted, await due({ only })], [true, [hairLead]]);
+    await switchCalls(pool, antibiotics, true);
+    check('nobody in skin care ever due', (await due({ only })).includes(skinLead), false);
   }
 
   console.log(verdict());
