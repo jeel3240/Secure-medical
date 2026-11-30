@@ -20,7 +20,7 @@
 
 import { readFileSync } from 'node:fs';
 import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
-import { ANTIBIOTICS_CALL } from '../src/core/call-script-fixtures';
+import { ANTIBIOTICS_LINES } from '../src/core/call-script-fixtures';
 import * as logModule from '../src/lib/log';
 import type { Handoff } from '../src/ai/actions';
 import { Brain, type BrainRecord } from '../src/ai/brain';
@@ -53,7 +53,7 @@ async function replay(callId: number, lines: string[], apiKey: string): Promise<
     { understand: openAiUnderstand(apiKey), speak: openAiSpeak(apiKey) }
   );
   const conversation = new Conversation(
-    { callId, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_CALL.optOutBody, optOutWords: ANTIBIOTICS_CALL.optOutWords },
+    { callId, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords },
     { model: brain, whoIsThere: async () => who, keep: (t) => kept.push(t), ended: (h) => ended.push(h), send: () => undefined, now: () => NOW, timers: new FakeClock() }
   );
   conversation.start();

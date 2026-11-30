@@ -45,7 +45,7 @@ import type { Server } from 'http';
 import type { Duplex } from 'stream';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { errText, log } from '../lib/log';
-import type { CallScript } from '../core/call-script';
+import type { CallLines } from '../core/call-script';
 import { Conversation, type Timers } from './conversation';
 import { welcomeGreeting, type WhoIsThere } from './instructions';
 import type { Knowledge } from './knowledge';
@@ -265,7 +265,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
     listedAs = callId;
   };
 
-  const begin = (aiCall: AiCall, script: CallScript, settings: CallSettings, earlier?: Earlier, record?: CallState | null): Conversation => {
+  const begin = (aiCall: AiCall, lines: CallLines, settings: CallSettings, earlier?: Earlier, record?: CallState | null): Conversation => {
     return new Conversation(
       {
         callId: aiCall.callId,
@@ -273,8 +273,8 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
         // from the same function: it is what she has said so far.
         greeting: welcomeGreeting(aiCall.firstName),
         hours: settings.hours,
-        stopLine: script.optOutBody,
-        optOutWords: script.optOutWords,
+        stopLine: lines.optOutBody,
+        optOutWords: lines.optOutWords,
         zoneKnown: leadTimeZone(aiCall.phone).known,
         earlier,
       },
@@ -306,7 +306,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
   };
 
   /** The call picked back up after the line dropped: her action carried out if she had chosen it, else the conversation goes on. */
-  const pickUp = async (resumed: Resumed, script: CallScript, settings: CallSettings, attempt: number | null) => {
+  const pickUp = async (resumed: Resumed, lines: CallLines, settings: CallSettings, attempt: number | null) => {
     const aiCall = resumed.call;
     call = aiCall;
     keep({ who: 'system', text: reconnectedNote(attempt) });
@@ -334,7 +334,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       startedAt: resumed.startedAt,
     };
     if (dropped) return;
-    conversation = begin(aiCall, script, settings, earlier, recordFromTurns(resumed.turns));
+    conversation = begin(aiCall, lines, settings, earlier, recordFromTurns(resumed.turns));
     log.info('ai_relay.resumed', { ...fields, answering: earlier.pending.length > 0 });
     conversation.start();
   };
@@ -357,10 +357,11 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       if (msg.type !== 'setup') return refuse('no_setup', { first: msg.type });
       if (msg.callId === null || msg.callSid === '') return refuse('bad_setup');
       const settings = await deps.store.callSettings(msg.callId);
-      const script = settings.script;
-      if (!script) {
-        // Nothing to take her stop line and words from. The action URL is
-        // asked next, and the call goes on there.
+      const lines = settings.lines;
+      if (!settings.script || !lines) {
+        // No script to fall back to (A14) - her stop line and words are the
+        // bucket's since B50, but a script is still her backup until B53. The
+        // action URL is asked next, and the call goes on there.
         log.error('ai_relay.no_script', { callId: msg.callId });
         close(FAILED, 'no_script');
         return;
@@ -370,7 +371,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
         // has one, is cut and its turns written - they are the call so far.
         await takeCall(msg.callId, msg.callSid);
         const resumed = await deps.store.resumeAiCall({ callId: msg.callId, callSid: msg.callSid, attempt: msg.attempt });
-        if (resumed.ok) return pickUp(resumed, script, settings, msg.attempt);
+        if (resumed.ok) return pickUp(resumed, lines, settings, msg.attempt);
         // She never took it - the line dropped before her first connection
         // got that far: she takes it now, from her greeting.
         if (resumed.reason !== 'not_started') {
@@ -388,7 +389,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       if (!msg.reconnect) await takeCall(aiCall.callId, msg.callSid);
       log.info('ai_relay.started', { callId: aiCall.callId, leadId: aiCall.leadId, callSid: msg.callSid });
       if (dropped) return;
-      conversation = begin(aiCall, script, settings);
+      conversation = begin(aiCall, lines, settings);
       keep({ who: 'seri', text: welcomeGreeting(aiCall.firstName) });
       conversation.start();
       return;

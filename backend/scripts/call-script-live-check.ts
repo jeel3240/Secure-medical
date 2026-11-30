@@ -17,8 +17,8 @@ import { check, failureCount, rolledBack, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { bucketInsertSql, seedLead } from './seed';
 import type { CallScript } from '../src/core/call-script';
-import { ANTIBIOTICS_CALL } from '../src/core/call-script-fixtures';
-import { loadBucketScript } from '../src/db/call-script';
+import { ANTIBIOTICS_CALL, ANTIBIOTICS_LINES } from '../src/core/call-script-fixtures';
+import { loadBucketLines, loadBucketScript } from '../src/db/call-script';
 import { pool } from '../src/db/pool';
 
 
@@ -56,6 +56,8 @@ async function main(): Promise<void> {
   console.log('\nthe script, as agreed');
   const antibiotics: number = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id;
   const script = await loadBucketScript(pool, antibiotics);
+  // Its stop, voicemail and link: the bucket's since 035 (B50).
+  const lines = (await loadBucketLines(pool, antibiotics))!;
   {
     check('there is one, and it is active', script?.key, 'antibiotics');
     check('spoken in its voice - Kore, chosen by ear (018)', script?.voice, 'Google.en-US-Chirp3-HD-Kore');
@@ -74,7 +76,7 @@ async function main(): Promise<void> {
       q1.repeatBody,
       'Sorry, I did not catch that. Press 1 for yes, 2 for no, or 9 to stop these calls.'
     );
-    check('stop is said plainly - "will not", never a "won\'t" heard as "will" (018)', script?.optOutBody, 'Okay, we will not call you again. Goodbye.');
+    check('stop is said plainly - "will not", never a "won\'t" heard as "will" (018)', lines.optOutBody, 'Okay, we will not call you again. Goodbye.');
     check('q1: yes transfers, no leads to q2', q1.choices.map((c) => [c.key, c.label, c.ending, c.nextStepId]), [
       ['1', 'Yes', 'transfer', null],
       ['2', 'No', null, q2.id],
@@ -86,9 +88,9 @@ async function main(): Promise<void> {
     ]);
     check('"not interested" is a No, so the longer phrase can win over "interested"', q1.choices[1].words.includes('not interested'), true);
     check('"don\'t text" is a No on the link', q2.choices[1].words.includes("don't text"), true);
-    check('stop words, on every step', script!.optOutWords.includes('stop calling'), true);
-    check('no email anywhere - the voicemail ends at calling back', script!.voicemailBody.endsWith('Please call us back at {callback_number}. Thanks, and have a great day!'), true);
-    check('the link is the one the SMS script sends', script!.linkText.includes('https://www.edrugstore.com/anti-ez'), true);
+    check('stop words, on every step', lines.optOutWords.includes('stop calling'), true);
+    check('no email anywhere - the voicemail ends at calling back', lines.voicemailBody.endsWith('Please call us back at {callback_number}. Thanks, and have a great day!'), true);
+    check('the link is the one the SMS script sends', lines.linkText.includes('https://www.edrugstore.com/anti-ez'), true);
     check('on hold, the place in its own words (019)', [script!.holdBody, script!.holdNextBody, script!.holdPlaceBody], [
       'All our agents are on other calls. Please stay on the line.',
       'You are next.',
@@ -97,6 +99,12 @@ async function main(): Promise<void> {
     // The unit tests (core/answers.spoken.test.ts, and T8's) use a copy of the
     // script; it must be the script the database holds, word for word.
     check('the tests\' copy of the script is this one, word for word', shape(script!), shape(ANTIBIOTICS_CALL));
+    check('and of its bucket\'s lines (B50)', lines, ANTIBIOTICS_LINES);
+    // The bucket's are the ones read: the script's own four, kept for the code
+    // from before 035 while it deploys (B13 drops them), are not.
+    await pool.query(`UPDATE call_scripts SET opt_out_body = 'old', voicemail_body = 'old', link_text = 'old', opt_out_words = '{old}' WHERE key = 'antibiotics'`);
+    check('the script\'s own four changed: the lines read are still the bucket\'s', await loadBucketLines(pool, antibiotics), ANTIBIOTICS_LINES);
+    check('a bucket that does not exist: no lines', await loadBucketLines(pool, 999999), null);
   }
 
   console.log('\nwhen it calls - the settings');

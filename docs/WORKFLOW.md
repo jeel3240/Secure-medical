@@ -162,8 +162,8 @@ closed), 026 (B07, buckets), 027 (B08, one active flow per bucket), 028 (B09,
 bucket arrivals), 029 (B11, the indexes "Received" reads), 030 (B15, each robot
 call's conversation), 031 (B17, one robot call per conversation, no longer per
 lead), 032 (B18, one active robot script per bucket, no longer one in all), 033
-(B33, the missed-call text and line per bucket) and 034 (B34, each bucket's robot
-calls switch). The next migration is 035.
+(B33, the missed-call text and line per bucket), 034 (B34, each bucket's robot
+calls switch) and 035 (B50, the call lines per bucket). The next migration is 036.
 
 **A rule the old code would break gets a bridge.** 030 requires a conversation on
 every automated call, which the code before it never writes; a trigger fills one in
@@ -181,6 +181,7 @@ the trigger (B13) - `SCHEMA.md`, `calls`.
 
 ## History
 
+- 2026-11-30 · 035 on `dev`: the call lines per bucket; the script's copy kept for the old code while it deploys, B13 dropping it · B50
 - 2026-11-30 · 034 on `dev`: each bucket's robot calls switch, antibiotics on · B34
 - 2026-11-30 · 033 on `dev`: the missed-call words per bucket; `settings.message_missed_call` kept for the old code while it deploys, B13 deleting it · B33
 - 2026-11-30 · 032 on `dev`: one active robot script in all dropped, one per bucket kept - safe while the old code runs, which reads "the active script", and only antibiotics' is · B18

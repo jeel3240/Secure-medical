@@ -7,6 +7,10 @@
  * lead who hung up (T13). Understanding an answer is `matchSpokenChoice` in
  * `core/answers.ts` (T7). No database and no Twilio here, so every path of the
  * script is tested on its own; the webhooks (T12 on) say what this decides.
+ *
+ * What a call says outside its questions that is its bucket's - the stop line
+ * and words, the voicemail, the link text - is `CallLines`, not the script's
+ * (B50): a bucket with no script still has them, for Seri.
  */
 
 import type { SpokenMatch } from './answers';
@@ -50,13 +54,8 @@ export interface CallScript {
   name: string;
   /** The voice Twilio speaks it in. */
   voice: string;
-  /** Any of these said, or the key 9, on any step: stop, and block the number. */
-  optOutWords: readonly string[];
-  optOutBody: string;
   /** Said, and the call ended, when a step is not understood twice. */
   noResponseBody: string;
-  /** Left after the beep. `{callback_number}` is read out digit by digit. */
-  voicemailBody: string;
   /** Nobody took a "yes", and nobody is about to be free. */
   busyBody: string;
   /** Nobody took a "yes" yet, but someone is on a call, or writing the note of one. */
@@ -65,10 +64,23 @@ export interface CallScript {
   holdNextBody: string;
   /** The lead's place further back: `{place}` is the number - "You are number {place} in line." */
   holdPlaceBody: string;
-  /** Texted on a "yes" to the link. */
-  linkText: string;
   /** In order: the first is asked first. */
   steps: readonly CallStep[];
+}
+
+/**
+ * A call's lines that are its bucket's (`buckets`, migration 035, B50) - read by
+ * the robot's script and by Seri alike, so a bucket with no script has them too.
+ */
+export interface CallLines {
+  /** Any of these said, or the key 9, on any step: stop, and block the number. */
+  optOutWords: readonly string[];
+  /** Said on a stop, before the call ends. */
+  optOutBody: string;
+  /** Left after the beep. `{callback_number}` is read out digit by digit. */
+  voicemailBody: string;
+  /** Texted on a "yes" to the link. */
+  linkText: string;
 }
 
 /** The key that stops the calls, on any step. */
@@ -137,7 +149,8 @@ function politeEnd(script: CallScript): AskOrEnd {
  * What happens after the lead answered `stepId`, asked for the `attempt`th
  * time, and `matchSpokenChoice` read the answer as `match`.
  *
- * - **Stop** ends the call, on any step and any attempt, and blocks the number.
+ * - **Stop** ends the call, on any step and any attempt, with the bucket's
+ *   stop line (`lines`, B50), and blocks the number.
  * - **Not understood, or silence:** the first time, the step is asked again
  *   with its repeat line, which asks for keys; the second time the call ends,
  *   politely, as no response. The client's script: "repeat once, then end".
@@ -149,6 +162,7 @@ function politeEnd(script: CallScript): AskOrEnd {
  */
 export function afterAnswer(
   script: CallScript,
+  lines: Pick<CallLines, 'optOutBody'>,
   stepId: number,
   attempt: 1 | 2,
   match: SpokenMatch<CallChoice>
@@ -157,7 +171,7 @@ export function afterAnswer(
   if (!step) return politeEnd(script);
 
   if (match.result === 'opt_out') {
-    return { kind: 'end', say: [script.optOutBody], result: 'opted_out', blockNumber: true };
+    return { kind: 'end', say: [lines.optOutBody], result: 'opted_out', blockNumber: true };
   }
 
   if (match.result === 'unclear' || match.result === 'silence') {
@@ -244,6 +258,7 @@ export interface AnswerOutcome {
  */
 export function handleAnswer(
   script: CallScript,
+  lines: Pick<CallLines, 'optOutBody'>,
   stepId: number,
   attempt: 1 | 2,
   match: SpokenMatch<CallChoice>,
@@ -260,7 +275,7 @@ export function handleAnswer(
   if (hungUp && match.result === 'silence') return none;
 
   const answer = script.steps.some((s) => s.id === stepId) ? answerRecord(match) : null;
-  const action = afterAnswer(script, stepId, attempt, match);
+  const action = afterAnswer(script, lines, stepId, attempt, match);
 
   if (action.kind === 'ask') return { ...none, answer, next: hungUp ? null : action };
 
@@ -506,8 +521,8 @@ export function onVerdict(verdict: MachineVerdict, call: VerdictCall): VerdictAc
  * The voicemail message as said: `{callback_number}` - our number, E.164 -
  * read out as `spokenNumber` reads it.
  */
-export function voicemailLine(script: CallScript, callbackNumber: string): string {
-  return script.voicemailBody.split('{callback_number}').join(spokenNumber(callbackNumber));
+export function voicemailLine(lines: Pick<CallLines, 'voicemailBody'>, callbackNumber: string): string {
+  return lines.voicemailBody.split('{callback_number}').join(spokenNumber(callbackNumber));
 }
 
 /**

@@ -7,10 +7,10 @@
  */
 import { matchSpokenChoice, normaliseSpeech, saysStop, type SpokenAnswer } from './answers';
 import { OPT_OUT_KEY } from './call-script';
-import { ANTIBIOTICS_CALL } from './call-script-fixtures';
+import { ANTIBIOTICS_CALL, ANTIBIOTICS_LINES } from './call-script-fixtures';
 
 const [OFFER, LINK] = ANTIBIOTICS_CALL.steps;
-const RULES = { optOutWords: ANTIBIOTICS_CALL.optOutWords, optOutKey: OPT_OUT_KEY, minConfidence: 0.4 };
+const RULES = { optOutWords: ANTIBIOTICS_LINES.optOutWords, optOutKey: OPT_OUT_KEY, minConfidence: 0.4 };
 
 /** What a step's answer is taken to mean, in one word. */
 function meaning(step: typeof OFFER, answer: SpokenAnswer): string {
@@ -137,7 +137,7 @@ describe('normaliseSpeech', () => {
 });
 
 describe('a stop said to Seri - saysStop (A11)', () => {
-  const stop = (text: string) => saysStop(text, ANTIBIOTICS_CALL.optOutWords);
+  const stop = (text: string) => saysStop(text, ANTIBIOTICS_LINES.optOutWords);
 
   it.each([
     'Stop calling me.',

@@ -11,7 +11,7 @@ import twilio from 'twilio';
 import type VoiceResponse from 'twilio/lib/twiml/VoiceResponse';
 import { CALL_PARAMETER, RELAY_SETTINGS, relayUrl } from '../ai/relay-messages';
 import { greetingWithTone } from '../ai/tone';
-import { splitForListening, voicemailLine, type AskOrEnd, type CallScript, type CallStep } from '../core/call-script';
+import { splitForListening, voicemailLine, type AskOrEnd, type CallLines, type CallScript, type CallStep } from '../core/call-script';
 import { identityFor, INCOMING_RING_SECONDS, RECORDING_NOTICE } from '../core/calls';
 import type { TwilioSettings } from '../twilio-settings';
 
@@ -303,9 +303,9 @@ function scriptVoice(script: CallScript): VoiceResponse.SayAttributes {
   return { voice: script.voice as VoiceResponse.SayAttributes['voice'] };
 }
 
-/** The words a step's answer may hold - Twilio listens harder for them. */
-function hintsFor(script: CallScript, step: CallStep): string {
-  const words = [...step.choices.flatMap((choice) => choice.words), ...script.optOutWords];
+/** The words a step's answer may hold - its choices' and the bucket's stop words (B50). Twilio listens harder for them. */
+function hintsFor(step: CallStep, stopWords: readonly string[]): string {
+  const words = [...step.choices.flatMap((choice) => choice.words), ...stopWords];
   return [...new Set(words)].join(', ');
 }
 
@@ -320,26 +320,23 @@ function hintsFor(script: CallScript, step: CallStep): string {
  *   question is heard - T13, after answers were lost on the first real calls).
  *   `actionOnEmptyResult`: silence is reported too, so the server decides what
  *   silence means - ask again, or end. The answer goes to `/auto/gather`, with
- *   the step and which asking it was.
- * - **end**: the lines, then hang up.
+ *   the step and which asking it was. Twilio listens harder for the step's
+ *   words and `stopWords`, the call's bucket's (B50).
+ * - **end**: the lines, then hang up (`endTwiml`).
  *
  * `pauseFirst`, when the lead has just picked up: a second of quiet first, so
  * the first words are not lost to a phone still coming to the ear.
  */
 export function autoCallTwiml(
   settings: TwilioSettings,
-  opts: { callId: number; script: CallScript; action: AskOrEnd; pauseFirst?: boolean }
+  opts: { callId: number; script: CallScript; stopWords: readonly string[]; action: AskOrEnd; pauseFirst?: boolean }
 ): string {
   const { script, action } = opts;
   const voice = scriptVoice(script);
   const response = new twilio.twiml.VoiceResponse();
   if (opts.pauseFirst) response.pause({ length: 1 });
 
-  if (action.kind === 'end') {
-    for (const line of action.say) response.say(voice, line);
-    response.hangup();
-    return response.toString();
-  }
+  if (action.kind === 'end') return endTwiml(script, action, response);
 
   const { leadIn, question } = splitForListening(action.say);
   for (const line of leadIn) response.say(voice, line);
@@ -350,11 +347,28 @@ export function autoCallTwiml(
     speechTimeout: SPEECH_TIMEOUT_SECONDS,
     bargeIn: true,
     actionOnEmptyResult: true,
-    hints: hintsFor(script, action.step),
+    hints: hintsFor(action.step, opts.stopWords),
     action: autoCallUrl(settings, AUTO_GATHER_PATH, opts.callId, { step: action.step.id, try: action.attempt }),
     method: 'POST',
   });
   if (question) gather.say(voice, question);
+  return response.toString();
+}
+
+/**
+ * The lines said in the script's voice, then the call ends - a busy line, a
+ * transfer nobody took, an answer that ends the call. Nothing is listened for,
+ * so no stop words are needed (B50). After `response`'s own start when given -
+ * `autoCallTwiml`'s second of quiet.
+ */
+export function endTwiml(
+  script: CallScript,
+  action: Extract<AskOrEnd, { kind: 'end' }>,
+  response = new twilio.twiml.VoiceResponse()
+): string {
+  const voice = scriptVoice(script);
+  for (const line of action.say) response.say(voice, line);
+  response.hangup();
   return response.toString();
 }
 
@@ -536,9 +550,9 @@ export function holdTwiml(
  * hanging up: a voicemail can clip what was said just as the caller left - the
  * first real one's transcript stopped at "Thanks and have a" (call 58).
  */
-export function voicemailTwiml(settings: TwilioSettings, script: CallScript): string {
+export function voicemailTwiml(settings: TwilioSettings, script: CallScript, lines: Pick<CallLines, 'voicemailBody'>): string {
   const response = new twilio.twiml.VoiceResponse();
-  response.say(scriptVoice(script), voicemailLine(script, settings.callerId));
+  response.say(scriptVoice(script), voicemailLine(lines, settings.callerId));
   response.pause({ length: 1 });
   response.hangup();
   return response.toString();

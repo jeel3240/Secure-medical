@@ -257,7 +257,8 @@ first reads it.
 | `knowledge_key` | Seri's pack, the folder `backend/src/ai/knowledge/<key>/`. Her knowledge stays in the repo, changed by a reviewed PR |
 | `missed_call_text`, `missed_call_speech` | Copied from `settings.message_missed_call` and the code's line - built by B33 (`SCHEMA.md`, `buckets`); the settings row deleted by B13 |
 | `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent`. `calls_on` built by B34, with `calls_since`, when it was last switched on (`SCHEMA.md`, `buckets`) |
-| `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, moved from `call_scripts` (copied, then removed), read by Seri and by antibiotics' robot script - one place for every bucket (B50) |
+| `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, read by Seri and by antibiotics' robot script - one place for every bucket. Built by B50 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
+| `hold_body`, `hold_next_body`, `hold_place_body`, `busy_body`, `voice` | Her transfer's lines and the voice, so a bucket with no script can be called by Seri alone (B53) |
 
 **New: `bucket_arrivals`** - add-only, one row each time the poller takes a person in
 for a bucket. Built by B09 - its columns, checks and triggers are `SCHEMA.md`'s,
@@ -285,7 +286,7 @@ arrivals, not from those columns; `group_id` and `group_name` are the bucket's g
 | Table | Change |
 |---|---|
 | `flows` | `bucket_id`, required, and one active flow per bucket in place of one overall - built by B07 and B08 (`SCHEMA.md`, `flows`). `flows.ezt_group`, never read, goes |
-| `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, dropped (032, B18). Only antibiotics has a script; a new bucket has none. The voicemail, link and stop lines leave it for `buckets` (B50) |
+| `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, dropped (032, B18). Only antibiotics has a script; a new bucket has none. The voicemail, link and stop lines are the bucket's since B50 - the script's copy kept until B13 - and the transfer's lines leave it with B53 |
 | `conversations` | No new column: the bucket is its flow's, so the two cannot disagree. `flow_id` is required - built by B07 |
 | `calls` | `conversation_id` on an automated call, required, the lead's own (030, B15). One per conversation (`calls_one_automated_per_conversation`, 030), keeping its `not_placed` exception; one per lead dropped (031, B17) |
 | `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. A Closed counts for that conversation only (B19). The route requires the reason from B52, the deploy after |
@@ -310,7 +311,8 @@ by the migration that adds it.
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
 | Seri's knowledge | Three files in `backend/src/ai/knowledge/` | A pack per bucket |
-| Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off`; a bucket's calls go out only with a robot script, Seri on or off - built by B34 (`AUTO-CALLS.md`, "A bucket's switch") | A bucket with no script called by Seri alone (B50) |
+| Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off`; a bucket's calls go out only with a robot script, Seri on or off - built by B34 (`AUTO-CALLS.md`, "A bucket's switch") | A bucket with no script called by Seri alone (B53) |
+| A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`AUTO-CALL-SCRIPT.md`, "The script") | Unchanged |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
 | Queue, Admin > Leads | The queue's Bucket column and filter, shown with more than one bucket (B27); Admin > Leads has no bucket | The same on Admin > Leads (B29); the **Needs review · 2 buckets** tag (B28) |
 | Wrap up's Closed | Asks why - Sold, Not interested or Wrong number - and saves it with the outcome (B04) | The reason decides whether a new bucket starts (B22) |
@@ -461,6 +463,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-30 · A call's stop words and line, voicemail and link text are its bucket's (migration 035), read by the script and by Seri. Built differently: the script's copy is kept for the old code while 035 deploys - B13 drops it; and "Seri on stands for a script", moved into B50 from B34, is a ticket of its own, B53 - her transfer's hold and busy lines, its voice and her backup are the script's too, found while building this · B50
 - 2026-11-30 · Each bucket's robot calls switched on and off on their own (migration 034, antibiotics on), read by the dialler and again under the lead's lock; a bucket switched on later has its backlog called after every bucket's new leads. Built differently: Seri on does not yet make a bucket with no script callable - she still reads her stop line and words from it, and a call with none is hung up when answered - so B34 asks for a script in every case, and B50, which moves those lines onto the bucket, lets Seri on stand for it · B34
 - 2026-11-30 · The missed-call text and line are the lead's bucket's (migration 033); a number with no lead hears a neutral line. Built differently: the settings row is kept for the code still running while 033 deploys, and deleted by B13, a deploy later - Phase 8 ships in one deploy, so deleting it in 033 would leave a missed call in those minutes untexted · B33
 - 2026-11-30 · The queue's Bucket column and filter, each lead's newest conversation's bucket, shown only with more than one bucket (`QUEUE.md`) · B27

@@ -94,11 +94,11 @@ export const REFUSED_PAUSE_MINUTES = 15;
 
 /**
  * Whether the bucket `b` places robot calls (B34): its calls switched on, and a
- * call script active in it. Seri needs the script too, for now: her stop line
- * and words are its, and it takes the call when she fails - so a call with
- * none would be hung up when answered (`/auto/answer`), spending the
- * conversation's one call. B50 moves those lines onto the bucket; Seri on is
- * then enough.
+ * call script active in it. Seri needs the script too, for now: it takes the
+ * call when she fails, and her transfer's hold and busy lines are its - so a
+ * call with none would be hung up when answered (`/auto/answer`), spending the
+ * conversation's one call. Her stop line and words are the bucket's since B50;
+ * B53 lets Seri on stand for a script.
  */
 const CALLABLE_BUCKET_SQL = `(b.calls_on AND EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active))`;
 

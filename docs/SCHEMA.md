@@ -414,13 +414,13 @@ The automated call's script, as rows - its own tables, not the SMS flow's
 | `id` | | primary key |
 | `key`, `name` | `antibiotics` | `key` not null, unique |
 | `voice` | The voice Twilio speaks in: `Google.en-US-Chirp3-HD-Kore` | not null |
-| `opt_out_words`, `opt_out_body` | Words that stop the call on any step - or the key 9 - and the line said then | not null |
+| `opt_out_words`, `opt_out_body` | Words that stop the call on any step - or the key 9 - and the line said then. Read from `buckets` since 035 (B50); kept here only for the code from before it, while it deploys - B13 drops them | not null |
 | `no_response_body` | Said, and the call ended, when a step is not understood twice | not null |
-| `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit | not null |
+| `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit. Read from `buckets` since 035; kept as `opt_out_body` | not null |
 | `busy_body` | Nobody took a "yes" and nobody is about to be free | not null |
 | `hold_body` | Before the music, when someone is on a call | not null |
 | `hold_next_body`, `hold_place_body` | The lead's place in line: "You are next.", "You are number {place} in line." | not null (019); `call_scripts_hold_place_says_place`: says `{place}` |
-| `link_text` | The text sent on a "yes" to the link | not null |
+| `link_text` | The text sent on a "yes" to the link. Read from `buckets` since 035; kept as `opt_out_body` | not null |
 | `is_active` | The script its bucket's robot calls use - each call reads its own bucket's (`AUTO-CALL-SCRIPT.md`, "The script") | not null, default false; `call_scripts_one_active_per_bucket`: at most one per bucket (026) |
 | `created_at` | | not null, default now() |
 | `bucket_id` | The bucket it is the script of. A bucket may have none: a new bucket's calls are Seri's (`BUCKETS.md`) | not null, references `buckets` (`call_scripts_bucket_fk`) (026) |
@@ -527,6 +527,9 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `missed_call_speech` | The line that lead hears before the call ends. Antibiotics' the words the code spoke before 033 | not null | 033 |
 | `calls_on` | Its robot calls switched on: the dialler calls its leads only then, and only with a call script active in it (`AUTO-CALLS.md`, "A bucket's switch"). Changed by `npm run bucket -- calls <key> on\|off`, each change in `activity_log` (`bucket.switched`). Antibiotics' on | not null, default false | 034 |
 | `calls_since` | When its calls were last switched on: its leads whose conversation began before it are called after every bucket's new ones - the later of it and `settings.auto_calls_since` counts. Antibiotics' copied from `auto_calls_since`, or null when that was missing or not a time as the worker writes it; overwritten at each switch-on, the time it replaced kept in `bucket.switched` | | 034 |
+| `opt_out_words`, `opt_out_body` | Its call lines (B50): the words that stop a robot call or Seri's on any step - or the key 9 - and the line said then. Antibiotics' copied from its active script | not null | 035 |
+| `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit. Antibiotics' copied from its script | not null | 035 |
+| `link_text` | Texted on a "yes" to the link on a call. Antibiotics' copied from its script | not null | 035 |
 
 ## `bucket_arrivals`
 
@@ -643,6 +646,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-30 · Migration 035: `buckets.opt_out_words`, `opt_out_body`, `voicemail_body` and `link_text`, each bucket's copied from its active script; it stops if a bucket has none. The script's four kept for the old code, dropped by B13 · B50
 - 2026-11-30 · Migration 034: `buckets.calls_on`, antibiotics' on and every other bucket's off, and `calls_since`, antibiotics' copied from `settings.auto_calls_since` - only in the worker's own form, null otherwise, which orders the calls the same · B34
 - 2026-11-30 · Migration 033: `buckets.missed_call_text` and `missed_call_speech`, antibiotics' copied from `settings.message_missed_call` and the code's line; it stops if another bucket exists or the copy differs; the settings row kept for the old code, deleted by B13 · B33
 - 2026-11-30 · `dispositions.conversation_id` read by `CLOSED_SQL`: a Closed counts for its conversation; a null one by 025's rule, no migration · B19

@@ -30,7 +30,7 @@ import { newestConversationOf, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead, type ConversationSpec } from './seed';
 import { pgRelayStore } from '../src/ai/relay-store';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
-import { loadScriptForCall } from '../src/db/call-script';
+import { loadCallLines, loadScriptForCall } from '../src/db/call-script';
 import {
   actOnVerdict,
   callsOnHold,
@@ -808,9 +808,10 @@ async function main(): Promise<void> {
     const open: ConversationSpec = { status: 'open', step: 10 };
     const antibioticsCall = await placedCall('+15550000650', 'CA-B18-A');
     const weightlossCall = await placedCall('+15550000651', 'CA-B18-W', open, weightloss.bucketId);
+    // The script's questions; its voicemail and stop line its bucket's since B50.
     const said = async (callId: number) => {
-      const s = await loadScriptForCall(pool, callId);
-      return s && { key: s.key, first: s.steps[0].body, voicemail: s.voicemailBody, stop: s.optOutBody };
+      const [s, lines] = [await loadScriptForCall(pool, callId), await loadCallLines(pool, callId)];
+      return s && { key: s.key, first: s.steps[0].body, voicemail: lines?.voicemailBody, stop: lines?.optOutBody };
     };
     const antibiotics = await said(antibioticsCall.callId);
     check('a call in antibiotics: antibiotics\' script', antibiotics?.key, 'antibiotics');
@@ -847,6 +848,27 @@ async function main(): Promise<void> {
     check('a bucket with no script: refused, nothing to say - never another bucket\'s', await startRobotCall(none), { ok: false, reason: 'no_script' });
     check('recorded as refused', (await lastRecord(none)).detail.reason, 'no_script');
     check('and no script for a row that is not a robot call', await loadScriptForCall(pool, 999999), null);
+
+    console.log('\neach call\'s lines are its bucket\'s - script or no script (B50)');
+    const lines = async (callId: number) => {
+      const l = await loadCallLines(pool, callId);
+      return l && [l.optOutBody, l.voicemailBody, l.linkText, l.optOutWords.length];
+    };
+    const ab = (await loadCallLines(pool, antibioticsCall.callId))!;
+    check('Seri\'s settings for each call: her stop line and words its bucket\'s',
+      [(await pgRelayStore(pool).callSettings(antibioticsCall.callId)).lines?.optOutBody, (await pgRelayStore(pool).callSettings(weightlossCall.callId)).lines?.optOutBody],
+      [ab.optOutBody, `Weight loss: ${ab.optOutBody}`]);
+    // A robot call in the bucket with no script - written by hand, as the robot places none there yet (B53).
+    const { leadId: bare, conversationId: bareConversation } = await seedLead(pool, { phone: '+15550000654', firstName: 'Pat', bucket: noScript.bucketId, conversation: open });
+    const bareCall = (await pool.query(`INSERT INTO calls (lead_id, conversation_id, direction, started_at) VALUES ($1, $2, 'automated', now()) RETURNING id`, [bare, bareConversation])).rows[0].id;
+    check('a call in a bucket with no script: no script, but its lines',
+      [await loadScriptForCall(pool, bareCall), await lines(bareCall)],
+      [null, [`Skin care: ${ab.optOutBody}`, `Skin care: ${ab.voicemailBody}`, `Skin care: ${ab.linkText}`, ab.optOutWords.length]]);
+    // The script's own four, kept while 035 deploys, are not what is read.
+    await pool.query(`UPDATE call_scripts SET opt_out_body = 'old', voicemail_body = 'old', link_text = 'old' WHERE key = 'weightloss'`);
+    check('the script\'s own four changed: the call\'s lines still its bucket\'s', (await lines(weightlossCall.callId))?.[0], `Weight loss: ${ab.optOutBody}`);
+    const theirs = (await pool.query(`INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'CA-B50-IN', 'inbound', now()) RETURNING id`, [bare, bareConversation])).rows[0].id;
+    check('no lines for a call that is not the robot\'s, nor for none', [await loadCallLines(pool, theirs), await loadCallLines(pool, 999999)], [null, null]);
   }
 
   console.log('\na bucket\'s calls switched off - refused under the lead\'s lock (B34)');

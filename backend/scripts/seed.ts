@@ -300,13 +300,18 @@ export function seedArrival(db: Pool | PoolClient, leadId: number, arrival: Seed
 
 /**
  * A bucket's row as SQL, for a check that writes it inside a transaction of its
- * own (`rolledBack`): its missed-call text and line antibiotics', each starting
- * with the bucket's name and a colon, as `seedBucket` gives them (B33). `key` and
- * `name` are the check's own words, never input.
+ * own (`rolledBack`): its missed-call text and line (B33) and its call lines -
+ * stop line, voicemail, link text (B50) - antibiotics', each starting with the
+ * bucket's name and a colon, as `seedBucket` gives them, so a check can tell whose
+ * words are said; its stop words antibiotics' as they are. `key` and `name` are
+ * the check's own words, never input. The database as it is now: an upgrade
+ * check writes its buckets out itself.
  */
 export function bucketInsertSql(key: string, name: string): string {
-  return `INSERT INTO buckets (key, name, missed_call_text, missed_call_speech)
-          SELECT '${key}', '${name}', '${name}: ' || missed_call_text, '${name}: ' || missed_call_speech
+  const said = (column: string) => `'${name}: ' || ${column}`;
+  return `INSERT INTO buckets (key, name, missed_call_text, missed_call_speech, opt_out_words, opt_out_body, voicemail_body, link_text)
+          SELECT '${key}', '${name}', ${said('missed_call_text')}, ${said('missed_call_speech')},
+                 opt_out_words, ${said('opt_out_body')}, ${said('voicemail_body')}, ${said('link_text')}
           FROM buckets WHERE key = 'antibiotics'`;
 }
 

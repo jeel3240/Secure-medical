@@ -152,7 +152,7 @@ The robot's calls are `AUTO-CALLS.md`'s; its script and voicemail `AUTO-CALL-SCR
 | `auto_call.webhooks_silent` | error | Twilio's reports are not reaching us, so nothing is placed: `calls`, how many unheard of. Once when it starts | `worker/index.ts` |
 | `auto_call.twilio_refusing` | error | Twilio refused a call for our account's reasons, or never confirmed one, in the last 15 minutes, so nothing is placed until then. Once when it starts | `worker/index.ts` |
 | `auto_call.calls_off` | info | The robot stopped placing calls: every bucket's calls are switched off (B34) - someone's decision, not a fault. Once when it starts; `auto_call.dialling_again` when one is switched on | `worker/index.ts` |
-| `auto_call.no_script` | error | No call script active in a bucket whose calls are on - from the worker once when it starts, or from a webhook for the call's bucket | `worker/index.ts`, `api/twilio-webhooks.ts` |
+| `auto_call.no_script` | error | No call script active in a bucket whose calls are on - from the worker once when it starts, or from a webhook for the call's bucket; from a webhook also when the call's lines cannot be found (B50), which only a row that is not the robot's call can be | `worker/index.ts`, `api/twilio-webhooks.ts` |
 | `auto_call.dialling_again` | info | Placing calls again: `after`, what had stopped it | `worker/index.ts` |
 | `auto_call.answered` | info | The call was answered: `to` - `seri` when connected to Seri, `script` when the script's first question was asked | `api/twilio-webhooks.ts` |
 | `auto_call.unknown_call` | warn | A webhook naming no row of ours, or another call's - or, accepting a transfer, no browser of ours: `path`, `callId` | `api/twilio-webhooks.ts` |
@@ -207,7 +207,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `ai_relay.turn_not_saved` | error | A turn the database refused: `who`. The call goes on | `ai/relay.ts` |
 | `ai_relay.failed` | error | The relay itself failed: once she is on the call, her part ends with the fallback (`relay_failed`); before that, the socket is closed (code 1011) | `ai/relay.ts` |
 | `ai_relay.socket_error` | warn | Her part ends with the fallback (`socket_error`) | `ai/relay.ts` |
-| `ai_relay.no_script` | error | No call script active at `setup`; the session closed before she started | `ai/relay.ts` |
+| `ai_relay.no_script` | error | No call script active at `setup` - her backup (A14) - or no lines for the call (B50); the session closed before she started | `ai/relay.ts` |
 | `ai_relay.end_not_saved` | error | Her action could not be recorded on the call: `action`. The call ends as she chose all the same | `ai/relay.ts` |
 | `ai_relay.who_failed` | error | Who is there could not be read; taken as nobody | `ai/relay.ts`, `ai/conversation.ts` |
 | `ai_relay.resumed` | info | Twilio reconnected and the call was picked back up: `leadId`, `attempt` (Twilio's count, or null), `turns` (kept so far), and `answering` - the lead had said something she then answered at once - or `ended`, the action she had already chosen, carried out | `ai/relay.ts` |
@@ -324,6 +324,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-11-30 · `auto_call.no_script` and `ai_relay.no_script` also when the call's lines cannot be found · B50
 - 2026-11-30 · `auto_call.calls_off`; `auto_call.no_script` only for the buckets whose calls are on; `auto_call.refused` may say `bucket_off` · B34
 - 2026-11-30 · `call.missed_line_failed` · B33
 - 2026-11-28 · `poll.failed` also when there is more than one bucket, before anything is read · B08
