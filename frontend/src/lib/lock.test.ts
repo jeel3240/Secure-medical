@@ -16,6 +16,7 @@ const lead = (tag: QueueTag | null): QueueLead => ({
   firstName: 'Jordan',
   lastName: 'Miller',
   source: 'CORE-G-27',
+  bucket: { key: 'antibiotics', name: 'Antibiotics' },
   receivedAt: '2026-09-26T12:00:00.000Z',
   score: 100,
   tier: 'HOT',

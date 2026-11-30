@@ -73,6 +73,15 @@ export function orderText(autoCalls: boolean): string {
     : 'Hot, Warm and Low, newest first.';
 }
 
+/**
+ * Whether the queue names buckets - a Bucket column and filter (B27). Only with
+ * more than one: with one, every row would say the same, and the screen stays
+ * exactly as it was.
+ */
+export function showBuckets(buckets: QueueResponse['buckets'] | undefined): boolean {
+  return (buckets?.length ?? 0) > 1;
+}
+
 const SINCE: { key: string; label: string }[] = [
   { key: '1h', label: 'Last hour' },
   { key: '24h', label: 'Last 24 hours' },
@@ -88,6 +97,7 @@ export function QueuePage() {
   const [tier, setTier] = useState('');
   const [autoCalls, setAutoCalls] = useState(false);
   const [source, setSource] = useState('');
+  const [bucket, setBucket] = useState('');
   const [since, setSince] = useState('all');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -115,10 +125,11 @@ export function QueuePage() {
       listQueue({
         tier: tier ? [tier] : undefined,
         source: source ? [source] : undefined,
+        bucket: bucket ? [bucket] : undefined,
         since,
         q: query || undefined,
       }),
-    [tier, source, since, query]
+    [tier, source, bucket, since, query]
   );
 
   const { data, loading, error, refresh, updatedAt, switching } = usePolling<QueueResponse>(fetcher, {
@@ -173,6 +184,7 @@ export function QueuePage() {
 
   const counts = data?.counts ?? {};
   const truncated = data ? data.total > data.leads.length : false;
+  const buckets = showBuckets(data?.buckets);
 
   // Polls every 5s, so this normally reads "just now". When it does not, the
   // queue on screen is going stale - which is exactly when an agent should
@@ -225,6 +237,21 @@ export function QueuePage() {
               </option>
             ))}
           </select>
+          {buckets && (
+            <select
+              className="select-input"
+              value={bucket}
+              onChange={(e) => setBucket(e.target.value)}
+              aria-label="Bucket"
+            >
+              <option value="">All buckets</option>
+              {data!.buckets.map((b) => (
+                <option key={b.key} value={b.key}>
+                  {b.name} ({b.n})
+                </option>
+              ))}
+            </select>
+          )}
           <select
             className="select-input"
             value={since}
@@ -253,6 +280,7 @@ export function QueuePage() {
                 <tr>
                   <th>Tier</th>
                   <th>Lead</th>
+                  {buckets && <th>Bucket</th>}
                   <th>Answers</th>
                   <th className="right">Score</th>
                   <th className="right">Waiting</th>
@@ -292,6 +320,7 @@ export function QueuePage() {
                         )}
                         <span className="cell-sub">{formatPhone(lead.phone)}</span>
                       </td>
+                      {buckets && <td>{lead.bucket.name}</td>}
                       <td className="cell-answers" title={answersTitle(lead.answers)}>
                         {/* Each answer with its question for a screen reader;
                             the question is otherwise only in the tooltip. */}

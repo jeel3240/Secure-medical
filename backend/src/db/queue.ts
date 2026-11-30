@@ -36,12 +36,22 @@ export interface QueueAnswer {
   label: string;
 }
 
+/** A bucket, as the queue names it (B27). */
+export interface QueueBucketName {
+  /** Stable, for the filter: `antibiotics`. */
+  key: string;
+  /** What the screen shows: `Antibiotics`. */
+  name: string;
+}
+
 export interface QueueRow {
   id: number;
   phone: string;
   firstName: string | null;
   lastName: string | null;
   source: string | null;
+  /** The bucket of the lead's newest conversation - its flow's (B27). */
+  bucket: QueueBucketName;
   /** When the lead reached us: what the screen's ticking age counts from. */
   receivedAt: string | null;
   score: number;
@@ -60,6 +70,8 @@ export interface QueueRow {
 export interface QueueQuery {
   tier?: string[];
   source?: string[];
+  /** Bucket keys (B27). */
+  bucket?: string[];
   since?: Date;
   /** Name or phone. */
   q?: string;
@@ -73,6 +85,12 @@ export interface QueuePage {
   counts: Record<string, number>;
   /** Every source in view, for the dropdown, ignoring the source filter. */
   sources: string[];
+  /**
+   * Every bucket, in the order they were made, each with how many queued leads
+   * are in it - ignoring the bucket filter, as the source list ignores its own
+   * (B27). The screen shows the Bucket column and filter only with more than one.
+   */
+  buckets: (QueueBucketName & { n: number })[];
   /** Matching every filter - more than `leads.length` when the limit cut in. */
   total: number;
   limit: number;
@@ -87,7 +105,7 @@ const MAX_LIMIT = 500;
  */
 const BASE = `
   FROM leads l
-  JOIN ${newestConversation('c.id, c.status, c.step, c.score, c.tier, c.end_outcome, c.created_at')}
+  JOIN ${newestConversation('c.id, c.status, c.step, c.score, c.tier, c.end_outcome, c.created_at, c.flow_id')}
   LEFT JOIN users u ON u.id = l.assigned_to AND u.is_active
 `;
 
@@ -206,7 +224,7 @@ function buildSetFilters(query: QueueQuery, values: unknown[]): string {
   return `WHERE ${clauses.join(' AND ')}`;
 }
 
-/** Tier and source, on the rows of the page. `q` is the set built above. */
+/** Tier, source and bucket, on the rows of the page. `q` is the set built above. */
 function buildPageFilters(query: QueueQuery, values: unknown[]): string {
   const clauses: string[] = [];
 
@@ -220,25 +238,35 @@ function buildPageFilters(query: QueueQuery, values: unknown[]): string {
     clauses.push(`q.source = ANY($${values.length}::text[])`);
   }
 
+  if (query.bucket?.length) {
+    values.push(query.bucket);
+    clauses.push(`q.bucket_key = ANY($${values.length}::text[])`);
+  }
+
   return clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
 }
 
-/** How many queued leads have this tier and this source - what the pills and the dropdown are built from. */
+/** How many queued leads have this tier, source and bucket - what the pills and the dropdowns are built from. */
 interface QueueGroup {
   tier: string | null;
   source: string | null;
+  bucket: string;
   n: number;
 }
 
 interface QueueDbRow {
-  /** On every row, the same: the whole queue, counted by tier and source. */
+  /** On every row, the same: the whole queue, counted by tier, source and bucket. */
   groups: QueueGroup[];
+  /** On every row, the same: every bucket, in the order they were made. */
+  all_buckets: QueueBucketName[];
   /** Null on the one row that comes back when the page is empty. */
   id: number | null;
   phone: string;
   first_name: string | null;
   last_name: string | null;
   source: string | null;
+  bucket_key: string;
+  bucket_name: string;
   received_at: Date | null;
   score: number;
   tier: string | null;
@@ -293,8 +321,9 @@ interface QueueDbRow {
  *
  * - `q` is the queue, built once (`MATERIALIZED`, so it is not folded back
  *   into each use of it).
- * - `grouped` counts it by tier and source - a handful of rows, from which
- *   both the tier pills and the source dropdown are read below.
+ * - `grouped` counts it by tier, source and bucket - a handful of rows, from
+ *   which the tier pills and the source and bucket dropdowns are read below -
+ *   and lists every bucket, for the bucket dropdown (B27).
  * - `page` takes the rows to show and only then looks up what each needs: its
  *   answers, its next callback, whether it is a missed call.
  *
@@ -303,6 +332,12 @@ interface QueueDbRow {
  *
  * Timed against 50,000 leads: docs/QUEUE.md, "How fast it is".
  */
+/** Every bucket's key, in the order they were made - what the bucket filter takes (B27). */
+export async function bucketKeys(): Promise<string[]> {
+  const { rows } = await pool.query<{ key: string }>(`SELECT key FROM buckets ORDER BY id`);
+  return rows.map((r) => r.key);
+}
+
 export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
   const limit = Math.min(MAX_LIMIT, Math.max(1, query.limit ?? DEFAULT_LIMIT));
 
@@ -314,6 +349,9 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
     `WITH q AS MATERIALIZED (
        SELECT l.id, l.phone, l.first_name, l.last_name,
               ${SOURCE_SQL} AS source,
+              -- Its newest conversation's bucket, by its flow (B27): looked up for
+              -- each queued lead, as the tier's place is, not joined in BASE.
+              (SELECT b.key FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE f.id = c.flow_id) AS bucket_key,
               ${RECEIVED_SQL} AS received_at,
               c.id AS conversation_id, c.score, c.tier,
               -- The tier's place, looked up for each queued lead. Not a join on
@@ -329,13 +367,15 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
        ${inQueue}
      ),
      grouped AS (
-       SELECT COALESCE(jsonb_agg(jsonb_build_object('tier', g.tier, 'source', g.source, 'n', g.n)), '[]'::jsonb) AS groups
-       FROM (SELECT q.tier, q.source, count(*)::int AS n FROM q GROUP BY q.tier, q.source) g
+       SELECT COALESCE(jsonb_agg(jsonb_build_object('tier', g.tier, 'source', g.source, 'bucket', g.bucket_key, 'n', g.n)), '[]'::jsonb) AS groups,
+              (SELECT jsonb_agg(jsonb_build_object('key', b.key, 'name', b.name) ORDER BY b.id) FROM buckets b) AS all_buckets
+       FROM (SELECT q.tier, q.source, q.bucket_key, count(*)::int AS n FROM q GROUP BY q.tier, q.source, q.bucket_key) g
      )
-     SELECT grouped.groups, page.*
+     SELECT grouped.groups, grouped.all_buckets, page.*
      FROM grouped
      LEFT JOIN LATERAL (
        SELECT l.id, l.phone, l.first_name, l.last_name, l.source, l.received_at,
+              l.bucket_key, (SELECT b.name FROM buckets b WHERE b.key = l.bucket_key) AS bucket_name,
               l.score, l.tier, l.tier_rank, l.status, l.end_outcome,
               -- What they answered, as saved, in the flow's order.
               (SELECT COALESCE(jsonb_agg(jsonb_build_object(
@@ -380,23 +420,28 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
   const groups: QueueGroup[] = rows[0]?.groups ?? [];
   const leads = rows.filter((r): r is QueueDbRow & { id: number } => r.id !== null);
 
-  // The two option lists are each counted without the filter they drive: the
-  // tier pills would zero each other out, and picking a source would leave
-  // that source alone in the dropdown with no way back.
+  // The option lists are each counted without the filter they drive: the
+  // tier pills would zero each other out, and picking a source or a bucket
+  // would leave it alone in its dropdown with no way back.
   const wantedSources = query.source?.length ? new Set(query.source) : null;
   const wantedTiers = query.tier?.length ? new Set(query.tier.map((t) => t.toUpperCase())) : null;
+  const wantedBuckets = query.bucket?.length ? new Set(query.bucket) : null;
+  const sourceKept = (g: QueueGroup) => !wantedSources || (g.source !== null && wantedSources.has(g.source));
+  const tierKept = (g: QueueGroup) => !wantedTiers || (g.tier !== null && wantedTiers.has(g.tier));
+  const bucketKept = (g: QueueGroup) => !wantedBuckets || wantedBuckets.has(g.bucket);
 
   const byTier: Record<string, number> = { all: 0 };
   const sources = new Set<string>();
+  const byBucket = new Map<string, number>();
   for (const group of groups) {
-    if (!wantedSources || (group.source !== null && wantedSources.has(group.source))) {
+    if (sourceKept(group) && bucketKept(group)) {
       if (group.tier) byTier[group.tier] = (byTier[group.tier] ?? 0) + group.n;
       byTier.all += group.n;
     }
-    if (group.source !== null && (!wantedTiers || (group.tier !== null && wantedTiers.has(group.tier)))) {
-      sources.add(group.source);
-    }
+    if (group.source !== null && tierKept(group) && bucketKept(group)) sources.add(group.source);
+    if (sourceKept(group) && tierKept(group)) byBucket.set(group.bucket, (byBucket.get(group.bucket) ?? 0) + group.n);
   }
+  const allBuckets: QueueBucketName[] = rows[0]?.all_buckets ?? [];
 
   // How many match everything asked for, which is what the limit truncated.
   // The tier counts already have every other filter applied, so the selected
@@ -412,6 +457,7 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
       firstName: r.first_name,
       lastName: r.last_name,
       source: r.source,
+      bucket: { key: r.bucket_key, name: r.bucket_name },
       receivedAt: r.received_at?.toISOString() ?? null,
       score: r.score,
       tier: r.tier,
@@ -438,6 +484,7 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
     })),
     counts: byTier,
     sources: [...sources].sort((a, b) => a.localeCompare(b)),
+    buckets: allBuckets.map((b) => ({ key: b.key, name: b.name, n: byBucket.get(b.key) ?? 0 })),
     total,
     limit,
   };

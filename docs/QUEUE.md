@@ -206,12 +206,13 @@ queue does not repeat them.
 
 ### Filters
 
-`GET /api/leads?tier=&source=&since=&q=&limit=`
+`GET /api/leads?tier=&source=&bucket=&since=&q=&limit=`
 
 | Parameter | Takes | Refused with |
 |---|---|---|
 | `tier` | `HOT`, `WARM`, `LOW`, comma-separated or given more than once, any case | 400 `invalid_tier` |
 | `source` | How EZ Texting received the contact (`API` for every production lead - `ADMIN-LEADS.md`, "Not done"), comma-separated or given more than once, each matched exactly | 400 `invalid_list` only for a value that is not text |
+| `bucket` | A bucket's key - `antibiotics` - comma-separated or given more than once, any case: the leads whose newest conversation is in it (B27) | 400 `invalid_bucket` for a key no bucket has - checked against the `buckets` table, since buckets are rows |
 | `since` | `1h`, `24h`, `7d`, `30d`, or `all` | 400 `invalid_since` |
 | `q` | Name, or phone in any punctuation | 400 `invalid_q` when given twice |
 | `limit` | Whole number above 0; clamped to 500, default 100 | 400 `invalid_limit` |
@@ -232,7 +233,8 @@ character, not a wildcard.
 ```jsonc
 {
   "leads": [ { "id": 7, "phone": "+1…", "firstName": "…", "lastName": "…",
-               "source": "CORE-G-27", "receivedAt": "…", "score": 90,
+               "source": "CORE-G-27", "bucket": { "key": "antibiotics", "name": "Antibiotics" },
+               "receivedAt": "…", "score": 90,
                "tier": "HOT",
                "answers": [ { "key": "q1", "heading": "Requested info", "label": "Yes" },
                             { "key": "q2", "heading": "Used telemedicine", "label": "No" },
@@ -240,6 +242,7 @@ character, not a wildcard.
                "conversationStatus": "completed", "tag": null } ],
   "counts":  { "all": 12, "HOT": 4, "WARM": 5, "LOW": 3 },
   "sources": ["CORE-G-27", "CORE-G-31"],
+  "buckets": [ { "key": "antibiotics", "name": "Antibiotics", "n": 12 } ],
   "total":   12,
   "limit":   100
 }
@@ -250,7 +253,12 @@ is also the tier filter, so it is counted **without** the tier filter -
 otherwise picking HOT would zero the other two and the agent would lose sight
 of what is waiting. `sources` is the dropdown and is counted without the source
 filter, for the same reason: picking one source would otherwise leave it alone
-in the list with no way back. Every other filter applies to both.
+in the list with no way back. `buckets` is every bucket, in the order they were
+made, each with how many queued leads are in it - counted without the bucket
+filter, likewise (B27). Every other filter applies to each.
+
+`bucket` on a row is the bucket of the lead's newest conversation - its flow's
+(`flows.bucket_id`): a person back for a new bucket is in the new one.
 
 `total` is how many matched everything asked for, so the screen can say when the
 limit cut the list short. It costs no extra query: the tier counts already carry
@@ -313,10 +321,14 @@ table's head a light grey band:
   updated just now" (`LiveStatus`).
 - **The filters:** the tier switcher - All, Hot, Warm, Low, each with its count - one
   choice at a time (the API takes several, should a screen ever want them); a search
-  box for name or phone; a Source select, one source at a time; a time window - Last
-  hour, Last 24 hours, Last 7 days, All time.
-- **Columns:** Tier, Lead (the phone under the name), Answers, Score (right-aligned),
-  Waiting (right-aligned), Source, Status, and the action. An empty cell is a hyphen.
+  box for name or phone; a Source select, one source at a time; with more than one
+  bucket, a Bucket select - All buckets, then each with its count, "Weight loss (3)"
+  (B27); a time window - Last hour, Last 24 hours, Last 7 days, All time.
+- **Columns:** Tier, Lead (the phone under the name), Bucket - with more than one
+  bucket only - Answers, Score (right-aligned), Waiting (right-aligned), Source,
+  Status, and the action. An empty cell is a hyphen.
+- **With one bucket the screen names none** (`showBuckets`): every row would say the
+  same, so neither the column nor the select is there - the queue as it was.
 - **Tier** is signal bars and the word (`TierSignal`).
 - **Answers** is one cell, "Yes · No · Talk to an agent", each question's heading on
   hover (`answersTitle`) and written out for a screen reader.
@@ -370,7 +382,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 |---|---|
 | `backend/src/api/leads.ts` | `GET /api/leads`: parses the filters, calls `listQueue`. Also claim and release |
 | `backend/src/api/filters.ts` | `parseList`, `parseSearch`, `parseSince` - shared with Admin > Leads and the DNC list |
-| `backend/src/db/queue.ts` | `INCLUDED`, the order (`queueOrder`), `listQueue` - the page, the counts and the sources in one statement |
+| `backend/src/db/queue.ts` | `INCLUDED`, the order (`queueOrder`), `listQueue` - the page, the counts, the sources and the buckets in one statement; `bucketKeys`, what the bucket filter takes |
 | `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
 | `backend/src/db/arrivals.ts` | `MAKES_NEW`, the arrivals that make a person new |
 | `backend/src/core/queue-tags.ts` | `queueTag`: which tag wins, pure |
@@ -382,17 +394,18 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | What | Where |
 |---|---|
 | Which tag wins | `core/queue-tags.test.ts` |
-| The route: filters, refusals, the response | `api/__tests__/queue.test.ts` |
+| The route: filters, refusals, the response; the bucket filter checked against the buckets there are, `invalid_bucket`, not read when none is asked (B27) | `api/__tests__/queue.test.ts` |
 | The SQL against a real database - inclusion, exclusion, order, every tag, each filter, the counts; a partway lead kept out, and kept in when held, booked, or taken over and replied to; call attempts showing no tag | `scripts/queue-live-check.ts` |
 | The order: a HOT 85 from two minutes ago above a HOT 90 from five days ago; across the whole queue every HOT above every WARM and every WARM above every LOW, newest first inside each; a lead with no tier after LOW, though newest; a missed "yes" and a due call back still first; two identical rows the higher id first | `scripts/queue-live-check.ts`, "order: tier first, then newest (B01)" |
 | A missed "yes", through the real writes (`startAutomatedCall`, `missTransfer`, `startCall`, `setDisposition`): first, before every HOT lead, the longest waiting on top; Wants a call with no score; flagged on the card; in the total under no tier; a robot call ending any other way puts nobody in; the link text, the automated text and an agent's refused text do not clear it; picked up it reads Working and stays first; an agent's call, text or outcome clears it | `scripts/queue-live-check.ts` |
 | Seri's call backs, booked as `/auto/ai-after` books them (`keepCallResult`) and taken by `claimLead`: not due, not in; due, first, no score, tagged nobody's and due; overdue, beside a missed "yes" in promise order; picked up, the agent's, recorded once; put back, still on top and named; a second pick-up leaves it with the first; an outcome finishes it | `scripts/queue-live-check.ts` |
 | A deactivated agent's call back | `scripts/queue-live-check.ts`, "a deactivated agent's call back (D2)" |
 | "Received" and "Source": someone back for a new arrival counts and sorts as new; a mid-flow re-delivery does not; a lead with no arrival reads when its row was made, not the old column; the source filter, the dropdown and the window by them | `scripts/queue-live-check.ts`, "\"Received\" and \"Source\" from the newest arrival (B11)" |
+| The Bucket column and filter: with one bucket, every row antibiotics'; a lead's bucket its newest conversation's - a person back for weight loss in weight loss; every bucket listed and counted; the filter keeping that bucket alone, the pills, total and sources following it, the bucket counts ignoring it and following the others (B27) | `scripts/queue-live-check.ts`, "the Bucket column and filter (B27)" |
 | The rule for each kind of history - one arrival, back, held, mid-flow, a wrong number, blocked only, blocked then back, back then blocked, none, two at one moment; the three forms agree for every lead and at every window's edge; each reads its index | `scripts/received-live-check.ts` |
 | The missed call: in with no score, reopening a closed lead, its tag, what settles it | `scripts/calls-live-check.ts` |
 | A read lead leaves the queue; a completed one stays | `scripts/read-flag-live-check.ts` |
-| The order line, and the Answers cell's tooltip - each question named on hover, nothing when nothing is answered | `pages/QueuePage.test.ts` |
+| The order line, and the Answers cell's tooltip - each question named on hover, nothing when nothing is answered; with one bucket no Bucket column or select, with two the column after Lead and a select of every bucket with its count, and a choice asking for that bucket (B27) | `pages/QueuePage.test.tsx` |
 | A tag's words and its own icon, no dot drawn; a callback's time - one of Seri's with no name yet, bold once due; the tier bars | `components/QueueStatus.test.tsx` |
 | Speed with 50,000 leads | `npm run speed` - `backend/scripts/speed-check.ts` |
 
@@ -432,6 +445,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-11-30 · A Bucket column and filter, the bucket of each lead's newest conversation, shown only with more than one bucket; `buckets` in the response, each counted without its own filter; `bucket` in the query, refused when no bucket has the key. Timed at 50,000 leads, dev and the branch on the same database, two rounds: as it opens 90.9 and 89.0 ms before, 89.4 and 90.2 after; one tier 92.1 and 91.2, 90.2 and 88.5; a name search 9.9 and 10.2, 11.8 and 10.0; one bucket, new, 89 to 98 · `BUCKETS.md`, one queue with a Bucket column · B27
 - 2026-11-30 · A Closed counts only for the conversation it closed: a person back for a new bucket is in the queue by the new one's rules. Compared with the newest conversation the queue already joins, so it reads as fast as before - 83.2 ms and 83.1 at 50,000 leads, dev and the branch on the same database · B19
 - 2026-11-29 · "Received" is no longer the opener retry's 24 hours or the resend's window: those count from the conversation's own arrival (`POLLER.md`) · B14
 - 2026-11-28 · "Received" and "Source" from the newest arrival that made the person new, not `ezt_added_at` and `leads.source` - "When a lead was received". The window reads the arrivals since its start, and two indexes (029). Timed at 50,000 leads, the code before and after, two rounds each on the same laptop: as it opens 79.2 and 83.5 ms before, 83.3 and 86.7 after; one tier 81.5 and 81.7, 84.3 and 84.4; a name search 10.0 and 10.6, 9.7 and 10.4; the last 7 days 12.9 and 14.7, 8.8 and 7.0. With "Received" worked out for every lead, the last 7 days had taken 31 ms · Jeel, decision 3 · B11
