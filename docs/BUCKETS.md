@@ -288,7 +288,7 @@ arrivals, not from those columns; `group_id` and `group_name` are the bucket's g
 | `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, dropped (032, B18). Only antibiotics has a script; a new bucket has none. The voicemail, link and stop lines leave it for `buckets` (B50) |
 | `conversations` | No new column: the bucket is its flow's, so the two cannot disagree. `flow_id` is required - built by B07 |
 | `calls` | `conversation_id` on an automated call, required, the lead's own (030, B15). One per conversation (`calls_one_automated_per_conversation`, 030), keeping its `not_placed` exception; one per lead dropped (031, B17) |
-| `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. The route requires the reason from B19 |
+| `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. A Closed counts for that conversation only (B19). The route requires the reason from B52, the deploy after |
 | `settings` | `message_missed_call` and `ai_agent` move into `buckets`. The robot's hours stay one setting for all, unless the client answers otherwise |
 
 The antibiotics bucket is made by 026 (B07); each column above is filled in for it
@@ -460,6 +460,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-30 · A Closed counts only for the conversation it closed, and Admin > Leads' Working only for work since the newest conversation began - a person back for a new bucket reads as a new lead there (decisions 4 and 5). Built differently: no migration filling in the outcomes the old code saves without a conversation during the deploy - they are read by when they were saved - and the reason required split off to B52, so Phase 8's one deploy needs neither a second migration nor a refused Closed · B19
 - 2026-11-30 · Each robot call speaks its own bucket's script: every webhook, the link, a transfer from Seri and her stop line read it through the call's conversation, and a bucket with no script is never called (`no_script`). Migration 032 drops one active script in all · B18
 - 2026-11-30 · The robot calls a person once for each conversation, by that conversation's rules - worked, a reply, its call and three `not_placed`, its 30 days - so a new bucket gets its own call (decision 4); migration 031 drops one call per lead. Built beyond the ticket: the look reads the open conversations, not every lead, 1 ms at 50,000 leads from 5 (`AUTO-CALLS.md`, "When a lead is called") · B17
 - 2026-11-29 · What a robot call did is read against its own conversation (`STATE-MACHINE.md` rule 2d; `ADMIN-LEADS.md`, the Call column; `TIMELINE.md`): the first bucket's call never stops or shows as the second's. A lead ringing us, a stop said on a call and a missed "yes" stay the person's. Built differently: a robot call names its bucket on the timeline only once the person has been in more than one, as the markers do (B12) · B16

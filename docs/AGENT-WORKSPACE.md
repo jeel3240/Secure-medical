@@ -244,7 +244,8 @@ and **DNC**, then the callback and the note.
   new bucket") and how Admin counts sales.
   - The route: an unknown reason, or any reason with DNC, is 400 `invalid_reason`. A
     Closed with no reason is still accepted, saved with none: a browser still on the
-    page from before sends none until it reloads. B19 makes it required.
+    page from before sends none until it reloads. B52 makes it required, in the
+    deploy after the one that brings the reason.
   - The database refuses a reason on anything but Closed
     (`dispositions_reason_only_closed`) and any other word
     (`dispositions_reason_known`).
@@ -261,8 +262,9 @@ and **DNC**, then the callback and the note.
   outcome before it - the newest conversation started at or before the outcome. The
   old code, still running between `migrate` and `up` on 025's deploy (`DEPLOY.md`,
   "Deploying"), saves an outcome without it, so a few rows from those seconds can be
-  null. Nothing reads it yet: B19 makes Closed apply to that conversation, and fills
-  those rows in by 025's rule before it reads them.
+  null. A Closed counts only while that conversation is the lead's newest (B19,
+  `ADMIN-LEADS.md`, "Closed"); a row with none is read as 025 would have filled it
+  in - the newest conversation begun at or before it.
 - **Append-only, like notes.** Nothing updates or deletes a disposition. The
   timeline shows the sequence: a lead closed, reopened by a callback and closed
   again is a different story from one closed once.
@@ -577,8 +579,8 @@ action recorded.
   (`EZTEXTING-API.md`).
 - **"Seen before"** needs repeat-lead handling, not built (`STATE-MACHINE.md`, "A
   number that comes back").
-- **The reason is not yet required** - a Closed with none is accepted for one release
-  (B19); and Closed still closes the whole lead, not the conversation it names (B19).
+- **The reason is not yet required** - a Closed with none is accepted until the
+  deploy after the one that brings it (B52).
 - **Nothing releases a lead by itself** (rule 2) - a superadmin's Release is the way
   out.
 
@@ -603,6 +605,7 @@ action recorded.
 
 ## History
 
+- 2026-11-30 · A Closed applies to the conversation it names (B19); the reason becomes required in B52, after Phase 8's one deploy, not in B19
 - 2026-11-28 · The card's age and source are the newest arrival that made the person new, not `ezt_added_at` and `leads.source` (`QUEUE.md`, "When a lead was received") · Jeel, decision 3 · B11
 - 2026-11-28 · An outcome's words: the lead's screens are `outcomeLabel`'s, the timeline's and Overview's feed linked to their owners rather than written here; `conversation_id` can be null on an outcome the old code saved during 025's deploy, which B19 fills in · review of B01-B06
 - 2026-11-28 · Closed asks why - Sold, Not interested or Wrong number - in a popup, saved in `dispositions.reason`, and each outcome names the conversation it closed (`conversation_id`, filled in for the old ones by migration 025); shown as "Closed · Sold" on every screen. Until then Closed stood for all three, and the note was the only place that said which · Jeel · B04

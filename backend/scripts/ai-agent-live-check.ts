@@ -25,7 +25,7 @@ import { switchAiAgent } from '../src/ai/settings';
 import { actOnVerdict, keepCallResult, transferContext } from '../src/db/auto-calls';
 import { recordAnsweredBy } from '../src/db/calls';
 import { getLeadDetail } from '../src/db/lead-detail';
-import { WORKED_SQL } from '../src/db/lead-state';
+import { workedSinceSql } from '../src/db/lead-state';
 import { getTimeline } from '../src/db/timeline';
 import { pool } from '../src/db/pool';
 
@@ -498,7 +498,7 @@ async function main(): Promise<void> {
     const booking = async (leadId: number) =>
       (await pool.query(`SELECT agent_id, reason, note, scheduled_at, booked_by_call_id FROM callbacks WHERE lead_id = $1`, [leadId])).rows;
     const worked = async (leadId: number) =>
-      (await pool.query(`SELECT ${WORKED_SQL} AS worked FROM leads l WHERE l.id = $1`, [leadId])).rows[0].worked;
+      (await pool.query(`SELECT ${workedSinceSql(null)} AS worked FROM leads l WHERE l.id = $1`, [leadId])).rows[0].worked;
 
     const open = await makeLead();
     const openCall = await makeCall(open, 'automated');

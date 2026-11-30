@@ -87,7 +87,7 @@ const MAX_LIMIT = 500;
  */
 const BASE = `
   FROM leads l
-  JOIN ${newestConversation('c.id, c.status, c.step, c.score, c.tier, c.end_outcome')}
+  JOIN ${newestConversation('c.id, c.status, c.step, c.score, c.tier, c.end_outcome, c.created_at')}
   LEFT JOIN users u ON u.id = l.assigned_to AND u.is_active
 `;
 

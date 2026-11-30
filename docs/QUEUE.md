@@ -57,6 +57,8 @@ starts at the first reply, so a score is the mark of a responder:
 definition - `ADMIN-LEADS.md`, "Closed", has what closes a lead and what
 reopens it. So a closed lead is in the queue only for one of the five reasons
 that stand on their own, or because a callback booked after closing reopened it.
+A Closed is the conversation's it closed (B19): a person back for a new bucket is
+in the queue by the new conversation's rules, as a new lead.
 
 A lead partway through the questions is on Admin > Leads, under Answering, and
 nowhere an agent works from - unless an agent holds it, a callback is booked, it
@@ -430,6 +432,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-11-30 · A Closed counts only for the conversation it closed: a person back for a new bucket is in the queue by the new one's rules. Compared with the newest conversation the queue already joins, so it reads as fast as before - 83.2 ms and 83.1 at 50,000 leads, dev and the branch on the same database · B19
 - 2026-11-29 · "Received" is no longer the opener retry's 24 hours or the resend's window: those count from the conversation's own arrival (`POLLER.md`) · B14
 - 2026-11-28 · "Received" and "Source" from the newest arrival that made the person new, not `ezt_added_at` and `leads.source` - "When a lead was received". The window reads the arrivals since its start, and two indexes (029). Timed at 50,000 leads, the code before and after, two rounds each on the same laptop: as it opens 79.2 and 83.5 ms before, 83.3 and 86.7 after; one tier 81.5 and 81.7, 84.3 and 84.4; a name search 10.0 and 10.6, 9.7 and 10.4; the last 7 days 12.9 and 14.7, 8.8 and 7.0. With "Received" worked out for every lead, the last 7 days had taken 31 ms · Jeel, decision 3 · B11
 - 2026-11-28 · Tier first, then newest, after the promised calls: score left the order, `tier_rank` from `tiers.sort_order` took its place, the two ORDER BYs became one `queueOrder`, and the page's line reads "Hot, Warm and Low, newest first". Timed at 50,000 leads on the same laptop: the queue as it opens 83.6 ms before, 82.4 ms after; one tier 87.2 and 82.3; a name search 10.8 and 10.0; the last 7 days 14.5 and 13.0. A first version joined `tiers` in `BASE` and took the queue as it opens to 293 ms, as the join changed the plan for the whole statement; the rank is looked up for each queued lead instead · Jeel · B01

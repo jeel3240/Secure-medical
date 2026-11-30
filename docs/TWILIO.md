@@ -360,7 +360,7 @@ recording and text. Every column, its meaning and its constraints are in
   (`talkSeconds`), and kept for a voicemail.
 - **A call an agent placed or answered makes its lead Working** on Admin >
   Leads (`ADMIN-LEADS.md`) and counts as the agent's latest activity on
-  Overview (`ADMIN.md`) - `WORKED_SQL`, `db/lead-state.ts`. An automated call
+  Overview (`ADMIN.md`) - `workedSinceSql`, `db/lead-state.ts`. An automated call
   nobody took does neither: no person was on it.
 
 ### What is kept as proof
@@ -448,6 +448,7 @@ in `LOGGING.md`.
 
 ## History
 
+- 2026-11-30 · `WORKED_SQL` renamed: the traces are `workedSinceSql`'s · B19
 - 2026-11-27 · Rewritten to the area template: a lead calling us moved to `INCOMING-CALLS.md`; the account, settings, `twilio:configure`, local testing and deploying moved to `TWILIO-SETUP.md`; the browser's name given with its prefix (`identityFor`); the notice's own words, Twilio's prices and the legal reason for the notice taken out - they are the client's to state, and the words stay in `core/calls.ts` · the docs standard · D38, D39
 - 2026-11-23 · The lead's call refreshes the page once, and once more, never twice over · a failed call followed by Twilio's `disconnect` ended it again - two refreshes and two more; `useLeadCall` had no test and got them · review Q7
 - 2026-11-22 · Calls whose end never came: every call still open 15 minutes after it started is asked of Twilio every 5 minutes and ended from its record. Before, a lost report left the call open for good, and an agent's stale call was listed as not closed under "Not built" · review H4 (`REVIEW-2026-11-22.md`)

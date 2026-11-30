@@ -8,7 +8,7 @@ import {
   newestConversation,
   RECEIVED_JOIN,
   receivedSinceSql,
-  WORKED_SQL,
+  WORKED_IN_NEWEST_CONVERSATION_SQL,
 } from './lead-state';
 import { leadSearchSql, pollIntervalSeconds } from './sql';
 import { LAST_READ_AT_SQL } from './poll-state';
@@ -110,7 +110,7 @@ export interface AdminLeadPage {
  */
 const BASE = `
   FROM leads l
-  LEFT JOIN ${newestConversation('c.id, c.status, c.step, c.score, c.tier, c.end_outcome, c.flow_id, c.current_question_id')}
+  LEFT JOIN ${newestConversation('c.id, c.status, c.step, c.score, c.tier, c.end_outcome, c.flow_id, c.current_question_id, c.created_at')}
   LEFT JOIN dnc_list d ON d.phone = l.phone AND d.released_at IS NULL
 `;
 
@@ -120,10 +120,12 @@ const BASE = `
  *
  * 1. opted_out - a blocked number overrides everything.
  * 2. closed - an agent pressed Closed.
- * 3. working - an agent has done something with it. This outranks every SMS
- *    status: once a person is on a lead, what the conversation says matters
- *    less than that someone is handling it - a needs-review or expired lead an
- *    agent is working reads Working.
+ * 3. working - an agent has done something with it since its newest
+ *    conversation began (B19): a person back for a new bucket reads by that
+ *    bucket's conversation, as a new lead. This outranks every SMS status: once
+ *    a person is on a lead, what the conversation says matters less than that
+ *    someone is handling it - a needs-review or expired lead an agent is
+ *    working reads Working. A lead with no conversation: worked ever.
  * 4. the conversation: needs_review, offers (asked for offers only, so not
  *    Ready for an agent), ready, expired, then an open one
  *    split on whether any question has been answered.
@@ -134,7 +136,7 @@ const STATUS_SQL = `
   CASE
     WHEN d.id IS NOT NULL OR c.status = 'suppressed' THEN 'opted_out'
     WHEN ${CLOSED_SQL} THEN 'closed'
-    WHEN ${WORKED_SQL} THEN 'working'
+    WHEN ${WORKED_IN_NEWEST_CONVERSATION_SQL} THEN 'working'
     WHEN c.status = 'review' THEN 'needs_review'
     WHEN c.status = 'completed' AND c.end_outcome = 'offers' THEN 'offers'
     WHEN c.status = 'completed' AND c.end_outcome = 'declined' THEN 'declined'

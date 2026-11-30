@@ -90,7 +90,7 @@ below, is a suggested path through it.
 | B16 | [Readers per conversation](B16-readers-per-conversation.md) | B15 | S | Done 2026-11-29 - rule 2d, the Call column and the timeline per conversation |
 | B17 | [The dialler per conversation](B17-dialler-per-conversation.md) | B15 | M | Done 2026-11-30 - each conversation gets its own robot call; 031 drops one per lead |
 | B18 | [The script per call](B18-script-per-call.md) | B08, B15 | M | Done 2026-11-30 - each robot call speaks its own bucket's script; 032 drops one active in all |
-| B19 | [Closed and "worked" per conversation](B19-closed-and-worked-per-conversation.md) | B04 | S | To do |
+| B19 | [Closed and "worked" per conversation](B19-closed-and-worked-per-conversation.md) | B04 | S | Done 2026-11-30 - a Closed counts for its conversation, Working since the newest began; the reason required split off to B52 |
 | | **D. Several buckets in intake - waits on the client's OK for two groups** | | | |
 | B20 | [EZ Texting: groups and moving a contact](B20-ezt-client-groups-and-moves.md) | - | S | Waits on the client |
 | B21 | [Bucket groups](B21-bucket-groups.md) | B07, B20 | M | Waits on the client |
@@ -111,6 +111,7 @@ below, is a suggested path through it.
 | B34 | [Calls per bucket](B34-calls-per-bucket.md) | B17 | M | To do |
 | B50 | [The call lines per bucket](B50-call-lines-per-bucket.md) | B07, B18 | M | To do |
 | B51 | [Seri failing on a bucket with no script](B51-seri-fallback-with-no-script.md) | B15, B18, B35 | S | Waits on A22 (via B35) |
+| B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Waits on the Phase 8 deploy (B46) - split from B19, 2026-11-30 |
 | | **G. Seri per bucket** | | | |
 | B35 | [Seri's switch per bucket](B35-seri-switch-per-bucket.md) | B15, A22 | M | Waits on A22 |
 | B36 | [Knowledge packs](B36-knowledge-packs.md) | B07 | M | To do |
@@ -149,7 +150,7 @@ The suggested path, each group's tickets in number order:
 3. E's B27, F (B33, B34, B50), G (B36-B40, B42) - in any order once their dependencies are in.
 4. B35, B41 and B51 once A22 is done.
 5. D (B20-B26) once the client says yes to two groups; B28 and B29 with it.
-6. B13 in the deploy after B11, B14, B15 and B23 are live.
+6. B13 and B52 in the deploy after B11, B14, B15, B23 and B04 are live - Phase 8 ships in one deploy at the end (Jeel, 2026-11-30), so after B46.
 7. H (B43-B46), then the second bucket (B47-B49) when its content arrives.
 
 ## Waiting on

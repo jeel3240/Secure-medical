@@ -179,7 +179,7 @@ bucket's gets its own call (`AUTO-CALLS.md`, "When a lead is called").
 | `value` | `closed` or `dnc`, the two the route accepts (`core/dispositions.ts`, `DISPOSITIONS`). Older rows may hold a retired value - `sold`, `interested`, `callback_set`, `no_answer`, `voicemail`, `not_interested`, `wrong_number` (`RETIRED_DISPOSITIONS`); they are kept, and still named on screen | not null; no check | 001 |
 | `created_at` | | not null, default now() | 001 |
 | `reason` | Why it was closed: `sold`, `not_interested` or `wrong_number` (`CLOSE_REASONS`). Null on DNC, on every row from before 025, and on a Closed saved without one while the route still accepts that (`AGENT-WORKSPACE.md`, "Dispositions"). New values, apart from the retired `value`s of the same names | `dispositions_reason_known`: one of the three; `dispositions_reason_only_closed`: null unless `value = 'closed'` | 025 |
-| `conversation_id` | The conversation it was saved against: the lead's newest. Filled in by 025 for every older row with the newest started at or before it; 025 stops if an outcome on a lead that has a conversation gets none. Null for a lead with none - and on an outcome the old code saved while 025's deploy ran, between `migrate` and `up` (`AGENT-WORKSPACE.md`, "Dispositions") | references `conversations` (`dispositions_conversation_fk`) | 025 |
+| `conversation_id` | The conversation it was saved against: the lead's newest. A Closed counts only while it is still the newest (`CLOSED_SQL`, B19). Filled in by 025 for every older row with the newest started at or before it; 025 stops if an outcome on a lead that has a conversation gets none. Null for a lead with none - and on an outcome the old code saved while 025's deploy ran, between `migrate` and `up` (`AGENT-WORKSPACE.md`, "Dispositions"); such a row is read by 025's rule, never filled in | references `conversations` (`dispositions_conversation_fk`) | 025 |
 
 Index: `idx_dispositions_lead_id` (001).
 
@@ -639,6 +639,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-30 · `dispositions.conversation_id` read by `CLOSED_SQL`: a Closed counts for its conversation; a null one by 025's rule, no migration · B19
 - 2026-11-30 · Migration 032: `call_scripts_one_active` (015), at most one active script in all, dropped - one per bucket (026) is the rule, as each call reads its own bucket's · B18
 - 2026-11-30 · Migration 031: `calls_one_automated_per_lead` (014) dropped - one robot call per conversation (030) is the rule. It was unique on `lead_id` where `direction = 'automated'` and `script_result` is not `not_placed` · a person back for a new bucket counts as a new lead, with its own call · B17
 - 2026-11-29 · Migration 030: `calls.conversation_id`, filled in for every automated call, required on one, the lead's own; one automated call per conversation beside one per lead; the bridge for the code still running while it deploys · a call knew only its lead, and B16-B18 need its conversation · B15

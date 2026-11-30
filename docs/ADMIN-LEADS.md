@@ -77,8 +77,18 @@ The lead is closed while its newest disposition is `closed` - or `sold`,
 list still reads Closed - and nothing has reopened it. `dnc` is not a closing
 outcome: it blocks the number, which is Opted out.
 
-**Four things reopen a closed lead** - `CLOSED_SQL`, `db/lead-state.ts`, the one
-definition the queue, this page and the lead card share:
+**A Closed is the conversation's it was saved against** (B19; `BUCKETS.md`,
+decisions 4 and 5). It counts only while that conversation is still the lead's
+newest: a person back for a new bucket is a new lead there, and reads by the new
+conversation - Awaiting reply, Answering, Ready - not Closed. A new bucket starts
+only after Sold, Not interested or no reason (B22); a wrong number starts none, so
+it stays closed. An outcome saved without its conversation - on a lead with none,
+or by the old code in the minutes of the deploy that brings 025 - is read as the
+newest conversation begun at or before it, 025's own rule, so no row needs filling
+in afterwards.
+
+**Four more things reopen a closed lead** - `CLOSED_SQL`, `db/lead-state.ts`, the
+one definition the queue, this page and the lead card share:
 
 | What | The lead | Closed again when |
 |---|---|---|
@@ -92,10 +102,12 @@ up does not allow one in the same Save (`AGENT-WORKSPACE.md`, "Closing a lead").
 
 ### Working
 
-**It starts at the first trace an agent leaves** (`WORKED_SQL`) - usually picking
-the lead - and lasts until an agent closes it, across every call, voicemail and
-callback in between. Those details are the timeline's, not the status's. A trace
-is any of:
+**It starts at the first trace an agent leaves** in the lead's newest conversation
+(`WORKED_IN_NEWEST_CONVERSATION_SQL`, B19) - usually picking the lead - and lasts
+until an agent closes it, across every call, voicemail and callback in between.
+Those details are the timeline's, not the status's. Work from an earlier
+conversation does not count: a person back for a new bucket reads by the new one,
+as a new lead. A lead with no conversation counts any trace. A trace is any of:
 
 - an active agent holding the lead;
 - a note, a disposition, or an SMS of their own (`sent_by` set);
@@ -261,8 +273,8 @@ the page hangs off it, so an empty page still returns the counts.
 A lead's status is worked out, not stored, so the page's cost grows with every
 lead ever received - as the queue's does (`QUEUE.md`, "How fast it is", where the
 index and the `jit` setting are). With 50,000 leads (`npm run speed`) the first
-page reads in about 92 ms, one status tab about 95 ms and a late page about
-100 ms; filtering on one call result about 17 ms, and Not called about 100.
+page reads in about 92 ms, one status tab about 91 ms and a late page about
+96 ms; filtering on one call result about 17 ms, and Not called about 100.
 History has each measurement. What keeps it there, besides the queue's fixes:
 
 - one statement - the counts and the page from one pass over the leads, so a
@@ -273,6 +285,20 @@ History has each measurement. What keeps it there, besides the queue's fixes:
 - every lead's "Received" in one pass over the arrivals, in their index's order
   (`RECEIVED_JOIN`, `bucket_arrivals_received_idx`): 11 ms at 50,000 leads, against
   21 for a look-up each;
+- **Closed is compared with the newest conversation already joined**, not looked
+  up again (B19);
+- **Working is worked ever when that is the same thing** (B19): a conversation begun
+  no later than its lead's row - every lead's one conversation, written with it -
+  precedes everything anyone did to the lead, so each kind of trace is looked
+  through once for every lead; only a person whose newest conversation began
+  after their row is looked up from when it began.
+
+**What Closed and Working per conversation cost** (B19). Looked up for every lead -
+Closed's conversation, and each trace's time - they took the first page from 92 ms
+to 140 and the queue from 83 to 99. Comparing Closed with the joined conversation
+brought the queue back; checking each trace against its lead's conversations, once,
+brought the first page to 103 but a name search from 11 to 28; worked ever for a
+lead whose conversation began with its row brought every reading to within 3%.
 - "has this lead answered anything?" is one look-up for that conversation, not a
   read of every answer ever given;
 - **a call result is found from the calls, not from each lead** (`callFilterSql`,
@@ -370,11 +396,11 @@ list"); the queue and My Callbacks keep theirs in memory and start over.
       answered - `answering`, else `awaiting_reply`.
 2. **Nothing is stored.** The status, the Step and the Call column are worked
    out on every request.
-3. **Closed and Worked are defined once**, `CLOSED_SQL` and `WORKED_SQL` in
-   `db/lead-state.ts`, and the queue uses the same definitions - so a lead Closed
-   here is never in the queue for a scored reason, and the two screens cannot
-   disagree. `WORKED_SQL` is `workedSinceSql` counted from ever; the robot counts
-   the same traces from when the conversation began (`AUTO-CALLS.md`, "When a lead
+3. **Closed and Worked are defined once**, `CLOSED_SQL` and
+   `WORKED_IN_NEWEST_CONVERSATION_SQL` in `db/lead-state.ts`, and the queue uses the
+   same Closed - so a lead Closed here is never in the queue for a scored reason,
+   and the two screens cannot disagree. The traces are `workedSinceSql`'s, which the
+   robot counts from when the conversation began too (`AUTO-CALLS.md`, "When a lead
    is called").
 4. **A lead someone holds is never closed.** `CLOSED_SQL` excludes a lead with an
    active holder; saving an outcome releases it, and it reads Closed again.
@@ -396,7 +422,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 |---|---|
 | `backend/src/api/admin/leads.ts` | `GET /api/admin/leads`, superadmin only: `parseStatus`, `parseCall`, and the shared parsers; adds `sources` and `poll` |
 | `backend/src/db/leads.ts` | `STATUS_SQL`, `robotCallSql`, `CALL_COLUMN_CALLS`, `CALL_WORD`, `callFilterSql`, `listAdminLeads`, `stepLabel`, `listLeadSources`, `lastPollAt` |
-| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `WORKED_SQL` (`workedSinceSql`), `MISSED_CALL_SQL`, `isNewestConversationSql` - shared with the queue and the lead card; "Received" - `RECEIVED_JOIN` with `JOINED_RECEIVED_SQL` and `JOINED_SOURCE_SQL`, and `receivedSinceSql` (`QUEUE.md`, "When a lead was received") |
+| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `WORKED_IN_NEWEST_CONVERSATION_SQL` (`workedSinceSql`'s traces), `MISSED_CALL_SQL`, `isNewestConversationSql` - shared with the queue and the lead card; "Received" - `RECEIVED_JOIN` with `JOINED_RECEIVED_SQL` and `JOINED_SOURCE_SQL`, and `receivedSinceSql` (`QUEUE.md`, "When a lead was received") |
 | `backend/src/core/questions.ts` | `questionShort`: "Q2", "Q1-a" |
 | `frontend/src/pages/admin/LeadsPage.tsx` | The page |
 | `frontend/src/lib/leads-view.ts` | The view in the address: `readLeadsView`, `writeLeadsView` |
@@ -407,7 +433,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 | What | Where |
 |---|---|
-| Every SMS status, each kind of agent trace on its own, Closed and a lead closed under a retired value, reopening by a later callback or a text, the tab counts; the Call column - each result, two tracks at once, a "yes" taken reading Working, Calling now and No result by the call's age, a lead never called and an agent's own call reading nothing, the filter alone, with a tab and with the counts, and Not called; a call back Seri booked - Callback booked, not Working, and its filter; the newest conversation's call - a second conversation not called yet reading Not called and under its filter, not the first's voicemail; one called in its newest, its result (B16); one called in both, the second call's result and under its filter, under neither Not called nor the first's (B17); each row of the Step table; "Synced" - the last-read row, and the checkpoint's time without it | `scripts/admin-leads-live-check.ts` |
+| Every SMS status, each kind of agent trace on its own, Closed and a lead closed under a retired value, reopening by a later callback or a text, the tab counts; the Call column - each result, two tracks at once, a "yes" taken reading Working, Calling now and No result by the call's age, a lead never called and an agent's own call reading nothing, the filter alone, with a tab and with the counts, and Not called; a call back Seri booked - Callback booked, not Working, and its filter; the newest conversation's call - a second conversation not called yet reading Not called and under its filter, not the first's voicemail; one called in its newest, its result (B16); one called in both, the second call's result and under its filter, under neither Not called nor the first's (B17); closed, then back for a new conversation - Awaiting reply, off the Closed tab, Working once worked in it, Closed once closed in it; the old code's outcome with no conversation, closed until a conversation begins after it; a lead with no conversation closed, and worked (B19); each row of the Step table; "Synced" - the last-read row, and the checkpoint's time without it | `scripts/admin-leads-live-check.ts` |
 | "Received" and "Source": someone back for a new arrival listed as new, with its new source; a mid-flow re-delivery not; no arrival, when its row was made; blocked when it arrived, that arrival's; the list newest first; the source filter and the dropdown by the newest arrival, nothing left over from an older one or a re-delivery; the window, and the tab counts under it | `scripts/admin-leads-live-check.ts`, "\"Received\" and \"Source\" from the newest arrival (B11)" |
 | A missed call reopening a closed lead, and an outcome settling it | `scripts/calls-live-check.ts` |
 | A lead someone holds is never closed | `scripts/dispositions-live-check.ts` |
@@ -446,6 +472,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-11-30 · Closed and Working read the lead's newest conversation: a Closed counts while the conversation it was saved against is the newest, one saved without it by when it was saved; Working counts work since the newest conversation began. Timed at 50,000 leads, dev and the branch on the same database: the first page 90.3 and 91.5 ms, one status 90.3 and 91.0, a late page 93.7 and 96.0, a name search 11.2 and 11.4, one call result 16.8 and 17.1, the queue 83.2 and 83.1. The first version took the first page to 140 and the queue to 99 (`ADMIN-LEADS.md`, "How fast it is") · a person sold in one bucket read Closed in the next · B19
 - 2026-11-30 · A person called in both conversations reads the second call's result - possible once one call per lead went (B17); the newest-conversation rule shared with the dialler (`isNewestConversationSql`). Timed at 50,000 leads, dev and the branch on the same database: one call result 17.5 and 17.0 ms, Seri's call backs 9.6 and 9.6 · B17
 - 2026-11-29 · The Call column and its filter read the newest conversation's robot call, not the lead's newest whatever its conversation; a call result filtered from the calls, not each lead. Timed at 50,000 leads, dev and the branch on the same laptop: one call result 34.6 ms before, 16.7 and 16.9 after; Seri's call backs 30.8, 9.1 and 9.2; Not called 100.9, 102.8 and 103.2; the first page 90.4, 90.5 and 89.7. The first version took one call result to 60 ms · a second bucket's row would have shown the first bucket's call · B16
 - 2026-11-28 · "Received" and "Source" from the newest arrival that made the person new (`QUEUE.md`, "When a lead was received"), and the dropdown from what leads show; one statement in place of two. Timed at 50,000 leads, the code before and after, two rounds each on the same laptop: the first page 85.0 and 83.2 ms before, 91.9 and 93.0 after; one status 155.8 and 156.4, 93.7 and 100.1; a late page 121.4 and 124.3, 96.6 and 114.4; a name search 15.8 and 15.4, 12.1 and 11.7; one call result 35.9 and 36.9, 37.6 and 42.4; Seri's call backs 34.0 and 35.0, 33.1 and 34.1. A first version kept the two statements, and the first page took 145 ms: "Received" worked out for every lead, and every lead's conversation looked up before the sort · Jeel, decision 3 · B11

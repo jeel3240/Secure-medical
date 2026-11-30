@@ -153,8 +153,11 @@ async function main(): Promise<void> {
     check('closing marks it done', open.rows[0].n, 0);
 
     const after = await makeQueuedLead('+15550000524', 'After');
+    // Saved against its conversation, as the app saves every outcome (B04) - an
+    // hour back, so the callback after it is booked after it.
     await pool.query(
-      `INSERT INTO dispositions (lead_id, agent_id, value, created_at) VALUES ($1, $2, 'closed', now() - interval '1 hour')`,
+      `INSERT INTO dispositions (lead_id, agent_id, value, conversation_id, created_at)
+       VALUES ($1, $2, 'closed', (SELECT id FROM conversations WHERE lead_id = $1), now() - interval '1 hour')`,
       [after, maya]
     );
     await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at) VALUES ($1, $2, now() + interval '1 day')`, [after, maya]);
