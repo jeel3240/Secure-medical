@@ -2,7 +2,7 @@
  * Every sentence Seri is about to say, checked - A05, AI-AGENT.md section 6.
  */
 import answersFile from './knowledge/answers.json';
-import { ANTIBIOTICS_CALL } from '../core/call-script-fixtures';
+import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import { spokenTime } from './callback-time';
 import { welcomeGreeting } from './instructions';
 import { loadKnowledge } from './knowledge';
@@ -137,7 +137,7 @@ describe('every line in the knowledge files passes unchanged', () => {
 });
 
 describe('and every line said by code, not written by OpenAI', () => {
-  const context = { stopLine: ANTIBIOTICS_CALL.optOutBody, now: new Date('2026-11-11T19:00:00Z') };
+  const context = { stopLine: ANTIBIOTICS_LINES.optOutBody, now: new Date('2026-11-11T19:00:00Z') };
   const callBack = { action: 'book_callback' as const, at: '2026-11-12T20:00:00.000Z', timeZone: 'America/New_York', reason: 'Asked for a call back.' };
   it.each([
     spokenWords(OPENING_LINE),
@@ -150,7 +150,7 @@ describe('and every line said by code, not written by OpenAI', () => {
       { action: 'opt_out' as const },
       ...[...END_REASONS, ...RELAY_END_REASONS].map((reason) => ({ action: 'end_call' as const, reason })),
     ].map((handoff) => lastLine(handoff, context) as string),
-    ANTIBIOTICS_CALL.optOutBody,
+    ANTIBIOTICS_LINES.optOutBody,
     welcomeGreeting('John'),
     welcomeGreeting(null),
     spokenTime(new Date('2026-11-12T20:00:00Z'), 'America/New_York', new Date('2026-11-11T19:00:00Z')),

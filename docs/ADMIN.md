@@ -128,7 +128,9 @@ place of `{callback_number}`), whether calls are recorded, which is when the
 recording notice is said, and whether `OPENAI_API_KEY` is set. `{place}` in the
 hold line shows as "2, 3…".
 
-No script active: the card says so, and the link text is not listed. The script
+No script active: the card says so, and the link text is not listed. The stop line
+and words, the voicemail and the link text shown are the bucket's (`buckets`, B50); the
+rest of the card is its script's. The script
 and its settings change by migration, like the texts - migrations 015 and 018 to
 021 set them.
 
@@ -354,6 +356,7 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 
 ## History
 
+- 2026-11-30 · The Call script card's stop and voicemail lines and the link text are the bucket's · B50
 - 2026-11-30 · Configuration's missed-call text is the one bucket's (`buckets.missed_call_text`), not the settings row · B33
 - 2026-11-30 · Configuration reads the one bucket's robot script (`loadBucketScript`), now that there is one active per bucket · B18
 - 2026-11-28 · Leads in counts by the newest arrival that made the person new, read from the arrivals in the period (`receivedSinceSql`), not `ezt_added_at` · Jeel, decision 3 · B11

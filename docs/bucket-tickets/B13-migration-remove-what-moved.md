@@ -6,7 +6,7 @@ were never used - are removed, so each fact is stored once.
 **Why:** Jeel, 2026-11-27: the database stays clean, each fact in one place, copied
 then removed (`BUCKETS.md`, "The database").
 
-**Depends on:** B11, B12, B14, B15, B23, B33 · **Size:** S · **Status:** To do · **Deploy
+**Depends on:** B11, B12, B14, B15, B23, B33, B50 · **Size:** S · **Status:** To do · **Deploy
 note:** **a later deploy than B11, B14, B15 and B23** - production must already run code
 that no longer reads or writes these columns before they go, and that writes each robot
 call's conversation before its bridge goes. There is no rollback after this one.
@@ -43,6 +43,12 @@ automated call has its conversation.
 old code while 033 deployed; nothing reads it since. It stops unless the row still
 equals antibiotics' `buckets.missed_call_text` - a difference is words that would be
 lost.
+
+**And the script's copy of the call lines B50 left** (035): `call_scripts.opt_out_words`,
+`opt_out_body`, `voicemail_body` and `link_text`, kept for the old code while 035
+deployed; nothing reads them since. It stops unless each active script's four still
+equal its bucket's - a difference is words that would be lost. A seeded script
+(`scripts/seed.ts`, `seedBucket`) stops writing them.
 
 Any code still writing them goes in this ticket: `grep` for each column in `src` and
 `scripts` must find nothing but migrations. Among them, found by B11: the checks that

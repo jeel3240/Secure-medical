@@ -70,7 +70,8 @@ on a bucket with no script (B51).
   called because Seri is on would spend its lead's one call on a hang-up. "Seri on
   stands for a script" moved to B50, which moves those lines onto the bucket; the
   refusal stays `no_script` until then. Antibiotics, the one bucket with calls, is
-  unchanged.
+  unchanged. (B50 then found her transfer's lines and her backup are the script's too:
+  it is B53's.)
 - **Migration 034:** `buckets.calls_on` (default off, antibiotics on) and
   `calls_since`, antibiotics' copied from `settings.auto_calls_since` - only in the
   worker's own ISO form: Postgres reads 'yesterday' as a time, where the code refuses

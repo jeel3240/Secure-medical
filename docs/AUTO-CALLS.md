@@ -88,8 +88,9 @@ decision 4). It is called when:
   its calls switched on ("A bucket's switch") and a call script active in it. A
   bucket with no script places none, Seri on or off: she reads her stop line and
   words from the script and falls back to it, so a call with none is hung up when
-  answered (`/auto/answer`), spending the conversation's one call. B50 moves those
-  lines onto the bucket; Seri on is then enough.
+  answered (`/auto/answer`), spending the conversation's one call. B50 moved her
+  stop line and words onto the bucket; her transfer's hold and busy lines and her
+  backup are still the script's - B53 lets Seri on stand for a script.
 
 So nothing from an earlier conversation stops a later one's call - closed as sold, a
 reply, an agent's work, the robot's call. Texts, notes, outcomes and an agent's calls
@@ -536,6 +537,7 @@ the hold line in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-11-30 · Seri on standing for a script is B53's, not B50's: her transfer's lines and her backup are still the script's · B50
 - 2026-11-30 · Each bucket's robot calls switched on and off on their own (`npm run bucket -- calls <key> on|off`, migration 034, antibiotics on): the dialler calls only a bucket switched on with a script, and the call is refused again under the lead's lock (`bucket_off`); a bucket switched on later has its backlog called after every bucket's new leads; every bucket off is its own quiet stop, `calls_off`. Built differently: Seri on does not yet make a bucket with no script callable - she still needs it - B50 adds that · B34
 - 2026-11-30 · Each call speaks its own bucket's script, and is not placed when its bucket has none (`no_script`) · B18
 - 2026-11-30 · The robot calls a person once for each conversation: whether it is due - worked, a reply, a call from them, its robot call, three `not_placed`, its 30 days - is that conversation's, so a person back for a new bucket gets that bucket's call; new first by when the conversation began. Migration 031 drops one call per lead. Built beyond the ticket: the look reads the open conversations, not every lead - 1.0 ms at 50,000 leads, 4.7 before, dev and the branch on the same database · B17

@@ -9,7 +9,7 @@ script to fall back to.
 script's first question (`backend/src/ai/after.ts`, `AI-AGENT.md`, "Limits and
 backups"). With no script, the lead must not be dropped - a person calls them instead.
 
-**Depends on:** B15, B18, B35 · **Size:** S · **Status:** To do · **Deploy note:**
+**Depends on:** B15, B18, B35, B53 · **Size:** S · **Status:** To do · **Deploy note:**
 none - it acts only on a bucket with no script, and antibiotics has one.
 
 ## Build

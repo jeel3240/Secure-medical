@@ -25,11 +25,12 @@ import { loadFlow } from './flows';
 import { RECORDING_NOTICE } from '../core/calls';
 import { readAiAgentSwitch } from '../ai/settings';
 import { WEEKDAYS } from '../core/auto-dial';
-import type { CallScript } from '../core/call-script';
+import type { CallLines, CallScript } from '../core/call-script';
 import { questionShort } from '../core/questions';
 import { pool } from './pool';
 import { NAME_FALLBACK, SEGMENT_LIMIT } from '../core/messages';
 import {
+  loadBucketLines,
   loadBucketScript,
   readCallHours,
   readCallsPerPerson,
@@ -196,7 +197,7 @@ async function longestFirstName(): Promise<string> {
  * response, stop, the recording notice, the hold line, the busy line - and the
  * voicemail, left instead of all of it.
  */
-function callLines(script: CallScript, recorded: boolean): CallLine[] {
+function callLines(script: CallScript, own: CallLines, recorded: boolean): CallLine[] {
   const steps = [...script.steps].sort((a, b) => a.position - b.position);
   const short = questionShort;
   const line = (key: string, name: string, when: string, body: string, press: string | null = null, words: readonly string[] = []): CallLine => ({
@@ -237,14 +238,14 @@ function callLines(script: CallScript, recorded: boolean): CallLine[] {
   }
 
   lines.push(line('no_response', 'No response', 'Not understood twice - the call ends', script.noResponseBody));
-  lines.push(line('stop', 'Stop', 'On any question - the number is blocked', script.optOutBody, '9', script.optOutWords));
+  lines.push(line('stop', 'Stop', 'On any question - the number is blocked', own.optOutBody, '9', own.optOutWords));
   // Said before anyone joins - a ring, or the hold line - when calls are recorded (T15a).
   if (recorded) lines.push(line('notice', 'Recording notice', 'After a yes, before a person joins', RECORDING_NOTICE));
   lines.push(line('hold', 'Hold', 'A yes nobody took yet, while someone is on a call', script.holdBody));
   lines.push(line('hold_next', 'Next in line', 'On hold, first in line', script.holdNextBody));
   lines.push(line('hold_place', 'Place in line', 'On hold, further back', script.holdPlaceBody));
   lines.push(line('busy', 'Busy', 'A yes nobody took, and nobody coming - the call ends', script.busyBody));
-  lines.push(line('voicemail', 'Voicemail', "A machine answered - left after its beep", script.voicemailBody));
+  lines.push(line('voicemail', 'Voicemail', "A machine answered - left after its beep", own.voicemailBody));
   return lines;
 }
 
@@ -288,6 +289,8 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
   const tierRows = await pool.query(`SELECT name, min_score, max_score FROM tiers ORDER BY sort_order`);
   const name = await longestFirstName();
   const script = await loadBucketScript(pool, bucketId);
+  // Its call lines - the stop, the voicemail, the link - are the bucket's (B50).
+  const bucketLines = await loadBucketLines(pool, bucketId);
   const call = await callSettings(calling);
   const aiSwitch = await readAiAgentSwitch(pool);
 
@@ -354,8 +357,8 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
     messages.push(message('missed_call', 'Missed call', 'A call to us nobody answered', missedCall));
   }
   // A text too, so it is counted here with the others - T24, T14.
-  if (script) {
-    messages.push(message('call_link', 'Call · link', 'A yes to the link, on the automated call', script.linkText));
+  if (script && bucketLines) {
+    messages.push(message('call_link', 'Call · link', 'A yes to the link, on the automated call', bucketLines.linkText));
   }
 
   const awards = flow
@@ -408,9 +411,10 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
     },
     longestFirstName: name,
     longestNameIsFallback: name === NAME_FALLBACK,
-    callScript: script
-      ? { key: script.key, name: script.name, voice: script.voice, lines: callLines(script, calling.recorded) }
-      : null,
+    callScript:
+      script && bucketLines
+        ? { key: script.key, name: script.name, voice: script.voice, lines: callLines(script, bucketLines, calling.recorded) }
+        : null,
     callSettings: call,
     aiAgent: { on: aiSwitch === 'on', keySet: calling.openAiKeySet },
   };

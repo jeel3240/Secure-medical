@@ -65,7 +65,8 @@ async function thread(leadId: number) {
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
-  const linkText = (await pool.query(`SELECT link_text FROM call_scripts WHERE key = 'antibiotics'`)).rows[0].link_text as string;
+  // The bucket's since 035 (B50); its script's own copy is kept only while 035 deploys.
+  const linkText = (await pool.query(`SELECT link_text FROM buckets WHERE key = 'antibiotics'`)).rows[0].link_text as string;
   const missedTemplate = (await pool.query(`SELECT missed_call_text FROM buckets WHERE key = 'antibiotics'`)).rows[0]
     .missed_call_text as string;
 
@@ -116,7 +117,9 @@ async function main(): Promise<void> {
     const { leadId: kim, callId: kimCall } = await calledLead('+15550000604', 'Kim');
     await pool.query(`UPDATE call_scripts SET is_active = false`);
     sent = [];
-    check('no active script for the call\'s bucket: no link', await sendCallLinkText(kim, kimCall), false);
+    // The words are the bucket's, not the script's (B50): a yes to the link is answered.
+    check('no active script for the call\'s bucket: the link all the same - its bucket\'s', [await sendCallLinkText(kim, kimCall), sent.map((s) => s.body)], [true, [linkText]]);
+    sent = [];
     await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
 
     const noConversation = await makeLead('+15550000607', 'Noa');
@@ -126,7 +129,7 @@ async function main(): Promise<void> {
     check('an unknown lead: nothing', await sendCallLinkText(999999, kimCall), false);
   }
 
-  console.log('\nthe link is the call\'s own script\'s - its bucket\'s (B18)');
+  console.log('\nthe link is the call\'s own bucket\'s (B18, B50)');
   {
     const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true, calls: true });
     const ann = await calledLead('+15550000605', 'Ann');
@@ -137,6 +140,11 @@ async function main(): Promise<void> {
     sent = [];
     check('another lead\'s call: nothing', await sendCallLinkText(ann.leadId, wes.callId), false);
     check('nothing reached EZ Texting', sent, []);
+    // The words are the bucket's (B50): the script's own copy changed, the text is not.
+    await pool.query(`UPDATE call_scripts SET link_text = 'old link' WHERE key = 'weightloss'`);
+    await sendCallLinkText(wes.leadId, wes.callId);
+    check('the script\'s own link changed: the text is still the bucket\'s', sent.map((s) => s.body), [`Weight loss: ${linkText}`]);
+    sent = [];
 
     // The missed-call text is the lead's bucket's too (B33): Wes is in weight loss.
     sent = [];

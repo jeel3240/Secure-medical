@@ -173,7 +173,7 @@ opener".
 Two automated texts sit outside the flow: the lead's bucket's
 `missed_call_text` (B33), sent once per call when a lead rings our number and nobody answers
 (`INCOMING-CALLS.md`, "A missed call"), and the link a lead said yes to on the
-automated call, in the active call script's `link_text` (`AUTO-CALL-SCRIPT.md`,
+automated call, in the call's bucket's `link_text` (B50; `AUTO-CALL-SCRIPT.md`,
 "On a live call") -
 both from `db/lead-texts.ts`. Only when and their words differ; the rest is one rule:
 
@@ -577,6 +577,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-11-30 · The call's link text is its bucket's, not its script's · B50
 - 2026-11-30 · The missed-call text is the lead's bucket's, not a `settings` row · B33
 - 2026-11-29 · Rule 2d per conversation: the robot's answers and Seri's turns count only for the conversation the call was placed for; a lead ringing us, and a stop said on a call, stay the person's · until then a late answer on the first bucket's call would have stopped the second's questions · B16
 - 2026-11-29 · "When the opener is sent": the retry's 24 hours from the person's arrival for that conversation - a person back for a second bucket is retried as a new lead is · B14

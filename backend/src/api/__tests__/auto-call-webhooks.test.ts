@@ -5,8 +5,8 @@
  */
 import request from 'supertest';
 import twilio from 'twilio';
-import { ANTIBIOTICS_CALL, LINK_STEP, OFFER_STEP } from '../../core/call-script-fixtures';
-import type { CallScript } from '../../core/call-script';
+import { ANTIBIOTICS_CALL, ANTIBIOTICS_LINES, LINK_STEP, OFFER_STEP } from '../../core/call-script-fixtures';
+import type { CallLines, CallScript } from '../../core/call-script';
 import * as logModule from '../../lib/log';
 import type { TwilioSettings } from '../../twilio-settings';
 import { buildApp } from './helpers';
@@ -66,6 +66,7 @@ jest.mock('../../db/presence', () => ({
   someoneOnOrJustOffCall: (...a: unknown[]) => someoneOnOrJustOffCall(...a),
 }));
 const loadScriptForCall = jest.fn<Promise<CallScript | null>, unknown[]>();
+const loadCallLines = jest.fn<Promise<CallLines | null>, unknown[]>();
 const readMinConfidence = jest.fn<Promise<number>, unknown[]>();
 const readRingSeconds = jest.fn<Promise<number>, unknown[]>();
 const readHoldMaxSeconds = jest.fn<Promise<number>, unknown[]>();
@@ -75,6 +76,7 @@ const readCallHours = jest.fn<Promise<Hours>, unknown[]>();
 jest.mock('../../db/call-script', () => ({
   readCallHours: (...a: unknown[]) => readCallHours(...a),
   loadScriptForCall: (...a: unknown[]) => loadScriptForCall(...a),
+  loadCallLines: (...a: unknown[]) => loadCallLines(...a),
   readMinConfidence: (...a: unknown[]) => readMinConfidence(...a),
   readRingSeconds: (...a: unknown[]) => readRingSeconds(...a),
   readHoldMaxSeconds: (...a: unknown[]) => readHoldMaxSeconds(...a),
@@ -176,6 +178,7 @@ beforeEach(() => {
   transferRings.mockReset().mockResolvedValue([]);
   readRingSeconds.mockReset().mockResolvedValue(25);
   loadScriptForCall.mockReset().mockResolvedValue(ANTIBIOTICS_CALL);
+  loadCallLines.mockReset().mockResolvedValue(ANTIBIOTICS_LINES);
   readMinConfidence.mockReset().mockResolvedValue(0.4);
   finishCall.mockReset().mockResolvedValue({ recorded: true, missedLeadId: null });
   recordAnsweredBy.mockReset().mockResolvedValue(true);
@@ -239,6 +242,15 @@ describe('each route reads the script of the call it answers - its bucket\'s (B1
     await afterResponse();
     expect(loadScriptForCall).toHaveBeenCalled();
     expect(loadScriptForCall.mock.calls.map((args) => args[1])).toEqual(loadScriptForCall.mock.calls.map(() => CALL));
+    // The lines, where a route reads them, are that call's too (B50).
+    expect(loadCallLines.mock.calls.map((args) => args[1])).toEqual(loadCallLines.mock.calls.map(() => CALL));
+  });
+
+  it.each(routes.slice(0, 4))('%s reads the call\'s lines - its bucket\'s (B50)', async (_route, path, params) => {
+    const { app } = await on();
+    await fromTwilio(app, path, params);
+    await afterResponse();
+    expect(loadCallLines.mock.calls.map((args) => args[1])).toEqual([CALL]);
   });
 });
 
@@ -736,6 +748,23 @@ describe('the lead answers (T13)', () => {
     expect(res.text).toContain("Okay, we will not call you again. Goodbye.</Say><Hangup/>");
   });
 
+  it('the stop words and line are the call\'s bucket\'s, read for the call (B50)', async () => {
+    loadCallLines.mockResolvedValue({ ...ANTIBIOTICS_LINES, optOutWords: ['quit it'], optOutBody: 'Weight loss: we will not call again.' });
+    const { app } = await on();
+    const res = await fromTwilio(app, gather(OFFER_STEP, 1), said('quit it'));
+    expect(kept()).toMatchObject({ record: { result: 'opt_out' }, result: 'opted_out', blockNumber: true });
+    expect(res.text).toContain('Weight loss: we will not call again.</Say><Hangup/>');
+    expect(loadCallLines.mock.calls.map((args) => args[1])).toEqual([42]);
+  });
+
+  it('a call whose lines cannot be found: hung up, as with no script', async () => {
+    loadCallLines.mockResolvedValue(null);
+    const { app } = await on();
+    const res = await fromTwilio(app, gather(OFFER_STEP, 1), said('yes'));
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+    expect(keepAnswer).not.toHaveBeenCalled();
+  });
+
   it('silence: asked again, for keys, as the second try; silence again: no response, and the call ends', async () => {
     const { app } = await on();
     const first = await fromTwilio(app, gather(OFFER_STEP, 1), { CallSid: 'CA900', CallStatus: 'in-progress' });
@@ -1120,6 +1149,14 @@ describe('who picked up', () => {
           'Hi, this is Seri calling from eDrugstore with a quick message - we\'re offering antibiotics at 25% off right now. ' +
           'We\'d love to connect. Please call us back at 4 8 0, 5 3 0, 8 5 8 2. Thanks, and have a great day!</Say><Pause length="1"/><Hangup/></Response>'
       );
+    });
+
+    it('the message is the call\'s bucket\'s, in its script\'s voice (B50)', async () => {
+      loadCallLines.mockResolvedValue({ ...ANTIBIOTICS_LINES, voicemailBody: 'Weight loss: call {callback_number}.' });
+      const { app } = await on();
+      await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
+      await afterResponse();
+      expect(replaceCall.mock.calls[0][2]).toContain('<Say voice="Google.en-US-Chirp3-HD-Kore">Weight loss: call 4 8 0, 5 3 0, 8 5 8 2.</Say>');
     });
 
     it('a machine with no beep heard is acted on too - the database decides with what the call has heard (onVerdict)', async () => {

@@ -8,7 +8,7 @@
  */
 
 import { DEFAULT_CALL_HOURS, parseClock, parseDays, type CallHours } from '../core/auto-dial';
-import type { CallChoice, CallEnding, CallScript, CallStep } from '../core/call-script';
+import type { CallChoice, CallEnding, CallLines, CallScript, CallStep } from '../core/call-script';
 import type { Db } from './flows';
 import { isTimeZone } from './sql';
 
@@ -136,6 +136,35 @@ export async function loadScriptForCall(q: Db, callId: number): Promise<CallScri
   return id === null ? null : loadCallScript(q, id);
 }
 
+/** A bucket's call lines as `CallLines`, from `b`, its row. */
+const LINES_SQL = `b.opt_out_words AS "optOutWords", b.opt_out_body AS "optOutBody",
+                   b.voicemail_body AS "voicemailBody", b.link_text AS "linkText"`;
+
+/**
+ * The call lines of the robot's call `callId` - its conversation's bucket's
+ * (B50), what it says on a stop, leaves as a voicemail, texts as the link - read
+ * fresh on every webhook, as the script is. A bucket has them whether or not it
+ * has a script. Null when the row is not an automated call.
+ */
+export async function loadCallLines(q: Db, callId: number): Promise<CallLines | null> {
+  const { rows } = await q.query(
+    `SELECT ${LINES_SQL}
+     FROM calls k
+     JOIN conversations v ON v.id = k.conversation_id
+     JOIN flows f ON f.id = v.flow_id
+     JOIN buckets b ON b.id = f.bucket_id
+     WHERE k.id = $1 AND k.direction = 'automated'`,
+    [callId]
+  );
+  return rows[0] ?? null;
+}
+
+/** A bucket's call lines (B50) - null when there is no such bucket. */
+export async function loadBucketLines(q: Db, bucketId: number): Promise<CallLines | null> {
+  const { rows } = await q.query(`SELECT ${LINES_SQL} FROM buckets b WHERE b.id = $1`, [bucketId]);
+  return rows[0] ?? null;
+}
+
 /** The bucket's active script - null when it has none. */
 export async function loadBucketScript(q: Db, bucketId: number): Promise<CallScript | null> {
   const { rows } = await q.query(`SELECT id FROM call_scripts WHERE bucket_id = $1 AND is_active`, [bucketId]);
@@ -147,8 +176,7 @@ export async function loadCallScript(q: Db, scriptId: number): Promise<CallScrip
   // One after another, not together: `q` may be a client inside a transaction,
   // and a client runs one query at a time.
   const scripts = await q.query(
-    `SELECT id, key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body,
-            busy_body, hold_body, hold_next_body, hold_place_body, link_text
+    `SELECT id, key, name, voice, no_response_body, busy_body, hold_body, hold_next_body, hold_place_body
      FROM call_scripts WHERE id = $1`,
     [scriptId]
   );
@@ -185,15 +213,11 @@ export async function loadCallScript(q: Db, scriptId: number): Promise<CallScrip
     key: script.key,
     name: script.name,
     voice: script.voice,
-    optOutWords: script.opt_out_words ?? [],
-    optOutBody: script.opt_out_body,
     noResponseBody: script.no_response_body,
-    voicemailBody: script.voicemail_body,
     busyBody: script.busy_body,
     holdBody: script.hold_body,
     holdNextBody: script.hold_next_body,
     holdPlaceBody: script.hold_place_body,
-    linkText: script.link_text,
     steps: steps.rows.map(
       (r): CallStep => ({
         id: r.id,

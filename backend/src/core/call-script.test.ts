@@ -24,7 +24,7 @@ import {
   type CallChoice,
   type CallScript,
 } from './call-script';
-import { ANTIBIOTICS_CALL as SCRIPT, LINK_STEP, OFFER_STEP } from './call-script-fixtures';
+import { ANTIBIOTICS_CALL as SCRIPT, ANTIBIOTICS_LINES as LINES, LINK_STEP, OFFER_STEP } from './call-script-fixtures';
 
 const [OFFER, LINK] = SCRIPT.steps;
 const pick = (step: typeof OFFER, label: string): SpokenMatch<CallChoice> => ({
@@ -40,14 +40,14 @@ describe('when the lead picks up', () => {
 
 describe('the offer', () => {
   it('yes: the line, then a transfer to a person', () => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 1, pick(OFFER, 'Yes'))).toEqual({
+    expect(afterAnswer(SCRIPT, LINES, OFFER_STEP, 1, pick(OFFER, 'Yes'))).toEqual({
       kind: 'transfer',
       say: ['Great, connecting you with a live agent now. Please hold.'],
     });
   });
 
   it('no: the line, then the link question - said together', () => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 1, pick(OFFER, 'No'))).toEqual({
+    expect(afterAnswer(SCRIPT, LINES, OFFER_STEP, 1, pick(OFFER, 'No'))).toEqual({
       kind: 'ask',
       step: LINK,
       attempt: 1,
@@ -58,7 +58,7 @@ describe('the offer', () => {
 
 describe('the link', () => {
   it('yes: the line, the call ends, and the link is to be texted', () => {
-    expect(afterAnswer(SCRIPT, LINK_STEP, 1, pick(LINK, 'Yes'))).toEqual({
+    expect(afterAnswer(SCRIPT, LINES, LINK_STEP, 1, pick(LINK, 'Yes'))).toEqual({
       kind: 'end',
       say: ["Perfect. Check your SMS. Thanks! You'll get the link shortly. Have a great day."],
       result: 'link_sent',
@@ -67,7 +67,7 @@ describe('the link', () => {
   });
 
   it('no: thanked, and ended as not interested', () => {
-    expect(afterAnswer(SCRIPT, LINK_STEP, 1, pick(LINK, 'No'))).toEqual({
+    expect(afterAnswer(SCRIPT, LINES, LINK_STEP, 1, pick(LINK, 'No'))).toEqual({
       kind: 'end',
       say: ['Thank you for your time. Have a great day.'],
       result: 'not_interested',
@@ -77,17 +77,17 @@ describe('the link', () => {
 
 describe('not understood, or silence - repeat once, then end', () => {
   it.each(['unclear', 'silence'] as const)('%s the first time: the step again, with the repeat line asking for keys', (result) => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 1, { result })).toEqual({
+    expect(afterAnswer(SCRIPT, LINES, OFFER_STEP, 1, { result })).toEqual({
       kind: 'ask',
       step: OFFER,
       attempt: 2,
       say: ["Sorry, I did not catch that. Press 1 for yes, 2 for no, or 9 to stop these calls."],
     });
-    expect(afterAnswer(SCRIPT, LINK_STEP, 1, { result })).toMatchObject({ kind: 'ask', step: LINK, attempt: 2 });
+    expect(afterAnswer(SCRIPT, LINES, LINK_STEP, 1, { result })).toMatchObject({ kind: 'ask', step: LINK, attempt: 2 });
   });
 
   it.each(['unclear', 'silence'] as const)('%s the second time: thanked, and ended as no response', (result) => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 2, { result })).toEqual({
+    expect(afterAnswer(SCRIPT, LINES, OFFER_STEP, 2, { result })).toEqual({
       kind: 'end',
       say: ['Thank you for your time. Have a great day.'],
       result: 'no_response',
@@ -95,8 +95,8 @@ describe('not understood, or silence - repeat once, then end', () => {
   });
 
   it('an answer on the second asking counts like one on the first', () => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 2, pick(OFFER, 'Yes'))).toMatchObject({ kind: 'transfer' });
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 2, pick(OFFER, 'No'))).toMatchObject({ kind: 'ask', step: LINK, attempt: 1 });
+    expect(afterAnswer(SCRIPT, LINES, OFFER_STEP, 2, pick(OFFER, 'Yes'))).toMatchObject({ kind: 'transfer' });
+    expect(afterAnswer(SCRIPT, LINES, OFFER_STEP, 2, pick(OFFER, 'No'))).toMatchObject({ kind: 'ask', step: LINK, attempt: 1 });
   });
 });
 
@@ -107,11 +107,18 @@ describe('stop', () => {
     [LINK_STEP, 1],
     [LINK_STEP, 2],
   ] as const)('on step %i, attempt %i: ends the call and blocks the number', (stepId, attempt) => {
-    expect(afterAnswer(SCRIPT, stepId, attempt, { result: 'opt_out' })).toEqual({
+    expect(afterAnswer(SCRIPT, LINES, stepId, attempt, { result: 'opt_out' })).toEqual({
       kind: 'end',
       say: ["Okay, we will not call you again. Goodbye."],
       result: 'opted_out',
       blockNumber: true,
+    });
+  });
+
+  it('the stop line is the bucket\'s, whatever the script (B50)', () => {
+    expect(afterAnswer(SCRIPT, { optOutBody: 'Weight loss: we will not call again.' }, OFFER_STEP, 1, { result: 'opt_out' })).toMatchObject({
+      say: ['Weight loss: we will not call again.'],
+      result: 'opted_out',
     });
   });
 });
@@ -121,12 +128,12 @@ describe('a script that leads nowhere it may - ended politely, never a loop', ()
   const polite = { kind: 'end', say: ['Thank you for your time. Have a great day.'], result: 'no_response', brokenScript: true };
 
   it('an answer to a step the script does not have', () => {
-    expect(afterAnswer(SCRIPT, 999, 1, pick(OFFER, 'Yes'))).toEqual(polite);
+    expect(afterAnswer(SCRIPT, LINES, 999, 1, pick(OFFER, 'Yes'))).toEqual(polite);
   });
 
   it('a choice leading to a step that is not there', () => {
     const script = broken((s) => ({ ...s, steps: [s.steps[0]] }));
-    expect(afterAnswer(script, OFFER_STEP, 1, pick(script.steps[0], 'No'))).toEqual(polite);
+    expect(afterAnswer(script, LINES, OFFER_STEP, 1, pick(script.steps[0], 'No'))).toEqual(polite);
   });
 
   it('a choice leading back to an earlier step - which could loop for ever', () => {
@@ -135,7 +142,7 @@ describe('a script that leads nowhere it may - ended politely, never a loop', ()
       const back = { ...link.choices[1], ending: null, nextStepId: offer.id };
       return { ...s, steps: [offer, { ...link, choices: [link.choices[0], back] }] };
     });
-    expect(afterAnswer(script, LINK_STEP, 1, pick(script.steps[1], 'No'))).toEqual(polite);
+    expect(afterAnswer(script, LINES, LINK_STEP, 1, pick(script.steps[1], 'No'))).toEqual(polite);
   });
 
   it('a script with no steps at all', () => {
@@ -155,7 +162,7 @@ describe('the answer as it is kept', () => {
 
 describe('one answer on a live call - handleAnswer (T13)', () => {
   const answer = (stepId: number, attempt: 1 | 2, match: SpokenMatch<CallChoice>, hungUp = false) =>
-    handleAnswer(SCRIPT, stepId, attempt, match, hungUp);
+    handleAnswer(SCRIPT, LINES, stepId, attempt, match, hungUp);
 
   it('yes to the offer: kept, and handed on as a transfer - who rings is planned against who is free (T15a)', () => {
     expect(answer(OFFER_STEP, 1, pick(OFFER, 'Yes'))).toEqual({
@@ -489,13 +496,13 @@ describe('Twilio\'s verdict on who answered (T18)', () => {
 
 describe('the voicemail message as said (T18)', () => {
   it('our number read out digit by digit, in its groups', () => {
-    expect(voicemailLine(SCRIPT, '+14804708259')).toBe(
+    expect(voicemailLine(LINES, '+14804708259')).toBe(
       "Hi, this is Seri calling from eDrugstore with a quick message - we're offering antibiotics at 25% off right now. We'd love to connect. Please call us back at 4 8 0, 4 7 0, 8 2 5 9. Thanks, and have a great day!"
     );
   });
 
   it('a number that is not a US one: every digit, whole', () => {
-    expect(voicemailLine({ ...SCRIPT, voicemailBody: 'Call {callback_number}.' }, '+442071234567')).toBe(
+    expect(voicemailLine({ voicemailBody: 'Call {callback_number}.' }, '+442071234567')).toBe(
       'Call 4 4 2 0 7 1 2 3 4 5 6 7.'
     );
   });

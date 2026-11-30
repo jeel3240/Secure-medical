@@ -3,7 +3,7 @@
  * conversation - only OpenAI faked. What the lead hears, and what the call does.
  */
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
-import { ANTIBIOTICS_CALL } from '../core/call-script-fixtures';
+import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import * as logModule from '../lib/log';
 import type { Handoff } from './actions';
 import { Brain, PREFETCH_SETTLE_MS, RECORD_NOTE, recordFromTurns, saidWithSpecialistLine } from './brain';
@@ -90,7 +90,7 @@ beforeEach(() => {
     { understand, speak }
   );
   conversation = new Conversation(
-    { callId: 7, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_CALL.optOutBody, optOutWords: ANTIBIOTICS_CALL.optOutWords },
+    { callId: 7, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords },
     {
       model: brain,
       whoIsThere: async () => who,

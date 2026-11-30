@@ -66,6 +66,7 @@ import {
   autoCallTwiml,
   dialTwiml,
   emptyTwiml,
+  endTwiml,
   hangupTwiml,
   holdTrack,
   holdTrackIndex,
@@ -161,6 +162,7 @@ function autoCalls() {
     readOfferRingSeconds: () => script.readOfferRingSeconds(pool),
     transferRings: twilioCalls.transferRings,
     loadScript: (callId: number) => script.loadScriptForCall(pool, callId),
+    loadLines: (callId: number) => script.loadCallLines(pool, callId),
     readMinConfidence: () => script.readMinConfidence(pool),
     readRingSeconds: () => script.readRingSeconds(pool),
     readCallHours: () => script.readCallHours(pool),
@@ -586,7 +588,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     if (plan.kind === 'ring') return ringTwiml(call, script, plan, { lead: yes.lead, step, notice: true });
     if (plan.kind === 'hold') return holdNowTwiml(call.callId, script, plan, true);
     log.info('auto_call.transfer_missed', { callId: call.callId, reason: 'nobody_free' });
-    return autoCallTwiml(deps.twilio!, { callId: call.callId, script, action: plan });
+    return endTwiml(script, plan);
   };
 
   /**
@@ -643,9 +645,10 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           res.send(hangupTwiml());
           return;
         }
-        // Read first, for her too: she says its stop line, and it is her backup (A14).
-        const script = await autoCalls().loadScript(call.callId);
-        if (!script) {
+        // Read first, for her too: it is her backup (A14). Her stop line and words
+        // are the bucket's (B50), which the relay reads itself.
+        const [script, lines] = await Promise.all([autoCalls().loadScript(call.callId), autoCalls().loadLines(call.callId)]);
+        if (!script || !lines) {
           log.error('auto_call.no_script', { callId: call.callId });
           res.send(hangupTwiml());
           return;
@@ -659,7 +662,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         const action = firstAsk(script);
         if (action.kind === 'end' && action.brokenScript) log.error('auto_call.broken_script', { callId: call.callId });
         log.info('auto_call.answered', { callId: call.callId, callSid: call.callSid, to: 'script' });
-        res.send(autoCallTwiml(deps.twilio!, { callId: call.callId, script, action, pauseFirst: true }));
+        res.send(autoCallTwiml(deps.twilio!, { callId: call.callId, script, stopWords: lines.optOutWords, action, pauseFirst: true }));
       } catch (err) {
         log.error('auto_call.answer_failed', { callId: req.query.call, err: errText(err) });
         res.send(hangupTwiml());
@@ -687,8 +690,12 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           return;
         }
         const ac = autoCalls();
-        const [script, minConfidence] = await Promise.all([ac.loadScript(call.callId), ac.readMinConfidence()]);
-        if (!script) {
+        const [script, lines, minConfidence] = await Promise.all([
+          ac.loadScript(call.callId),
+          ac.loadLines(call.callId),
+          ac.readMinConfidence(),
+        ]);
+        if (!script || !lines) {
           log.error('auto_call.no_script', { callId: call.callId });
           res.send(hangupTwiml());
           return;
@@ -698,13 +705,13 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         const spoken = spokenAnswer(body);
         const step = script.steps.find((s) => s.id === stepId) ?? null;
         const match = matchSpokenChoice(spoken, step?.choices ?? [], {
-          optOutWords: script.optOutWords,
+          optOutWords: lines.optOutWords,
           optOutKey: OPT_OUT_KEY,
           minConfidence,
         });
         // Twilio asks here even after the lead hung up - `handleAnswer`.
         const hungUp = field(body, 'CallStatus') === 'completed';
-        const outcome = handleAnswer(script, stepId, attempt, match, hungUp);
+        const outcome = handleAnswer(script, lines, stepId, attempt, match, hungUp);
 
         // A "yes" to a transfer is put through to whoever is free right now -
         // `planYes`; nobody, and its result is the busy line's.
@@ -749,7 +756,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         if (yes) {
           res.send(await yesTwiml(call, script, yes, { id: stepId, heading: step?.heading ?? '' }));
         } else {
-          res.send(next ? autoCallTwiml(deps.twilio!, { callId: call.callId, script, action: next }) : hangupTwiml());
+          res.send(next ? autoCallTwiml(deps.twilio!, { callId: call.callId, script, stopWords: lines.optOutWords, action: next }) : hangupTwiml());
         }
       } catch (err) {
         log.error('auto_call.gather_failed', { callId: req.query.call, err: errText(err) });
@@ -836,15 +843,15 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       return hangupTwiml();
     }
 
-    const script = await ac.loadScript(call.callId);
-    if (!script) {
+    const [script, lines] = await Promise.all([ac.loadScript(call.callId), ac.loadLines(call.callId)]);
+    if (!script || !lines) {
       log.error('auto_call.no_script', { callId: call.callId });
       return hangupTwiml();
     }
     if (next.kind === 'script') {
       const ask = fallbackAsk(script);
       if (!ask) log.error('auto_call.broken_script', { callId: call.callId });
-      return ask ? autoCallTwiml(deps.twilio!, { callId: call.callId, script, action: ask }) : hangupTwiml();
+      return ask ? autoCallTwiml(deps.twilio!, { callId: call.callId, script, stopWords: lines.optOutWords, action: ask }) : hangupTwiml();
     }
 
     // Her "Great, connecting you now." is said: the recording notice, then the
@@ -928,13 +935,13 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         const verdict = machineVerdict(raw);
         if (!recorded || !verdict || verdict === 'person') return;
         const ac = autoCalls();
-        const script = await ac.loadScript(call.callId);
-        if (!script) {
+        const [script, lines] = await Promise.all([ac.loadScript(call.callId), ac.loadLines(call.callId)]);
+        if (!script || !lines) {
           log.error('auto_call.no_script', { callId: call.callId });
           return;
         }
         const acted = await ac.actOnVerdict(call.callId, verdict, (action, callSid) =>
-          ac.replaceCall(deps.twilio!, callSid, action === 'voicemail' ? voicemailTwiml(deps.twilio!, script) : hangupTwiml())
+          ac.replaceCall(deps.twilio!, callSid, action === 'voicemail' ? voicemailTwiml(deps.twilio!, script, lines) : hangupTwiml())
         );
         if (acted) log.info('auto_call.verdict', { callId: call.callId, verdict, action: acted.action, tookOver: acted.tookOver });
       } catch (err) {
@@ -1078,7 +1085,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
               dialStatus: status,
             });
             if (plan?.kind === 'end' && script) {
-              reply = autoCallTwiml(deps.twilio!, { callId: call.callId, script, action: plan });
+              reply = endTwiml(script, plan);
             }
           }
         }
@@ -1161,11 +1168,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
             // The watcher cutting the music, or the music's own end.
             via: req.query.via === 'watcher' ? 'watcher' : 'music',
           });
-          reply = autoCallTwiml(deps.twilio!, {
-            callId: call.callId,
-            script,
-            action: { kind: 'end', say: [script.busyBody], result: 'transfer_missed' },
-          });
+          reply = endTwiml(script, { kind: 'end', say: [script.busyBody], result: 'transfer_missed' });
         }
       } catch (err) {
         log.error('auto_call.hold_failed', { callId: req.query.call, err: errText(err) });

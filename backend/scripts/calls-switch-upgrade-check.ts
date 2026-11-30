@@ -19,7 +19,6 @@
 import fs from 'fs';
 import path from 'path';
 import { check, failureCount, verdict } from './check';
-import { bucketInsertSql } from './seed';
 import { asBefore, migrateTo, refuseUnlessEmpty, rowsOf } from './upgrade';
 import { pool } from '../src/db/pool';
 
@@ -27,6 +26,13 @@ const MIGRATION = fs.readFileSync(path.join(__dirname, '../src/db/migrations/034
 
 /** A time as the worker writes it (`NOW_TEXT`, db/auto-dial.ts). */
 const SINCE = '2026-10-20T16:04:05.678Z';
+
+/**
+ * A bucket as 033 has them, written out - `bucketInsertSql` writes the database as
+ * it is now, with columns later migrations add.
+ */
+const bucketAt033 = (key: string, name: string) =>
+  `INSERT INTO buckets (key, name, missed_call_text, missed_call_speech) VALUES ('${key}', '${name}', '${name}: text', '${name}: line')`;
 
 type Switch = { key: string; calls_on: boolean; calls_since: Date | null };
 const switches = async (q: { query: typeof pool.query } = pool): Promise<Switch[]> =>
@@ -53,7 +59,7 @@ async function main() {
   console.log('to 033');
   check('migrated to 033, and stopped there', migrateTo('033'), 'applied 33 migration(s) up to 033');
   // A second bucket, as a migration adding one would make it before 034.
-  await pool.query(bucketInsertSql('weightloss', 'Weight loss'));
+  await pool.query(bucketAt033('weightloss', 'Weight loss'));
 
   console.log('\nthe start, as the worker may have left it');
   check('no start - automated calls never switched on: antibiotics on, with none', await wouldLeave(null), [
@@ -79,10 +85,12 @@ async function main() {
   ]);
   check('every setting as it was', (await pool.query(`SELECT key, value FROM settings ORDER BY key`)).rows, before.settings);
   check('each bucket as it was, apart from its switch', asBefore(before.buckets, await rowsOf('buckets')), before.buckets);
-  await pool.query(bucketInsertSql('skincare', 'Skin care'));
+  await pool.query(bucketAt033('skincare', 'Skin care'));
   check('a bucket made after it starts off', (await switches()).at(-1), { key: 'skincare', calls_on: false, calls_since: null });
 
   console.log('\nthe rest, over the same rows');
+  // The two made here have no script, so no call lines for 035 to copy (B50): gone first.
+  await pool.query(`DELETE FROM buckets WHERE key <> 'antibiotics'`);
   migrateTo();
   check('antibiotics still on, from the same start', (await switches())[0], { key: 'antibiotics', calls_on: true, calls_since: new Date(SINCE) });
 
