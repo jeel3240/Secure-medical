@@ -193,7 +193,15 @@ function describe(result: PlaceAutoCallResult): string {
     case 'placed':
       return `placed, call ${result.callId}: the phone should ring now. How it ends is saved to the call.`;
     case 'refused':
-      return `not placed: ${result.reason}.${result.reason === 'already_called' ? ' Add --again to call a fresh test lead.' : result.reason === 'blocked' ? ' Add --unblock to lift a test block.' : ''}`;
+      return `not placed: ${result.reason}.${
+        result.reason === 'already_called'
+          ? ' Add --again to call a fresh test lead.'
+          : result.reason === 'blocked'
+            ? ' Add --unblock to lift a test block.'
+            : result.reason === 'bucket_off'
+              ? " Its bucket's robot calls are off: npm run dev:bucket -- calls <key> on."
+              : ''
+      }`;
     case 'failed':
       return `Twilio refused the number for call ${result.callId}; it is saved as failed.`;
     case 'notPlaced':

@@ -4,8 +4,10 @@
  *
  * What a mock cannot show: that an automated call's row is written with no
  * agent and its `call.started` record, before anything rings; that every
- * refusal - unknown lead, blocked number, a second call, no script, a number
- * that is not one of ours - writes no row and leaves its record; that a
+ * refusal - unknown lead, blocked number, a second call, its bucket's calls
+ * switched off (B34) - read under the lead's lock, so a switch made after the
+ * dialler looked still holds - no script, a number that is not one of ours -
+ * writes no row and leaves its record; that a
  * webhook can only ever be linked to the row it names and to one Twilio call;
  * that a call Twilio refused is ended once, as failed; that the end is saved
  * as every call's is; that two placements racing for one lead place one
@@ -27,6 +29,7 @@ import { check, failureCount, verdict } from './check';
 import { newestConversationOf, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead, type ConversationSpec } from './seed';
 import { pgRelayStore } from '../src/ai/relay-store';
+import { bucketByKey, switchCalls } from '../src/db/buckets';
 import { loadScriptForCall } from '../src/db/call-script';
 import {
   actOnVerdict,
@@ -799,8 +802,9 @@ async function main(): Promise<void> {
   console.log('\neach call speaks its own bucket\'s script (B18)');
   {
     // Two buckets with a script each, a third with none - as every new bucket.
-    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true });
-    const noScript = await seedBucket(pool, { key: 'skincare', name: 'Skin care' });
+    // Their calls on: whether a bucket's calls are on is B34's, below.
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true, calls: true });
+    const noScript = await seedBucket(pool, { key: 'skincare', name: 'Skin care', calls: true });
     const open: ConversationSpec = { status: 'open', step: 10 };
     const antibioticsCall = await placedCall('+15550000650', 'CA-B18-A');
     const weightlossCall = await placedCall('+15550000651', 'CA-B18-W', open, weightloss.bucketId);
@@ -843,6 +847,37 @@ async function main(): Promise<void> {
     check('a bucket with no script: refused, nothing to say - never another bucket\'s', await startRobotCall(none), { ok: false, reason: 'no_script' });
     check('recorded as refused', (await lastRecord(none)).detail.reason, 'no_script');
     check('and no script for a row that is not a robot call', await loadScriptForCall(pool, 999999), null);
+  }
+
+  console.log('\na bucket\'s calls switched off - refused under the lead\'s lock (B34)');
+  {
+    const open: ConversationSpec = { status: 'open', step: 10 };
+    // A new bucket's calls start off, script or no script.
+    const haircare = await seedBucket(pool, { key: 'haircare', name: 'Hair care', script: true });
+    const { leadId: inOff } = await seedLead(pool, { phone: '+15550000660', firstName: 'Pat', bucket: haircare.bucketId, conversation: open });
+    check('a bucket whose calls are off: refused', await startRobotCall(inOff), { ok: false, reason: 'bucket_off' });
+    check('recorded, why', (await lastRecord(inOff)).detail, { reason: 'bucket_off', direction: 'automated' });
+    check('no row for it', await automatedCalls(inOff), 0);
+    await switchCalls(pool, haircare.bucketId, true);
+    check('switched on: placed', (await startRobotCall(inOff)).ok, true);
+
+    // Switched off after the dialler's look, before the call: the lock reads it again.
+    const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
+    const late = await makeLead('+15550000661');
+    await switchCalls(pool, antibiotics, false);
+    check('antibiotics switched off just before the call: refused', await startRobotCall(late), { ok: false, reason: 'bucket_off' });
+    check('no row for it', await automatedCalls(late), 0);
+    await switchCalls(pool, antibiotics, true);
+    check('on again: placed', (await startRobotCall(late)).ok, true);
+
+    // Off and no script: off is said - switching on is the first thing it needs.
+    const bare = await seedBucket(pool, { key: 'eyecare', name: 'Eye care' });
+    const { leadId: inBare } = await seedLead(pool, { phone: '+15550000662', firstName: 'Pat', bucket: bare.bucketId, conversation: open });
+    check('off, and no script: refused as off', await startRobotCall(inBare), { ok: false, reason: 'bucket_off' });
+    // Blocked, in a bucket switched off: blocked is said - it outlasts any switch.
+    const { leadId: blockedOff } = await seedLead(pool, { phone: '+15550000663', firstName: 'Pat', bucket: bare.bucketId, conversation: open });
+    await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15550000663', 'sms_stop')`);
+    check('blocked, and off: refused as blocked', await startRobotCall(blockedOff), { ok: false, reason: 'blocked' });
   }
 
   console.log(verdict());

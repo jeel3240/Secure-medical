@@ -170,8 +170,19 @@ the server every number may be rung: `AUTO_CALL_TEST_NUMBERS` is for laptops onl
 worker`, outside the calling hours - a call still going loses its webhooks (404)
 the moment the api restarts without it.
 
-The buckets' own switches come with Phase 8 (`BUCKETS.md`, "Switching a bucket
-on").
+**Each bucket's robot calls** have a switch of their own (B34; `AUTO-CALLS.md`, "A
+bucket's switch"), read at every look - no restart. `AUTO_CALLS` off, no bucket is
+called whatever its switch says:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- calls antibiotics off
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- calls antibiotics on
+```
+
+Locally it is `docker compose exec api npm run dev:bucket -- calls antibiotics off`.
+A key it does not know lists the buckets there are. Each change is recorded as
+`bucket.switched` (`AUDIT.md`). A call already going goes on. Its texts' switch comes
+with B26 (`BUCKETS.md`, "Switching a bucket on").
 
 ## Seri, the AI agent
 
@@ -322,6 +333,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-11-30 · A bucket's robot calls switched with `npm run bucket -- calls <key> on|off` · B34
 - 2026-11-28 · "When it goes wrong": a second bucket stopping the poller · B08
 - 2026-11-28 · "When it goes wrong": a contact the database refuses (`poll.contact_failed`), which the health check does not show; and EZ Texting failing logs `poll.failed`, not a `poll.tick` with `inserted` at 0 - the worker logs `poll.tick` only on a poll that read the account. "Why the migrations go first" points to `WORKFLOW.md`, "Migrations", for how a migration suits the old code, rather than saying it again · review of B01-B06
 - 2026-11-28 · The migrations run before the new code starts: `build`, `run --rm api npm run migrate` with the new image, then `up -d`. Until then the steps were `up -d --build`, then `exec api npm run migrate` - for those seconds the new code ran on the old database; with 017, signing in and every page would fail until it had run (`WORKFLOW.md`, History, 2026-10-30). Proved locally: `build`, the new image migrating a scratch database while nothing new ran, `up -d api`, health 200; and the `production` image migrating a scratch database, as `node`, with no ts-node. The order first planned built only `api` and `worker`, which would have left the frontend - built into the Caddy image - on the old version · B02

@@ -43,7 +43,7 @@ table of the doc that owns it.
 | `backend/src/db/` | The SQL, a file per area; `migrations/`; `pool.ts` |
 | `backend/src/integrations/` | EZ Texting's client; everything asked of Twilio |
 | `backend/src/ai/` | Seri, every AI file (`AI-AGENT.md`) |
-| `backend/src/cli/` | The server's commands: `create-superadmin`, `twilio-configure`, `send-waiting-openers`, `ai-agent` |
+| `backend/src/cli/` | The server's commands: `create-superadmin`, `twilio-configure`, `send-waiting-openers`, `ai-agent`, `bucket` |
 | `backend/src/lib/` | `log.ts`, structured logging (`LOGGING.md`) |
 | `backend/src/` | `config.ts`, `twilio-settings.ts`, `auto-calls-settings.ts` - the environment, read (`ENVIRONMENT.md`) |
 | `backend/scripts/` | `migrate.js`; the live checks, the end-to-end script, the speed check and the replays (`TESTING.md`); local-only dev scripts |
@@ -182,6 +182,7 @@ opposite:
 
 ## History
 
+- 2026-11-30 · `cli/bucket.ts`, a bucket's robot calls switched on the server · B34
 - 2026-11-27 · Written from `CLAUDE.md` §1-§4 and `docs/README.md`'s "Architecture", checked against the code and the compose files: no BullMQ, no Prisma, the Caddyfile in `caddy/`, Redis running unused, Seri's relay WebSocket, the two watchers in the api · D02
 - 2026-11-23 · The Caddyfile moved to `caddy/Caddyfile`, its folder mounted and Caddy run with `--watch`: mounted as one file, a pull swapped the file under it and Caddy kept the old one until recreated by hand · review Q11
 - 2026-11-22 · `backend/Dockerfile` in two stages: the server's image had carried every dev dependency, the tests and the dev scripts - guarded only by `NODE_ENV` - installed without the lockfile, and ran as root · review H13

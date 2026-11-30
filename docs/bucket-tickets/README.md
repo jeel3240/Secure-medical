@@ -108,8 +108,8 @@ below, is a suggested path through it.
 | B32 | [Admin > Configuration: switches per bucket](B32-config-bucket-switches.md) | B26, B34 | M | Waits on the client |
 | | **F. Calls per bucket - Seri's for every new bucket** | | | |
 | B33 | [Missed-call text and line per bucket](B33-missed-call-per-bucket.md) | B07 | S | Done 2026-11-30 - each bucket's missed-call text and line; a neutral line for a number with no lead |
-| B34 | [Calls per bucket](B34-calls-per-bucket.md) | B17 | M | To do |
-| B50 | [The call lines per bucket](B50-call-lines-per-bucket.md) | B07, B18 | M | To do |
+| B34 | [Calls per bucket](B34-calls-per-bucket.md) | B17 | M | Done 2026-11-30 - each bucket's calls switch; called only switched on and with a script |
+| B50 | [The call lines per bucket](B50-call-lines-per-bucket.md) | B07, B18, B34 | M | To do |
 | B51 | [Seri failing on a bucket with no script](B51-seri-fallback-with-no-script.md) | B15, B18, B35 | S | Waits on A22 (via B35) |
 | B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Waits on the Phase 8 deploy (B46) - split from B19, 2026-11-30 |
 | | **G. Seri per bucket** | | | |

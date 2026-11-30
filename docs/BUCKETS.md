@@ -256,7 +256,7 @@ first reads it.
 | `ezt_taken_group_id`, `ezt_taken_group_name` | The "- taken" group; unique |
 | `knowledge_key` | Seri's pack, the folder `backend/src/ai/knowledge/<key>/`. Her knowledge stays in the repo, changed by a reviewed PR |
 | `missed_call_text`, `missed_call_speech` | Copied from `settings.message_missed_call` and the code's line - built by B33 (`SCHEMA.md`, `buckets`); the settings row deleted by B13 |
-| `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent` |
+| `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent`. `calls_on` built by B34, with `calls_since`, when it was last switched on (`SCHEMA.md`, `buckets`) |
 | `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, moved from `call_scripts` (copied, then removed), read by Seri and by antibiotics' robot script - one place for every bucket (B50) |
 
 **New: `bucket_arrivals`** - add-only, one row each time the poller takes a person in
@@ -310,6 +310,7 @@ by the migration that adds it.
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
 | Seri's knowledge | Three files in `backend/src/ai/knowledge/` | A pack per bucket |
+| Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off`; a bucket's calls go out only with a robot script, Seri on or off - built by B34 (`AUTO-CALLS.md`, "A bucket's switch") | A bucket with no script called by Seri alone (B50) |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
 | Queue, Admin > Leads | The queue's Bucket column and filter, shown with more than one bucket (B27); Admin > Leads has no bucket | The same on Admin > Leads (B29); the **Needs review · 2 buckets** tag (B28) |
 | Wrap up's Closed | Asks why - Sold, Not interested or Wrong number - and saves it with the outcome (B04) | The reason decides whether a new bucket starts (B22) |
@@ -460,6 +461,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-30 · Each bucket's robot calls switched on and off on their own (migration 034, antibiotics on), read by the dialler and again under the lead's lock; a bucket switched on later has its backlog called after every bucket's new leads. Built differently: Seri on does not yet make a bucket with no script callable - she still reads her stop line and words from it, and a call with none is hung up when answered - so B34 asks for a script in every case, and B50, which moves those lines onto the bucket, lets Seri on stand for it · B34
 - 2026-11-30 · The missed-call text and line are the lead's bucket's (migration 033); a number with no lead hears a neutral line. Built differently: the settings row is kept for the code still running while 033 deploys, and deleted by B13, a deploy later - Phase 8 ships in one deploy, so deleting it in 033 would leave a missed call in those minutes untexted · B33
 - 2026-11-30 · The queue's Bucket column and filter, each lead's newest conversation's bucket, shown only with more than one bucket (`QUEUE.md`) · B27
 - 2026-11-30 · A Closed counts only for the conversation it closed, and Admin > Leads' Working only for work since the newest conversation began - a person back for a new bucket reads as a new lead there (decisions 4 and 5). Built differently: no migration filling in the outcomes the old code saves without a conversation during the deploy - they are read by when they were saved - and the reason required split off to B52, so Phase 8's one deploy needs neither a second migration nor a refused Closed · B19

@@ -18,6 +18,7 @@ import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { switchAiAgent } from '../src/ai/settings';
 import { archiveWebhook, recordActivity } from '../src/db/activity';
+import { bucketByKey, switchCalls } from '../src/db/buckets';
 import { createCallback, updateCallback } from '../src/db/callbacks';
 import { finishCall, startCall } from '../src/db/calls';
 import { claimLead, releaseLead } from '../src/db/claims';
@@ -327,6 +328,55 @@ async function main(): Promise<void> {
     check('switched on from the website', await switchAiAgent(pool, 'on', { via: 'website', userId: boss }), { from: 'off', to: 'on', changed: true });
     check('recorded as by them, from the website', (await switches())[5], [boss, 'off', 'on', 'website']);
     check('and off again from it', (await switchAiAgent(pool, 'off', { via: 'website', userId: boss })).changed, true);
+  }
+
+  console.log('\na bucket\'s robot calls switched on and off (B34)');
+  {
+    const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
+    const records = async () =>
+      (await pool.query(`SELECT actor_id, lead_id, detail FROM activity_log WHERE action = 'bucket.switched' ORDER BY id`)).rows;
+    const stored = async () =>
+      (await pool.query(`SELECT calls_on, calls_since FROM buckets WHERE id = $1`, [antibiotics])).rows[0] as { calls_on: boolean; calls_since: Date | null };
+
+    const before = await stored();
+    check('migration 034 leaves antibiotics\' calls on', before.calls_on, true);
+    check('on again changes nothing', await switchCalls(pool, antibiotics, true), { from: true, to: true, changed: false, since: before.calls_since });
+    check('and records nothing', (await records()).length, 0);
+
+    const off = await switchCalls(pool, antibiotics, false);
+    check('switched off', off && [off.from, off.to, off.changed], [true, false, true]);
+    check('its start kept as it was', (await stored()).calls_since, before.calls_since);
+    check(
+      'recorded once, by nobody signed in, with no lead - no start, nothing overwritten',
+      (await records()).map((r) => [r.actor_id, r.lead_id, r.detail]),
+      [[null, null, { bucketId: antibiotics, which: 'calls', from: true, to: false, via: 'command' }]]
+    );
+
+    const on = await switchCalls(pool, antibiotics, true);
+    const now = await stored();
+    const since = now.calls_since?.toISOString() ?? null;
+    check('switched on: a fresh start, now', now.calls_on && now.calls_since !== null && Math.abs(Date.now() - now.calls_since.getTime()) < 60_000, true);
+    check('returned as stored', on?.since?.toISOString() ?? null, since);
+    check(
+      'recorded, with the start it replaced',
+      (await records())[1].detail,
+      {
+        bucketId: antibiotics,
+        which: 'calls',
+        from: false,
+        to: true,
+        via: 'command',
+        since,
+        previousSince: before.calls_since === null ? null : before.calls_since.toISOString(),
+      }
+    );
+
+    const both = await Promise.all([switchCalls(pool, antibiotics, false), switchCalls(pool, antibiotics, false)]);
+    check('two at once take turns: one switches, the other finds it done', both.map((r) => r?.changed).sort(), [false, true]);
+    check('and one record between them', (await records()).length, 3);
+    check('from the website: the superadmin who clicked', (await switchCalls(pool, antibiotics, true, { via: 'website', userId: boss }))?.changed, true);
+    check('recorded as by them', [(await records())[3].actor_id, (await records())[3].detail.via], [boss, 'website']);
+    check('no such bucket: nothing switched, nothing recorded', [await switchCalls(pool, 999999, true), (await records()).length], [null, 4]);
   }
 
   console.log('\nthe log cannot be altered');

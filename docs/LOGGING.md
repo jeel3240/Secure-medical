@@ -151,7 +151,8 @@ The robot's calls are `AUTO-CALLS.md`'s; its script and voicemail `AUTO-CALL-SCR
 | `auto_call.dial_failed` | error | A look failed; the next tick tries again | `worker/index.ts` |
 | `auto_call.webhooks_silent` | error | Twilio's reports are not reaching us, so nothing is placed: `calls`, how many unheard of. Once when it starts | `worker/index.ts` |
 | `auto_call.twilio_refusing` | error | Twilio refused a call for our account's reasons, or never confirmed one, in the last 15 minutes, so nothing is placed until then. Once when it starts | `worker/index.ts` |
-| `auto_call.no_script` | error | No call script active - from the worker once when it starts, or from a webhook | `worker/index.ts`, `api/twilio-webhooks.ts` |
+| `auto_call.calls_off` | info | The robot stopped placing calls: every bucket's calls are switched off (B34) - someone's decision, not a fault. Once when it starts; `auto_call.dialling_again` when one is switched on | `worker/index.ts` |
+| `auto_call.no_script` | error | No call script active in a bucket whose calls are on - from the worker once when it starts, or from a webhook for the call's bucket | `worker/index.ts`, `api/twilio-webhooks.ts` |
 | `auto_call.dialling_again` | info | Placing calls again: `after`, what had stopped it | `worker/index.ts` |
 | `auto_call.answered` | info | The call was answered: `to` - `seri` when connected to Seri, `script` when the script's first question was asked | `api/twilio-webhooks.ts` |
 | `auto_call.unknown_call` | warn | A webhook naming no row of ours, or another call's - or, accepting a transfer, no browser of ours: `path`, `callId` | `api/twilio-webhooks.ts` |
@@ -323,6 +324,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-11-30 · `auto_call.calls_off`; `auto_call.no_script` only for the buckets whose calls are on; `auto_call.refused` may say `bucket_off` · B34
 - 2026-11-30 · `call.missed_line_failed` · B33
 - 2026-11-28 · `poll.failed` also when there is more than one bucket, before anything is read · B08
 - 2026-11-28 · `poll.failed` names every way a poll fails, the database's included, and what each leaves of the checkpoint; the health endpoint says a refused contact never makes the `poller` check degraded, so its log line is the only sign · review of B01-B06

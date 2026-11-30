@@ -525,6 +525,8 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `created_at` | | not null, default now() | 026 |
 | `missed_call_text` | The text a lead whose call nobody answered is sent (`INCOMING-CALLS.md`, "A missed call"); `{first_name}` filled in. Antibiotics' copied from `settings.message_missed_call` | not null | 033 |
 | `missed_call_speech` | The line that lead hears before the call ends. Antibiotics' the words the code spoke before 033 | not null | 033 |
+| `calls_on` | Its robot calls switched on: the dialler calls its leads only then, and only with a call script active in it (`AUTO-CALLS.md`, "A bucket's switch"). Changed by `npm run bucket -- calls <key> on\|off`, each change in `activity_log` (`bucket.switched`). Antibiotics' on | not null, default false | 034 |
+| `calls_since` | When its calls were last switched on: its leads whose conversation began before it are called after every bucket's new ones - the later of it and `settings.auto_calls_since` counts. Antibiotics' copied from `auto_calls_since`, or null when that was missing or not a time as the worker writes it; overwritten at each switch-on, the time it replaced kept in `bucket.switched` | | 034 |
 
 ## `bucket_arrivals`
 
@@ -641,6 +643,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-30 · Migration 034: `buckets.calls_on`, antibiotics' on and every other bucket's off, and `calls_since`, antibiotics' copied from `settings.auto_calls_since` - only in the worker's own form, null otherwise, which orders the calls the same · B34
 - 2026-11-30 · Migration 033: `buckets.missed_call_text` and `missed_call_speech`, antibiotics' copied from `settings.message_missed_call` and the code's line; it stops if another bucket exists or the copy differs; the settings row kept for the old code, deleted by B13 · B33
 - 2026-11-30 · `dispositions.conversation_id` read by `CLOSED_SQL`: a Closed counts for its conversation; a null one by 025's rule, no migration · B19
 - 2026-11-30 · Migration 032: `call_scripts_one_active` (015), at most one active script in all, dropped - one per bucket (026) is the rule, as each call reads its own bucket's · B18

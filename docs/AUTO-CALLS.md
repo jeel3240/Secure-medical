@@ -83,7 +83,13 @@ decision 4). It is called when:
   among them - an agent's call or text);
 - its number is not blocked (a block lifted by START is not) - a block is the
   person's, whatever the bucket - and the conversation has not had its robot call: a
-  call Twilio never placed is not one, up to three ("When Twilio refuses").
+  call Twilio never placed is not one, up to three ("When Twilio refuses");
+- **its bucket places robot calls** - the bucket of the conversation's flow (B34):
+  its calls switched on ("A bucket's switch") and a call script active in it. A
+  bucket with no script places none, Seri on or off: she reads her stop line and
+  words from the script and falls back to it, so a call with none is hung up when
+  answered (`/auto/answer`), spending the conversation's one call. B50 moves those
+  lines onto the bucket; Seri on is then enough.
 
 So nothing from an earlier conversation stops a later one's call - closed as sold, a
 reply, an agent's work, the robot's call. Texts, notes, outcomes and an agent's calls
@@ -93,7 +99,10 @@ holds the lead now stops it, whenever they picked it up.
 
 **The order.** New leads first - those whose conversation began after
 `auto_calls_since`, when automated calls were last switched on ("Leads already
-waiting") - then the ones already waiting. Within each, those Twilio has refused
+waiting"), and after their bucket's calls were (`buckets.calls_since`, B34): the
+later of the two counts - then the ones already waiting. So a bucket switched on
+later has its backlog called after every bucket's new leads, never ahead of them
+(T27). Within each, those Twilio has refused
 fewest times for our account for that conversation first (`not_placed`), so the first
 try after a pause goes to a lead it has not tried; then oldest first, by when the
 first text went out. A lead whose hour ended outside the calling hours is called at
@@ -102,7 +111,12 @@ the start of the next ones, before newer leads. Only conversations begun in the 
 
 **How fast it is.** The look reads the open conversations, each kept when it is its
 lead's newest (`isNewestConversationSql`), not every lead: about 1 ms at 50,000 leads
-(`npm run speed`, "the robot").
+(`npm run speed`, "the robot"); about 2 ms with 200 due. The buckets that may be
+called are read once a look, as a list of their flows (`CALLABLE_FLOWS_SQL`, B34):
+joined to each conversation instead, they took it from 1.2 to 2.0 ms - all of it
+planning the larger join, none running it. As built, 1.3 ms against 1.2 before, and
+2.2 to 2.5 against 1.9 to 2.1 with 200 due - `dev` and the branch on the same
+database.
 
 **The hours** are `auto_call_hours_start` and `_end` in `auto_call_time_zone`, on
 `auto_call_days` (`readCallHours`, `db/call-script.ts`), checked in that zone
@@ -146,6 +160,29 @@ on changes nothing. Each switch-on is recorded with the start it replaced
 error, never a guess (`autoCallsSince`). Switching the robot on and off is the
 `AUTO_CALLS` variable (`ENVIRONMENT.md`), changed as `DEPLOY.md` says.
 
+### A bucket's switch
+
+Each bucket's robot calls are switched on and off on their own (B34; `BUCKETS.md`,
+"What each bucket has"). `AUTO_CALLS` stays the switch for the whole app: off, no
+bucket is called.
+
+- **How:** `npm run bucket -- calls <key> on|off` on the server (`cli/bucket.ts`;
+  production's command line is in `DEPLOY.md`), `npm run dev:bucket` locally. A key
+  it does not know lists the buckets there are, with their switches; nothing is
+  changed. Admin gets a button with B32.
+- **Where:** `buckets.calls_on` (`SCHEMA.md`). A new bucket starts off. Antibiotics
+  was switched on by migration 034, its start copied from `auto_calls_since`, so
+  nothing changed for it.
+- **When it counts:** read at every look, and again as each call is placed, under
+  the lead's lock (`bucket_off`, "How a call is placed") - the next call follows it
+  with no restart; a call already going goes on.
+- **Switched on**, `buckets.calls_since` is now, and the bucket's leads already
+  waiting are called after every bucket's new ones ("The order"). Switched off, it is
+  left as it was.
+- **Recorded:** `bucket.switched`, `which: 'calls'`, with the start it replaced
+  (`switchCalls`, `db/buckets.ts`; `AUDIT.md`). A switch to what it already is writes
+  nothing.
+
 ### Traffic
 
 The robot slows down and stops by itself:
@@ -184,8 +221,12 @@ Nothing at all is placed while:
   "application error" and use up the one call their conversation gets. Logged once, as an error,
   `auto_call.webhooks_silent` - `PUBLIC_URL` wrong, the api down, or switched off
   without the worker;
-- **no call script is active**, in any bucket - logged once, `auto_call.no_script`;
-  each call is held to its own bucket's when placed ("How a call is placed");
+- **every bucket's calls are switched off** ("A bucket's switch") - someone's
+  decision, not a fault: logged once at info, `auto_call.calls_off`, and
+  `auto_call.dialling_again` when one is switched on;
+- **no call script is active in a bucket whose calls are on** - logged once,
+  `auto_call.no_script`; each call is held to its own bucket's switch and script when
+  placed ("How a call is placed");
 - **Twilio refused one of its calls for our account's reasons, or never confirmed
   placing it, in the last 15 minutes** - logged once, as an error,
   `auto_call.twilio_refusing` ("When Twilio refuses");
@@ -254,8 +295,9 @@ command:
    agent) and its `call.started` record. It refuses, writing no row and recording
    `call.refused` with why: `not_found`; `blocked` (the do-not-call list);
    `already_called` (the conversation has had its call, asked of that conversation -
-   B17); `no_script` (the conversation's bucket has no active script, B18);
-   `not_test_number`.
+   B17); `bucket_off` (the conversation's bucket has its calls switched off - since
+   the dialler looked, B34); `no_script` (the conversation's bucket has no active
+   script, B18); `not_test_number`.
    **The row names the conversation the call is for** (`conversation_id`, B15):
    the lead's newest, the one whose unanswered first question made it due. The
    dialler takes it from `stillDue`, asked just before the call, so it is the one
@@ -415,11 +457,12 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 | How it ended | `calls.script_result`: `transferred`, `transfer_missed`, `link_sent`, `not_interested`, `opted_out`, `no_response`, `voicemail_left`, `hung_up`, `unanswered`; `not_placed`, a call Twilio never placed for our account's reasons - not the lead's call ("When Twilio refuses"); and `callback_booked`, Seri's alone (`AI-AGENT.md`) |
 | What the lead said | `call_answers`, one add-only row per answer (`AUTO-CALL-SCRIPT.md`) |
 | The script | `call_scripts`, `call_steps`, `call_choices` - rows, changed by migration (`AUTO-CALL-SCRIPT.md`, "Data") |
+| Which buckets | `buckets.calls_on`, each bucket's switch, and `calls_since`, when it was last switched on ("A bucket's switch", B34) |
 | When it calls | `settings`: `auto_call_hours_start` 11:00, `auto_call_hours_end` 17:00, `auto_call_time_zone` America/Phoenix, `auto_call_days` mon,tue,wed,thu,fri, `auto_call_wait_minutes` 60, `auto_call_calls_per_person` 5 - and the call's own: `auto_call_ring_seconds` 25, `auto_call_hold_max_minutes` 10, `auto_call_min_confidence` 0.4, `auto_call_offer_ring_seconds` 20; `ai_agent` `off`, Seri's switch (`AI-AGENT.md`). Written by the worker: `auto_calls_on` and `auto_calls_since` ("Leads already waiting") |
 | The link text | `messages`, like every text |
 | Who is free | `users.taking_calls`, `taking_calls_at`, `taking_calls_why`, `ringable_until` (`AUTO-CALL-TRANSFER.md`) |
 | Each ring from hold | `call_offers` - written once, ended once, never removed (`AUTO-CALL-TRANSFER.md`) |
-| Every action | `activity_log` - `call.started`, `call.refused`, `call.ended`, `auto_calls.switched_on` and the rest (`AUDIT.md`); the log lines, `auto_call.*` (`LOGGING.md`) |
+| Every action | `activity_log` - `call.started`, `call.refused`, `call.ended`, `auto_calls.switched_on`, `bucket.switched` and the rest (`AUDIT.md`); the log lines, `auto_call.*` (`LOGGING.md`) |
 
 ## Code
 
@@ -427,7 +470,9 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 |---|---|
 | `backend/src/worker/auto-calls.ts` | One look of the robot's: close calls that never reached Twilio, inside the hours only, the room, the leads due, each asked again and placed (`dialDueLeads`); nothing while Seri is on and cannot take calls |
 | `backend/src/worker/index.ts` | Runs the look last on each tick; records the switch-on at start (`recordAutoCallsSwitch`); logs each stop once |
-| `backend/src/db/auto-dial.ts` | `leadsToCall`, `stillDue` - each due call with its conversation, by that conversation's rules (B17); `dialRoom`, `closeUnplacedCalls`, `withDialLock`, `recordAutoCallsSwitch`, `autoCallsSince` |
+| `backend/src/db/auto-dial.ts` | `leadsToCall`, `stillDue` - each due call with its conversation, by that conversation's rules (B17), in a bucket that places calls (`CALLABLE_BUCKET_SQL`, B34); `dialRoom`, `closeUnplacedCalls`, `withDialLock`, `recordAutoCallsSwitch`, `autoCallsSince` |
+| `backend/src/db/buckets.ts` | A bucket's switch: `switchCalls`, `listBuckets`; `conversationCallsOnSql`, read under the lead's lock (B34) |
+| `backend/src/cli/bucket.ts`, `backend/src/core/bucket-args.ts` | `npm run bucket -- calls <key> on\|off` and its arguments (B34) |
 | `backend/src/db/lead-state.ts` | The rules' parts the look shares: `workedSinceSql`, `sinceConversationSql`, `isNewestConversationSql` |
 | `backend/src/core/auto-dial.ts` | Pure: `insideCallHours`, `callsToPlace`, `refusedForTheNumber`, `UNDER_WAY_MINUTES`; `DueCall`, a lead and the conversation its call is for |
 | `backend/src/worker/place-auto-call.ts` | `placeAutoCall` - the row, then Twilio, then its answer; whose refusal it is |
@@ -445,12 +490,15 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 
 | What | Where |
 |---|---|
-| Who is picked and when: the wait, the hours and days in the zone, held, worked, Closed, blocked, replied, rang us, already called, the order - new first, fewest `not_placed`, oldest; the room, the lock, closing calls that never reached Twilio; the leads already waiting; the pause after a refusal; the setting read every look; a call still due, for its newest conversation (B15); a person back for a new bucket - called for it whatever happened in the first (Closed as sold, worked, a reply, a robot call, three `not_placed`), not once a reply, a call, work, a hold, its call or three `not_placed` came in it, nor for an older conversation left open; new by when it began, its 30 days counted from it (B17) | `scripts/auto-dial-live-check.ts` |
-| Placing one call: the row, every refusal, linking, failing, two placements racing for one conversation; refused for the number or for our account; used after three `not_placed`; the row's conversation - the one it is for, an earlier one when named, another lead's refused, none refused, none needed on an agent's call, one per conversation and a `not_placed` one not counting (B15); one per lead gone, a person's second call for a new conversation, and none more (B17) | `scripts/auto-calls-live-check.ts` |
+| Who is picked and when: the wait, the hours and days in the zone, held, worked, Closed, blocked, replied, rang us, already called, the order - new first, fewest `not_placed`, oldest; the room, the lock, closing calls that never reached Twilio; the leads already waiting; the pause after a refusal; the setting read every look; a call still due, for its newest conversation (B15); a person back for a new bucket - called for it whatever happened in the first (Closed as sold, worked, a reply, a robot call, three `not_placed`), not once a reply, a call, work, a hold, its call or three `not_placed` came in it, nor for an older conversation left open; new by when it began, its 30 days counted from it (B17); a bucket's calls off - none of its leads, nor asked again - or on with no script - none; switched on later - its backlog after every bucket's new leads, its new ones among them, the later of its start and the app's counting; the room's calls on and script with every mix of switches (B34) | `scripts/auto-dial-live-check.ts` |
+| Placing one call: the row, every refusal, linking, failing, two placements racing for one conversation; refused for the number or for our account; used after three `not_placed`; the row's conversation - the one it is for, an earlier one when named, another lead's refused, none refused, none needed on an agent's call, one per conversation and a `not_placed` one not counting (B15); one per lead gone, a person's second call for a new conversation, and none more (B17); `bucket_off` - a new bucket's start, and a switch made after the dialler looked - recorded, no row; off said before no script, blocked before off (B34) | `scripts/auto-calls-live-check.ts` |
+| 034 over 033's shape: antibiotics on from `auto_calls_since` to the millisecond, any other bucket off; a missing start or one the code cannot read - none, the deploy not stopped; nothing else changed (B34) | `scripts/calls-switch-upgrade-check.ts` |
+| A bucket's switch recorded: once, with the start it replaced, nothing for no change or no bucket, two at once taking turns, the website's actor (B34) | `scripts/activity-live-check.ts` |
 | 030 over calls in 029's shape: each automated call the conversation it was placed in - one, two, two begun at once - agent and incoming calls none, nothing else changed; stopping on a call older than every conversation; the code before 030 placing a call while it deploys; then 031: one per lead gone, a call for a lead's other conversation accepted, a second for one refused | `scripts/calls-upgrade-check.ts` |
 | How long a look takes at 50,000 leads | `npm run speed` (`TESTING.md`, "The speed check") |
 | The hours, the days, malformed settings; the room; whose refusal it is | `src/core/auto-dial.test.ts`, `src/db/call-hours.test.ts`, `src/db/calls-per-person.test.ts` |
-| A look's order and stops; the placing path; each call placed for the conversation it is due for when asked again, and the row told it (B15) | `src/worker/auto-calls.test.ts`, `src/worker/place-auto-call.test.ts` |
+| A look's order and stops - every bucket's calls off its own (B34); the placing path; each call placed for the conversation it is due for when asked again, and the row told it (B15) | `src/worker/auto-calls.test.ts`, `src/worker/place-auto-call.test.ts` |
+| The `bucket` command's arguments | `src/core/bucket-args.test.ts` |
 | What Twilio is asked for; no retry | `src/integrations/twilio-calls.test.ts` |
 | The webhooks: signed, unsigned, another row's, 404 off | `src/api/__tests__/auto-call-webhooks.test.ts` |
 | Admin > Leads' Call column, Not called - the newest conversation's call, a person called in both conversations showing the second (B16, B17); the call settings on Admin > Configuration; not on the timeline when `not_placed` | `scripts/admin-leads-live-check.ts`, `scripts/admin-live-check.ts`, `scripts/timeline-live-check.ts` |
@@ -488,6 +536,7 @@ the hold line in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-11-30 · Each bucket's robot calls switched on and off on their own (`npm run bucket -- calls <key> on|off`, migration 034, antibiotics on): the dialler calls only a bucket switched on with a script, and the call is refused again under the lead's lock (`bucket_off`); a bucket switched on later has its backlog called after every bucket's new leads; every bucket off is its own quiet stop, `calls_off`. Built differently: Seri on does not yet make a bucket with no script callable - she still needs it - B50 adds that · B34
 - 2026-11-30 · Each call speaks its own bucket's script, and is not placed when its bucket has none (`no_script`) · B18
 - 2026-11-30 · The robot calls a person once for each conversation: whether it is due - worked, a reply, a call from them, its robot call, three `not_placed`, its 30 days - is that conversation's, so a person back for a new bucket gets that bucket's call; new first by when the conversation began. Migration 031 drops one call per lead. Built beyond the ticket: the look reads the open conversations, not every lead - 1.0 ms at 50,000 leads, 4.7 before, dev and the branch on the same database · B17
 - 2026-11-29 · What a robot call did is read against its own conversation: its answers stop only that conversation's questions, Admin > Leads' Call column is the newest conversation's call, and the timeline names its bucket. A stop said on it and a missed "yes" stay the person's · B16

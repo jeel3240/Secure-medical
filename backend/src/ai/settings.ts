@@ -13,6 +13,7 @@
  */
 
 import type { Pool } from 'pg';
+import type { SwitchedBy } from '../core/activity';
 import { recordActivity } from '../db/activity';
 import type { Db } from '../db/flows';
 import { log } from '../lib/log';
@@ -74,9 +75,6 @@ export interface SwitchResult {
   /** False when it already said so: nothing written, nothing recorded. */
   changed: boolean;
 }
-
-/** Who switched it: the server command, run by no user of the app, or a superadmin on the website. */
-export type SwitchedBy = { via: 'command' } | { via: 'website'; userId: number };
 
 /**
  * Sets the switch, and records the change in the activity log in the same

@@ -128,7 +128,7 @@ async function main(): Promise<void> {
 
   console.log('\nthe link is the call\'s own script\'s - its bucket\'s (B18)');
   {
-    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true });
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true, calls: true });
     const ann = await calledLead('+15550000605', 'Ann');
     const wes = await calledLead('+15550000606', 'Wes', weightloss.bucketId);
     sent = [];

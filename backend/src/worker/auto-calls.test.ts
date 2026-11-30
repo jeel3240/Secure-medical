@@ -33,7 +33,7 @@ function deps(over: Partial<DialDeps> = {}) {
     dialRoom: async () => {
       order.push('room');
       // One person free, two calls each: room for two.
-      return { free: 1, perPerson: 2, underway: 0, onHold: false, silent: 0, scripted: true, refused: false };
+      return { free: 1, perPerson: 2, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false };
     },
     leadsToCall,
     stillDue: async ({ leadId }) => call(leadId),
@@ -78,13 +78,14 @@ describe('one look', () => {
   });
 
   it('no room - nobody free, or a lead on hold: no lead is even looked up', async () => {
-    const open = { free: 3, perPerson: 5, underway: 0, onHold: false, silent: 0, scripted: true, refused: false };
+    const open = { free: 3, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false };
     for (const [room, stopped] of [
       [{ ...open, free: 0 }, null],
       [{ ...open, underway: 15 }, null],
       [{ ...open, onHold: true }, 'on_hold'],
       [{ ...open, silent: 2 }, 'silent'],
       [{ ...open, refused: true }, 'refused'],
+      [{ ...open, callsOn: false, scripted: false }, 'calls_off'],
       [{ ...open, scripted: false }, 'no_script'],
     ] as const) {
       const { deps: d, leadsToCall } = deps({ dialRoom: async () => room });
@@ -101,7 +102,7 @@ describe('one look', () => {
       { kind: 'failed', callId: 3 },
     ];
     const { deps: d } = deps({
-      dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, scripted: true, refused: false }),
+      dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false }),
       placeAutoCall: async () => results.shift() ?? { kind: 'unconfirmed', callId: 4 },
       leadsToCall: async () => calls(1, 2, 3, 4),
     });
@@ -113,7 +114,7 @@ describe('one look', () => {
       const results: PlaceAutoCallResult[] = [{ kind: 'placed', callId: 9 }, stop];
       const placeAutoCall = jest.fn(async (): Promise<PlaceAutoCallResult> => results.shift() ?? { kind: 'placed', callId: 2 });
       const { deps: d } = deps({
-        dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, scripted: true, refused: false }),
+        dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false }),
         leadsToCall: async () => calls(1, 2, 3, 4),
         placeAutoCall,
       });
@@ -207,7 +208,7 @@ describe('Seri asked about first (A17)', () => {
     const seriReady = jest.fn(async () => ({ state: 'ready' as const }));
     const full = deps({
       seriReady,
-      dialRoom: async () => ({ free: 0, perPerson: 5, underway: 0, onHold: false, silent: 0, scripted: true, refused: false }),
+      dialRoom: async () => ({ free: 0, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false }),
     });
     await dialDueLeads(full.deps, NOON);
     await dialDueLeads(deps({ seriReady }).deps, EARLY);
