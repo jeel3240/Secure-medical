@@ -6,7 +6,7 @@ were never used - are removed, so each fact is stored once.
 **Why:** Jeel, 2026-11-27: the database stays clean, each fact in one place, copied
 then removed (`BUCKETS.md`, "The database").
 
-**Depends on:** B11, B12, B14, B15, B23 · **Size:** S · **Status:** To do · **Deploy
+**Depends on:** B11, B12, B14, B15, B23, B33 · **Size:** S · **Status:** To do · **Deploy
 note:** **a later deploy than B11, B14, B15 and B23** - production must already run code
 that no longer reads or writes these columns before they go, and that writes each robot
 call's conversation before its bridge goes. There is no rollback after this one.
@@ -39,6 +39,11 @@ lead's newest. Production then runs code that always names one; after this, a ca
 with none is refused (`calls_automated_has_conversation`). It stops unless every
 automated call has its conversation.
 
+**And the settings row B33 left** (033): `settings.message_missed_call`, kept for the
+old code while 033 deployed; nothing reads it since. It stops unless the row still
+equals antibiotics' `buckets.missed_call_text` - a difference is words that would be
+lost.
+
 Any code still writing them goes in this ticket: `grep` for each column in `src` and
 `scripts` must find nothing but migrations. Among them, found by B11: the checks that
 set `ezt_added_at` to show it is no longer read - queue, Admin > Leads, the lead card,
@@ -53,6 +58,8 @@ Overview and `received-live-check` - lose those lines.
       `previous_lead_id`, two group names, and a set `flows.ezt_group`.
 - [ ] `grep` for every dropped column in `backend/src` and `backend/scripts` finds only
       migrations.
+- [ ] The same check: `message_missed_call` deleted when it equals antibiotics' text;
+      the migration stops when it differs (B33).
 - [ ] `scripts/live-checks.sh`, `npm run e2e`, `npm run speed` pass.
 
 ## Tests

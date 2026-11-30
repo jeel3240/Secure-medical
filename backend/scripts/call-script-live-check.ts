@@ -15,7 +15,7 @@
  */
 import { check, failureCount, rolledBack, verdict } from './check';
 import { newestConversationOf } from './robot-call';
-import { seedLead } from './seed';
+import { bucketInsertSql, seedLead } from './seed';
 import type { CallScript } from '../src/core/call-script';
 import { ANTIBIOTICS_CALL } from '../src/core/call-script-fixtures';
 import { loadBucketScript } from '../src/db/call-script';
@@ -144,7 +144,7 @@ async function main(): Promise<void> {
     check(
       'an active script in each of two buckets: allowed',
       await rolledBack(pool, async (tried) => {
-        await tried(`INSERT INTO buckets (key, name) VALUES ('second', 'Second')`);
+        await tried(bucketInsertSql('second', 'Second'));
         return tried(script('other', 'second', true));
       }),
       'allowed'

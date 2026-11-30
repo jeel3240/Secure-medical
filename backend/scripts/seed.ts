@@ -298,6 +298,18 @@ export function seedArrival(db: Pool | PoolClient, leadId: number, arrival: Seed
   return inTransaction(db, (q) => arrivalOn(q, leadId, arrival));
 }
 
+/**
+ * A bucket's row as SQL, for a check that writes it inside a transaction of its
+ * own (`rolledBack`): its missed-call text and line antibiotics', each starting
+ * with the bucket's name and a colon, as `seedBucket` gives them (B33). `key` and
+ * `name` are the check's own words, never input.
+ */
+export function bucketInsertSql(key: string, name: string): string {
+  return `INSERT INTO buckets (key, name, missed_call_text, missed_call_speech)
+          SELECT '${key}', '${name}', '${name}: ' || missed_call_text, '${name}: ' || missed_call_speech
+          FROM buckets WHERE key = 'antibiotics'`;
+}
+
 /** A bucket of a check's own, for a check about several. */
 export interface SeedBucket {
   key: string;
@@ -312,16 +324,17 @@ export interface SeedBucket {
 }
 
 /**
- * Makes a bucket, as a migration adding one would: with its own flow, active,
- * holding no questions - a check gives that bucket's conversations as rows - and,
- * when asked, its own robot script. Returns their ids.
+ * Makes a bucket, as a migration adding one would: its own missed-call text and
+ * line (`bucketInsertSql`), its own flow, active, holding no questions - a check
+ * gives that bucket's conversations as rows - and, when asked, its own robot
+ * script. Returns their ids.
  */
 export function seedBucket(
   db: Pool | PoolClient,
   bucket: SeedBucket
 ): Promise<{ bucketId: number; flowId: number; scriptId: number | null }> {
   return inTransaction(db, async (q) => {
-    const bucketId: number = (await q.query(`INSERT INTO buckets (key, name) VALUES ($1, $2) RETURNING id`, [bucket.key, bucket.name])).rows[0].id;
+    const bucketId: number = (await q.query(`${bucketInsertSql(bucket.key, bucket.name)} RETURNING id`)).rows[0].id;
     const flowId: number = (
       await q.query(
         `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id) VALUES ($1, $2, 10, 'x', true, $3) RETURNING id`,

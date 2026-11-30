@@ -255,7 +255,7 @@ first reads it.
 | `ezt_group_id`, `ezt_group_name` | The main group the partner adds leads to; unique |
 | `ezt_taken_group_id`, `ezt_taken_group_name` | The "- taken" group; unique |
 | `knowledge_key` | Seri's pack, the folder `backend/src/ai/knowledge/<key>/`. Her knowledge stays in the repo, changed by a reviewed PR |
-| `missed_call_text` | Moved from `settings.message_missed_call` |
+| `missed_call_text`, `missed_call_speech` | Copied from `settings.message_missed_call` and the code's line - built by B33 (`SCHEMA.md`, `buckets`); the settings row deleted by B13 |
 | `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent` |
 | `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, moved from `call_scripts` (copied, then removed), read by Seri and by antibiotics' robot script - one place for every bucket (B50) |
 
@@ -308,7 +308,7 @@ by the migration that adds it.
 | `flows` | One active (`is_active`); `flows.ezt_group` exists but is not read (012, `FLOWS.md`) | One per bucket |
 | `call_scripts` | One active per bucket; each call speaks its own bucket's - built by B07 and B18 | Antibiotics' only; a new bucket has none |
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
-| Missed-call text | One `settings` row, `message_missed_call` | One per bucket |
+| Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
 | Seri's knowledge | Three files in `backend/src/ai/knowledge/` | A pack per bucket |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
 | Queue, Admin > Leads | The queue's Bucket column and filter, shown with more than one bucket (B27); Admin > Leads has no bucket | The same on Admin > Leads (B29); the **Needs review · 2 buckets** tag (B28) |
@@ -460,6 +460,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-30 · The missed-call text and line are the lead's bucket's (migration 033); a number with no lead hears a neutral line. Built differently: the settings row is kept for the code still running while 033 deploys, and deleted by B13, a deploy later - Phase 8 ships in one deploy, so deleting it in 033 would leave a missed call in those minutes untexted · B33
 - 2026-11-30 · The queue's Bucket column and filter, each lead's newest conversation's bucket, shown only with more than one bucket (`QUEUE.md`) · B27
 - 2026-11-30 · A Closed counts only for the conversation it closed, and Admin > Leads' Working only for work since the newest conversation began - a person back for a new bucket reads as a new lead there (decisions 4 and 5). Built differently: no migration filling in the outcomes the old code saves without a conversation during the deploy - they are read by when they were saved - and the reason required split off to B52, so Phase 8's one deploy needs neither a second migration nor a refused Closed · B19
 - 2026-11-30 · Each robot call speaks its own bucket's script: every webhook, the link, a transfer from Seri and her stop line read it through the call's conversation, and a bucket with no script is never called (`no_script`). Migration 032 drops one active script in all · B18

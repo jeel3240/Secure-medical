@@ -14,7 +14,7 @@
  *   scripts/live-checks.sh received
  */
 import { check, failureCount, verdict } from './check';
-import { seedArrival, seedLead, type When } from './seed';
+import { seedArrival, seedBucket, seedLead, type When } from './seed';
 import {
   JOINED_RECEIVED_SQL,
   JOINED_SOURCE_SQL,
@@ -41,8 +41,7 @@ async function main() {
   }
 
   // A second bucket, with an active flow, for a person in two at once.
-  const second = Number((await pool.query(`INSERT INTO buckets (key, name) VALUES ('second', 'Second') RETURNING id`)).rows[0].id);
-  await pool.query(`INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id) VALUES ('second', 'Second', 10, 'x', true, $1)`, [second]);
+  const { bucketId: second } = await seedBucket(pool, { key: 'second', name: 'Second' });
 
   const once = await lead('Once', 'API', '10 days');
   const back = await lead('Back', 'OldSource', '90 days');

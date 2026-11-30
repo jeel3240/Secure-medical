@@ -8,7 +8,8 @@
  * - **The text after a missed call** - Jeel, 2026-10-01; TWILIO.md, "Incoming
  *   calls". "Our team member is not available right now and will call you
  *   back." They heard the same on the phone; the text is what is still there
- *   an hour later. Its words are `settings.message_missed_call`.
+ *   an hour later. Its words are the lead's bucket's, `buckets.missed_call_text`
+ *   (B33) - none for a lead with no conversation, and so no bucket.
  * - **The link** - T14, AUTO-CALLS.md: a lead who said yes to it on the
  *   automated call. Its words are that call's script's `link_text` - its
  *   bucket's (B18) - the link the SMS flow already sends.
@@ -19,6 +20,7 @@
 
 import { renderMessage } from '../core/messages';
 import { errText, log } from '../lib/log';
+import { leadBucketIdSql } from './buckets';
 import { conversationScriptIdSql } from './call-script';
 import { sendAndRecord } from './outbound';
 import { pool } from './pool';
@@ -57,9 +59,14 @@ async function sendLeadText(leadId: number, key: string, template: string | null
   }
 }
 
-/** The text after a missed call. */
+/** The text after a missed call - the lead's bucket's (B33). */
 export async function sendMissedCallText(leadId: number): Promise<boolean> {
-  return sendWords(leadId, 'message_missed_call', `SELECT value AS words FROM settings WHERE key = 'message_missed_call'`);
+  return sendWords(
+    leadId,
+    'message_missed_call',
+    `SELECT b.missed_call_text AS words FROM buckets b WHERE b.id = ${leadBucketIdSql('$1::int')}`,
+    [leadId]
+  );
 }
 
 /**

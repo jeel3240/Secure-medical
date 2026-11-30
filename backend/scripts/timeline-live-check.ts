@@ -16,7 +16,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { startRobotCall } from './robot-call';
-import { seedArrival, seedConversation, seedLead } from './seed';
+import { seedArrival, seedBucket, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { createCallback, updateCallback } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
@@ -395,11 +395,7 @@ async function main(): Promise<void> {
         [lead, body, ago]
       );
     await reply('2 days', '1');
-    const second = (await pool.query(`INSERT INTO buckets (key, name) VALUES ('weightloss', 'Weight loss') RETURNING id`)).rows[0].id;
-    await pool.query(
-      `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id) VALUES ('weightloss', 'Weight loss', 10, 'x', true, $1)`,
-      [second]
-    );
+    const { bucketId: second } = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
     await seedArrival(pool, lead, {
       bucket: second, result: 'started', at: { ago: '2 hours' }, source: 'WebInterface',
       conversation: { status: 'completed', step: 1, score: 80, tier: 'HOT', startedAt: { ago: '2 hours' }, completedAt: { ago: '1 hour' } },

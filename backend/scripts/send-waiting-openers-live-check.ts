@@ -17,7 +17,7 @@
  * Run it with the others: scripts/live-checks.sh send-waiting-openers
  */
 import { check, failureCount, verdict } from './check';
-import { seedArrival, seedLead } from './seed';
+import { seedArrival, seedBucket, seedLead } from './seed';
 import axios from 'axios';
 
 let sent: string[] = [];
@@ -296,13 +296,7 @@ async function main(): Promise<void> {
 
   console.log('\na person back for a second bucket (B14)');
   {
-    const second = Number((await pool.query(`INSERT INTO buckets (key, name) VALUES ('weightloss', 'Weight loss') RETURNING id`)).rows[0].id);
-    const flow = Number(
-      (await pool.query(
-        `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id) VALUES ('weightloss', 'Weight loss', 10, 'x', true, $1) RETURNING id`,
-        [second]
-      )).rows[0].id
-    );
+    const { bucketId: second, flowId: flow } = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
     await pool.query(
       `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
        VALUES ($1, 'q1', 10, 'Hi {first_name}, you asked about weight loss. Reply 1 or 2', 'Reply 1 or 2', 'Interest')`,

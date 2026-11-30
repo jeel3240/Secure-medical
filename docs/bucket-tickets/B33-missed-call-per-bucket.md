@@ -7,8 +7,10 @@ they get are their own bucket's.
 a constant, `MISSED_CALL_SPEECH` (`backend/src/core/calls.ts`), that names eDrugstore
 (review, 2026-11-27). A weight-loss lead would hear and read antibiotics' brand.
 
-**Depends on:** B07 · **Size:** S · **Status:** To do · **Deploy note:** the code reads
-columns its migration adds - outside the robot's hours until B02 is in.
+**Depends on:** B07 · **Size:** S · **Status:** Done 2026-11-30 - each bucket's
+missed-call text and line; a neutral line for a number with no lead · **Deploy
+note:** the code reads columns its migration adds - safe since B02, migrations
+first; the settings row stays for the old code (As built).
 
 ## Build
 
@@ -33,11 +35,12 @@ columns its migration adds - outside the robot's hours until B02 is in.
 
 ## Done when
 
-- [ ] `scripts/lead-texts-live-check.ts`: a lead in bucket B gets B's text; a lead with
+- [x] `scripts/lead-texts-live-check.ts`: a lead in bucket B gets B's text; a lead with
       no conversation gets none; a blocked number gets none.
-- [ ] `scripts/missed-call-upgrade-check.ts` (B03): the copy equals the settings row;
-      the row gone; the migration stops when they differ.
-- [ ] `src/api/__tests__/calls.test.ts`, `auto-call-webhooks.test.ts`: the bucket's
+- [x] `scripts/missed-call-upgrade-check.ts` (B03): the copy equals the settings row;
+      ~~the row gone~~ the row kept (As built); the migration stops when there is
+      nothing to copy, or another bucket.
+- [x] `src/api/__tests__/calls.test.ts`, `auto-call-webhooks.test.ts`: the bucket's
       line spoken; the neutral line for an unknown caller.
 
 ## Tests
@@ -54,7 +57,38 @@ A calling number per bucket.
 
 ## As built
 
-*Empty until the ticket is done.*
+- **The settings row stays.** Phase 8 ships in one deploy (Jeel, 2026-11-30), and
+  the code still running between `migrate` and `up` reads `message_missed_call`:
+  deleted in 033, a missed call in those minutes would go untexted. Nothing reads it
+  once the new code runs; B13, a deploy later, deletes it - stopping unless it still
+  equals antibiotics' copy. So the guard here is that there is something to copy;
+  "the copy differs" cannot happen in one statement.
+- **033 stops on any bucket but antibiotics**: it would have no words, and none of
+  antibiotics' is its own. None exists outside a check.
+- **The lead's bucket** is its newest conversation's, by its flow
+  (`leadBucketIdSql`, `db/buckets.ts`) - the text and the line read the same rule.
+  A lead with no conversation is in no bucket: no text, the neutral line.
+- **The line** (`missedCallSpeech`, `db/calls.ts`): by the lead on `/incoming`, by the
+  call on `/incoming/after`, where only the call is known. Read failing, the caller
+  hears the neutral line and it is logged, `call.missed_line_failed` - never Twilio's
+  error.
+- **The neutral line** (`NEUTRAL_MISSED_CALL_SPEECH`): "Thank you for calling. Our team
+  member is not available right now. Goodbye." No brand, and no "will call you back":
+  a number we hold no lead for is never called back - nothing records it but the log.
+  For Jeel to approve, as the ticket says.
+- **Admin > Configuration** shows the one bucket's text.
+- **The log key** stays `message_missed_call`, so log searches keep working.
+- **Checks that made a bucket by hand** now get one with its words: five through
+  `seedBucket`, two inside a rolled-back transaction through `bucketInsertSql`
+  (`scripts/seed.ts`).
+- **Counts:** `lead-texts-live-check` 20 to 28; `admin-live-check` 93 to 95;
+  `missed-call-upgrade-check` 11, new; the calls route test 71 to 73 and two of its
+  assertions now on the exact line.
+- **Seen failing first:** eight breaks, each failing a check - the text always
+  antibiotics'; a lead's bucket its oldest conversation's; the line never found by
+  the call; a known lead, or a ring that ran out, hearing the neutral line; a number
+  with no lead hearing a bucket's; the line failing the call; Admin showing the
+  settings row.
 
 ---
 

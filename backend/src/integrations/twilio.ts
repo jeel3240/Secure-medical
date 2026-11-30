@@ -12,7 +12,7 @@ import type VoiceResponse from 'twilio/lib/twiml/VoiceResponse';
 import { CALL_PARAMETER, RELAY_SETTINGS, relayUrl } from '../ai/relay-messages';
 import { greetingWithTone } from '../ai/tone';
 import { splitForListening, voicemailLine, type AskOrEnd, type CallScript, type CallStep } from '../core/call-script';
-import { identityFor, INCOMING_RING_SECONDS, MISSED_CALL_SPEECH, RECORDING_NOTICE } from '../core/calls';
+import { identityFor, INCOMING_RING_SECONDS, RECORDING_NOTICE } from '../core/calls';
 import type { TwilioSettings } from '../twilio-settings';
 
 /** An hour: long enough for a shift's calls, refreshed by the browser before it lapses. */
@@ -217,10 +217,10 @@ export function recordingNoticeTwiml(): string {
   return response.toString();
 }
 
-/** Nobody answered: tell the lead we will call back, then end the call. */
-export function missedCallTwiml(): string {
+/** Nobody answered: say `speech` - the lead's bucket's line, or the neutral one - then end the call. */
+export function missedCallTwiml(speech: string): string {
   const response = new twilio.twiml.VoiceResponse();
-  response.say(MISSED_CALL_SPEECH);
+  response.say(speech);
   response.hangup();
   return response.toString();
 }

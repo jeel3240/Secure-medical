@@ -87,7 +87,7 @@ changes in one place, not in every check.
 |---|---|
 | `seedLead(db, { phone, ..., conversation })` | The lead - its names, source, `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival, both dated `received`: the conversation begins then, as the poller's (B14) |
 | `seedConversation(db, leadId, spec)` | A conversation for a lead made earlier, for a check that starts it later - after a call, say. With it the lead's arrival, unless it has one in that bucket: asking again is not arriving again. `startFlow` (`live-flow.ts`) starts through it |
-| `seedBucket(db, { key, name, script })` | A bucket of the check's own, for a check about several: its flow, active, with no questions - its conversations are given as rows - and, with `script: true`, its own robot script, antibiotics' copied with each line starting with the bucket's name, so a check can tell whose words a call speaks (B18) |
+| `seedBucket(db, { key, name, script })`, `bucketInsertSql(key, name)` | A bucket of the check's own - its missed-call text and line antibiotics' with its name in front (B33); `bucketInsertSql` is its row alone, as SQL, for a check inside a transaction of its own - for a check about several: its flow, active, with no questions - its conversations are given as rows - and, with `script: true`, its own robot script, antibiotics' copied with each line starting with the bucket's name, so a check can tell whose words a call speaks (B18) |
 | `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts, begun as it arrives), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as B24 will have. Written directly until B23 takes a person in |
 
 - **`conversation` is required:** `{ start: 'open' }` or `{ start: 'suppressed' }`
@@ -304,6 +304,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-11-30 · `bucketInsertSql`; the checks that made a bucket by hand use it or `seedBucket`, now that a bucket needs its missed-call words; `missed-call-upgrade-check` · B33
 - 2026-11-30 · The speed check times the queue filtered to one bucket · B27
 - 2026-11-30 · `seedBucket`: a check's own bucket, with its own robot script when asked · B18
 - 2026-11-30 · The speed check times the robot's look (`leadsToCall`), which B17 changed from every lead's newest conversation to the open conversations · B17

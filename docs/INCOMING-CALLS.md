@@ -128,14 +128,21 @@ and busy: `AUTO-CALL-TRANSFER.md`, "Who is free".
 
 ### A missed call
 
-The lead hears: "Thank you for calling eDrugstore. Our team member is not
-available right now, and will call you back shortly. Goodbye."
-(`MISSED_CALL_SPEECH`, `core/calls.ts`). Then:
+The lead hears their bucket's line - the bucket of their newest conversation
+(`buckets.missed_call_speech`, `missedCallSpeech`, `db/calls.ts`, B33). For
+antibiotics: "Thank you for calling eDrugstore. Our team member is not available
+right now, and will call you back shortly. Goodbye." The line is found by the lead,
+or by the call when the ring ran out. A number we hold no lead for, a lead with no
+conversation, or a line that cannot be read hears the neutral one - no brand, and no
+promise to call back, since nothing books one for them: "Thank you for calling. Our
+team member is not available right now. Goodbye."
+(`NEUTRAL_MISSED_CALL_SPEECH`, `core/calls.ts`; a failure to read it is logged,
+`call.missed_line_failed`). Then:
 
 | | |
 |---|---|
 | **The call is saved** | `calls` row with `direction = 'inbound'`, `outcome = 'missed'`, whatever Twilio called it (no-answer, busy, canceled). `agent_id` is the agent it rang, or null when it rang nobody or everyone free |
-| **The lead is texted** | `message_missed_call` from `settings` (`sendMissedCallText`, `db/lead-texts.ts`), sent through EZ Texting like every other text and saved in `messages`: "eDrugstore: Sorry we missed your call. A team member will call you back shortly." Once per call. Not sent to a blocked number - the do-not-call check is inside the sender |
+| **The lead is texted** | Their bucket's text, `buckets.missed_call_text` (`sendMissedCallText`, `db/lead-texts.ts`, B33), sent through EZ Texting like every other text and saved in `messages` - for antibiotics: "eDrugstore: Sorry we missed your call. A team member will call you back shortly." Once per call; none for a lead with no conversation, and so no bucket. Not sent to a blocked number - the do-not-call check is inside the sender |
 | **The lead goes to the queue** | Tagged **Missed call**, in bold - unless an agent holds the lead, when the queue still says Working – name and the lead's page and the callback carry it. A closed lead is reopened by it; a lead with no score is in the queue for it too, at the bottom. `QUEUE.md`, "The tag" |
 | **The agent gets a callback** | One for the agent it rang, `callbacks.reason = 'missed_call'`, due at once (`finishCall`, `db/calls.ts`) - how My Callbacks shows it: `CALLBACKS.md`, "A missed call's callback". The queue tag says a lead needs calling; this says whose job it is. One per lead however many times they ring. Not booked when the call rang nobody, or everyone free - the lead waits in the queue for anyone - for a deactivated agent, or for a number on the do-not-call list. An agent who pressed Decline gets it too: the lead was still told we would call back |
 | **The agent is told** | The card on their screen becomes a notice: "Missed call · Leo M. · Rang for 20s", with **Call back** ("On the screen") |
@@ -365,8 +372,8 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 | `backend/src/db/lead-texts.ts` | `sendMissedCallText` |
 | `backend/src/db/callbacks.ts` | `finishMissedCallCallbacks` |
 | `backend/src/db/lead-state.ts` | `MISSED_CALL_SQL` |
-| `backend/src/core/calls.ts` | `INCOMING_RING_SECONDS`, `MISSED_CALL_SPEECH` |
-| `backend/src/integrations/twilio.ts` | `ringAgentTwiml`, `ringEveryoneTwiml`, `missedCallTwiml`; `INCOMING_PATH`, `INCOMING_AFTER_PATH`, `INCOMING_CLAIM_PATH` |
+| `backend/src/core/calls.ts` | `INCOMING_RING_SECONDS`, `NEUTRAL_MISSED_CALL_SPEECH` |
+| `backend/src/integrations/twilio.ts` | `ringAgentTwiml`, `ringEveryoneTwiml`, `missedCallTwiml(speech)`; `INCOMING_PATH`, `INCOMING_AFTER_PATH`, `INCOMING_CLAIM_PATH` |
 | `backend/src/api/twilio-webhooks.ts` | `/incoming`, `/incoming/after`, `/incoming/claim` |
 | `frontend/src/layout/IncomingCall.tsx`, `frontend/src/styles/incoming-call.css` | The card, the missed-call notice, "Call sound off", the tab title; mounted once in the app shell |
 | `frontend/src/lib/incoming-state.ts` | A lead calling in - none, ringing, call, missed - one call at a time, and each ring's `RingKind` (alone or shared, a transfer or not), pure |
@@ -429,6 +436,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-11-30 · A missed call's line and text are the lead's bucket's (migration 033); a number we hold no lead for hears a neutral line with no brand and no promise to call back, where it heard antibiotics' · B33
 - 2026-11-27 · Written from `TWILIO.md`'s "Incoming calls" and `FRONTEND.md`'s incoming-call table, to the area template; the lead says a lead nobody owns rings everyone free; a ring neither of Twilio's reports reaches is closed from Twilio's record, not left open · the docs standard · D38
 - 2026-11-23 · A last caller counts only while active: the latest call by someone still active rings them, even when someone since deactivated called after · review R10
 - 2026-11-22 · A ring to everyone free that Twilio called `completed` but nobody took - its only accept refused - is a missed call, texted (`call.ring_not_taken`); before, it counted as taken · review H9

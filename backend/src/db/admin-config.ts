@@ -347,7 +347,9 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
     }
     messages.push(message('review', 'Review', 'Second unclear reply', flow.reviewBody));
   }
-  const missedCall = settings.get('message_missed_call');
+  // The one bucket's (B33) - a picker in its place is B31.
+  const missedCall: string | null =
+    (await pool.query(`SELECT missed_call_text FROM buckets WHERE id = $1`, [bucketId])).rows[0]?.missed_call_text ?? null;
   if (missedCall) {
     messages.push(message('missed_call', 'Missed call', 'A call to us nobody answered', missedCall));
   }
