@@ -285,7 +285,10 @@ actions and what each keeps are `AUDIT.md`'s.
 | `subject_user_id` | The user it was done to: the agent whose claim was released, the account deactivated | references `users` | 006 |
 | `detail` | What would otherwise be lost, as JSON | not null, default `{}` | 006 |
 
-Indexes: `activity_log_lead_idx`, `activity_log_actor_idx`, `activity_log_action_idx` (006).
+Indexes: `activity_log_lead_idx`, `activity_log_actor_idx`, `activity_log_action_idx` (006);
+`activity_log_picked_up_idx` on `(lead_id, at)` where `action = 'lead.picked_up'` -
+who was picked up when, which the queue reads on every request for the people held
+for a second bucket (`TWO_BUCKETS_SQL`; `QUEUE.md`, "How fast it is"; 038).
 
 ## `webhook_events`
 
@@ -567,7 +570,9 @@ Indexes: `bucket_arrivals_one_unmoved`, unique on `(lead_id, bucket_id)` while
 arrived_at DESC, id DESC)`, with `result` and `source` included - a lead's "Received"
 arrival, read from the index alone (029, in place of 028's
 `bucket_arrivals_lead_newest_idx`); `bucket_arrivals_arrived_idx` on `(arrived_at)`,
-the arrivals since a moment (029).
+the arrivals since a moment (029); `bucket_arrivals_held_idx` on `(lead_id,
+arrived_at)` where `result = 'held'` - the held arrivals, which the queue reads on
+every request (`TWO_BUCKETS_SQL`, B28; 038).
 
 **Filled in by 028:** one arrival for each lead with a conversation, from its first
 conversation - `started`, or `blocked` when that was suppressed - in that
@@ -652,6 +657,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-01 · Migration 038: `bucket_arrivals_held_idx` and `activity_log_picked_up_idx`, partial indexes for the queue's people held for a second bucket - indexes only, nothing written · B28
 - 2026-11-30 · Migration 037: `buckets.knowledge_key`, antibiotics' `antibiotics`; `calls.ai_knowledge_key`, `antibiotics` on every call Seri took, only on such a call - required with it from B13 · B36
 - 2026-11-30 · Migration 036: `buckets.voice`, `hold_body`, `hold_next_body`, `hold_place_body` (saying `{place}`, as on the script) and `busy_body`, each bucket's copied from its active script; it stops if a bucket has none. The script's five kept for the old code, dropped by B13 · B53
 - 2026-11-30 · Migration 035: `buckets.opt_out_words`, `opt_out_body`, `voicemail_body` and `link_text`, each bucket's copied from its active script; it stops if a bucket has none. The script's four kept for the old code, dropped by B13 · B50

@@ -28,6 +28,8 @@ import { createCallback, listCallbacks } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
 import { startCall } from '../src/db/calls';
 import { setDisposition } from '../src/db/dispositions';
+import { bucketByKey } from '../src/db/buckets';
+import { takeIn } from '../src/db/take-in';
 
 async function lead(opts: {
   phone: string; first: string; source: string; ageMin: number;
@@ -540,6 +542,58 @@ async function main() {
     check('the bucket counts follow the other filters: Hot only', hotOnly.buckets.find((b) => b.key === 'weightloss')?.n, 2);
     check('both buckets at once: everyone', (await listQueue({ bucket: ['antibiotics', 'weightloss'], limit: 500 })).total, all.total);
     check('the keys the filter takes, for the route\'s check', await bucketKeys(), ['antibiotics', 'weightloss']);
+  }
+
+  // Held for a second bucket - in the queue as Needs review · 2 buckets until an
+  // agent picks them up (B28, decision 1). Taken in by the poller's own
+  // transaction (`takeIn`, B23), so the queue reads what intake writes.
+  console.log('\nNeeds review · 2 buckets (B28)');
+  {
+    const weightloss = (await bucketByKey(pool, 'weightloss')) as number;
+    const contact = (phone: string) => ({
+      phone, firstName: null, lastName: null, email: null, source: 'API', createdAt: new Date().toISOString(), optOut: false, group: null,
+    });
+    const rowFor = async (id: number) => (await listQueue({ limit: 500 })).leads.find((l) => l.id === id) ?? null;
+    const partwayLead = (phone: string, first: string) =>
+      lead({ phone, first, source: 'CORE-G-27', ageMin: 1440, status: 'open', q1: '1', score: 20, tier: 'LOW' });
+
+    // Partway through antibiotics' questions, then sent to weight loss.
+    const twin = await partwayLead('+15550000441', 'TwoBuckets');
+    check('partway through the questions: not in the queue', await rowFor(twin), null);
+    const taken = await takeIn(contact('+15550000441'), weightloss);
+    check('sent to a second bucket meanwhile: held', taken.taken && taken.result, 'held');
+    const heldRow = await rowFor(twin);
+    check('in the queue, tagged Needs review · 2 buckets, under its current bucket', [heldRow?.tag, heldRow?.bucket.key], [{ kind: 'two_buckets' }, 'antibiotics']);
+    check('received now - a held arrival makes the person new (decision 3)', await minutesAgo(heldRow?.receivedAt ?? null), 0);
+    const tagged = async () => (await listQueue({ limit: 500 })).leads.filter((l) => l.tag?.kind === 'two_buckets').map((l) => l.id);
+    check('the one row so tagged - every other arrival was started, mid-flow or blocked', await tagged(), [twin]);
+
+    await claimLead(twin, michael);
+    check('picked up: Working - Michael', (await rowFor(twin))?.tag, { kind: 'working', agentId: michael, agentName: 'Michael' });
+    await releaseLead(twin, michael, false);
+    check('let go with nothing done: picked up since it arrived, so not tagged - and partway, so out of the queue', await rowFor(twin), null);
+
+    // An agent held them as they arrived: that pick-up was the first bucket's.
+    const busy = await tiered('+15550000442', 'BusyTwo', 60, 80, 'HOT');
+    await claimLead(busy, michael);
+    const busyTaken = await takeIn(contact('+15550000442'), weightloss);
+    check('picked up, then sent to a second bucket: held', busyTaken.taken && busyTaken.result, 'held');
+    check('while held by the agent: Working - Michael', (await rowFor(busy))?.tag?.kind, 'working');
+    await releaseLead(busy, michael, false);
+    check('let go: Needs review · 2 buckets - picked up before it arrived, never since', (await rowFor(busy))?.tag, { kind: 'two_buckets' });
+    await claimLead(busy, michael);
+    await releaseLead(busy, michael, false);
+    check('picked up again and let go: still in the queue for its finished questions, not tagged', [(await rowFor(busy))?.id, (await rowFor(busy))?.tag], [busy, null]);
+
+    // Held, then STOP: an opt-out is absolute.
+    const stopped = await partwayLead('+15550000443', 'StoppedTwo');
+    await takeIn(contact('+15550000443'), weightloss);
+    check('held: in the queue', (await rowFor(stopped))?.tag, { kind: 'two_buckets' });
+    await claimLead(twin, michael);
+    check('someone else picked up meanwhile: still tagged - only their own pick-up clears it', (await rowFor(stopped))?.tag, { kind: 'two_buckets' });
+    await releaseLead(twin, michael, false);
+    await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15550000443', 'sms_stop')`);
+    check('then on the DNC list: out, held or not', await rowFor(stopped), null);
   }
 
   console.log(verdict());

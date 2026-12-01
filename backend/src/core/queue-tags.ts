@@ -27,7 +27,7 @@
  * `working` was `in_progress` until 2026-09-28: the screen says "Working –
  * name", and one state with two names was one more thing to translate.
  */
-export type QueueTagKind = 'working' | 'missed_call' | 'inbound_reply' | 'callback' | 'wants_call' | 'needs_review';
+export type QueueTagKind = 'working' | 'missed_call' | 'inbound_reply' | 'callback' | 'wants_call' | 'two_buckets' | 'needs_review';
 
 export interface QueueTag {
   kind: QueueTagKind;
@@ -65,6 +65,11 @@ export interface QueueFacts {
   dueCallback?: { agentId: number | null; agentName: string | null; at: string } | null;
   /** The lead asked to hear from a rep - the flow ended `wants_contact`. */
   wantsContact?: boolean;
+  /**
+   * Held for a second bucket and nobody has picked them up since - B28,
+   * `TWO_BUCKETS_SQL`.
+   */
+  twoBuckets?: boolean;
 }
 
 /**
@@ -82,7 +87,11 @@ export interface QueueFacts {
  * 6. an agent has promised to call - it is theirs;
  * 7. the lead asked to hear from a rep - why a low-scoring lead is here at
  *    all (2026-10-05, docs/FLOWS.md);
- * 8. their replies could not be understood, so a person must read them.
+ * 8. they arrived in a second bucket while active in their first, so nothing
+ *    was sent for it and a person must look - "Needs review · 2 buckets" (B28,
+ *    BUCKETS.md decision 1). A review, above one of replies: often partway
+ *    through the first bucket's questions, it is why the person is here at all;
+ * 9. their replies could not be understood, so a person must read them.
  *
  * Otherwise `null`: nothing to say, the lead is waiting.
  */
@@ -113,6 +122,10 @@ export function queueTag(facts: QueueFacts): QueueTag | null {
 
   if (facts.wantsContact) {
     return { kind: 'wants_call' };
+  }
+
+  if (facts.twoBuckets) {
+    return { kind: 'two_buckets' };
   }
 
   if (facts.conversationStatus === 'review') {

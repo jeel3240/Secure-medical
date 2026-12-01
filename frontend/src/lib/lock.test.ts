@@ -47,6 +47,7 @@ describe('a lead nobody holds', () => {
     ['no status', null],
     ['inbound_reply', { kind: 'inbound_reply' }],
     ['needs_review', { kind: 'needs_review' }],
+    ['two_buckets', { kind: 'two_buckets' }],
   ])('is open to anyone (%s)', (_, tag) => {
     expect(rowAction(lead(tag), MAYA)).not.toBe('locked');
   });

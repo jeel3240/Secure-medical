@@ -22,6 +22,7 @@ import {
   RECEIVED_SQL,
   receivedSinceSql,
   SOURCE_SQL,
+  TWO_BUCKETS_SQL,
 } from './lead-state';
 import { leadSearchSql, wordList } from './sql';
 import { pool } from './pool';
@@ -149,7 +150,8 @@ function queueOrder(t: string): string {
  * that nobody answered (2026-10-01). A callback booked after closing reopens
  * the lead altogether.
  *
- * A lead partway through the questions is on Admin > Leads only.
+ * A lead partway through the questions is on Admin > Leads only - unless one
+ * of the reasons that stand on their own, below, holds.
  *
  * **An unread message counts as having replied** - 2026-09-28, from review. A
  * lead who never answered a question has a score of 0, so one who texts "please
@@ -173,6 +175,12 @@ function queueOrder(t: string): string {
  * must call. No score for the same reason, and an outcome finishes it. **So
  * does one whose agent was deactivated** (D2, 2026-11-23): nobody's now, and
  * nobody else would make it.
+ *
+ * **And a person held for a second bucket, until someone picks them up** - B28,
+ * decision 1 (`TWO_BUCKETS_SQL`). They arrived in a new bucket while active in
+ * another, so nothing was sent for it, and only a person can take it on. Often
+ * partway through the first bucket's questions, so no score or finish can be
+ * asked of them; nor is a closed lead kept out - the arrival came after.
  */
 /** Safe to inline: a constant from this codebase, each value checked (`wordList`). */
 const notForAgents = wordList(NOT_FOR_AGENTS);
@@ -187,6 +195,7 @@ const INCLUDED = `
     OR ${MISSED_CALL_SQL}
     OR ${MISSED_YES_SQL}
     OR ${PROMISED_CALLBACK_DUE_SQL}
+    OR ${TWO_BUCKETS_SQL}
     OR (
       c.score > 0
       AND NOT ${CLOSED_SQL}
@@ -290,6 +299,8 @@ interface QueueDbRow {
   due_callback_at: Date | null;
   due_callback_agent_id: number | null;
   due_callback_agent_name: string | null;
+  /** Held for a second bucket, nobody has picked them up since (B28). */
+  two_buckets: boolean;
 }
 
 /**
@@ -325,7 +336,8 @@ interface QueueDbRow {
  *   which the tier pills and the source and bucket dropdowns are read below -
  *   and lists every bucket, for the bucket dropdown (B27).
  * - `page` takes the rows to show and only then looks up what each needs: its
- *   answers, its next callback, whether it is a missed call.
+ *   answers, its next callback, whether it is a missed call, whether it is held
+ *   for a second bucket.
  *
  * `grouped` is one row, so the page hangs off it with a left join: an empty
  * page still returns the counts, on a row with no lead.
@@ -383,6 +395,7 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
                FROM conversation_answers a WHERE a.conversation_id = l.conversation_id) AS answers,
               l.agent_id, l.agent_name, l.has_unread_inbound,
               ${MISSED_CALL_SQL} AS missed_call,
+              ${TWO_BUCKETS_SQL} AS two_buckets,
               l.missed_yes_at, l.promised_at,
               ncb.agent_id AS callback_agent_id, ncb.agent_name AS callback_agent_name,
               ncb.scheduled_at AS callback_at,
@@ -470,6 +483,7 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
         missedCall: r.missed_call,
         missedYes: r.missed_yes_at !== null,
         wantsContact: r.end_outcome === 'wants_contact',
+        twoBuckets: r.two_buckets,
         dueCallback: r.due_callback_at
           ? { agentId: r.due_callback_agent_id, agentName: r.due_callback_agent_name, at: r.due_callback_at.toISOString() }
           : null,

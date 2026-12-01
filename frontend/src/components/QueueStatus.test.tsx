@@ -27,6 +27,7 @@ describe('statuses', () => {
     ['a call nobody answered', { kind: 'missed_call' }, 'Missed call', 'missed', true],
     ['a lead who asked to hear from a rep', { kind: 'wants_call' }, 'Wants a call', 'phone', false],
     ['replies nobody understood', { kind: 'needs_review' }, 'Needs review', 'warning', false],
+    ['held for a second bucket (B28): a review too, so its triangle', { kind: 'two_buckets' }, 'Needs review · 2 buckets', 'warning', false],
     ['a callback booked', { kind: 'callback', agentId: 21, agentName: 'Maya Chen' }, 'Callback – Maya Chen', 'clock', false],
     ['a call back Seri booked, nobody\'s yet (A16)', { kind: 'callback' }, 'Callback', 'clock', false],
     ['one whose time has come: bold, like a call we owe', { kind: 'callback', due: true }, 'Callback', 'clock', true],

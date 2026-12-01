@@ -25,7 +25,7 @@ a call would interrupt them. `INCLUDED` in `db/queue.ts` is the rule.
 is absolute. A row released by START (`released_at` set) does not count -
 `STATE-MACHINE.md`, "Opting back in".
 
-**Five reasons stand on their own** - no score needed, and they keep even a
+**Six reasons stand on their own** - no score needed, and they keep even a
 closed lead in:
 
 | Reason | Why a person is needed | Rule |
@@ -35,6 +35,7 @@ closed lead in:
 | An unreturned missed call | Rang our number and nobody answered. A lead who has never texted is in the queue for it. `INCOMING-CALLS.md`, "A missed call" | `MISSED_CALL_SQL` |
 | An unreturned missed "yes" | Said yes on the automated call, nobody took the transfer, and heard "An agent will call you back shortly" (`script_result = 'transfer_missed'`) | `MISSED_YES_SQL` |
 | A promised call back, due | A call back Seri booked whose time has come, or any open call back whose agent has been deactivated - `CALLBACKS.md`, "A call back nobody has". Before its time it puts nothing in | `PROMISED_CALLBACK_DUE_SQL` |
+| Held for a second bucket, not picked up since | Arrived in a new bucket while active in another, so nothing was sent for it and only a person can take it on - `BUCKETS.md`, "Active in one bucket at a time". Often partway through the first bucket's questions | `TWO_BUCKETS_SQL` |
 
 The robot calls only leads who never replied, so a missed "yes" and most of
 Seri's call backs have no score. A missed call and a missed "yes" stay until
@@ -43,6 +44,14 @@ agent's text that EZ Texting took, or an outcome saved (`nobodyGotBackSince`,
 `db/lead-state.ts`). A promised call back stays until it is done: marked done,
 or finished by an outcome. Since an outcome clears a missed "yes", that one
 never meets a closed lead.
+
+A person held for a second bucket stays until an agent picks them up - BUCKETS.md
+decision 1 - as an unread text stays until it is read: a `lead.picked_up` after
+the arrival, whoever made it and however (`db/claims.ts`), and whether or not they
+still hold the lead. Nothing has to be marked. A pick-up from before the arrival
+does not count: an agent who held them as they arrived was working the first
+bucket, so once they let go the person is back, tagged, until someone picks them up
+again. Any held arrival not picked up since counts, not only the newest.
 
 **Three more need a score above 0 and a lead that is not closed.** Scoring
 starts at the first reply, so a score is the mark of a responder:
@@ -55,14 +64,15 @@ starts at the first reply, so a score is the mark of a responder:
 
 "Closed" is defined once, `CLOSED_SQL`, and Admin > Leads uses the same
 definition - `ADMIN-LEADS.md`, "Closed", has what closes a lead and what
-reopens it. So a closed lead is in the queue only for one of the five reasons
+reopens it. So a closed lead is in the queue only for one of the six reasons
 that stand on their own, or because a callback booked after closing reopened it.
 A Closed is the conversation's it closed (B19): a person back for a new bucket is
 in the queue by the new conversation's rules, as a new lead.
 
 A lead partway through the questions is on Admin > Leads, under Answering, and
 nowhere an agent works from - unless an agent holds it, a callback is booked, it
-has an unread text, or it rang us and nobody answered. Someone who stops for
+has an unread text, it rang us and nobody answered, or it was held for a second
+bucket and nobody has picked it up since. Someone who stops for
 good expires after the reply window and never reaches the queue (Decisions).
 
 Only the newest conversation counts. Older ones are history, so a lead who
@@ -178,7 +188,8 @@ the first wins:
 | 5 | `inbound_reply` | The lead has texted and nobody has read it. "Inbound reply", bold | |
 | 6 | `callback` | A callback is booked and not done - the soonest. "Callback – Maya Chen · 8:13 PM", with the date when not today; "Callback · 8:13 PM" for one nobody has. Does not lock the row | `agentId`, `agentName` (absent while nobody's), `at` |
 | 7 | `wants_call` | The lead said No to the first question, then asked to hear from a rep - the flow ended `wants_contact`. Says why a lead with 10 points is in the queue | |
-| 8 | `needs_review` | Conversation `review`: replies we could not read | |
+| 8 | `two_buckets` | Held for a second bucket, and nobody has picked them up since - `TWO_BUCKETS_SQL`, above. "Needs review · 2 buckets", with Needs review's triangle. Above row 9: often partway through the first bucket's questions, it is why the person is here at all. Which buckets is on the lead page (`AGENT-WORKSPACE.md`, "The lead card") | |
+| 9 | `needs_review` | Conversation `review`: replies we could not read | |
 | - | `null` | None of those: the lead is waiting to be picked up. The screen shows a hyphen | |
 
 A held lead reads Working whatever else applies. The queue says Working only
@@ -283,10 +294,13 @@ Whether a lead belongs in the queue is worked out from several tables on every
 request, so the cost grows with every lead ever received, not with the size of
 the queue. `npm run speed` (`backend/scripts/speed-check.ts`) loads 50,000 fake
 leads - about a year and a half at 100 a day, with their answers, messages,
-calls, robot calls, call backs, notes and outcomes - and times every screen's
-read. On a laptop the queue as it opens takes about 85 ms, one tier about the
+calls, robot calls, call backs, notes and outcomes, an activity log of a dozen
+records a lead with every pick-up, and one person in a hundred held for a second
+bucket - vacuumed, as autovacuum keeps a live database, and times every screen's
+read. On a laptop the queue as it opens takes about 90 ms, one tier about the
 same, the last 7 days about 8 ms and a name search about 10 ms. History has
-each measurement.
+each measurement; on a busy machine, compare by running the two versions in turn
+on one database.
 
 What keeps it there:
 
@@ -303,6 +317,11 @@ What keeps it there:
 - **`jit=off`** on the app's connections (`db/pool.ts`): Postgres priced these
   statements far above their cost and spent longer compiling them than running
   them.
+- **Who is held for a second bucket, from two small indexes** - the held
+  arrivals and the pick-ups (038; `TWO_BUCKETS_SQL`, worked out once per
+  statement). Without them Postgres read every arrival to find the held ones and,
+  pricing each one's look-up in the log too high, split the work over parallel
+  workers that took longer to start than it did: the queue at 94 ms, not 89 (B28).
 - **One "nobody got back to them" rule, written against the call's lead**
   (`nobodyGotBackSince`, `db/lead-state.ts`), so Postgres works out every
   missed call and missed "yes" once per statement and looks each lead up in that
@@ -383,7 +402,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | `backend/src/api/leads.ts` | `GET /api/leads`: parses the filters, calls `listQueue`. Also claim and release |
 | `backend/src/api/filters.ts` | `parseList`, `parseSearch`, `parseSince` - shared with Admin > Leads and the DNC list |
 | `backend/src/db/queue.ts` | `INCLUDED`, the order (`queueOrder`), `listQueue` - the page, the counts, the sources and the buckets in one statement; `bucketKeys`, what the bucket filter takes |
-| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
+| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `TWO_BUCKETS_SQL`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
 | `backend/src/db/arrivals.ts` | `MAKES_NEW`, the arrivals that make a person new |
 | `backend/src/core/queue-tags.ts` | `queueTag`: which tag wins, pure |
 | `frontend/src/pages/QueuePage.tsx` | The screen; `orderText`, the line that says the order |
@@ -402,6 +421,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | A deactivated agent's call back | `scripts/queue-live-check.ts`, "a deactivated agent's call back (D2)" |
 | "Received" and "Source": someone back for a new arrival counts and sorts as new; a mid-flow re-delivery does not; a lead with no arrival reads when its row was made, not the old column; the source filter, the dropdown and the window by them | `scripts/queue-live-check.ts`, "\"Received\" and \"Source\" from the newest arrival (B11)" |
 | The Bucket column and filter: with one bucket, every row antibiotics'; a lead's bucket its newest conversation's - a person back for weight loss in weight loss; every bucket listed and counted; the filter keeping that bucket alone, the pills, total and sources following it, the bucket counts ignoring it and following the others (B27) | `scripts/queue-live-check.ts`, "the Bucket column and filter (B27)" |
+| Needs review · 2 buckets, each person taken in by the poller's own `takeIn`: partway through the questions and held - in on that alone, tagged, under its current bucket, received now, the one row so tagged; picked up, Working; let go, out - picked up since; held while an agent held them - Working, then tagged once let go, cleared by the next pick-up; someone else's pick-up leaves it tagged; on the DNC list, out (B28) | `scripts/queue-live-check.ts`, "Needs review · 2 buckets (B28)" |
 | The rule for each kind of history - one arrival, back, held, mid-flow, a wrong number, blocked only, blocked then back, back then blocked, none, two at one moment; the three forms agree for every lead and at every window's edge; each reads its index | `scripts/received-live-check.ts` |
 | The missed call: in with no score, reopening a closed lead, its tag, what settles it | `scripts/calls-live-check.ts` |
 | A read lead leaves the queue; a completed one stays | `scripts/read-flag-live-check.ts` |
@@ -445,6 +465,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-01 · **Needs review · 2 buckets**: a person held for a second bucket is in the queue on that alone, never past the DNC bar, tagged above Needs review, until an agent picks them up - a pick-up after the arrival (`TWO_BUCKETS_SQL`). The speed check now holds one person in a hundred held for a second bucket, every pick-up and a dozen log records a lead, and is vacuumed. Timed at 50,000 leads, dev and the branch run in turn on one database, the machine busy: as it opens 87.4 and 87.2 ms before, 89.6 and 89.3 after. Without two partial indexes (038) it was 93.8 and 93.6: Postgres read every arrival to find the held ones and split the log's look-ups over parallel workers · `BUCKETS.md` decision 1 · B28
 - 2026-11-30 · A Bucket column and filter, the bucket of each lead's newest conversation, shown only with more than one bucket; `buckets` in the response, each counted without its own filter; `bucket` in the query, refused when no bucket has the key. Timed at 50,000 leads, dev and the branch on the same database, two rounds: as it opens 90.9 and 89.0 ms before, 89.4 and 90.2 after; one tier 92.1 and 91.2, 90.2 and 88.5; a name search 9.9 and 10.2, 11.8 and 10.0; one bucket, new, 89 to 98 · `BUCKETS.md`, one queue with a Bucket column · B27
 - 2026-11-30 · A Closed counts only for the conversation it closed: a person back for a new bucket is in the queue by the new one's rules. Compared with the newest conversation the queue already joins, so it reads as fast as before - 83.2 ms and 83.1 at 50,000 leads, dev and the branch on the same database · B19
 - 2026-11-29 · "Received" is no longer the opener retry's 24 hours or the resend's window: those count from the conversation's own arrival (`POLLER.md`) · B14

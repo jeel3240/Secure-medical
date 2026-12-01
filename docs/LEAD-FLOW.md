@@ -109,8 +109,8 @@ once due (`CALLBACKS.md`, "Seri's call backs").
 ## What agents see in the queue
 
 The queue's STATUS column shows at most one tag - Working – name, Missed call,
-Wants a call, Callback · time, Inbound reply or Needs review - and most rows show
-none. Which wins, and the order of the rows, is `QUEUE.md`, "The tag" and "The
+Wants a call, Callback · time, Inbound reply, Needs review · 2 buckets or Needs
+review - and most rows show none. Which wins, and the order of the rows, is `QUEUE.md`, "The tag" and "The
 order".
 
 ## Working a lead
@@ -132,11 +132,13 @@ order".
 | A lead calls our number and nobody answers | `INCOMING-CALLS.md`, "A missed call"; `CALLBACKS.md`, "A missed call's callback" |
 | An agent books a callback after closing a lead | `ADMIN-LEADS.md`, "Closed" |
 | A closed person is back for a new bucket - a new lead there, by the new conversation's rules | `ADMIN-LEADS.md`, "Closed"; `BUCKETS.md` |
+| A person busy in one bucket arrives in another - held, nothing sent for it, **Needs review · 2 buckets** until an agent picks them up | `QUEUE.md`, "Who is in it"; `BUCKETS.md`, "Active in one bucket at a time" |
 | An opted-out lead texts START | `STATE-MACHINE.md`, "Opting back in" |
 | An agent picks a lead up and releases it without doing anything | `AGENT-WORKSPACE.md`, "Claim and release" |
 
 ## History
 
+- 2026-12-01 · A person held for a second bucket is in the queue as **Needs review · 2 buckets** until an agent picks them up · decision 1 · B28
 - 2026-11-30 · A closed person back for a new bucket is a new lead there: a Closed counts only for the conversation it closed · decisions 4 and 5 · B19
 - 2026-11-28 · "Received" is the newest arrival, so a person back for a new bucket counts as new · Jeel, decision 3 · B11
 - 2026-11-28 · Closed asks why · Closed stood for sold, not interested and wrong number alike; Admin counts sales by it, and a new bucket will tell a sale from a wrong number · B04

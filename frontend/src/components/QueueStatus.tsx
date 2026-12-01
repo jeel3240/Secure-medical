@@ -39,6 +39,11 @@ import { StatusIcon, type StatusIconName } from './StatusIcon';
  * **One Seri booked - A16** reads "Callback · 3:00 PM" while it is nobody's:
  * the first agent to pick the lead up takes it. Once its time has come it is
  * bold and the row is first in the queue - the lead was promised a call then.
+ *
+ * **Needs review · 2 buckets - B28.** The person arrived in a second bucket
+ * while active in their first, so nothing was sent for it; it clears once an
+ * agent picks them up. A review, so the review's triangle - one picture for one
+ * state (`StatusIcon.tsx`). Which buckets is on the lead page (B30).
  */
 
 /** 8:13 PM today, Sep 30, 8:13 PM otherwise. */
@@ -64,6 +69,8 @@ export function tagText(tag: QueueTag): string {
     }
     case 'wants_call':
       return 'Wants a call';
+    case 'two_buckets':
+      return 'Needs review · 2 buckets';
     case 'needs_review':
       return 'Needs review';
   }
@@ -76,6 +83,7 @@ const ICON: Record<QueueTag['kind'], StatusIconName> = {
   inbound_reply: 'inbound',
   callback: 'clock',
   wants_call: 'phone',
+  two_buckets: 'warning',
   needs_review: 'warning',
 };
 
