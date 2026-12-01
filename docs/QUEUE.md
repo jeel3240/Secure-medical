@@ -101,8 +101,8 @@ not move.
 | Only a `blocked` one - opted out when it arrived | That one, so it keeps its date and source |
 | None - taken in by the old code while 028 was deploying, until B13 fills those in | When its row was made, with no source |
 
-Today every lead has one arrival; a second comes once returning people are taken
-in (B23). Among those that made the person new the newest wins, then the higher
+Today every lead has one arrival; a second comes once the read sees returning
+people (B24) - taking them in is built (B23). Among those that made the person new the newest wins, then the higher
 id. A poll dates each lead
 when it takes it in - at most a poll, 30 seconds by default, after its `createdAt` -
 and walks newest first, so one poll's leads are dated in reverse order,

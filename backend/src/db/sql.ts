@@ -73,6 +73,18 @@ export async function readExpiryDays(q: Querier): Promise<number> {
   return expiryDays(rows[0]?.value);
 }
 
+/**
+ * Whether an open conversation is past its deadline - STATE-MACHINE.md,
+ * "Expiry": its `expires_at`, set by whatever was last sent, or for one with
+ * none - its opener never went - `created_at` plus `expiry_days`. `prefix` is
+ * the table's alias with its dot (`'c.'`), or empty; `daysParam` the placeholder
+ * holding the days. The sweep's rule (`worker/expiry.ts`), and taking a person in
+ * (`db/take-in.ts`, B23) - one copy, so the two never disagree.
+ */
+export function pastExpirySql(prefix: string, daysParam: string): string {
+  return `COALESCE(${prefix}expires_at, ${prefix}created_at + (${daysParam} || ' days')::interval) <= now()`;
+}
+
 /** `expiry_days` as every reader takes it - Configuration's page too (review M17): `DEFAULT_EXPIRY_DAYS` unless above 0. */
 export function expiryDays(raw: unknown): number {
   const days = Number(raw);

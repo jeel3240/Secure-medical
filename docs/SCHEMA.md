@@ -539,9 +539,10 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 ## `bucket_arrivals`
 
 One row each time a person is taken into a bucket - so which buckets a person is
-in, and since when. Today's poller writes one for each new lead, in the lead's
-transaction (`recordArrival`, `db/arrivals.ts`; `POLLER.md`); a phone it already
-holds is still skipped, and gets one once returning people are built (B23). What
+in, and since when. The poller writes one for each person it takes in, in the
+same transaction (`takeIn`, `db/take-in.ts`, B23; `POLLER.md`), with what
+`decideArrival` made of them; one already arrived in the bucket and not yet moved
+is skipped - with one bucket, every phone it holds. What
 the results mean, and the moves, are `BUCKETS.md`'s. A lead's "Received" and
 "Source" are its newest arrival that made the person new (B11; `QUEUE.md`, "When a
 lead was received").

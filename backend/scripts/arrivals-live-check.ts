@@ -6,7 +6,10 @@
  * arrival in its transaction. Then what the table refuses: a result it does not
  * know, a `started` arrival with no conversation, a second arrival not yet moved,
  * a conversation that is another lead's or another bucket's; and, add-only, any
- * change but filling `moved_at` once, and every delete.
+ * change but filling `moved_at` once, and every delete. Then taking a person in
+ * (B23, `takeIn`): every decision of B22's, end to end - the rows written and
+ * nothing else - a stale conversation expired, the skip, two buckets in one read,
+ * and two takes of one phone racing.
  *
  *   scripts/live-checks.sh arrivals
  */
@@ -15,6 +18,7 @@ import { seedBucket, seedConversation, seedLead } from './seed';
 import { antibiotics, ANTIBIOTICS_FLOW } from './live-flow';
 import { recordArrival } from '../src/db/arrivals';
 import { pool } from '../src/db/pool';
+import { takeIn, type ArrivingContact } from '../src/db/take-in';
 import * as eztClientModule from '../src/integrations/ezt-client';
 import { pollOnce } from '../src/worker/poller';
 
@@ -206,6 +210,227 @@ async function main() {
       { result: 'mid_flow', moved: false },
     ]
   );
+
+
+  console.log('\ntaking a person in (B23)');
+  {
+    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+    // Its flow given a first question, so a conversation can start there.
+    await pool.query(
+      `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading) VALUES ($1, 'q1', 10, 'Weight loss: reply 1 or 2', 'Weight loss: 1 or 2?', 'Interest')`,
+      [weight.flowId]
+    );
+    const maya = await id(`INSERT INTO users (email, password_hash, name, role) VALUES ('maya.b23@example.com', 'x', 'Maya', 'agent') RETURNING id`);
+    let n = 500;
+    const phone = () => `+15550000${n++}`;
+    const contact = (p: string, over: Partial<ArrivingContact> = {}): ArrivingContact => ({
+      phone: p,
+      firstName: 'Pat',
+      lastName: null,
+      email: null,
+      source: 'API',
+      createdAt: new Date().toISOString(),
+      optOut: false,
+      group: { id: 'g1', name: 'weightloss' },
+      ...over,
+    });
+    /** A person's rows: their conversations and arrivals by bucket, and their block - with the blocks' records. */
+    const rows = async (p: string) => {
+      const lead = (await pool.query(`SELECT id FROM leads WHERE phone = $1`, [p])).rows[0];
+      if (!lead) return null;
+      const conversations = (
+        await pool.query(
+          `SELECT b.key, c.status FROM conversations c JOIN flows f ON f.id = c.flow_id JOIN buckets b ON b.id = f.bucket_id WHERE c.lead_id = $1 ORDER BY c.id`,
+          [lead.id]
+        )
+      ).rows.map((r) => `${r.key} ${r.status}`);
+      const arrivals = (
+        await pool.query(
+          `SELECT b.key, a.result, a.conversation_id IS NOT NULL AS names FROM bucket_arrivals a JOIN buckets b ON b.id = a.bucket_id WHERE a.lead_id = $1 ORDER BY a.id`,
+          [lead.id]
+        )
+      ).rows.map((r) => `${r.key} ${r.result}${r.names ? ' (its conversation)' : ''}`);
+      const block = (await pool.query(`SELECT reason FROM dnc_list WHERE phone = $1 AND released_at IS NULL`, [p])).rows[0]?.reason ?? null;
+      const records = Number((await pool.query(`SELECT count(*) FROM activity_log WHERE action = 'dnc.blocked' AND detail->>'phone' = $1`, [p])).rows[0].count);
+      return { conversations, arrivals, block, records };
+    };
+    /** Someone we hold, in antibiotics - their arrival there moved, as B24 will have, unless `unmoved`. */
+    const known = async (conversation: Parameters<typeof seedLead>[1]['conversation'], over: { unmoved?: boolean; assignedTo?: number } = {}) => {
+      const p = phone();
+      const { leadId, conversationId } = await seedLead(pool, { phone: p, firstName: 'Pat', received: { ago: '3 days' }, conversation, assignedTo: over.assignedTo ?? null });
+      if (!over.unmoved) await pool.query(`UPDATE bucket_arrivals SET moved_at = now() WHERE lead_id = $1 AND moved_at IS NULL`, [leadId]);
+      return { p, leadId, conversationId };
+    };
+    const done = { status: 'completed', step: 30 } as const;
+    const outcome = (r: Awaited<ReturnType<typeof takeIn>>) => (r.taken ? { result: r.result, newPerson: r.newPerson, openerOwed: r.openerOwed } : 'skipped');
+
+    // A new person.
+    const fresh = phone();
+    check('a new person: saved and started, its first question owed', outcome(await takeIn(contact(fresh), bucket)), { result: 'started', newPerson: true, openerOwed: true });
+    check('their rows: the conversation and its arrival, nothing else', await rows(fresh), {
+      conversations: ['antibiotics open'],
+      arrivals: ['antibiotics started (its conversation)'],
+      block: null,
+      records: 0,
+    });
+    const listed = phone();
+    await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ($1, 'manual')`, [listed]);
+    check('a new person on the DNC list: saved blocked, nothing owed', outcome(await takeIn(contact(listed), bucket)), { result: 'blocked', newPerson: true, openerOwed: false });
+    check('a suppressed conversation and its arrival; the block as it was, no new record', await rows(listed), {
+      conversations: ['antibiotics suppressed'],
+      arrivals: ['antibiotics blocked (its conversation)'],
+      block: 'manual',
+      records: 0,
+    });
+    const released = phone();
+    await pool.query(`INSERT INTO dnc_list (phone, reason, released_at, released_reason) VALUES ($1, 'stop_reply', now(), 'start_reply')`, [released]);
+    check('a new person whose block was released: no block - started', outcome(await takeIn(contact(released), bucket)), { result: 'started', newPerson: true, openerOwed: true });
+    const opted = phone();
+    check('a new person opted out in EZ Texting: saved blocked', outcome(await takeIn(contact(opted, { optOut: true }), bucket)), { result: 'blocked', newPerson: true, openerOwed: false });
+    check('and the number blocked, with its record', await rows(opted), {
+      conversations: ['antibiotics suppressed'],
+      arrivals: ['antibiotics blocked (its conversation)'],
+      block: 'ezt_opt_out',
+      records: 1,
+    });
+
+    // Someone we hold - each row of BUCKETS.md's tables.
+    const optedKnown = await known(done);
+    check('known, opted out, not blocked: the arrival only, and blocked', [outcome(await takeIn(contact(optedKnown.p, { optOut: true }), weight.bucketId)), await rows(optedKnown.p)], [
+      { result: 'blocked', newPerson: false, openerOwed: false },
+      { conversations: ['antibiotics completed'], arrivals: ['antibiotics started (its conversation)', 'weightloss blocked'], block: 'ezt_opt_out', records: 1 },
+    ]);
+    const suppressed = await known({ start: 'suppressed' });
+    check('known, their newest conversation suppressed, no live block: blocked - nothing, ever', [outcome(await takeIn(contact(suppressed.p), weight.bucketId)), (await rows(suppressed.p))?.arrivals], [
+      { result: 'blocked', newPerson: false, openerOwed: false },
+      ['antibiotics blocked (its conversation)', 'weightloss blocked'],
+    ]);
+
+    const closedAs = async (value: string, reason: string | null, conversation: 'its' | 'none') => {
+      const k = await known(done);
+      await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value, reason, conversation_id) VALUES ($1, $2, $3, $4, $5)`, [
+        k.leadId,
+        maya,
+        value,
+        reason,
+        conversation === 'its' ? k.conversationId : null,
+      ]);
+      return k;
+    };
+    const wrong = await closedAs('closed', 'wrong_number', 'its');
+    check('closed as Wrong number: the arrival only', [outcome(await takeIn(contact(wrong.p), weight.bucketId)), await rows(wrong.p)], [
+      { result: 'wrong_number', newPerson: false, openerOwed: false },
+      { conversations: ['antibiotics completed'], arrivals: ['antibiotics started (its conversation)', 'weightloss wrong_number'], block: null, records: 0 },
+    ]);
+    const retired = await closedAs('wrong_number', null, 'none');
+    check('the retired `wrong_number`, saved with no conversation after theirs began: the same', outcome(await takeIn(contact(retired.p), weight.bucketId)), {
+      result: 'wrong_number',
+      newPerson: false,
+      openerOwed: false,
+    });
+    const history = await closedAs('closed', 'wrong_number', 'its');
+    await pool.query(`INSERT INTO conversations (lead_id, flow_id, status, step) VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 30)`, [history.leadId]);
+    check('a wrong number since followed by another conversation: history - started', outcome(await takeIn(contact(history.p), weight.bucketId)), {
+      result: 'started',
+      newPerson: false,
+      openerOwed: true,
+    });
+    for (const [label, reason] of [['Sold', 'sold'], ['Not interested', 'not_interested'], ['with no reason', null]] as const) {
+      const k = await closedAs('closed', reason, 'its');
+      check(`closed ${label}: started in the new bucket`, [outcome(await takeIn(contact(k.p), weight.bucketId)), (await rows(k.p))?.conversations], [
+        { result: 'started', newPerson: false, openerOwed: true },
+        ['antibiotics completed', 'weightloss open'],
+      ]);
+    }
+    const expired = await known({ status: 'expired', step: 10 });
+    check('their questions expired: started', outcome(await takeIn(contact(expired.p), weight.bucketId)), { result: 'started', newPerson: false, openerOwed: true });
+
+    const answering = await known({ start: 'open' });
+    check('answering this bucket\'s questions: mid-flow - the arrival only', [outcome(await takeIn(contact(answering.p), bucket)), await rows(answering.p)], [
+      { result: 'mid_flow', newPerson: false, openerOwed: false },
+      { conversations: ['antibiotics open'], arrivals: ['antibiotics started (its conversation)', 'antibiotics mid_flow'], block: null, records: 0 },
+    ]);
+    const held = await known({ start: 'open' });
+    check('answering another bucket\'s: held - the arrival only, their questions as they were', [outcome(await takeIn(contact(held.p), weight.bucketId)), await rows(held.p)], [
+      { result: 'held', newPerson: false, openerOwed: false },
+      { conversations: ['antibiotics open'], arrivals: ['antibiotics started (its conversation)', 'weightloss held'], block: null, records: 0 },
+    ]);
+    const holding = await known(done, { assignedTo: maya });
+    check('an agent holding them: held', outcome(await takeIn(contact(holding.p), weight.bucketId)), { result: 'held', newPerson: false, openerOwed: false });
+    const gone = await id(`INSERT INTO users (email, password_hash, name, role, is_active) VALUES ('gone.b23@example.com', 'x', 'Gone', 'agent', false) RETURNING id`);
+    const heldByGone = await known(done, { assignedTo: gone });
+    check('held by an agent since deactivated: nobody holds them - started', outcome(await takeIn(contact(heldByGone.p), weight.bucketId)), {
+      result: 'started',
+      newPerson: false,
+      openerOwed: true,
+    });
+    const calledBackDone = await known(done);
+    await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at, reason, done_at) VALUES ($1, $2, now() - interval '1 day', 'booked', now())`, [calledBackDone.leadId, maya]);
+    check('a callback already done: no bar - started', outcome(await takeIn(contact(calledBackDone.p), weight.bucketId)), { result: 'started', newPerson: false, openerOwed: true });
+    const calledBack = await known(done);
+    await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at, reason) VALUES ($1, $2, now() + interval '1 day', 'booked')`, [calledBack.leadId, maya]);
+    check('an open callback: held', outcome(await takeIn(contact(calledBack.p), weight.bucketId)), { result: 'held', newPerson: false, openerOwed: false });
+    const reviewing = await known({ status: 'review', step: 10 });
+    check('their newest conversation in review: held', outcome(await takeIn(contact(reviewing.p), weight.bucketId)), { result: 'held', newPerson: false, openerOwed: false });
+    const oldReview = await known({ status: 'review', step: 10 });
+    await pool.query(`INSERT INTO conversations (lead_id, flow_id, status, step) VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 30)`, [oldReview.leadId]);
+    check('a review followed by another conversation: history - started', outcome(await takeIn(contact(oldReview.p), weight.bucketId)), { result: 'started', newPerson: false, openerOwed: true });
+    const inHand = await known(done, { assignedTo: maya });
+    check('this bucket already in hand - an agent holding them: mid-flow, not held', outcome(await takeIn(contact(inHand.p), bucket)), { result: 'mid_flow', newPerson: false, openerOwed: false });
+
+    // An open conversation past its deadline: expired, then started.
+    const stale = await known({ start: 'open' });
+    await pool.query(`UPDATE conversations SET expires_at = now() - interval '1 hour' WHERE lead_id = $1`, [stale.leadId]);
+    check('another bucket\'s questions past their deadline: expired, then started here', [outcome(await takeIn(contact(stale.p), weight.bucketId)), (await rows(stale.p))?.conversations], [
+      { result: 'started', newPerson: false, openerOwed: true },
+      ['antibiotics expired', 'weightloss open'],
+    ]);
+    const staleHere = await known({ start: 'open' });
+    await pool.query(`UPDATE conversations SET expires_at = now() - interval '1 hour' WHERE lead_id = $1`, [staleHere.leadId]);
+    check('this bucket\'s past their deadline: expired, and a new conversation here', [outcome(await takeIn(contact(staleHere.p), bucket)), (await rows(staleHere.p))?.conversations], [
+      { result: 'started', newPerson: false, openerOwed: true },
+      ['antibiotics expired', 'antibiotics open'],
+    ]);
+    const staleHeld = await known({ start: 'open' }, { assignedTo: maya });
+    await pool.query(`UPDATE conversations SET expires_at = now() - interval '1 hour' WHERE lead_id = $1`, [staleHeld.leadId]);
+    check('past their deadline but an agent holding them: held, and the conversation left for the sweep', [outcome(await takeIn(contact(staleHeld.p), weight.bucketId)), (await rows(staleHeld.p))?.conversations], [
+      { result: 'held', newPerson: false, openerOwed: false },
+      ['antibiotics open'],
+    ]);
+
+    // The skip: an arrival here not yet moved - the overlap reads the contact again.
+    const again = await known({ start: 'open' }, { unmoved: true });
+    const before = await rows(again.p);
+    check('arrived here already, not yet moved: skipped - nothing written', [outcome(await takeIn(contact(again.p), bucket)), await rows(again.p)], ['skipped', before]);
+
+    // Decision 6: two buckets in one read - the first takes them, the second holds them.
+    const both = phone();
+    const first = await takeIn(contact(both), bucket);
+    const second = await takeIn(contact(both), weight.bucketId);
+    check('two buckets in one read: started in the first, held in the second', [outcome(first), outcome(second), (await rows(both))?.arrivals], [
+      { result: 'started', newPerson: true, openerOwed: true },
+      { result: 'held', newPerson: false, openerOwed: false },
+      ['antibiotics started (its conversation)', 'weightloss held'],
+    ]);
+
+    // Two takes of one new phone at once: the lead locked, one conversation.
+    const raced = phone();
+    const results = await Promise.all([takeIn(contact(raced), bucket), takeIn(contact(raced), bucket)]);
+    check('two takes of one phone racing: one takes them in, the other skips', results.map(outcome).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))), [
+      'skipped',
+      { result: 'started', newPerson: true, openerOwed: true },
+    ]);
+    const racedKnown = await known(done);
+    const knownResults = await Promise.all([takeIn(contact(racedKnown.p), weight.bucketId), takeIn(contact(racedKnown.p), weight.bucketId)]);
+    check('two takes of someone we hold, racing: the lead locked - one starts them, the other skips', knownResults.map(outcome).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))), [
+      'skipped',
+      { result: 'started', newPerson: false, openerOwed: true },
+    ]);
+    check('one lead, one conversation, one arrival', [Number((await pool.query(`SELECT count(*) FROM leads WHERE phone = $1`, [raced])).rows[0].count), await rows(raced)], [
+      1,
+      { conversations: ['antibiotics open'], arrivals: ['antibiotics started (its conversation)'], block: null, records: 0 },
+    ]);
+  }
 
   console.log(verdict());
   await pool.end();

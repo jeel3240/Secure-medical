@@ -1,9 +1,8 @@
-import { recordArrival } from '../db/arrivals';
 import { onlyBucket } from '../db/buckets';
-import { blockNumber, DNC_REASONS } from '../db/dnc';
-import { openingQuestion, startConversation } from '../db/flows';
+import { openingQuestion } from '../db/flows';
 import { EZT_CHECKPOINT_KEY, markEztRead } from '../db/poll-state';
 import { pool } from '../db/pool';
+import { takeIn } from '../db/take-in';
 import { config } from '../config';
 import {
   EztContact,
@@ -21,8 +20,14 @@ const DEFAULT_LOOKBACK_MS = 60 * 60 * 1000;
 
 export interface PollStats {
   fetched: number;
+  /** New people, their questions started. */
   inserted: number;
+  /** People we hold, taken into a bucket again - a new conversation started (B23). */
+  returned: number;
+  /** An arrival recorded and nothing else: held, a wrong number, mid-flow (B23). */
+  noted: number;
   skipped: number;
+  /** Blocked - on the DNC list, opted out, or suppressed before: nothing sent. A new one saved with a suppressed conversation. */
   suppressed: number;
   openersSent: number;
   /** Contacts that could not be taken in this poll - each read again next time (B06). */
@@ -81,124 +86,6 @@ function assertNewestFirst(contacts: EztContact[]): void {
   }
 }
 
-async function isOnDnc(phone: string): Promise<boolean> {
-  // Released rows are history, not a block - see 002_dnc_release.sql.
-  const { rowCount } = await pool.query(
-    'SELECT 1 FROM dnc_list WHERE phone = $1 AND released_at IS NULL',
-    [phone]
-  );
-  return rowCount! > 0;
-}
-
-/**
- * Inserts the lead and its conversation together. Returns null when the phone
- * is already known, which is how a re-poll of the overlap window stays a no-op.
- *
- * Returning leads - planned in docs/BUCKETS.md ("Finding people") and built
- * by tickets B22-B24; until then a known phone is skipped. The note below is the
- * first plan, kept for its reasoning.
- *
- * Was TODO (Phase 2): returning leads. Dropping every known phone is wrong for a
- * lead that comes back months later. The poller should instead decide per
- * contact:
- *
- *   a. optOut, or phone on dnc_list  -> save as suppressed, send nothing, stop
- *   b. phone not in our DB           -> create lead + conversation (open,
- *                                       step 1), send opener
- *   c. phone already in our DB       -> look at its newest conversation:
- *        open       -> already in the pipeline, do nothing
- *        completed  -> new conversation, send opener
- *        expired    -> new conversation, send opener
- *        suppressed -> never text, whatever else is true
- *
- * That means keeping leads.phone unique, allowing many conversations per lead,
- * and dropping previous_lead_id - "seen before" in the queue is then derived
- * from the prior conversations. Blocked on confirming whether a
- * re-delivered phone arrives as a new EZ Texting contact or an update to the
- * existing one, since that decides whether createdAt moves and the poller sees
- * it at all. Wire it with the state machine.
- *
- * expires_at is set by sendOpener (worker/opener.ts) rather than here, because it is the window
- * the lead has to reply to a message - a conversation whose opener failed has
- * not started one. The expiry sweep falls back to created_at for those.
- */
-async function insertLead(
-  contact: EztContact,
-  phone: string,
-  /** The bucket the lead arrived for - its flow is the one they get (B08). */
-  bucketId: number,
-  status: 'open' | 'suppressed',
-  /** EZ Texting has the contact opted out and we hold no live block for it: block it. */
-  blockAsOptedOut = false
-): Promise<number | null> {
-  const group = findGroup(contact, config.ezt.group);
-  const client = await pool.connect();
-
-  try {
-    await client.query('BEGIN');
-
-    const lead = await client.query(
-      `INSERT INTO leads (phone, first_name, last_name, email, source, group_id, group_name, ezt_added_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (phone) DO NOTHING
-       RETURNING id`,
-      [
-        phone,
-        contact.firstName ?? null,
-        contact.lastName ?? null,
-        contact.email ?? null,
-        contact.source ?? null,
-        group?.id ?? null,
-        group?.name ?? null,
-        contact.createdAt,
-      ]
-    );
-
-    if (lead.rowCount === 0) {
-      await client.query('ROLLBACK');
-      return null;
-    }
-
-    const leadId: number = lead.rows[0].id;
-
-    // In the flow the bucket's new leads get, on its first question - db/flows.ts.
-    const conversationId = await startConversation(client, leadId, status, bucketId);
-
-    // Its arrival, in the same transaction: a lead is never saved without the
-    // record of taking it in (B09, db/arrivals.ts). A blocked number's arrival
-    // is `blocked`, and names the suppressed conversation that keeps it visible.
-    await recordArrival(client, {
-      leadId,
-      bucketId,
-      eztAddedAt: contact.createdAt,
-      source: contact.source ?? null,
-      result: status === 'suppressed' ? 'blocked' : 'started',
-      conversationId,
-    });
-
-    // Through db/dnc.ts, like every other block - Jeel, 2026-10-01. Until then
-    // this was the poller's own insert, `ON CONFLICT DO NOTHING`, which wrote no
-    // `dnc.blocked` record (docs/AUDIT.md: nothing may be lost) and left a
-    // number released by START unblocked when EZ Texting delivered it opted out
-    // again. In the lead's own transaction, so the lead, its suppressed
-    // conversation, the block and its record commit together.
-    //
-    // Only when the number is not already blocked: a live block has its own
-    // reason and record, and re-blocking would overwrite the reason with ours.
-    if (blockAsOptedOut) {
-      await blockNumber(client, phone, DNC_REASONS.eztOptOut);
-    }
-
-    await client.query('COMMIT');
-    return leadId;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 /**
  * Sends question 1 to a newly created lead and records it - `worker/opener.ts`.
  *
@@ -239,10 +126,14 @@ async function openLead(leadId: number, phone: string, firstName: string | null)
 }
 
 /**
- * One contact of the group: blocked, new, or a phone we hold already.
+ * One contact of the group, taken into the bucket (`takeIn`, db/take-in.ts,
+ * B23): what happens to it is `decideArrival`'s (B22) - a new person started or
+ * blocked, someone we hold started again, held, a wrong number or mid-flow - and
+ * one already arrived here, not yet moved, skipped, as the overlap re-reads it.
+ * Its first question, when owed, is sent once that is committed.
  * Throws when the database does - the caller counts it and goes on.
  */
-async function takeIn(contact: EztContact, groupName: string, bucketId: number, stats: PollStats): Promise<void> {
+async function takeInContact(contact: EztContact, groupName: string, bucketId: number, stats: PollStats): Promise<void> {
   // `like` also matches "weightloss - sent", so confirm real membership.
   if (!isInGroup(contact, groupName)) {
     stats.skipped += 1;
@@ -250,28 +141,34 @@ async function takeIn(contact: EztContact, groupName: string, bucketId: number, 
   }
 
   const phone = toE164(contact.phoneNumber);
-
-  // A phone we already hold gets no third case here yet: decideArrival
-  // (docs/bucket-tickets B22, B23) replaces this branch.
-  const alreadyBlocked = await isOnDnc(phone);
-  if (contact.optOut || alreadyBlocked) {
-    const leadId = await insertLead(contact, phone, bucketId, 'suppressed', Boolean(contact.optOut) && !alreadyBlocked);
-    if (leadId === null) {
-      stats.skipped += 1;
-    } else {
-      stats.suppressed += 1;
-    }
+  const group = findGroup(contact, groupName);
+  const taken = await takeIn(
+    {
+      phone,
+      firstName: contact.firstName ?? null,
+      lastName: contact.lastName ?? null,
+      email: contact.email ?? null,
+      source: contact.source ?? null,
+      createdAt: contact.createdAt,
+      optOut: Boolean(contact.optOut),
+      group: group ? { id: String(group.id), name: group.name } : null,
+    },
+    bucketId
+  );
+  if (!taken.taken) {
+    stats.skipped += 1;
     return;
   }
-
-  const leadId = await insertLead(contact, phone, bucketId, 'open');
-  if (leadId === null) {
-    stats.skipped += 1;
+  if (taken.result === 'started') {
+    if (taken.newPerson) stats.inserted += 1;
+    else stats.returned += 1;
+  } else if (taken.result === 'blocked') {
+    stats.suppressed += 1;
   } else {
-    stats.inserted += 1;
-    if (await openLead(leadId, phone, contact.firstName ?? null)) {
-      stats.openersSent += 1;
-    }
+    stats.noted += 1;
+  }
+  if (taken.openerOwed && (await openLead(taken.leadId, phone, contact.firstName ?? null))) {
+    stats.openersSent += 1;
   }
 }
 
@@ -307,6 +204,8 @@ export async function pollOnce(): Promise<PollStats> {
   const stats: PollStats = {
     fetched: 0,
     inserted: 0,
+    returned: 0,
+    noted: 0,
     skipped: 0,
     suppressed: 0,
     openersSent: 0,
@@ -345,7 +244,7 @@ export async function pollOnce(): Promise<PollStats> {
       }
 
       try {
-        await takeIn(contact, groupName, bucketId, stats);
+        await takeInContact(contact, groupName, bucketId, stats);
       } catch (err) {
         // No phone or name: the error's message only (`errText`), and when
         // EZ Texting listed the contact, which finds it there.

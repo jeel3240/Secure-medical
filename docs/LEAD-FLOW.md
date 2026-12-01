@@ -48,9 +48,10 @@ connect".
    └─────────────────┘
 ```
 
-A lead's "Received" date is its newest arrival in a bucket - once returning people
-are taken in (B23), someone who comes back counts as new from that day (`QUEUE.md`,
-"When a lead was received").
+A lead's "Received" date is its newest arrival in a bucket that made them new -
+someone who comes back counts as new from that day (`QUEUE.md`, "When a lead was
+received"); taking them in is built (B23), and the read that sees them back is
+B24's.
 
 ## The other ways the SMS part ends
 

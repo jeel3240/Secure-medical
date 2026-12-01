@@ -330,7 +330,7 @@ path - local only. How to use it is in `TESTING.md`.
 - **A second bucket's flow, used.** Each bucket can have its own active flow, and
   `startConversation` starts a lead in the bucket it is given - but the poller
   takes every lead in for the one bucket, and stops when there are two
-  (`POLLER.md`, rule 8), until each arrival has a bucket (B23, B24).
+  (`POLLER.md`, rule 8), until the read knows each contact's bucket (B24).
   `flows.ezt_group` is not read. The rest is Phase 8 - `BUCKETS.md`.
 - **A question that is not a choice** - a date, a free-text answer. Every
   question is a list of choices.

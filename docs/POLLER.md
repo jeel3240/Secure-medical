@@ -69,25 +69,34 @@ shows up within the overlap**, 5 minutes after its `createdAt` (Not done).
    `sort=createdAt,desc`, 50 a page.
 4. Walk the page. Stop the whole cycle at the first contact at or older than
    the cutoff - everything below it is older still.
-5. For each contact above the cutoff, on its own (`takeIn`) - one the database
-   refuses is logged as `poll.contact_failed`, counted in `failed`, and passed:
+5. For each contact above the cutoff, on its own (`takeInContact`) - one the
+   database refuses is logged as `poll.contact_failed`, counted in `failed`, and
+   passed:
    - confirm it is really in the group, by exact name against `groups[]`;
    - normalise the phone to E.164;
-   - if `optOut`, or the phone is on `dnc_list`: insert the lead with a
-     `suppressed` conversation and a `blocked` arrival, and - when EZ Texting has
-     it opted out and we hold no live block for it - block the number ("Who is
-     never texted");
-   - otherwise insert the lead with an `open` conversation on the first question
-     of its bucket's active flow (`startConversation`, `db/flows.ts`) - the one
-     bucket's, looked up once a poll before EZ Texting is read (`onlyBucket`,
-     `db/buckets.ts`; rule 8) - and a `started` arrival, then send that
-     question and record it as an outbound message.
-
-   The arrival (`recordArrival`, `db/arrivals.ts`) is the record of taking the
-   lead in: its bucket, the contact's `createdAt` and `source`, and the
-   conversation it started - written in the lead's transaction, so neither is
-   ever saved without the other (rule 9). A phone already a lead is skipped and
-   gets none, until returning people are built (B23).
+   - take it into the bucket - the one bucket's, looked up once a poll before EZ
+     Texting is read (`onlyBucket`, `db/buckets.ts`; rule 8) - in one transaction
+     (`takeIn`, `db/take-in.ts`, B23):
+     1. the lead, by phone, locked - or saved, a new person;
+     2. **skipped** when they already have an arrival in this bucket not yet moved:
+        the overlap reads a contact again, and until people are moved to a
+        bucket's "- taken" group (B24) nothing is moved - so with one bucket every
+        phone we hold is skipped here, as it always was;
+     3. what happens is `decideArrival`'s (`core/arrivals.ts`, B22; `BUCKETS.md`,
+        "Active in one bucket at a time"), from every fact in one query
+        (`arrivalFacts`): **blocked** - on the DNC list, opted out, or suppressed
+        before - a new person saved with a `suppressed` conversation, and the
+        number blocked when EZ Texting has it opted out and we hold no live block
+        ("Who is never texted"); **started** - a conversation on the first question
+        of the bucket's active flow (`startConversation`, `db/flows.ts`), their
+        open conversation expired first when past its deadline; or **held**, a
+        **wrong number** or **mid-flow** - the arrival only;
+     4. the arrival (`recordArrival`, `db/arrivals.ts`) - the record of taking
+        them in: the bucket, the contact's `createdAt` and `source`, what it did,
+        and the conversation it started - in the same transaction, so neither is
+        ever saved without the other (rule 9);
+   - once committed, a started conversation's first question is sent and recorded
+     as an outbound message (`openLead`).
 6. If the page was not the last, request the next one.
 7. Write the checkpoint: the newest `createdAt` actually seen, or - when nothing
    new arrived - the same value again; but never past a contact that failed - just
@@ -101,13 +110,17 @@ shows up within the overlap**, 5 minutes after its `createdAt` (Not done).
 ### Why each piece is there
 
 **The 5-minute overlap** deliberately re-reads contacts already handled, in
-case one becomes visible slightly after its `createdAt`. Re-reading is free
-because the insert dedupes. It covers a delay of up to 5 minutes, no more: the
+case one becomes visible slightly after its `createdAt`. Re-reading is free:
+a contact already arrived in the bucket, not yet moved, is skipped (`takeIn`). It covers a delay of up to 5 minutes, no more: the
 poll stops at the first contact older than the cutoff.
 
-**`ON CONFLICT (phone) DO NOTHING`.** The API has no per-contact id, so phone is
-the only stable identity. This is what stops a restart from duplicating every
-lead, and what makes the overlap safe.
+**The lead, locked by phone.** The API has no per-contact id, so phone is the
+only stable identity: a phone is one lead, found and locked (`FOR UPDATE`), or
+saved (`ON CONFLICT (phone) DO NOTHING`, then found). Two takes of one phone at
+once wait for each other: the second finds the first's arrival and skips - a
+restart or the overlap never duplicates a lead, a conversation or an arrival.
+Without the lock, two takes of someone we hold raced into the one-arrival index
+and one failed (B23, seen in the live check).
 
 **The group re-check.** The `groupName` filter is a `like` match - it also
 matches "weightloss - sent" - so membership is checked against `groups[]`
@@ -120,15 +133,15 @@ rather than skipping it; EZ Texting unreachable mid-poll loses nothing - the lea
 arrive a poll later.
 
 **One contact never stops the rest.** Each contact is taken in inside its own
-`try`. One the database refuses - its lead, its conversation, its arrival, its block, or
-the do-not-call check before them - is logged as `poll.contact_failed` with the
+`try`. One the database refuses - its lead, its facts, its conversation, its arrival or
+its block - is logged as `poll.contact_failed` with the
 error's message and when EZ Texting listed it, never its phone or name; it is
 counted in `failed`, and the walk goes on to the next. The lead, its conversation
-and its arrival are one transaction (`insertLead`), so a failed contact leaves
+and its arrival are one transaction (`takeIn`), so a failed contact leaves
 nothing half-written. The checkpoint then stops just before the oldest failed
 contact - earlier than the one read at the start, when it failed inside the
 overlap - so the next poll reads it again; the contacts after it that were taken
-in are skipped then as phones we hold. A contact that fails every time holds the
+in are skipped then, already arrived. A contact that fails every time holds the
 checkpoint there: each poll reads back to it and logs it again, and nothing
 after it is lost.
 
@@ -192,7 +205,7 @@ for a contact that arrives with the flag anyway.
 ### Reading the log
 
 ```
-{"ts":"2026-09-28T23:50:24.426Z","level":"info","event":"poll.tick","svc":"worker","fetched":3,"inserted":1,"skipped":1,"suppressed":0,"openers":1,"failed":0,"ms":352}
+{"ts":"2026-09-28T23:50:24.426Z","level":"info","event":"poll.tick","svc":"worker","fetched":3,"inserted":1,"returned":0,"noted":0,"skipped":1,"suppressed":0,"openers":1,"failed":0,"ms":352}
 ```
 
 One JSON line per poll, event `poll.tick` (`LOGGING.md`):
@@ -200,10 +213,12 @@ One JSON line per poll, event `poll.tick` (`LOGGING.md`):
 | Field | |
 |---|---|
 | `fetched` | Rows returned by the API |
-| `inserted` | New leads written |
-| `skipped` | Examined but not written - already known, or not in the group |
-| `suppressed` | Opted out at EZ Texting, or already on `dnc_list`: lead written, nothing sent, blocked if it was not already |
-| `openers` | Question 1 sent. Lower than `inserted` means a send failed |
+| `inserted` | New people, saved and started |
+| `returned` | People we hold, taken into the bucket again - a new conversation started (B23). With today's read, rare: a phone we hold is skipped while its arrival is unmoved |
+| `noted` | An arrival recorded and nothing else - held, a wrong number, mid-flow (B23) |
+| `skipped` | Examined but not written - already arrived in the bucket, not yet moved, or not in the group |
+| `suppressed` | Blocked - opted out at EZ Texting, on `dnc_list`, or suppressed before: nothing sent; a new person saved with a suppressed conversation, the number blocked if it was not already |
+| `openers` | Question 1 sent. Lower than `inserted` and `returned` together means a send failed |
 | `failed` | Contacts the database refused, each with its own `poll.contact_failed` line; read again next poll |
 
 These need not add up. Contacts below the cutoff stop the cycle and are never
@@ -348,16 +363,23 @@ out.
 8. **Every lead it takes in is in the one bucket.** It reads one group, so it
    cannot tell which bucket a contact arrived for: with a second bucket the poll
    stops before EZ Texting is read - `MoreThanOneBucket`, logged as `poll.failed`
-   - rather than give that bucket's leads antibiotics' questions. Each arrival
-   gets a bucket of its own in B23 and B24 (`BUCKETS.md`).
+   - rather than give that bucket's leads antibiotics' questions. Taking a person
+   in is per bucket since B23 (`takeIn`); the read that knows each contact's
+   bucket is B24's (`BUCKETS.md`).
 9. **No lead without its arrival.** The lead, its conversation, its arrival and
    any block commit together or not at all; an arrival that cannot be written
    takes the lead back, and the contact is read again next poll (rule 2).
+10. **What happens to a person is `decideArrival`'s** (B22) - never decided in the
+    poller or in SQL; `takeIn` gathers the facts and does what it says, and a
+    person we hold who is not started gets the arrival only, never a conversation
+    row (B23).
 
 ## Data
 
-Writes `leads` (`ON CONFLICT (phone) DO NOTHING`), its first `conversations`
-row (`startConversation`), its `bucket_arrivals` row (`recordArrival`), the first question's `messages` row
+Writes, through `takeIn`: `leads` (locked by phone, or saved with `ON CONFLICT
+(phone) DO NOTHING`), a `conversations` row (`startConversation`) - and an open
+one past its deadline set `expired`, as the sweep would - a `bucket_arrivals` row
+(`recordArrival`); then the first question's `messages` row
 (`db/outbound.ts`), and blocks through `db/dnc.ts` (`dnc_list` and its
 `dnc.blocked` activity row). Reads and writes `settings`:
 `ezt_poll_checkpoint`, `ezt_last_read_at` (written every poll that read EZ
@@ -371,7 +393,9 @@ in `ENVIRONMENT.md`.
 | File | What it does |
 |---|---|
 | `backend/src/worker/index.ts` | The loop: the cycle's five tasks under `withTryLock`, then the wait |
-| `backend/src/worker/poller.ts` | `pollOnce`, `takeIn` - one contact, `insertLead`, `openLead`, `overlapMinutes`, `assertNewestFirst` |
+| `backend/src/worker/poller.ts` | `pollOnce`, `takeInContact` - one contact, `openLead`, `overlapMinutes`, `assertNewestFirst` |
+| `backend/src/db/take-in.ts` | `takeIn` - taking a person into a bucket, one transaction; `arrivalFacts` (B23) |
+| `backend/src/core/arrivals.ts` | `decideArrival` - what happens to a person arriving, pure (B22) |
 | `backend/src/db/poll-state.ts` | `markEztRead`, `LAST_READ_AT_SQL`, the two keys - when EZ Texting was last read |
 | `backend/src/db/buckets.ts` | `onlyBucket`, `MoreThanOneBucket` - the bucket every lead is taken in for |
 | `backend/src/db/arrivals.ts` | `recordArrival`, `ARRIVAL_RESULTS` - each lead's arrival |
@@ -383,17 +407,16 @@ in `ENVIRONMENT.md`.
 | `backend/src/core/resend-args.ts` | Its arguments, pure |
 | `backend/src/cli/send-waiting-openers.ts` | Its command |
 | `backend/src/integrations/ezt-client.ts` | `listContacts`, `isInGroup`, `toE164`, `sendMessage` - 30-second timeouts |
-| `backend/src/db/sql.ts` | `pollIntervalSeconds`, `DEFAULT_POLL_INTERVAL_SECONDS` |
+| `backend/src/db/sql.ts` | `pollIntervalSeconds`, `DEFAULT_POLL_INTERVAL_SECONDS`; `pastExpirySql`, the deadline the sweep and `takeIn` share |
 | `backend/src/db/locks.ts` | `withTryLock` |
 
 ## Tests
 
 | What | Where |
 |---|---|
-| Opted-out and blocked contacts saved suppressed and never texted; a new contact opened; a known phone or one outside the group skipped; a failed, refused, timed-out or blocked first question; the checkpoint - not advanced on a failure, written on a quiet poll, the cutoff, paging, an oldest-first page refused, a missing or unreadable checkpoint, the overlap from its own setting; each lead in the one bucket's flow, and a second bucket failing the poll before anything is read | `backend/src/worker/poller.test.ts` |
-| Each new lead's arrival - `started` or `blocked`, with its conversation, between the lead's `BEGIN` and `COMMIT`; none for a known phone; an arrival that cannot be written rolls the lead back, unsent, counted failed | `backend/src/worker/poller.test.ts`, "its arrival" |
-| The real poll's arrivals on a real database, and what the table refuses | `backend/scripts/arrivals-live-check.ts` |
-| One contact failing - its lead's insert, or its do-not-call check: the others taken in and texted, `failed` 1, the log line without phone or name, the checkpoint just before it, the next poll taking it in and skipping the rest; two failing, the checkpoint before the older; one inside the overlap, the checkpoint moved back; the read recorded on a quiet poll and on one with a failure, not when the fetch failed | `backend/src/worker/poller.test.ts`, "one contact never stops the rest" |
+| What the poller hands `takeIn` - the contact as listed, in the one bucket; who it texts - a person started, new or returning, never one blocked, held, a wrong number or mid-flow; what it counts; a known phone or one outside the group skipped; a failed, refused, timed-out or blocked first question; the checkpoint - not advanced on a failure, written on a quiet poll | `backend/src/worker/poller.test.ts` |
+| The real poll's arrivals on a real database, and what the table refuses; taking a person in (B23) - every decision of B22's end to end, the rows written and nothing else: a new person started, on the DNC list, released, opted out; someone we hold opted out, suppressed before, closed as each reason, a wrong number since followed by another conversation, finished, expired, answering this bucket's or another's, held by an agent - one since deactivated not - a callback open or done, in review, a review since followed, this bucket in hand; a stale conversation expired then started, or left for the sweep when they are held; the skip; two buckets in one read; two takes of one phone racing, new or known - one lead, one conversation, one arrival | `backend/scripts/arrivals-live-check.ts` |
+| One contact failing - taking it in refused: the others taken in and texted, `failed` 1, the log line without phone or name, the checkpoint just before it, the next poll taking it in and skipping the rest; two failing, the checkpoint before the older; one inside the overlap, the checkpoint moved back; the read recorded on a quiet poll and on one with a failure, not when the fetch failed | `backend/src/worker/poller.test.ts`, "one contact never stops the rest" |
 | The last read as the health check and "Synced" see it: the row, else the checkpoint's time | `backend/scripts/health-live-check.ts`, `backend/scripts/admin-leads-live-check.ts` |
 | The real poll for an opted-out contact, one released by START, one already blocked - the block and its record | `backend/scripts/activity-live-check.ts` |
 | The backoff and the three must-nots; a person back for a second bucket - retried with its own first question, the first bucket's reply, sent text and five refused attempts not counted, an attempt at the instant it began counted; a reply since it began still stopping it; its day from its own arrival, not a later held one's; with no arrival, from when the conversation began (B14) | `backend/scripts/retry-openers-live-check.ts` |
@@ -403,13 +426,15 @@ in `ENVIRONMENT.md`.
 
 ## Not done
 
-- **A returning lead is never seen.** A number already on the account cannot be
+- **A returning lead is never seen by today's read.** Taking one in is built (B23):
+  what happens to them is decided and done. But a number already on the account cannot be
   added as a second contact: a re-delivery updates the existing one - the new
   group added beside the old - and `createdAt` stays as it was, with no
   `updatedAt` either (`EZTEXTING-API.md`, "One contact per phone number"). A
   return shows only in the contact's `groups[]`, so the poller, which finds
   contacts by `createdAt`, cannot find one by date - and a phone we already hold
-  is skipped by `ON CONFLICT (phone) DO NOTHING` in any case. The same holds for
+  is skipped in any case while its arrival in the bucket is unmoved, which with
+  one bucket and no moves (B24) is every one. The same holds for
   a contact added to a second group. Phase 8 plans the way round it: two groups
   per bucket, and a conversation added to the existing lead (`BUCKETS.md`,
   "Finding people: two groups per bucket"; `STATE-MACHINE.md`, "A number that
@@ -438,6 +463,7 @@ in `ENVIRONMENT.md`.
 
 ## History
 
+- 2026-12-01 · Each contact taken in by `takeIn` (`db/take-in.ts`), one transaction - the lead locked or saved, skipped when already arrived in the bucket and not moved, what happens `decideArrival`'s, a stale conversation expired first; `insertLead` and the do-not-call check gone from the poller; `returned` and `noted` on `poll.tick`. With one bucket every phone we hold is still skipped · B23
 - 2026-11-29 · The retry and the resend look at the open conversation, not the lead's whole past: replies, texts, failed attempts and a person's work since it began, the day and the window from the person's arrival for it. Until then a person back for a second bucket, who had replied to the first, would never have had a failed first question retried; and a held arrival for another bucket would have restarted the day of a question already late. Timed at 50,000 leads with 183 waiting, the code before and after on the same laptop: the retry's read 1.9 ms before, 2.0 after; the resend's 1.8 and 2.1 · B14
 - 2026-11-28 · The retry's 24 hours and the resend's window count from "Received", the newest arrival that made the person new; the resend's own copy of the old rule, `ARRIVED_AT`, is gone · B11
 - 2026-11-28 · Each new lead's arrival is written in its transaction - `started`, or `blocked` for a suppressed one (rule 9) · the first record of which bucket a person was taken into · B09
