@@ -19,7 +19,7 @@ const calls = (...leadIds: number[]) => leadIds.map(call);
 function deps(over: Partial<DialDeps> = {}) {
   const order: string[] = [];
   const leadsToCall = jest.fn(async (opts: { limit: number }) => calls(101, 102, 103).slice(0, opts.limit));
-  const placeAutoCall = jest.fn(async (due: DueCall): Promise<PlaceAutoCallResult> => ({ kind: 'placed', callId: due.leadId + 1000 }));
+  const placeAutoCall = jest.fn(async (due: DueCall & { seriOn: boolean }): Promise<PlaceAutoCallResult> => ({ kind: 'placed', callId: due.leadId + 1000 }));
   const d: DialDeps = {
     closeUnplacedCalls: async () => {
       order.push('close');
@@ -33,7 +33,7 @@ function deps(over: Partial<DialDeps> = {}) {
     dialRoom: async () => {
       order.push('room');
       // One person free, two calls each: room for two.
-      return { free: 1, perPerson: 2, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false };
+      return { free: 1, perPerson: 2, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false };
     },
     leadsToCall,
     stillDue: async ({ leadId }) => call(leadId),
@@ -63,8 +63,8 @@ describe('one look', () => {
   it('never more calls than there is room for - the leads asked for up to the room, oldest first', async () => {
     const { deps: d, leadsToCall, placeAutoCall } = deps();
     const look = await dialDueLeads(d, NOON);
-    expect(leadsToCall).toHaveBeenCalledWith({ now: NOON, since: SINCE, waitMinutes: 60, limit: 2 });
-    expect(placeAutoCall.mock.calls.map(([due]) => due)).toEqual(calls(101, 102));
+    expect(leadsToCall).toHaveBeenCalledWith({ now: NOON, since: SINCE, waitMinutes: 60, limit: 2, seriOn: false });
+    expect(placeAutoCall.mock.calls.map(([due]) => due)).toEqual(calls(101, 102).map((c) => ({ ...c, seriOn: false })));
     expect(look).toMatchObject({ inside: true, room: 2, due: 2, placed: 2 });
   });
 
@@ -72,21 +72,21 @@ describe('one look', () => {
     const { deps: d, placeAutoCall } = deps({ stillDue: async ({ leadId }) => ({ leadId, conversationId: 900 + leadId }) });
     await dialDueLeads(d, NOON);
     expect(placeAutoCall.mock.calls.map(([due]) => due)).toEqual([
-      { leadId: 101, conversationId: 1001 },
-      { leadId: 102, conversationId: 1002 },
+      { leadId: 101, conversationId: 1001, seriOn: false },
+      { leadId: 102, conversationId: 1002, seriOn: false },
     ]);
   });
 
   it('no room - nobody free, or a lead on hold: no lead is even looked up', async () => {
-    const open = { free: 3, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false };
+    const open = { free: 3, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false };
     for (const [room, stopped] of [
       [{ ...open, free: 0 }, null],
       [{ ...open, underway: 15 }, null],
       [{ ...open, onHold: true }, 'on_hold'],
       [{ ...open, silent: 2 }, 'silent'],
       [{ ...open, refused: true }, 'refused'],
-      [{ ...open, callsOn: false, scripted: false }, 'calls_off'],
-      [{ ...open, scripted: false }, 'no_script'],
+      [{ ...open, callsOn: false, callable: false }, 'calls_off'],
+      [{ ...open, callable: false }, 'no_caller'],
     ] as const) {
       const { deps: d, leadsToCall } = deps({ dialRoom: async () => room });
       const look = await dialDueLeads(d, NOON);
@@ -102,7 +102,7 @@ describe('one look', () => {
       { kind: 'failed', callId: 3 },
     ];
     const { deps: d } = deps({
-      dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false }),
+      dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false }),
       placeAutoCall: async () => results.shift() ?? { kind: 'unconfirmed', callId: 4 },
       leadsToCall: async () => calls(1, 2, 3, 4),
     });
@@ -114,7 +114,7 @@ describe('one look', () => {
       const results: PlaceAutoCallResult[] = [{ kind: 'placed', callId: 9 }, stop];
       const placeAutoCall = jest.fn(async (): Promise<PlaceAutoCallResult> => results.shift() ?? { kind: 'placed', callId: 2 });
       const { deps: d } = deps({
-        dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false }),
+        dialRoom: async () => ({ free: 5, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false }),
         leadsToCall: async () => calls(1, 2, 3, 4),
         placeAutoCall,
       });
@@ -204,11 +204,38 @@ describe('Seri asked about first (A17)', () => {
     expect(placeAutoCall).toHaveBeenCalledTimes(2);
   });
 
+  it('her switch, read once a look, reaches the room, the leads, each lead asked again and the lock (B53)', async () => {
+    const dialRoom = jest.fn(async () => ({ free: 1, perPerson: 2, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false }));
+    const seriOn = jest.fn(async () => true);
+    const { deps: d, leadsToCall, placeAutoCall } = deps({ seriOn, dialRoom, seriReady: async () => ({ state: 'ready' as const }) });
+    const stillDue = jest.spyOn(d, 'stillDue');
+    await dialDueLeads(d, NOON);
+    expect(seriOn).toHaveBeenCalledTimes(1);
+    expect(dialRoom).toHaveBeenCalledWith({ seriOn: true });
+    expect(leadsToCall).toHaveBeenCalledWith(expect.objectContaining({ seriOn: true }));
+    expect(stillDue.mock.calls.map(([opts]) => opts.seriOn)).toEqual([true, true]);
+    expect(placeAutoCall.mock.calls.map(([due]) => due.seriOn)).toEqual([true, true]);
+  });
+
+  it('switched on, but off by the time she is asked: the buckets with a script alone', async () => {
+    const { deps: d, leadsToCall, placeAutoCall } = deps({ seriOn: async () => true, seriReady: async () => ({ state: 'off' as const }) });
+    await dialDueLeads(d, NOON);
+    expect(leadsToCall).toHaveBeenCalledWith(expect.objectContaining({ seriOn: false }));
+    expect(placeAutoCall.mock.calls.map(([due]) => due.seriOn)).toEqual([false, false]);
+  });
+
+  it('no switch to read: off', async () => {
+    const dialRoom = jest.fn(async () => ({ free: 1, perPerson: 2, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false }));
+    const { deps: d } = deps({ dialRoom });
+    await dialDueLeads(d, NOON);
+    expect(dialRoom).toHaveBeenCalledWith({ seriOn: false });
+  });
+
   it('not asked when there is no room, nor outside the hours - OpenAI is not checked to place nothing', async () => {
     const seriReady = jest.fn(async () => ({ state: 'ready' as const }));
     const full = deps({
       seriReady,
-      dialRoom: async () => ({ free: 0, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false }),
+      dialRoom: async () => ({ free: 0, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false }),
     });
     await dialDueLeads(full.deps, NOON);
     await dialDueLeads(deps({ seriReady }).deps, EARLY);

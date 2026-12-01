@@ -168,7 +168,7 @@ async function main(): Promise<void> {
     // The stop, the voicemail and the link: the bucket's (B50).
     const own = ANTIBIOTICS_LINES;
     const [offer, link] = script.steps;
-    check('the active script', [config.callScript?.key, config.callScript?.name, config.callScript?.voice], [script.key, script.name, script.voice]);
+    check('the active script', [config.callScript?.key, config.callScript?.name, config.callScript?.voice], [script.key, script.name, own.voice]);
     const lines = config.callScript?.lines ?? [];
     const line = (key: string) => lines.find((l) => l.key === key);
     check('every line, in the order a lead can hear them - no recording notice while calls are not recorded', lines.map((l) => l.key), [
@@ -190,8 +190,8 @@ async function main(): Promise<void> {
     check('every line word for word as the database has it', lines.map((l) => l.body), [
       offer.body, offer.choices[0].reply, offer.choices[1].reply, offer.repeatBody,
       link.body, link.choices[0].reply, link.choices[1].reply, link.repeatBody,
-      script.noResponseBody, own.optOutBody, script.holdBody, script.holdNextBody, script.holdPlaceBody,
-      script.busyBody, own.voicemailBody,
+      script.noResponseBody, own.optOutBody, own.holdBody, own.holdNextBody, own.holdPlaceBody,
+      own.busyBody, own.voicemailBody,
     ]);
     const texted = config.messages[config.messages.length - 1];
     check('the link it texts is under the texts, counted like them', [texted.key, texted.name, texted.body, texted.segments, texted.costsExtraSegment],

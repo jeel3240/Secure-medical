@@ -35,13 +35,20 @@ export interface DialDeps {
   closeUnplacedCalls: () => Promise<number>;
   autoCallsSince: () => Promise<Date>;
   readCallHours: () => Promise<CallHours>;
-  dialRoom: () => Promise<DialRoom>;
+  /** Room for calls; `seriOn`, a bucket with no script can be answered (B53). */
+  dialRoom: (opts: { seriOn: boolean }) => Promise<DialRoom>;
   /** Each due call with the conversation it is for (B15). */
-  leadsToCall: (opts: { now: Date; since: Date; waitMinutes: number; limit: number }) => Promise<DueCall[]>;
+  leadsToCall: (opts: { now: Date; since: Date; waitMinutes: number; limit: number; seriOn: boolean }) => Promise<DueCall[]>;
   /** The lead's call as it stands just before it is placed, or null once it is no longer due. */
-  stillDue: (opts: { leadId: number; now: Date; since: Date; waitMinutes: number }) => Promise<DueCall | null>;
-  placeAutoCall: (call: DueCall) => Promise<PlaceAutoCallResult>;
+  stillDue: (opts: { leadId: number; now: Date; since: Date; waitMinutes: number; seriOn: boolean }) => Promise<DueCall | null>;
+  /** Placed - refused under the lead's lock with no script unless Seri takes it (`seriOn`, B53). */
+  placeAutoCall: (call: DueCall & { seriOn: boolean }) => Promise<PlaceAutoCallResult>;
   withDialLock: <T>(look: () => Promise<T>) => Promise<T | null>;
+  /**
+   * Seri's switch, with her key (`readAiAgentOn`) - no OpenAI asked. Absent: off.
+   * On, a bucket with no script can be called by her alone (B53).
+   */
+  seriOn?: () => Promise<boolean>;
   /** Whether Seri can take the calls (A17). Absent: she is never asked about - the calls get the script. */
   seriReady?: () => Promise<SeriState>;
 }
@@ -56,10 +63,11 @@ export interface DialLook {
   /**
    * Why there was none, when it was not only nobody free: a lead on hold,
    * Twilio silent, Twilio refusing our calls a short while ago, every bucket's
-   * calls switched off (B34), no script in those on; and with Seri on, OpenAI
-   * not answering, or her last three calls falling back (A17).
+   * calls switched off (B34), nobody to answer in those on - no script, and
+   * Seri off (B53); and with Seri on, OpenAI not answering, or her last three
+   * calls falling back (A17).
    */
-  stopped: 'on_hold' | 'silent' | 'refused' | 'calls_off' | 'no_script' | 'openai_down' | 'ai_fallbacks' | null;
+  stopped: 'on_hold' | 'silent' | 'refused' | 'calls_off' | 'no_caller' | 'openai_down' | 'ai_fallbacks' | null;
   /** OpenAI's failure when it was down: its status and code (`plainError`). */
   aiError: string | null;
   /** The robot's calls Twilio has said nothing about since they were placed (`dialRoom`). */
@@ -105,7 +113,9 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
   if (!look.inside) return look;
 
   const dialled = await deps.withDialLock(async () => {
-    const room = await deps.dialRoom();
+    // Seri's switch, read once a look: on, a bucket with no script can be called (B53).
+    const seriOn = deps.seriOn ? await deps.seriOn() : false;
+    const room = await deps.dialRoom({ seriOn });
     look.silent = room.silent;
     look.stopped = room.onHold
       ? 'on_hold'
@@ -115,8 +125,8 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
           ? 'refused'
           : !room.callsOn
             ? 'calls_off'
-            : !room.scripted
-              ? 'no_script'
+            : !room.callable
+              ? 'no_caller'
               : null;
     look.room = callsToPlace(room);
     if (look.room === 0) return;
@@ -128,16 +138,19 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
       look.room = 0;
       return;
     }
-    const leads = await deps.leadsToCall({ now, since, waitMinutes: hours.waitMinutes, limit: look.room });
+    // Seri takes calls only when she is ready; switched off since the switch was
+    // read, the buckets with a script alone.
+    const withSeri = seriOn && (seri === null || seri.state === 'ready');
+    const leads = await deps.leadsToCall({ now, since, waitMinutes: hours.waitMinutes, limit: look.room, seriOn: withSeri });
     look.due = leads.length;
     for (const { leadId } of leads) {
       // Placed for the conversation it is due for now, should that have changed.
-      const due = await deps.stillDue({ leadId, now, since, waitMinutes: hours.waitMinutes });
+      const due = await deps.stillDue({ leadId, now, since, waitMinutes: hours.waitMinutes, seriOn: withSeri });
       if (!due) {
         look.skipped += 1;
         continue;
       }
-      const result = await deps.placeAutoCall(due);
+      const result = await deps.placeAutoCall({ ...due, seriOn: withSeri });
       look[result.kind] += 1;
       if (result.kind === 'notPlaced' || result.kind === 'unconfirmed') break;
     }

@@ -8,9 +8,10 @@
  * `core/answers.ts` (T7). No database and no Twilio here, so every path of the
  * script is tested on its own; the webhooks (T12 on) say what this decides.
  *
- * What a call says outside its questions that is its bucket's - the stop line
- * and words, the voicemail, the link text - is `CallLines`, not the script's
- * (B50): a bucket with no script still has them, for Seri.
+ * What a call says outside its questions - the stop line and words, the
+ * voicemail, the link text (B50), the hold and busy lines and the voice (B53) -
+ * is its bucket's, `CallLines`, not the script's: a bucket with no script still
+ * has them, for Seri.
  */
 
 import type { SpokenMatch } from './answers';
@@ -52,27 +53,20 @@ export interface CallScript {
   id: number;
   key: string;
   name: string;
-  /** The voice Twilio speaks it in. */
-  voice: string;
   /** Said, and the call ended, when a step is not understood twice. */
   noResponseBody: string;
-  /** Nobody took a "yes", and nobody is about to be free. */
-  busyBody: string;
-  /** Nobody took a "yes" yet, but someone is on a call, or writing the note of one. */
-  holdBody: string;
-  /** The lead's place, first in line - "You are next." (T16) */
-  holdNextBody: string;
-  /** The lead's place further back: `{place}` is the number - "You are number {place} in line." */
-  holdPlaceBody: string;
   /** In order: the first is asked first. */
   steps: readonly CallStep[];
 }
 
 /**
- * A call's lines that are its bucket's (`buckets`, migration 035, B50) - read by
- * the robot's script and by Seri alike, so a bucket with no script has them too.
+ * A call's lines that are its bucket's (`buckets`, migrations 035 and 036, B50,
+ * B53) - said by the robot's script and by Seri alike, so a bucket with no script
+ * has them too.
  */
 export interface CallLines {
+  /** The voice Twilio says every line in - the questions too. */
+  voice: string;
   /** Any of these said, or the key 9, on any step: stop, and block the number. */
   optOutWords: readonly string[];
   /** Said on a stop, before the call ends. */
@@ -81,7 +75,18 @@ export interface CallLines {
   voicemailBody: string;
   /** Texted on a "yes" to the link. */
   linkText: string;
+  /** Nobody took a "yes", and nobody is about to be free. */
+  busyBody: string;
+  /** Nobody took a "yes" yet, but someone is on a call, or writing the note of one. */
+  holdBody: string;
+  /** The lead's place, first in line - "You are next." (T16) */
+  holdNextBody: string;
+  /** The lead's place further back: `{place}` is the number - "You are number {place} in line." */
+  holdPlaceBody: string;
 }
+
+/** What a "yes" nobody can take now says - the bucket's (B53). */
+export type HoldLines = Pick<CallLines, 'holdBody' | 'busyBody'>;
 
 /** The key that stops the calls, on any step. */
 export const OPT_OUT_KEY = '9';
@@ -344,14 +349,14 @@ export type TransferPlan =
  * verdict Twilio got wrong is ignored, so a person's yes still rings.
  */
 export function planTransfer(
-  script: CallScript,
+  lines: HoldLines,
   transfer: TransferAction,
   opts: { free: readonly number[]; holder: number | null; onCall: boolean }
 ): TransferPlan {
   if (opts.holder !== null && opts.free.includes(opts.holder)) {
     return { kind: 'ring', say: [...transfer.say], agentIds: [opts.holder], holderFirst: true };
   }
-  if (opts.free.length === 0) return planNobodyTook(script, { say: transfer.say, onCall: opts.onCall });
+  if (opts.free.length === 0) return planNobodyTook(lines, { say: transfer.say, onCall: opts.onCall });
   return { kind: 'ring', say: [...transfer.say], agentIds: opts.free.slice(0, MAX_RUNG_AT_ONCE), holderFirst: false };
 }
 
@@ -363,12 +368,12 @@ export function planTransfer(
  * otherwise the busy line - nobody is coming.
  */
 export function planNobodyTook(
-  script: CallScript,
+  lines: HoldLines,
   opts: { say?: readonly string[]; onCall: boolean }
 ): Extract<TransferPlan, { kind: 'hold' | 'end' }> {
   const say = [...(opts.say ?? [])];
-  if (opts.onCall) return { kind: 'hold', say: [...say, script.holdBody] };
-  return { kind: 'end', say: [...say, script.busyBody], result: 'transfer_missed' };
+  if (opts.onCall) return { kind: 'hold', say: [...say, lines.holdBody] };
+  return { kind: 'end', say: [...say, lines.busyBody], result: 'transfer_missed' };
 }
 
 /**
@@ -413,8 +418,8 @@ export function pickOffer(
 }
 
 /** The lead's place in line, as said on hold - 1 is "You are next." (T16). */
-export function placeLine(script: CallScript, place: number): string {
-  return place <= 1 ? script.holdNextBody : script.holdPlaceBody.replace('{place}', String(place));
+export function placeLine(lines: Pick<CallLines, 'holdNextBody' | 'holdPlaceBody'>, place: number): string {
+  return place <= 1 ? lines.holdNextBody : lines.holdPlaceBody.replace('{place}', String(place));
 }
 
 /**
@@ -424,11 +429,11 @@ export function placeLine(script: CallScript, place: number): string {
  * Nobody else free: on hold or the busy line, as `planNobodyTook`.
  */
 export function planAfterHolder(
-  script: CallScript,
+  lines: HoldLines,
   opts: { free: readonly number[]; holder: number; onCall: boolean }
 ): TransferPlan {
   const others = opts.free.filter((id) => id !== opts.holder);
-  if (others.length === 0) return planNobodyTook(script, { onCall: opts.onCall });
+  if (others.length === 0) return planNobodyTook(lines, { onCall: opts.onCall });
   return { kind: 'ring', say: [], agentIds: others.slice(0, MAX_RUNG_AT_ONCE), holderFirst: false };
 }
 

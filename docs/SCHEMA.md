@@ -413,13 +413,13 @@ The automated call's script, as rows - its own tables, not the SMS flow's
 |---|---|---|
 | `id` | | primary key |
 | `key`, `name` | `antibiotics` | `key` not null, unique |
-| `voice` | The voice Twilio speaks in: `Google.en-US-Chirp3-HD-Kore` | not null |
+| `voice` | The voice Twilio speaks in: `Google.en-US-Chirp3-HD-Kore`. Read from `buckets` since 036 (B53); kept here only for the code from before it, while it deploys - B13 drops it, as the four of 035 | not null |
 | `opt_out_words`, `opt_out_body` | Words that stop the call on any step - or the key 9 - and the line said then. Read from `buckets` since 035 (B50); kept here only for the code from before it, while it deploys - B13 drops them | not null |
 | `no_response_body` | Said, and the call ended, when a step is not understood twice | not null |
 | `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit. Read from `buckets` since 035; kept as `opt_out_body` | not null |
-| `busy_body` | Nobody took a "yes" and nobody is about to be free | not null |
-| `hold_body` | Before the music, when someone is on a call | not null |
-| `hold_next_body`, `hold_place_body` | The lead's place in line: "You are next.", "You are number {place} in line." | not null (019); `call_scripts_hold_place_says_place`: says `{place}` |
+| `busy_body` | Nobody took a "yes" and nobody is about to be free. Read from `buckets` since 036; kept as `voice` | not null |
+| `hold_body` | Before the music, when someone is on a call. Read from `buckets` since 036; kept as `voice` | not null |
+| `hold_next_body`, `hold_place_body` | The lead's place in line: "You are next.", "You are number {place} in line." Read from `buckets` since 036; kept as `voice` | not null (019); `call_scripts_hold_place_says_place`: says `{place}` |
 | `link_text` | The text sent on a "yes" to the link. Read from `buckets` since 035; kept as `opt_out_body` | not null |
 | `is_active` | The script its bucket's robot calls use - each call reads its own bucket's (`AUTO-CALL-SCRIPT.md`, "The script") | not null, default false; `call_scripts_one_active_per_bucket`: at most one per bucket (026) |
 | `created_at` | | not null, default now() |
@@ -530,6 +530,9 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `opt_out_words`, `opt_out_body` | Its call lines (B50): the words that stop a robot call or Seri's on any step - or the key 9 - and the line said then. Antibiotics' copied from its active script | not null | 035 |
 | `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit. Antibiotics' copied from its script | not null | 035 |
 | `link_text` | Texted on a "yes" to the link on a call. Antibiotics' copied from its script | not null | 035 |
+| `voice` | The voice Twilio says every line of a call in - its questions too (B53). Antibiotics' copied from its active script | not null | 036 |
+| `hold_body`, `hold_next_body`, `hold_place_body` | A "yes" put on hold, and the lead's place in line: "You are next.", "You are number {place} in line." Antibiotics' copied from its script | not null; `buckets_hold_place_says_place`: says `{place}` | 036 |
+| `busy_body` | A "yes" nobody took, and nobody coming. Antibiotics' copied from its script | not null | 036 |
 
 ## `bucket_arrivals`
 
@@ -646,6 +649,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-30 · Migration 036: `buckets.voice`, `hold_body`, `hold_next_body`, `hold_place_body` (saying `{place}`, as on the script) and `busy_body`, each bucket's copied from its active script; it stops if a bucket has none. The script's five kept for the old code, dropped by B13 · B53
 - 2026-11-30 · Migration 035: `buckets.opt_out_words`, `opt_out_body`, `voicemail_body` and `link_text`, each bucket's copied from its active script; it stops if a bucket has none. The script's four kept for the old code, dropped by B13 · B50
 - 2026-11-30 · Migration 034: `buckets.calls_on`, antibiotics' on and every other bucket's off, and `calls_since`, antibiotics' copied from `settings.auto_calls_since` - only in the worker's own form, null otherwise, which orders the calls the same · B34
 - 2026-11-30 · Migration 033: `buckets.missed_call_text` and `missed_call_speech`, antibiotics' copied from `settings.message_missed_call` and the code's line; it stops if another bucket exists or the copy differs; the settings row kept for the old code, deleted by B13 · B33

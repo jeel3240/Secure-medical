@@ -241,10 +241,10 @@ function callLines(script: CallScript, own: CallLines, recorded: boolean): CallL
   lines.push(line('stop', 'Stop', 'On any question - the number is blocked', own.optOutBody, '9', own.optOutWords));
   // Said before anyone joins - a ring, or the hold line - when calls are recorded (T15a).
   if (recorded) lines.push(line('notice', 'Recording notice', 'After a yes, before a person joins', RECORDING_NOTICE));
-  lines.push(line('hold', 'Hold', 'A yes nobody took yet, while someone is on a call', script.holdBody));
-  lines.push(line('hold_next', 'Next in line', 'On hold, first in line', script.holdNextBody));
-  lines.push(line('hold_place', 'Place in line', 'On hold, further back', script.holdPlaceBody));
-  lines.push(line('busy', 'Busy', 'A yes nobody took, and nobody coming - the call ends', script.busyBody));
+  lines.push(line('hold', 'Hold', 'A yes nobody took yet, while someone is on a call', own.holdBody));
+  lines.push(line('hold_next', 'Next in line', 'On hold, first in line', own.holdNextBody));
+  lines.push(line('hold_place', 'Place in line', 'On hold, further back', own.holdPlaceBody));
+  lines.push(line('busy', 'Busy', 'A yes nobody took, and nobody coming - the call ends', own.busyBody));
   lines.push(line('voicemail', 'Voicemail', "A machine answered - left after its beep", own.voicemailBody));
   return lines;
 }
@@ -289,7 +289,7 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
   const tierRows = await pool.query(`SELECT name, min_score, max_score FROM tiers ORDER BY sort_order`);
   const name = await longestFirstName();
   const script = await loadBucketScript(pool, bucketId);
-  // Its call lines - the stop, the voicemail, the link - are the bucket's (B50).
+  // Its call lines - the stop, the voicemail, the link (B50), hold, busy and the voice (B53) - are the bucket's.
   const bucketLines = await loadBucketLines(pool, bucketId);
   const call = await callSettings(calling);
   const aiSwitch = await readAiAgentSwitch(pool);
@@ -413,7 +413,7 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
     longestNameIsFallback: name === NAME_FALLBACK,
     callScript:
       script && bucketLines
-        ? { key: script.key, name: script.name, voice: script.voice, lines: callLines(script, bucketLines, calling.recorded) }
+        ? { key: script.key, name: script.name, voice: bucketLines.voice, lines: callLines(script, bucketLines, calling.recorded) }
         : null,
     callSettings: call,
     aiAgent: { on: aiSwitch === 'on', keySet: calling.openAiKeySet },

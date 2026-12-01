@@ -14,7 +14,8 @@ ring routes in `backend/src/api/twilio-webhooks.ts`), and the offer the ring sho
 script's first step, `transferContext`). So B34 calls a bucket only with a script, Seri
 on or off, and "Seri on is enough" is this ticket's - moved here from B34 by way of B50.
 
-**Depends on:** B34, B50 · **Size:** M · **Status:** To do · **Deploy note:** additive -
+**Depends on:** B34, B50 · **Size:** M · **Status:** Done 2026-11-30 - a bucket with no
+script called when Seri is on; every line of her call the bucket's · **Deploy note:** additive -
 the transfer's lines copied onto the bucket and kept on the script for the old code,
 as B50 did; nothing changes for antibiotics, which has a script.
 
@@ -42,17 +43,17 @@ as B50 did; nothing changes for antibiotics, which has a script.
 
 ## Done when
 
-- [ ] `scripts/auto-dial-live-check.ts`: a bucket with its calls on, no script and Seri
+- [x] `scripts/auto-dial-live-check.ts`: a bucket with its calls on, no script and Seri
       on - picked; Seri off - none.
-- [ ] `scripts/auto-calls-live-check.ts`: `no_caller` refused under the lock, recorded;
+- [x] `scripts/auto-calls-live-check.ts`: `no_caller` refused under the lock, recorded;
       a script-less bucket's call placed with Seri on.
-- [ ] `src/api/__tests__/auto-call-webhooks.test.ts`: `/auto/answer` to Seri with no
+- [x] `src/api/__tests__/auto-call-webhooks.test.ts`: `/auto/answer` to Seri with no
       script; her transfer with no script - ring, hold, busy in the bucket's lines and
       voice.
-- [ ] `src/ai/relay.test.ts`: a call with no script starts.
-- [ ] An upgrade check (B03): antibiotics' lines and voice copied word for word; the
+- [x] `src/ai/relay.test.ts`: a call with no script starts.
+- [x] An upgrade check (B03): antibiotics' lines and voice copied word for word; the
       script's kept.
-- [ ] `npm run e2e` passes - antibiotics' words unchanged; a script-less bucket's call
+- [x] `npm run e2e` passes - antibiotics' words unchanged; ~~a script-less bucket's call~~
       with B43.
 
 ## Tests
@@ -71,7 +72,50 @@ Seri failing during such a call (B51); her switch per bucket (B35).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **Migration 036:** `buckets.voice`, `hold_body`, `hold_next_body`, `hold_place_body`
+  (with `buckets_hold_place_says_place`, as 019's on the script) and `busy_body`, each
+  bucket's copied from its active script; it stops if a bucket has none. The script's
+  copy kept for the old code while 036 deploys; B13 drops it with 035's four.
+- **`CallLines`** gains the five; `CallScript` keeps its questions, their replies and
+  the no-response line. Every TwiML - the questions, the hold line, the ring's notice,
+  the busy line, the voicemail - speaks from the lines (`lineVoice`); the core
+  planners take `HoldLines`.
+- **Built beyond the ticket: the ring's step from `transferContext`.** It now returns
+  the yes step's heading with its id (`yesStep`), so the hold, offer and after routes
+  need no script at all, and the voicemail route neither. Found on the way: the ring
+  after the lead's own agent read the step from its address, whose parser refuses
+  none - so Seri's transfer with no script would never have rung the others. It now
+  reads `transferContext` too.
+- **No step:** her transfer in a bucket with no script rings as "Transfer · said yes"
+  - the screen's own wording for an empty heading, no frontend change - with no `step`
+  in the end's address. The ticket's "Seri's call" was not needed.
+- **`/auto/answer`:** the bucket's lines first (`auto_call.no_lines` without), then her
+  greeting; with her off, the script (`auto_call.no_script` without).
+- **The relay** reads `CallSettings.lines` only - no script at all; none,
+  `ai_relay.no_lines` (was `ai_relay.no_script`).
+- **Seri failing with no script** hangs up, logged `auto_call.no_script` - B51's to
+  turn into a goodbye and a call back. Until then the gate keeps a second bucket's
+  calls off production.
+- **The dialler:** `callableBucketSql(seriOn)`; `DialRoom.callable` in place of
+  `scripted`; the stop and the refusal `no_caller` in place of `no_script`. Seri's
+  switch with her key (`DialDeps.seriOn`, `readAiAgentOn`) read once a look, and
+  counted only while she is ready - switched off by the time `seriReady` asks, the
+  buckets with a script alone. Passed to the room, the leads due, each lead asked
+  again and the lock (`placeAutoCall`'s and `startAutomatedCall`'s `seriOn`);
+  `dev-auto-call` reads it the same way.
+- **A window, not closed:** the lock trusts the dialler's reading of Seri; switched off
+  in the second between that and the lead answering, a call in a bucket with no script
+  is hung up when answered. B35's confirm dialog says what switching her off does.
+- **Counts:** jest 2030 to 2047; the webhook route test 141 to 154; the worker's 20 to
+  23; `auto-dial-live-check` 100 to 104; `auto-calls-live-check` 162 to 165;
+  `transfer-lines-upgrade-check` 11, new.
+- **Seen failing first:** eighteen breaks, each failing a check - Seri on never
+  counting in the dialler, or counting with no one to ask; the leads due, the room or
+  the lock not told of her; her counted when switched off since; the call placed
+  without her; the answer needing a script for her; the ring's heading not read; no
+  step written as step 0; the ring after the holder forgetting the step; the place,
+  busy line or voice not the bucket's; Admin's voice not the bucket's; 036 without its
+  guard, copying from a script not active, or without the place check.
 
 ---
 

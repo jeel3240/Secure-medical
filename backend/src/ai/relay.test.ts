@@ -13,7 +13,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import twilio from 'twilio';
 import WebSocket from 'ws';
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
-import { ANTIBIOTICS_CALL, ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
+import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import * as logModule from '../lib/log';
 import type { Handoff } from './actions';
 import type { BrainSetup } from './brain';
@@ -65,7 +65,7 @@ class FakeStore implements RelayStore {
     this.turns.push(turn);
   }
 
-  settings: CallSettings = { script: ANTIBIOTICS_CALL, lines: ANTIBIOTICS_LINES, hours: DEFAULT_CALL_HOURS };
+  settings: CallSettings = { lines: ANTIBIOTICS_LINES, hours: DEFAULT_CALL_HOURS };
   /** The calls whose settings were asked for - each its own bucket's script (B18). */
   settingsFor: number[] = [];
   async callSettings(callId: number): Promise<CallSettings> {
@@ -498,7 +498,6 @@ describe('Seri talks (A11)', () => {
 
   it('the stop words and line are the call\'s bucket\'s, not its script\'s (B50)', async () => {
     store.settings = {
-      script: ANTIBIOTICS_CALL,
       lines: { ...ANTIBIOTICS_LINES, optOutWords: ['quit it'], optOutBody: 'Weight loss: we will not call again.' },
       hours: DEFAULT_CALL_HOURS,
     };
@@ -544,13 +543,13 @@ describe('Seri talks (A11)', () => {
     expect(c.received.at(-1)).toEqual({ type: 'end', handoffData: '{"action":"transfer_to_agent"}' });
   });
 
-  it('no call script for the call\'s bucket: closed as a failure, and never started', async () => {
-    store.settings = { script: null, lines: ANTIBIOTICS_LINES, hours: DEFAULT_CALL_HOURS };
+  it('no lines for the call - not the robot\'s: closed as a failure, and never started', async () => {
+    store.settings = { lines: null, hours: DEFAULT_CALL_HOURS };
     const c = await connected();
     c.send(SETUP);
     expect(await c.closed).toBe(1011);
     expect(store.started).toEqual([]);
-    expect(events('ai_relay.no_script')).toEqual([{ callId: 7 }]);
+    expect(events('ai_relay.no_lines')).toEqual([{ callId: 7 }]);
   });
 });
 

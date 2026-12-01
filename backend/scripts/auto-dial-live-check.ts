@@ -253,7 +253,7 @@ async function main(): Promise<void> {
       onHold: false,
       silent: 0,
       callsOn: true,
-      scripted: true,
+      callable: true,
       refused: false,
     });
     await person('ann@example.com', true);
@@ -283,7 +283,7 @@ async function main(): Promise<void> {
       onHold: false,
       silent: 0,
       callsOn: true,
-      scripted: true,
+      callable: true,
       refused: false,
     });
 
@@ -301,7 +301,7 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET outcome = 'completed', ended_at = now(), script_result = 'hung_up' WHERE id = $1`, [quietId]);
 
     await pool.query(`UPDATE call_scripts SET is_active = false`);
-    check('no call script active', (await dialRoom()).scripted, false);
+    check('no call script active', (await dialRoom()).callable, false);
     await pool.query(`UPDATE call_scripts SET is_active = true`);
 
     // Twilio refusing our calls: one not placed, just now.
@@ -578,16 +578,31 @@ async function main(): Promise<void> {
 
     await switchCalls(pool, antibiotics, false);
     check('antibiotics switched off: only weight loss is called', await due({ only }), [weightWaiting, weightNew, weightOld]);
-    check('still some bucket on, with a script', [(await dialRoom()).callsOn, (await dialRoom()).scripted], [true, true]);
+    check('still some bucket on, with a script', [(await dialRoom()).callsOn, (await dialRoom()).callable], [true, true]);
     await switchCalls(pool, weight.bucketId, false);
-    check('only skin care on - no script in any bucket on: nothing to say', [(await dialRoom()).callsOn, (await dialRoom()).scripted], [true, false]);
+    check('only skin care on - no script in any bucket on: nothing to say', [(await dialRoom()).callsOn, (await dialRoom()).callable], [true, false]);
     check('and none of its leads due', await due({ only }), []);
     await switchCalls(pool, skin.bucketId, false);
-    check('every bucket off: by decision, not for want of a script', [(await dialRoom()).callsOn, (await dialRoom()).scripted], [false, false]);
+    check('every bucket off: by decision, not for want of a script', [(await dialRoom()).callsOn, (await dialRoom()).callable], [false, false]);
     await switchCalls(pool, hair.bucketId, true);
-    check('hair care on, with its script: called', [(await dialRoom()).scripted, await due({ only })], [true, [hairLead]]);
+    check('hair care on, with its script: called', [(await dialRoom()).callable, await due({ only })], [true, [hairLead]]);
     await switchCalls(pool, antibiotics, true);
-    check('nobody in skin care ever due', (await due({ only })).includes(skinLead), false);
+    check('Seri off: nobody in skin care ever due - no script, nothing to say', (await due({ only })).includes(skinLead), false);
+
+    console.log('\n  with Seri on, a bucket with no script is called too (B53)');
+    const seri = { seriOn: true };
+    await switchCalls(pool, skin.bucketId, true);
+    check('skin care, calls on, no script: due when she is on', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
+    check('asked again just before its call: due with her, not without', [
+      (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: skinLead, ...seri }))?.leadId,
+      await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: skinLead }),
+    ], [skinLead, null]);
+    await switchCalls(pool, skin.bucketId, false);
+    check('its calls off: not even with her', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
+    await switchCalls(pool, skin.bucketId, true);
+    for (const b of [antibiotics, weight.bucketId, hair.bucketId]) await switchCalls(pool, b, false);
+    check('only skin care on: nobody to answer without her, someone with her', [(await dialRoom()).callable, (await dialRoom(seri)).callable], [false, true]);
+    for (const b of [antibiotics, weight.bucketId, hair.bucketId]) await switchCalls(pool, b, true);
   }
 
   console.log(verdict());

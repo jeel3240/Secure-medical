@@ -269,7 +269,7 @@ describe('an asking, split for listening - splitForListening (T13)', () => {
 describe('a yes to a transfer, planned against who is free - planTransfer (T15a, T15b)', () => {
   const transfer = { kind: 'transfer' as const, say: ['Great, connecting you with a live agent now. Please hold.'] };
   const plan = (free: number[], holder: number | null = null, onCall = false) =>
-    planTransfer(SCRIPT, transfer, { free, holder, onCall });
+    planTransfer(LINES, transfer, { free, holder, onCall });
 
   it('people free: the line, then all of them rung together', () => {
     expect(plan([16, 21])).toEqual({
@@ -290,7 +290,7 @@ describe('a yes to a transfer, planned against who is free - planTransfer (T15a,
   it('nobody free: the line, then the busy line - transfer_missed, so an agent calls back', () => {
     expect(plan([])).toEqual({
       kind: 'end',
-      say: ['Great, connecting you with a live agent now. Please hold.', SCRIPT.busyBody],
+      say: ['Great, connecting you with a live agent now. Please hold.', LINES.busyBody],
       result: 'transfer_missed',
     });
   });
@@ -298,7 +298,7 @@ describe('a yes to a transfer, planned against who is free - planTransfer (T15a,
   it('nobody free, but someone who takes transfers on a call: the line, then on hold (T16)', () => {
     expect(plan([], null, true)).toEqual({
       kind: 'hold',
-      say: ['Great, connecting you with a live agent now. Please hold.', SCRIPT.holdBody],
+      say: ['Great, connecting you with a live agent now. Please hold.', LINES.holdBody],
     });
   });
 
@@ -330,7 +330,7 @@ describe('a yes to a transfer, planned against who is free - planTransfer (T15a,
 
 describe('the lead\'s own agent let it ring out - planAfterHolder (T15b)', () => {
   it('everyone else free, together, at once - nothing said: the lead has been listening to it ring', () => {
-    expect(planAfterHolder(SCRIPT, { free: [16, 21, 30], holder: 21, onCall: false })).toEqual({
+    expect(planAfterHolder(LINES, { free: [16, 21, 30], holder: 21, onCall: false })).toEqual({
       kind: 'ring',
       say: [],
       agentIds: [16, 30],
@@ -340,18 +340,18 @@ describe('the lead\'s own agent let it ring out - planAfterHolder (T15b)', () =>
 
   it('never more than Twilio rings at once', () => {
     const free = Array.from({ length: 14 }, (_, i) => i + 1);
-    const ring = planAfterHolder(SCRIPT, { free, holder: 1, onCall: false });
+    const ring = planAfterHolder(LINES, { free, holder: 1, onCall: false });
     expect(ring.kind === 'ring' && ring.agentIds).toEqual(free.slice(1, 1 + MAX_RUNG_AT_ONCE));
   });
 
   it('nobody else free - or nobody at all: the busy line, transfer_missed', () => {
-    const busy = { kind: 'end', say: [SCRIPT.busyBody], result: 'transfer_missed' };
-    expect(planAfterHolder(SCRIPT, { free: [21], holder: 21, onCall: false })).toEqual(busy);
-    expect(planAfterHolder(SCRIPT, { free: [], holder: 21, onCall: false })).toEqual(busy);
+    const busy = { kind: 'end', say: [LINES.busyBody], result: 'transfer_missed' };
+    expect(planAfterHolder(LINES, { free: [21], holder: 21, onCall: false })).toEqual(busy);
+    expect(planAfterHolder(LINES, { free: [], holder: 21, onCall: false })).toEqual(busy);
   });
 
   it('nobody else free, but someone on a call: on hold (T16)', () => {
-    expect(planAfterHolder(SCRIPT, { free: [21], holder: 21, onCall: true })).toEqual({ kind: 'hold', say: [SCRIPT.holdBody] });
+    expect(planAfterHolder(LINES, { free: [21], holder: 21, onCall: true })).toEqual({ kind: 'hold', say: [LINES.holdBody] });
   });
 });
 
@@ -386,13 +386,13 @@ describe('who let a transfer ring out - rangOut (T15c)', () => {
 
 describe('the hold line (T16)', () => {
   it('nobody took it: on hold while someone is on a call, else the busy line', () => {
-    expect(planNobodyTook(SCRIPT, { onCall: true })).toEqual({ kind: 'hold', say: [SCRIPT.holdBody] });
-    expect(planNobodyTook(SCRIPT, { onCall: false })).toEqual({
+    expect(planNobodyTook(LINES, { onCall: true })).toEqual({ kind: 'hold', say: [LINES.holdBody] });
+    expect(planNobodyTook(LINES, { onCall: false })).toEqual({
       kind: 'end',
-      say: [SCRIPT.busyBody],
+      say: [LINES.busyBody],
       result: 'transfer_missed',
     });
-    expect(planNobodyTook(SCRIPT, { say: ['Please hold.'], onCall: false })).toMatchObject({ say: ['Please hold.', SCRIPT.busyBody] });
+    expect(planNobodyTook(LINES, { say: ['Please hold.'], onCall: false })).toMatchObject({ say: ['Please hold.', LINES.busyBody] });
   });
 
   it('waits on while someone may yet take them, and not past the safety stop', () => {
@@ -403,9 +403,9 @@ describe('the hold line (T16)', () => {
   });
 
   it('the place in line, in the script\'s words', () => {
-    expect(placeLine(SCRIPT, 1)).toBe('You are next.');
-    expect(placeLine(SCRIPT, 2)).toBe('You are number 2 in line.');
-    expect(placeLine(SCRIPT, 11)).toBe('You are number 11 in line.');
+    expect(placeLine(LINES, 1)).toBe('You are next.');
+    expect(placeLine(LINES, 2)).toBe('You are number 2 in line.');
+    expect(placeLine(LINES, 11)).toBe('You are number 11 in line.');
   });
 });
 

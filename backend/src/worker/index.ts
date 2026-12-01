@@ -51,6 +51,7 @@ function autoDialler(): DialDeps | null {
     autoCallsSince,
     readCallHours: () => readCallHours(pool),
     dialRoom,
+    seriOn: () => readAiAgentOn(pool, config.openai.apiKey),
     leadsToCall: (opts) => leadsToCall({ ...opts, only }),
     stillDue: (opts) => stillDue({ ...opts, only }),
     placeAutoCall: (call) => placeAutoCall({ ...call, settings, numbers }),
@@ -81,7 +82,7 @@ function noteStop(look: DialLook): void {
   if (now === 'silent') log.error('auto_call.webhooks_silent', { calls: look.silent });
   else if (now === 'refused') log.error('auto_call.twilio_refusing', {});
   else if (now === 'calls_off') log.info('auto_call.calls_off', {});
-  else if (now === 'no_script') log.error('auto_call.no_script', {});
+  else if (now === 'no_caller') log.error('auto_call.no_caller', {});
   else if (now === 'openai_down') log.error('ai_agent.openai_down', { err: look.aiError });
   else if (now === 'ai_fallbacks') log.error('ai_agent.fallbacks_paused', { minutes: REFUSED_PAUSE_MINUTES });
   else log.info('auto_call.dialling_again', { after: stoppedFor });

@@ -50,7 +50,7 @@ import {
   planTransfer,
   rangOut,
   type CallResult,
-  type CallScript,
+  type CallLines,
   type TransferAction,
   type TransferPlan,
 } from '../core/call-script';
@@ -168,6 +168,12 @@ function autoCalls() {
     readCallHours: () => script.readCallHours(pool),
   };
 }
+
+/** What a transfer's ring shows the lead said yes to - a step of the script, or none (`NO_STEP`). */
+type RungStep = { id: number | null; heading: string };
+
+/** No step: Seri's call in a bucket with no script (B53) - the ring says only that the lead said yes. */
+const NO_STEP: RungStep = { id: null, heading: '' };
 
 /** A "yes" planned against who is free (`planYes`), with the lead the ring shows. */
 interface PlannedYes {
@@ -529,30 +535,29 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   const offerTwiml = async (
     call: { callId: number; callSid: string },
     offer: { offerId: number; agentId: number },
-    script: CallScript
+    lines: CallLines
   ): Promise<string | null> => {
     const ac = autoCalls();
     const [context, ringSeconds] = await Promise.all([ac.transferContext(call.callId), ac.readOfferRingSeconds()]);
     if (!context) return null;
-    const step = script.steps.find((s) => s.id === context.yesStepId);
     return transferTwiml(deps.twilio!, {
       callId: call.callId,
       callSid: call.callSid,
-      script,
+      lines,
       say: [],
       notice: false,
       agentIds: [offer.agentId],
       holderFirst: false,
       offerId: offer.offerId,
       lead: context.lead,
-      step: { id: step?.id ?? 0, heading: step?.heading ?? '' },
+      step: context.yesStep ?? NO_STEP,
       ringSeconds,
     });
   };
 
   /** Back on hold: straight on to `/auto/hold`, which says the place and decides again. */
-  const backOnHold = (callId: number, script: CallScript) =>
-    holdTwiml(deps.twilio!, { callId, script, say: [], track: null });
+  const backOnHold = (callId: number, lines: CallLines) =>
+    holdTwiml(deps.twilio!, { callId, lines, say: [], track: null });
 
   /**
    * A "yes" to put through, planned against who is free right now - the
@@ -561,7 +566,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    * the script (`/auto/gather`) and Seri's transfer (`/auto/ai-after`, A14).
    * Its result, if it ends now, is kept by the caller before `yesTwiml`.
    */
-  const planYes = async (callId: number, script: CallScript, transfer: TransferAction): Promise<PlannedYes> => {
+  const planYes = async (callId: number, lines: CallLines, transfer: TransferAction): Promise<PlannedYes> => {
     const ac = autoCalls();
     const [context, free, onCall] = await Promise.all([
       ac.transferContext(callId),
@@ -569,7 +574,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       ac.someoneOnOrJustOffCall(callId),
     ]);
     if (!context) throw new Error('the automated call has no row');
-    return { plan: planTransfer(script, transfer, { free, holder: context.heldBy, onCall }), lead: context.lead };
+    return { plan: planTransfer(lines, transfer, { free, holder: context.heldBy, onCall }), lead: context.lead };
   };
 
   /**
@@ -580,15 +585,15 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    */
   const yesTwiml = async (
     call: { callId: number; callSid: string },
-    script: CallScript,
+    lines: CallLines,
     yes: PlannedYes,
-    step: { id: number; heading: string }
+    step: RungStep
   ): Promise<string> => {
     const { plan } = yes;
-    if (plan.kind === 'ring') return ringTwiml(call, script, plan, { lead: yes.lead, step, notice: true });
-    if (plan.kind === 'hold') return holdNowTwiml(call.callId, script, plan, true);
+    if (plan.kind === 'ring') return ringTwiml(call, lines, plan, { lead: yes.lead, step, notice: true });
+    if (plan.kind === 'hold') return holdNowTwiml(call.callId, lines, plan, true);
     log.info('auto_call.transfer_missed', { callId: call.callId, reason: 'nobody_free' });
-    return endTwiml(script, plan);
+    return endTwiml(lines, plan);
   };
 
   /**
@@ -599,15 +604,15 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    */
   const ringTwiml = async (
     call: { callId: number; callSid: string },
-    script: CallScript,
+    lines: CallLines,
     plan: Extract<TransferPlan, { kind: 'ring' }>,
-    opts: { lead: TransferContext['lead']; step: { id: number; heading: string }; notice: boolean }
+    opts: { lead: TransferContext['lead']; step: RungStep; notice: boolean }
   ): Promise<string> => {
     log.info('auto_call.transfer', { callId: call.callId, rung: plan.agentIds.length, holderFirst: plan.holderFirst });
     return transferTwiml(deps.twilio!, {
       callId: call.callId,
       callSid: call.callSid,
-      script,
+      lines,
       say: plan.say,
       notice: opts.notice,
       agentIds: plan.agentIds,
@@ -621,13 +626,13 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   /** The lead put on hold for someone on a call (T16) - marked so now; the notice as for `ringTwiml`. */
   const holdNowTwiml = async (
     callId: number,
-    script: CallScript,
+    lines: CallLines,
     plan: Extract<TransferPlan, { kind: 'hold' }>,
     notice: boolean
   ): Promise<string> => {
     await autoCalls().holdCall(callId);
     log.info('auto_call.hold', { callId });
-    return holdTwiml(deps.twilio!, { callId, script, say: plan.say, track: null, notice });
+    return holdTwiml(deps.twilio!, { callId, lines, say: plan.say, track: null, notice });
   };
 
   // The lead picked up: connected to Seri when she is switched on (A13,
@@ -645,11 +650,12 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           res.send(hangupTwiml());
           return;
         }
-        // Read first, for her too: it is her backup (A14). Her stop line and words
-        // are the bucket's (B50), which the relay reads itself.
+        // Her call needs no script (B53): what it says outside her words is the
+        // bucket's. With her off, the script's first question - a bucket with none
+        // is never called then (B34), so none here is a fault.
         const [script, lines] = await Promise.all([autoCalls().loadScript(call.callId), autoCalls().loadLines(call.callId)]);
-        if (!script || !lines) {
-          log.error('auto_call.no_script', { callId: call.callId });
+        if (!lines) {
+          log.error('auto_call.no_lines', { callId: call.callId });
           res.send(hangupTwiml());
           return;
         }
@@ -659,10 +665,15 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           res.send(seriTwiml(deps.twilio!, { callId: call.callId, greeting }));
           return;
         }
+        if (!script) {
+          log.error('auto_call.no_script', { callId: call.callId });
+          res.send(hangupTwiml());
+          return;
+        }
         const action = firstAsk(script);
         if (action.kind === 'end' && action.brokenScript) log.error('auto_call.broken_script', { callId: call.callId });
         log.info('auto_call.answered', { callId: call.callId, callSid: call.callSid, to: 'script' });
-        res.send(autoCallTwiml(deps.twilio!, { callId: call.callId, script, stopWords: lines.optOutWords, action, pauseFirst: true }));
+        res.send(autoCallTwiml(deps.twilio!, { callId: call.callId, lines, action, pauseFirst: true }));
       } catch (err) {
         log.error('auto_call.answer_failed', { callId: req.query.call, err: errText(err) });
         res.send(hangupTwiml());
@@ -696,7 +707,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           ac.readMinConfidence(),
         ]);
         if (!script || !lines) {
-          log.error('auto_call.no_script', { callId: call.callId });
+          log.error(lines ? 'auto_call.no_script' : 'auto_call.no_lines', { callId: call.callId });
           res.send(hangupTwiml());
           return;
         }
@@ -715,7 +726,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
 
         // A "yes" to a transfer is put through to whoever is free right now -
         // `planYes`; nobody, and its result is the busy line's.
-        const yes = outcome.next?.kind === 'transfer' ? await planYes(call.callId, script, outcome.next) : null;
+        const yes = outcome.next?.kind === 'transfer' ? await planYes(call.callId, lines, outcome.next) : null;
         const next = outcome.next?.kind === 'transfer' ? null : outcome.next;
         const result: CallResult | null = yes?.plan.kind === 'end' ? yes.plan.result : outcome.result;
 
@@ -754,9 +765,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         if (outcome.sendLink && kept && leadId !== null) linkFor = { leadId, callId: call.callId };
 
         if (yes) {
-          res.send(await yesTwiml(call, script, yes, { id: stepId, heading: step?.heading ?? '' }));
+          res.send(await yesTwiml(call, lines, yes, { id: stepId, heading: step?.heading ?? '' }));
         } else {
-          res.send(next ? autoCallTwiml(deps.twilio!, { callId: call.callId, script, stopWords: lines.optOutWords, action: next }) : hangupTwiml());
+          res.send(next ? autoCallTwiml(deps.twilio!, { callId: call.callId, lines, action: next }) : hangupTwiml());
         }
       } catch (err) {
         log.error('auto_call.gather_failed', { callId: req.query.call, err: errText(err) });
@@ -844,20 +855,26 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     }
 
     const [script, lines] = await Promise.all([ac.loadScript(call.callId), ac.loadLines(call.callId)]);
-    if (!script || !lines) {
-      log.error('auto_call.no_script', { callId: call.callId });
+    if (!lines) {
+      log.error('auto_call.no_lines', { callId: call.callId });
       return hangupTwiml();
     }
     if (next.kind === 'script') {
+      // Her backup - none on a bucket with no script: what follows then is B51's.
+      if (!script) {
+        log.error('auto_call.no_script', { callId: call.callId });
+        return hangupTwiml();
+      }
       const ask = fallbackAsk(script);
       if (!ask) log.error('auto_call.broken_script', { callId: call.callId });
-      return ask ? autoCallTwiml(deps.twilio!, { callId: call.callId, script, stopWords: lines.optOutWords, action: ask }) : hangupTwiml();
+      return ask ? autoCallTwiml(deps.twilio!, { callId: call.callId, lines, action: ask }) : hangupTwiml();
     }
 
     // Her "Great, connecting you now." is said: the recording notice, then the
-    // script's own transfer. What the ring shows the lead said yes to is the
-    // offer, the script's first step - her call is that offer.
-    const yes = await planYes(call.callId, script, { kind: 'transfer', say: [] });
+    // transfer, in the bucket's lines (B53). What the ring shows the lead said
+    // yes to is the offer, the script's first step - her call is that offer; with
+    // no script, only that they said yes.
+    const yes = await planYes(call.callId, lines, { kind: 'transfer', say: [] });
     const kept = await ac.keepCallResult({
       callId: call.callId,
       result: yes.plan.kind === 'end' ? yes.plan.result : null,
@@ -867,8 +884,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       log.info('auto_call.after_takeover', { callId: call.callId, path: req.path });
       return hangupTwiml();
     }
-    const offer = script.steps[0];
-    return yesTwiml(call, script, yes, { id: offer?.id ?? 0, heading: offer?.heading ?? '' });
+    const offer = script?.steps[0];
+    return yesTwiml(call, lines, yes, offer ? { id: offer.id, heading: offer.heading } : NO_STEP);
   };
 
   // Seri's part of the call is over - A14, AI-AGENT.md section 3. Her action
@@ -935,13 +952,14 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         const verdict = machineVerdict(raw);
         if (!recorded || !verdict || verdict === 'person') return;
         const ac = autoCalls();
-        const [script, lines] = await Promise.all([ac.loadScript(call.callId), ac.loadLines(call.callId)]);
-        if (!script || !lines) {
-          log.error('auto_call.no_script', { callId: call.callId });
+        // The bucket's message, in its voice (B50, B53) - no script needed.
+        const lines = await ac.loadLines(call.callId);
+        if (!lines) {
+          log.error('auto_call.no_lines', { callId: call.callId });
           return;
         }
         const acted = await ac.actOnVerdict(call.callId, verdict, (action, callSid) =>
-          ac.replaceCall(deps.twilio!, callSid, action === 'voicemail' ? voicemailTwiml(deps.twilio!, script, lines) : hangupTwiml())
+          ac.replaceCall(deps.twilio!, callSid, action === 'voicemail' ? voicemailTwiml(deps.twilio!, lines) : hangupTwiml())
         );
         if (acted) log.info('auto_call.verdict', { callId: call.callId, verdict, action: acted.action, tookOver: acted.tookOver });
       } catch (err) {
@@ -1041,12 +1059,11 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           const agentId = await ac.endOffer(call.callId, offerId, outcome);
           missed = { callId: call.callId, callSid: call.callSid, rung: agentId === null ? [] : [agentId], hungUp };
           log.info('auto_call.offer_not_taken', { callId: call.callId, offerId, agentId, outcome, dialStatus: status });
-          const script = hungUp ? null : await ac.loadScript(call.callId);
+          const lines = hungUp ? null : await ac.loadLines(call.callId);
           if (hungUp) await ac.missTransfer(call.callId);
-          else if (script) reply = backOnHold(call.callId, script);
+          else if (lines) reply = backOnHold(call.callId, lines);
         } else {
           const holder = autoCallId(req.query.holder);
-          const stepId = autoCallId(req.query.step);
           missed = {
             callId: call.callId,
             callSid: call.callSid,
@@ -1054,8 +1071,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
             hungUp,
           };
           const ringOthers = holder !== null && !hungUp;
-          const [script, free, context, onCall] = await Promise.all([
-            ac.loadScript(call.callId),
+          const [lines, free, context, onCall] = await Promise.all([
+            ac.loadLines(call.callId),
             ringOthers ? ac.freePeople() : Promise.resolve([]),
             ringOthers ? ac.transferContext(call.callId) : Promise.resolve(null),
             hungUp ? Promise.resolve(false) : ac.someoneOnOrJustOffCall(call.callId),
@@ -1064,19 +1081,19 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           // What follows: everyone else free rung, after the lead's own agent
           // (T15b); on hold for someone on a call (T16); or the busy line.
           let plan: TransferPlan | null = null;
-          if (holder !== null && !hungUp && script && context && stepId !== null) {
+          if (holder !== null && !hungUp && lines && context) {
             log.info('auto_call.holder_not_taken', { callId: call.callId, agentId: holder, dialStatus: status });
-            plan = planAfterHolder(script, { free, holder, onCall });
-          } else if (script && !hungUp) {
-            plan = planNobodyTook(script, { onCall });
+            plan = planAfterHolder(lines, { free, holder, onCall });
+          } else if (lines && !hungUp) {
+            plan = planNobodyTook(lines, { onCall });
           }
 
           // The notice was said before the first ring; a ring here is never the holder first (`planAfterHolder`).
-          if (plan?.kind === 'ring' && script && context && stepId !== null) {
-            const step = { id: stepId, heading: script.steps.find((s) => s.id === stepId)?.heading ?? '' };
-            reply = await ringTwiml(call, script, plan, { lead: context.lead, step, notice: false });
-          } else if (plan?.kind === 'hold' && script) {
-            reply = await holdNowTwiml(call.callId, script, plan, false);
+          // It shows the step the lead said yes to, as the first ring did - none on Seri's call with no script (B53).
+          if (plan?.kind === 'ring' && lines && context) {
+            reply = await ringTwiml(call, lines, plan, { lead: context.lead, step: context.yesStep ?? NO_STEP, notice: false });
+          } else if (plan?.kind === 'hold' && lines) {
+            reply = await holdNowTwiml(call.callId, lines, plan, false);
           } else {
             await ac.missTransfer(call.callId);
             log.info('auto_call.transfer_missed', {
@@ -1084,8 +1101,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
               reason: hungUp ? 'hung_up' : 'not_taken',
               dialStatus: status,
             });
-            if (plan?.kind === 'end' && script) {
-              reply = endTwiml(script, plan);
+            if (plan?.kind === 'end' && lines) {
+              reply = endTwiml(lines, plan);
             }
           }
         }
@@ -1137,23 +1154,23 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           return;
         }
         const ac = autoCalls();
-        const [script, state, live, maxSeconds] = await Promise.all([
-          ac.loadScript(call.callId),
+        const [lines, state, live, maxSeconds] = await Promise.all([
+          ac.loadLines(call.callId),
           ac.holdState(call.callId),
           ac.liveOffer(call.callId),
           ac.readHoldMaxSeconds(),
         ]);
         const coming = state && !live ? await ac.someoneComing(call.callId) : false;
-        if (!script) {
-          log.error('auto_call.no_script', { callId: call.callId });
+        if (!lines) {
+          log.error('auto_call.no_lines', { callId: call.callId });
         } else if (state && live) {
-          reply = (await offerTwiml(call, live, script)) ?? reply;
+          reply = (await offerTwiml(call, live, lines)) ?? reply;
         } else if (state && holdGoesOn({ waitedSeconds: state.waitedSeconds, maxSeconds, someoneComing: coming })) {
           const track = holdTrackIndex(req.query.track, state.waitedSeconds);
           reply = holdTwiml(deps.twilio!, {
             callId: call.callId,
-            script,
-            say: [placeLine(script, state.place)],
+            lines,
+            say: [placeLine(lines, state.place)],
             track: holdTrack(track),
             nextTrack: track + 1,
           });
@@ -1168,7 +1185,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
             // The watcher cutting the music, or the music's own end.
             via: req.query.via === 'watcher' ? 'watcher' : 'music',
           });
-          reply = endTwiml(script, { kind: 'end', say: [script.busyBody], result: 'transfer_missed' });
+          reply = endTwiml(lines, { kind: 'end', say: [lines.busyBody], result: 'transfer_missed' });
         }
       } catch (err) {
         log.error('auto_call.hold_failed', { callId: req.query.call, err: errText(err) });
@@ -1202,20 +1219,20 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           res.send(reply);
           return;
         }
-        const [script, offer] = await Promise.all([ac.loadScript(call.callId), ac.liveOffer(call.callId, offerId)]);
-        if (!script) {
-          log.error('auto_call.no_script', { callId: call.callId });
+        const [lines, offer] = await Promise.all([ac.loadLines(call.callId), ac.liveOffer(call.callId, offerId)]);
+        if (!lines) {
+          log.error('auto_call.no_lines', { callId: call.callId });
         } else if (offer) {
-          const ring = await offerTwiml(call, offer, script);
+          const ring = await offerTwiml(call, offer, lines);
           if (ring) {
             log.info('auto_call.offer_ringing', { callId: call.callId, offerId, agentId: offer.agentId });
             reply = ring;
           } else {
             await ac.endOffer(call.callId, offerId, 'unsent');
-            reply = backOnHold(call.callId, script);
+            reply = backOnHold(call.callId, lines);
           }
         } else {
-          reply = backOnHold(call.callId, script);
+          reply = backOnHold(call.callId, lines);
         }
       } catch (err) {
         log.error('auto_call.offer_failed', { callId: req.query.call, err: errText(err) });

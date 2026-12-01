@@ -15,9 +15,9 @@
 import type { Pool } from 'pg';
 import { TAKEN_BY_VERDICT_SQL } from '../db/calls';
 import type { CallHours } from '../core/auto-dial';
-import type { CallLines, CallScript } from '../core/call-script';
+import type { CallLines } from '../core/call-script';
 import { recordActivity } from '../db/activity';
-import { loadCallLines, loadScriptForCall, readCallHours } from '../db/call-script';
+import { loadCallLines, readCallHours } from '../db/call-script';
 import type { Db } from '../db/flows';
 import { freePeople, someoneOnOrJustOffCall } from '../db/presence';
 import { fallbackHandoff, fromHandoff, type Handoff } from './actions';
@@ -73,12 +73,11 @@ export interface Turn {
 }
 
 /**
- * What a call of hers reads once, at the start: its bucket's script - her backup
- * (B18) - and its bucket's lines, her stop line and words (B50); and the agents'
- * hours.
+ * What a call of hers reads once, at the start: its bucket's lines - her stop
+ * line and words (B50) - and the agents' hours. Not its script: she needs none
+ * (B53); it is her backup only when she fails, read then (`/auto/ai-after`).
  */
 export interface CallSettings {
-  script: CallScript | null;
   lines: CallLines | null;
   hours: CallHours;
 }
@@ -322,8 +321,8 @@ export function pgRelayStore(pool: Pool): RelayStore {
     resumeAiCall: (input) => resumeAiCall(pool, input),
     saveTurn: (turn) => saveTurn(pool, turn),
     callSettings: async (callId) => {
-      const [script, lines, hours] = await Promise.all([loadScriptForCall(pool, callId), loadCallLines(pool, callId), readCallHours(pool)]);
-      return { script, lines, hours };
+      const [lines, hours] = await Promise.all([loadCallLines(pool, callId), readCallHours(pool)]);
+      return { lines, hours };
     },
     whoIsThere: (callId) => whoIsThere(pool, callId),
     endAiCall: (callId, handoff) => endAiCall(pool, callId, handoff),

@@ -129,8 +129,9 @@ recording notice is said, and whether `OPENAI_API_KEY` is set. `{place}` in the
 hold line shows as "2, 3…".
 
 No script active: the card says so, and the link text is not listed. The stop line
-and words, the voicemail and the link text shown are the bucket's (`buckets`, B50); the
-rest of the card is its script's. The script
+and words, the voicemail, the link text, the hold, place-in-line and busy lines and
+the voice shown are the bucket's (`buckets`, B50, B53); the questions, their replies
+and the no-response line are its script's. The script
 and its settings change by migration, like the texts - migrations 015 and 018 to
 021 set them.
 
@@ -356,6 +357,7 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 
 ## History
 
+- 2026-11-30 · The Call script card's hold, place-in-line and busy lines and its voice are the bucket's · B53
 - 2026-11-30 · The Call script card's stop and voicemail lines and the link text are the bucket's · B50
 - 2026-11-30 · Configuration's missed-call text is the one bucket's (`buckets.missed_call_text`), not the settings row · B33
 - 2026-11-30 · Configuration reads the one bucket's robot script (`loadBucketScript`), now that there is one active per bucket · B18

@@ -186,9 +186,9 @@ async function main(): Promise<void> {
 
     const scriptless = await makeLead('+15550000505');
     await pool.query(`UPDATE call_scripts SET is_active = false`);
-    check('no active script - nothing to say', await startRobotCall(scriptless), {
+    check('no active script, and Seri not taking it - nothing to say', await startRobotCall(scriptless), {
       ok: false,
-      reason: 'no_script',
+      reason: 'no_caller',
     });
     await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
     check('no row for it', await automatedCalls(scriptless), 0);
@@ -477,7 +477,7 @@ async function main(): Promise<void> {
       lead: { id: leadId, name: 'Priya Sharma', phone: '+15550000521' },
       heldBy: sam,
       // No answer kept in this check: no step said yes (T17 shows its heading on a ring from hold).
-      yesStepId: null,
+      yesStep: null,
     });
 
     check('Maya accepts: hers, taken over from Sam', await takeTransfer(callId, maya), { ok: true, leadId, tookOverFrom: sam });
@@ -822,17 +822,15 @@ async function main(): Promise<void> {
         voicemail: `Weight loss: ${antibiotics?.voicemail}`,
         stop: `Weight loss: ${antibiotics?.stop}`,
       });
-    check('Seri\'s settings for each call: its own bucket\'s script',
-      [(await pgRelayStore(pool).callSettings(antibioticsCall.callId)).script?.key, (await pgRelayStore(pool).callSettings(weightlossCall.callId)).script?.key],
-      ['antibiotics', 'weightloss']);
 
     // A call Seri took, with no answer on the script: the ring shows its own script's first step (A14).
     await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = ANY($1)`, [[antibioticsCall.callId, weightlossCall.callId]]);
     const firstStep = async (scriptKey: string) =>
       (await pool.query(`SELECT s.id FROM call_steps s JOIN call_scripts c ON c.id = s.script_id WHERE c.key = $1 ORDER BY s.position LIMIT 1`, [scriptKey])).rows[0].id;
     check('a transfer from Seri: the offer is its own script\'s first step',
-      [(await transferContext(antibioticsCall.callId))?.yesStepId, (await transferContext(weightlossCall.callId))?.yesStepId],
+      [(await transferContext(antibioticsCall.callId))?.yesStep?.id, (await transferContext(weightlossCall.callId))?.yesStep?.id],
       [await firstStep('antibiotics'), await firstStep('weightloss')]);
+    check('and its heading, read with it - the ring needs no script (B53)', (await transferContext(antibioticsCall.callId))?.yesStep?.heading, 'Offer');
 
     // Back for weight loss after an antibiotics call: each call keeps its own.
     const back = await makeLead('+15550000652');
@@ -845,8 +843,17 @@ async function main(): Promise<void> {
 
     // A bucket with no script: nothing to say, so no call.
     const { leadId: none } = await seedLead(pool, { phone: '+15550000653', firstName: 'Pat', bucket: noScript.bucketId, conversation: open });
-    check('a bucket with no script: refused, nothing to say - never another bucket\'s', await startRobotCall(none), { ok: false, reason: 'no_script' });
-    check('recorded as refused', (await lastRecord(none)).detail.reason, 'no_script');
+    check('a bucket with no script, Seri off: refused, nothing to say - never another bucket\'s', await startRobotCall(none), { ok: false, reason: 'no_caller' });
+    check('recorded as refused', (await lastRecord(none)).detail.reason, 'no_caller');
+    // Seri taking it (B53): no script needed - what she says outside her words is the bucket's.
+    const { conversationId: noneConversation } = (await pool.query(`SELECT id AS "conversationId" FROM conversations WHERE lead_id = $1`, [none])).rows[0];
+    const withSeri = await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true });
+    check('Seri on: placed, with no script (B53)', withSeri.ok, true);
+    if (withSeri.ok) {
+      await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [withSeri.callId]);
+      check('her transfer rings as a yes to no step - there is none', (await transferContext(withSeri.callId))?.yesStep, null);
+      check('and its lines are its bucket\'s', (await loadCallLines(pool, withSeri.callId))?.busyBody, `Skin care: ${(await loadCallLines(pool, antibioticsCall.callId))?.busyBody}`);
+    }
     check('and no script for a row that is not a robot call', await loadScriptForCall(pool, 999999), null);
 
     console.log('\neach call\'s lines are its bucket\'s - script or no script (B50)');
