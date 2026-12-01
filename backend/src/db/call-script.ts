@@ -137,12 +137,15 @@ export async function loadScriptForCall(q: Db, callId: number): Promise<CallScri
 }
 
 /** A bucket's call lines as `CallLines`, from `b`, its row. */
-const LINES_SQL = `b.opt_out_words AS "optOutWords", b.opt_out_body AS "optOutBody",
-                   b.voicemail_body AS "voicemailBody", b.link_text AS "linkText"`;
+const LINES_SQL = `b.voice, b.opt_out_words AS "optOutWords", b.opt_out_body AS "optOutBody",
+                   b.voicemail_body AS "voicemailBody", b.link_text AS "linkText",
+                   b.busy_body AS "busyBody", b.hold_body AS "holdBody",
+                   b.hold_next_body AS "holdNextBody", b.hold_place_body AS "holdPlaceBody"`;
 
 /**
  * The call lines of the robot's call `callId` - its conversation's bucket's
- * (B50), what it says on a stop, leaves as a voicemail, texts as the link - read
+ * (B50, B53): the voice everything is said in, what it says on a stop, leaves as
+ * a voicemail, texts as the link, says on hold and when nobody is coming - read
  * fresh on every webhook, as the script is. A bucket has them whether or not it
  * has a script. Null when the row is not an automated call.
  */
@@ -159,7 +162,7 @@ export async function loadCallLines(q: Db, callId: number): Promise<CallLines | 
   return rows[0] ?? null;
 }
 
-/** A bucket's call lines (B50) - null when there is no such bucket. */
+/** A bucket's call lines (B50, B53) - null when there is no such bucket. */
 export async function loadBucketLines(q: Db, bucketId: number): Promise<CallLines | null> {
   const { rows } = await q.query(`SELECT ${LINES_SQL} FROM buckets b WHERE b.id = $1`, [bucketId]);
   return rows[0] ?? null;
@@ -176,8 +179,7 @@ export async function loadCallScript(q: Db, scriptId: number): Promise<CallScrip
   // One after another, not together: `q` may be a client inside a transaction,
   // and a client runs one query at a time.
   const scripts = await q.query(
-    `SELECT id, key, name, voice, no_response_body, busy_body, hold_body, hold_next_body, hold_place_body
-     FROM call_scripts WHERE id = $1`,
+    `SELECT id, key, name, no_response_body FROM call_scripts WHERE id = $1`,
     [scriptId]
   );
   const steps = await q.query(
@@ -212,12 +214,7 @@ export async function loadCallScript(q: Db, scriptId: number): Promise<CallScrip
     id: script.id,
     key: script.key,
     name: script.name,
-    voice: script.voice,
     noResponseBody: script.no_response_body,
-    busyBody: script.busy_body,
-    holdBody: script.hold_body,
-    holdNextBody: script.hold_next_body,
-    holdPlaceBody: script.hold_place_body,
     steps: steps.rows.map(
       (r): CallStep => ({
         id: r.id,

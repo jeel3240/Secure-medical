@@ -44,9 +44,11 @@ export async function placeAutoCall(opts: {
   conversationId: number;
   settings: TwilioSettings;
   numbers: AutoCallNumbers;
+  /** Seri takes the call: its bucket needs no script (B53). */
+  seriOn: boolean;
 }): Promise<PlaceAutoCallResult> {
-  const { leadId, conversationId } = opts;
-  const started = await startAutomatedCall({ leadId, conversationId, mayRing: (phone) => mayRing(opts.numbers, phone) });
+  const { leadId, conversationId, seriOn } = opts;
+  const started = await startAutomatedCall({ leadId, conversationId, seriOn, mayRing: (phone) => mayRing(opts.numbers, phone) });
   if (!started.ok) {
     log.warn('auto_call.refused', { leadId, reason: started.reason });
     return { kind: 'refused', reason: started.reason };

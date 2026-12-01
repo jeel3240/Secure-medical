@@ -22,19 +22,19 @@ in a bucket, and a bucket has at most one active - a new bucket's calls are Seri
 from Seri rings with read the script of the call's conversation's bucket - through the
 conversation's flow (`loadScriptForCall`, `conversationScriptIdSql`,
 `db/call-script.ts`) - fresh each time, so a script changed by migration applies from
-the next request. A call whose bucket has no active script is never placed
-(`startAutomatedCall`, `no_script`). Each bucket may have its own active script;
+the next request. A call whose bucket has no active script is placed only for Seri
+(`startAutomatedCall`, `no_caller`, B53). Each bucket may have its own active script;
 antibiotics' is the only one.
 
 **Its call lines are its bucket's, not its script's** (B50): the stop words and stop
 line, the voicemail and the link text are columns of `buckets` (`SCHEMA.md`), read for
 the call the same way, through its conversation (`loadCallLines`,
 `db/call-script.ts`) - by the script's webhooks and by Seri alike, so a bucket with no
-script has them too. Migration 035 copied antibiotics' from its script word for word.
-The script keeps its own copy of the four only for the code from before 035, while it
-deploys; nothing reads it, and B13 drops it. The script keeps the rest: its questions,
-their replies, the no-response, hold and busy lines, and the voice everything is
-said in.
+script has them too. Migration 035 copied antibiotics' from its script word for word;
+036 did the same for the voice everything is said in and the transfer's hold, place
+in line and busy lines (B53). The script keeps its own copy of those only for the code
+from before them, while they deploy; nothing reads it, and B13 drops it. The script
+keeps its questions, their replies and the no-response line.
 
 As it is said. The app only texts, so the client's email branch and the email line
 in the voicemail are dropped; a lead who does not want a text is a No. The opening
@@ -295,7 +295,7 @@ whose yes must ring.
 
 | What | Where |
 |---|---|
-| The script | `call_scripts` - one per script, each in a bucket, at most one active per bucket; with the lines every step shares: no response, busy, hold and the place on hold (`hold_next_body`, `hold_place_body`), and the voice. Its stop words and line, voicemail and link text are its bucket's since 035 (`buckets`, B50); its own copy of them is kept only while 035 deploys. `call_steps` - the questions, each with its repeat line. `call_choices` - each answer: key, label, accepted words, reply, and either the next step or an ending (`transfer`, `send_link`, `declined`), never both. Seeded by migration 015, changed by 018 and 019, put in the antibiotics bucket by 026 |
+| The script | `call_scripts` - one per script, each in a bucket, at most one active per bucket; with the no-response line every step shares. The voice, stop words and line, voicemail, link text, hold, place-in-line and busy lines are its bucket's since 035 and 036 (`buckets`, B50, B53); its own copy of them is kept only while those deploy. `call_steps` - the questions, each with its repeat line. `call_choices` - each answer: key, label, accepted words, reply, and either the next step or an ending (`transfer`, `send_link`, `declined`), never both. Seeded by migration 015, changed by 018 and 019, put in the antibiotics bucket by 026 |
 | What the lead said | `call_answers`, one add-only row per answer: what Twilio heard, how sure, keys pressed, the choice it matched |
 | The confidence an answer needs | `settings.auto_call_min_confidence`, 0.4 |
 | The result | `calls.script_result`, `answered_by` and `outcome` (`AUTO-CALLS.md`, "Data") |
@@ -371,6 +371,7 @@ whole-reply matching, the endings the queue reads - do not fit a call.
 
 ## History
 
+- 2026-11-30 · The voice and the hold, place-in-line and busy lines are the bucket's too (migration 036); the script keeps its questions, their replies and the no-response line · B53
 - 2026-11-30 · The stop words and line, the voicemail and the link text are the call's bucket's, not its script's (`CallLines`, `loadCallLines`, migration 035): a bucket with no script has them too. Built differently: the script's own copy is kept for the code still running while 035 deploys, and dropped by B13 · B50
 - 2026-11-30 · A call speaks its own bucket's script - every webhook, the link, a transfer from Seri and her stop line, through the call's conversation; a bucket with no script is not called; one active script per bucket, not one in all (migration 032). Removed from "Data", no longer true since B08: "only one flow can be active, and two active flows would make every poll fail (`startConversation`, `db/flows.ts`)" · B18
 - 2026-11-28 · The script is the antibiotics bucket's; at most one active per bucket, beside one overall · B07

@@ -57,7 +57,7 @@ Twilio's `<Connect><ConversationRelay>` does the listening and speaking; OpenAI 
 
 `/auto/answer` (`backend/src/api/twilio-webhooks.ts`), once it knows the request names our call:
 
-- **The script is read first**, for her too: it is her backup and holds the stop line she says. No script: the call ends quietly.
+- **She needs no script** (B53): her stop line and words, the voicemail, the link and her transfer's hold and busy lines are the call's bucket's (`buckets`, B50, B53). The bucket's lines are read first; none - only a row that is not the robot's call - and the call ends quietly. With her off, the script's first question; no script then, the call ends - such a bucket is never called with her off (`AUTO-CALLS.md`).
 - **Who takes the call** - `seriGreeting` (`backend/src/ai/answer.ts`): the switch and the key, read on every call (`readAiAgentOn`, section 7). On: the call goes to her. Off, never set, or on without `OPENAI_API_KEY`: the script's first question; on without a key also logs `ai_agent.no_key`, once. The switch unreadable - the database failing - ends the call quietly, as any failure there does.
 - **What Twilio is told** - `seriTwiml` (`backend/src/integrations/twilio.ts`): her relay's address, the settings, her greeting - "Hi, is this Dana?" with the lead's first name, "Hi there!" without one - and our row as a `<Parameter>` (`AI-RELAY.md`, "The TwiML"). The relay builds the same greeting from the same name as her first turn. Twilio says it as soon as the relay is connected - no second of quiet first, unlike the script.
 - **The call is placed exactly as any robot call** (`automatedCallRequest`), voicemail detection included. Logged: `auto_call.answered`, with `to` - `seri` or `script`.
@@ -146,7 +146,7 @@ On `ended` and `failed` her action is also passed to `endAiCall`: recorded once,
 | `send_link` | `link_sent`, hang up, the link texted once Twilio has its answer - only by the request that saved the result | The same |
 | `opt_out` | `opted_out`, the number blocked (`call_opt_out`) and the lead's open text conversation ended, as a stop on the script; hang up | The same - a stop said just before hanging up still blocks |
 | `end_call` | `not_interested` whatever her reason, except the relay's `no_response`, which is the script's `no_response`; hang up | `not_interested`; `no_response` becomes `hung_up` |
-| `fallback` | "Sorry about that." then the script's first question alone - "Are you interested in ordering?" - in the script's voice, listening as on any first asking (`fallbackAsk`); the answer goes to `/auto/gather` and the call carries on as a script call. No script: the call ends | Nothing; `hung_up` |
+| `fallback` | "Sorry about that." then the script's first question alone - "Are you interested in ordering?" - in the script's voice, listening as on any first asking (`fallbackAsk`); the answer goes to `/auto/gather` and the call carries on as a script call. No script - a bucket of hers alone: the call ends, logged `auto_call.no_script`; B51 makes it a goodbye and a call back | Nothing; `hung_up` |
 
 - **The result is saved once** - `keepCallResult` (`backend/src/db/auto-calls.ts`), the transaction `keepAnswer` uses: the call locked, the result written only if it has none, and a stop's block. A request Twilio sends twice saves and texts nothing the second time.
 - **After the voicemail message has taken the call:** nothing is done, `auto_call.after_takeover`, as `/auto/gather` and `/auto/after` do.
@@ -341,6 +341,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-11-30 · She takes a call in a bucket with no script: nothing she needs is the script's but her backup when she fails (B51). The relay reads the bucket's lines only, `ai_relay.no_lines` when there are none · B53
 - 2026-11-30 · Her stop words and line are the call's bucket's (`CallSettings.lines`, B50); the script is still her backup, and a call with none is still refused - B53 lifts that
 - 2026-11-30 · Her stop line and words are the call's own bucket's script, asked for with the call · B18
 - 2026-11-30 · "OpenAI down before calling": each conversation gets one robot call, not each lead · B17

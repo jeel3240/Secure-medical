@@ -93,14 +93,15 @@ export const SILENT_FOR_MINUTES = 60;
 export const REFUSED_PAUSE_MINUTES = 15;
 
 /**
- * Whether the bucket `b` places robot calls (B34): its calls switched on, and a
- * call script active in it. Seri needs the script too, for now: it takes the
- * call when she fails, and her transfer's hold and busy lines are its - so a
- * call with none would be hung up when answered (`/auto/answer`), spending the
- * conversation's one call. Her stop line and words are the bucket's since B50;
- * B53 lets Seri on stand for a script.
+ * Whether the bucket `b` places robot calls (B34, B53): its calls switched on,
+ * and someone to answer them - Seri on (`seriOn`, an SQL boolean: her switch and
+ * key, `readAiAgentOn`), or a call script active in it. Everything a call of
+ * hers says outside her own words is the bucket's (B50, B53), so she needs no
+ * script; with her off, a bucket with none has nothing to say.
  */
-const CALLABLE_BUCKET_SQL = `(b.calls_on AND EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active))`;
+export function callableBucketSql(seriOn: string): string {
+  return `(b.calls_on AND (${seriOn} OR EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active)))`;
+}
 
 /**
  * The flows whose conversations may be called - their bucket's (B34) - read
@@ -108,7 +109,8 @@ const CALLABLE_BUCKET_SQL = `(b.calls_on AND EXISTS (SELECT 1 FROM call_scripts 
  * cost the dialler more in planning than in running (`AUTO-CALLS.md`, "When a
  * lead is called").
  */
-const CALLABLE_FLOWS_SQL = `ARRAY(SELECT f.id FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE ${CALLABLE_BUCKET_SQL})`;
+const callableFlowsSql = (seriOn: string) =>
+  `ARRAY(SELECT f.id FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE ${callableBucketSql(seriOn)})`;
 
 /** When the bucket of the conversation `c` last had its calls switched on (B34) - null for never. */
 const BUCKET_CALLS_SINCE_SQL = `(SELECT b.calls_since FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE f.id = c.flow_id)`;
@@ -130,14 +132,15 @@ const BUCKET_CALLS_SINCE_SQL = `(SELECT b.calls_since FROM flows f JOIN buckets 
  *   wrong, the api down, or it was switched off without the worker.
  * - **Calls on**: some bucket has its robot calls switched on (B34) - none, and
  *   nothing is placed, by decision rather than by fault.
- * - **Scripted**: one of those buckets has a call script active - none, and no
- *   call would have anything to say. Each call is held to its own bucket's
- *   switch and script when placed (`startAutomatedCall`, B18, B34).
+ * - **Callable**: one of those buckets can be answered - Seri on (`seriOn`), or a
+ *   call script active in it (B53) - none, and no call would have anything to
+ *   say. Each call is held to its own bucket's switch and script when placed
+ *   (`startAutomatedCall`, B18, B34).
  * - **Refused**: a call of its ended `not_placed` in the last
  *   `REFUSED_PAUSE_MINUTES` - Twilio refused it for our account's reasons
  *   (`failAutomatedCall`), or never confirmed it (`closeUnplacedCalls`).
  */
-export async function dialRoom(): Promise<DialRoom> {
+export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): Promise<DialRoom> {
   const [holdMaxSeconds, perPerson] = await Promise.all([readHoldMaxSeconds(pool), readCallsPerPerson(pool)]);
   const { rows } = await pool.query<{
     free: number;
@@ -145,7 +148,7 @@ export async function dialRoom(): Promise<DialRoom> {
     on_hold: boolean;
     silent: number;
     calls_on: boolean;
-    scripted: boolean;
+    callable: boolean;
     refused: boolean;
   }>(
     `SELECT (SELECT count(*)::int FROM users u WHERE ${FREE_SQL}) AS free,
@@ -159,11 +162,11 @@ export async function dialRoom(): Promise<DialRoom> {
                AND c.started_at < now() - interval '${SILENT_AFTER_MINUTES} minutes'
                AND c.started_at > now() - interval '${SILENT_FOR_MINUTES} minutes') AS silent,
             EXISTS (SELECT 1 FROM buckets b WHERE b.calls_on) AS calls_on,
-            EXISTS (SELECT 1 FROM buckets b WHERE ${CALLABLE_BUCKET_SQL}) AS scripted,
+            EXISTS (SELECT 1 FROM buckets b WHERE ${callableBucketSql('$2::boolean')}) AS callable,
             EXISTS (SELECT 1 FROM calls c
                     WHERE c.direction = 'automated' AND c.script_result = 'not_placed'
                       AND c.ended_at > now() - interval '${REFUSED_PAUSE_MINUTES} minutes') AS refused`,
-    [holdMaxSeconds + 120]
+    [holdMaxSeconds + 120, opts.seriOn]
   );
   const r = rows[0];
   return {
@@ -173,7 +176,7 @@ export async function dialRoom(): Promise<DialRoom> {
     onHold: r.on_hold,
     silent: r.silent,
     callsOn: r.calls_on,
-    scripted: r.scripted,
+    callable: r.callable,
     refused: r.refused,
   };
 }
@@ -195,8 +198,8 @@ export async function dialRoom(): Promise<DialRoom> {
  * - its number is not blocked - the person's, whatever the bucket - and `c` has
  *   not had its robot call - a call Twilio never placed (`not_placed`) is not
  *   one, up to `NOT_PLACED_LIMIT` (`automatedCallUsedSql`);
- * - `c`'s bucket - its flow's - places robot calls: switched on, with a script
- *   (`CALLABLE_BUCKET_SQL`, `CALLABLE_FLOWS_SQL`, B34).
+ * - `c`'s bucket - its flow's - places robot calls: switched on, with Seri on
+ *   (`seriOn`) or a script (`callableBucketSql`, B34, B53).
  *
  * So what happened in an earlier conversation - Closed as sold, a reply, a
  * robot call - never stops a later one's call.
@@ -235,6 +238,8 @@ export async function leadsToCall(opts: {
   only: readonly string[] | null;
   limit: number;
   leadId?: number;
+  /** Seri takes calls - her switch and key, and ready (A17): a bucket with no script may be called. Off when not given. */
+  seriOn?: boolean;
 }): Promise<DueCall[]> {
   if (opts.limit <= 0) return [];
   const { rows } = await pool.query<{ id: number; conversation_id: number }>(
@@ -242,7 +247,7 @@ export async function leadsToCall(opts: {
      FROM conversations c
      JOIN leads l ON l.id = c.lead_id
      WHERE c.status = 'open'
-       AND c.flow_id = ANY (${CALLABLE_FLOWS_SQL})
+       AND c.flow_id = ANY (${callableFlowsSql('$7::boolean')})
        AND c.created_at > $1::timestamptz - interval '${LOOK_BACK_DAYS} days'
        AND ${isNewestConversationSql('c')}
        AND ($6::int IS NULL OR l.id = $6)
@@ -259,7 +264,7 @@ export async function leadsToCall(opts: {
                  AND nc.script_result = 'not_placed'),
               c.question_sent_at, l.id
      LIMIT $5`,
-    [opts.now, opts.since, String(opts.waitMinutes), opts.only, opts.limit, opts.leadId ?? null]
+    [opts.now, opts.since, String(opts.waitMinutes), opts.only, opts.limit, opts.leadId ?? null, opts.seriOn ?? false]
   );
   return rows.map((r) => ({ leadId: r.id, conversationId: r.conversation_id }));
 }
@@ -281,6 +286,7 @@ export async function stillDue(opts: {
   since: Date;
   waitMinutes: number;
   only: readonly string[] | null;
+  seriOn?: boolean;
 }): Promise<DueCall | null> {
   return (await leadsToCall({ ...opts, limit: 1 }))[0] ?? null;
 }

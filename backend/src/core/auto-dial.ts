@@ -120,11 +120,12 @@ export interface DialRoom {
    */
   callsOn: boolean;
   /**
-   * One of those buckets has a call script active - with none, a call has nothing
-   * to say; so never while `callsOn` is false. Each call is then held to its own
-   * bucket's switch and script (`startAutomatedCall`, B18, B34).
+   * One of those buckets can be answered - Seri on, or a call script active in it
+   * (B53); with neither, a call has nothing to say - so never while `callsOn` is
+   * false. Each call is then held to its own bucket's (`startAutomatedCall`, B18,
+   * B34).
    */
-  scripted: boolean;
+  callable: boolean;
   /**
    * Twilio refused one of its calls for our account's reasons, or never
    * confirmed placing it, a short while ago (`not_placed`): every call now
@@ -139,12 +140,12 @@ export interface DialRoom {
  * one (T29) - none while a lead waits on hold, and none when nobody is free.
  * None either while Twilio's reports are not reaching us - each call would
  * reach a lead as Twilio's error, and use up the one call they get - nor a
- * while after Twilio refused one for our account's reasons, nor with no
- * script to say in a bucket whose calls are on - none when every bucket's are
- * off (B34).
+ * while after Twilio refused one for our account's reasons, nor with nobody to
+ * answer in a bucket whose calls are on - no script, and Seri off (B53) - none
+ * when every bucket's are off (B34).
  */
 export function callsToPlace(room: DialRoom): number {
-  if (room.onHold || room.silent > 0 || room.refused || !room.scripted) return 0;
+  if (room.onHold || room.silent > 0 || room.refused || !room.callable) return 0;
   return Math.max(0, room.free * room.perPerson - room.underway);
 }
 

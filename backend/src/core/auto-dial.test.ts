@@ -54,7 +54,7 @@ describe('the calling hours - 11am to 5pm, Arizona time, Monday to Friday', () =
 });
 
 describe('how many calls at once - Traffic', () => {
-  const room = { free: 3, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, scripted: true, refused: false };
+  const room = { free: 3, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false };
 
   it('five for each person free, less the robot\'s calls still going with nobody on them (T29)', () => {
     expect(callsToPlace(room)).toBe(15);
@@ -80,8 +80,8 @@ describe('how many calls at once - Traffic', () => {
     expect(callsToPlace({ ...room, silent: 1 })).toBe(0);
   });
 
-  it('no call script in a bucket with calls on - or no bucket on (B34): none - nothing to say', () => {
-    expect(callsToPlace({ ...room, scripted: false })).toBe(0);
+  it('nobody to answer in a bucket with calls on - no script, Seri off (B53) - or no bucket on (B34): none', () => {
+    expect(callsToPlace({ ...room, callable: false })).toBe(0);
   });
 
   it('Twilio refused one for our account a short while ago: none - every call now would go the same way', () => {

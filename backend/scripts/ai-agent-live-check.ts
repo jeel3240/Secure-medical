@@ -480,8 +480,8 @@ async function main(): Promise<void> {
     const seriCall = await makeCall(await makeLead(), 'automated');
     const scriptCall = await makeCall(await makeLead(), 'automated');
     await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [seriCall]);
-    check('her transfer rings as a yes to the offer, the script\'s first step', (await transferContext(seriCall))?.yesStepId, first[0].id);
-    check('a script call with no answer yet: none, as before', (await transferContext(scriptCall))?.yesStepId, null);
+    check('her transfer rings as a yes to the offer, the script\'s first step', (await transferContext(seriCall))?.yesStep?.id, first[0].id);
+    check('a script call with no answer yet: none, as before', (await transferContext(scriptCall))?.yesStep ?? null, null);
   }
 
   console.log('\nthe call backs she books (A15)');

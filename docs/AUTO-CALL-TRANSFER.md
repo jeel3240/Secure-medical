@@ -170,7 +170,10 @@ A "yes" to a step whose choice ends in `transfer` (Q1) is put through to a perso
 `/auto/gather`; the rules are pure, `planTransfer` and `planAfterHolder` in
 `core/call-script.ts`. Seri's transfer, from `/auto/ai-after`, goes through the same
 code (`planYes`, `yesTwiml`), its ring shown as a yes to the script's first step
-(`AI-AGENT.md`).
+(`AI-AGENT.md`); in a bucket with no script, as a yes to nothing in particular -
+"Transfer · said yes" - with no step in the end's address (B53). What the step is,
+and its heading, `transferContext` reads together, so a ring needs no script; the
+ring after the lead's own agent let it ring out shows the same, from there.
 
 1. **Who can take it is read at that moment**: everyone free (`freePeople`) and who
    holds the lead (`transferContext`). A machine's verdict that is acted on hands the
@@ -262,12 +265,12 @@ rules are pure, in `core/call-script.ts`: `planNobodyTook`, `holdGoesOn`,
 
 1. **On hold** (`/auto/gather` or `/auto/after`): the yes's own reply ("Great,
    connecting you with a live agent now. Please hold.") when it came with the yes,
-   then the script's `hold_body` - "All our agents are on other calls. Please stay on
+   then the bucket's `hold_body` (B53) - "All our agents are on other calls. Please stay on
    the line." - and on to `/auto/hold`. A yes put on hold before any ring also hears
    the recording notice here: whoever takes them later is recorded from the moment
    they answer, and the ring from hold says nothing. The call's `held_at` is set, the
    first time only, with its `call.held` record (`holdCall`).
-2. **Waiting** (`/auto/hold`): the lead's place in the script's words - "You are
+2. **Waiting** (`/auto/hold`): the lead's place in the bucket's words - "You are
    next." (`hold_next_body`), "You are number 2 in line." (`hold_place_body`); first on
    hold, first in line, among every call waiting (`holdState`) - then a track of hold
    music, then back to `/auto/hold`.
@@ -409,7 +412,7 @@ goes to a person (`STATE-MACHINE.md`, "2d").
 | The switch | `users.taking_calls`, `taking_calls_at`, `taking_calls_why` (migration 017) |
 | The browser's word | `users.ringable_until` (migration 016) - not in the activity log |
 | The transfer | `calls.agent_id` once taken, `script_result` `transferred` or `transfer_missed`; `leads.assigned_to` follows the call |
-| The hold line | `calls.held_at` (migration 019); the place-in-line words on the script's row (`hold_next_body`, `hold_place_body`) |
+| The hold line | `calls.held_at` (migration 019); the hold, place-in-line and busy words and the voice on the call's bucket's row (`buckets`, migration 036, B53) - on the script's until then |
 | Each ring from hold | `call_offers` (migration 020): the call, who was rung, when, and how it ended - written once, ended once, never removed |
 | The settings | `auto_call_ring_seconds` 25, `auto_call_offer_ring_seconds` 20, `auto_call_hold_max_minutes` 10 |
 | Every action | `calls.availability_changed`, `lead.picked_up`, `call.transferred`, `call.held`, `call.taken` (`AUDIT.md`) |
@@ -475,6 +478,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-11-30 · The hold, place-in-line and busy lines and the voice are the call's bucket's (migration 036); a transfer from Seri in a bucket with no script rings as "said yes" with no step, and the ring after the lead's own agent no longer needs a step in its address · B53
 - 2026-11-27 · Written from `AUTO-CALLS.md`'s "Who is free", "The transfer", "The
   hold line" and "A lead calling back", to the area template; the real-call notes to
   the tickets' *As built*; `takeCallWithLead` and `closeFromTwilio` named; the

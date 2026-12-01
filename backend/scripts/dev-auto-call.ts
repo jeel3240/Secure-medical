@@ -34,6 +34,7 @@
  * Refuses in production - `NODE_ENV`: the file is not compiled into dist/, but
  * the server's image does hold scripts/.
  */
+import { readAiAgentOn } from '../src/ai/settings';
 import { mayRing, readAutoCalls, readAutoCallTestNumbers } from '../src/auto-calls-settings';
 import { config } from '../src/config';
 import { recordActivity } from '../src/db/activity';
@@ -92,7 +93,9 @@ async function main(): Promise<number> {
 
   // Given one above if it had none.
   const conversationId = (await newestConversationId(pool, leadId))!;
-  const result = await placeAutoCall({ leadId, conversationId, settings: config.twilio.settings, numbers });
+  // Seri's switch as the dialler reads it: on, a bucket with no script can be called (B53).
+  const seriOn = await readAiAgentOn(pool, config.openai.apiKey);
+  const result = await placeAutoCall({ leadId, conversationId, settings: config.twilio.settings, numbers, seriOn });
   console.log(`Lead ${leadId}: ${describe(result)}`);
   return result.kind === 'placed' ? 0 : 1;
 }

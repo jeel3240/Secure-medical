@@ -85,12 +85,13 @@ decision 4). It is called when:
   person's, whatever the bucket - and the conversation has not had its robot call: a
   call Twilio never placed is not one, up to three ("When Twilio refuses");
 - **its bucket places robot calls** - the bucket of the conversation's flow (B34):
-  its calls switched on ("A bucket's switch") and a call script active in it. A
-  bucket with no script places none, Seri on or off: she reads her stop line and
-  words from the script and falls back to it, so a call with none is hung up when
-  answered (`/auto/answer`), spending the conversation's one call. B50 moved her
-  stop line and words onto the bucket; her transfer's hold and busy lines and her
-  backup are still the script's - B53 lets Seri on stand for a script.
+  its calls switched on ("A bucket's switch"), and someone to answer them - Seri on,
+  or a call script active in it (`callableBucketSql`, B53). Everything a call of hers
+  says outside her own words is the bucket's (B50, B53), so she needs no script; with
+  her off, a bucket with none has nothing to say, and is not called. Seri's switch,
+  with her key (`readAiAgentOn`), is read once a look, and counts only while she is
+  ready (A17) - switched off by the time she is asked, the buckets with a script
+  alone.
 
 So nothing from an earlier conversation stops a later one's call - closed as sold, a
 reply, an agent's work, the robot's call. Texts, notes, outcomes and an agent's calls
@@ -225,9 +226,9 @@ Nothing at all is placed while:
 - **every bucket's calls are switched off** ("A bucket's switch") - someone's
   decision, not a fault: logged once at info, `auto_call.calls_off`, and
   `auto_call.dialling_again` when one is switched on;
-- **no call script is active in a bucket whose calls are on** - logged once,
-  `auto_call.no_script`; each call is held to its own bucket's switch and script when
-  placed ("How a call is placed");
+- **nobody to answer in a bucket whose calls are on** - no script active, and Seri
+  off - logged once, `auto_call.no_caller` (`auto_call.no_script` until B53); each call
+  is held to its own bucket's switch and script when placed ("How a call is placed");
 - **Twilio refused one of its calls for our account's reasons, or never confirmed
   placing it, in the last 15 minutes** - logged once, as an error,
   `auto_call.twilio_refusing` ("When Twilio refuses");
@@ -297,8 +298,11 @@ command:
    `call.refused` with why: `not_found`; `blocked` (the do-not-call list);
    `already_called` (the conversation has had its call, asked of that conversation -
    B17); `bucket_off` (the conversation's bucket has its calls switched off - since
-   the dialler looked, B34); `no_script` (the conversation's bucket has no active
-   script, B18); `not_test_number`.
+   the dialler looked, B34); `no_caller` (the conversation's bucket has no active
+   script and Seri is not taking the call - `no_script` until B53); `not_test_number`.
+   Whether Seri takes it is the dialler's reading, passed in (`seriOn`): switched off
+   between that and the answer, a call in a bucket with no script is hung up when
+   answered - a moment's window, the switch read again by `/auto/answer`.
    **The row names the conversation the call is for** (`conversation_id`, B15):
    the lead's newest, the one whose unanswered first question made it due. The
    dialler takes it from `stillDue`, asked just before the call, so it is the one
@@ -537,6 +541,7 @@ the hold line in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-11-30 · A bucket with no script is called when Seri is on: callable is calls on, and Seri on or a script (`callableBucketSql`); the room's `callable`, the stop and the refusal `no_caller` in place of `no_script`. Seri's switch read once a look and passed to the room, the leads due, each lead asked again and the lock · B53
 - 2026-11-30 · Seri on standing for a script is B53's, not B50's: her transfer's lines and her backup are still the script's · B50
 - 2026-11-30 · Each bucket's robot calls switched on and off on their own (`npm run bucket -- calls <key> on|off`, migration 034, antibiotics on): the dialler calls only a bucket switched on with a script, and the call is refused again under the lead's lock (`bucket_off`); a bucket switched on later has its backlog called after every bucket's new leads; every bucket off is its own quiet stop, `calls_off`. Built differently: Seri on does not yet make a bucket with no script callable - she still needs it - B50 adds that · B34
 - 2026-11-30 · Each call speaks its own bucket's script, and is not placed when its bucket has none (`no_script`) · B18

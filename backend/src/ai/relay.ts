@@ -358,12 +358,12 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       if (msg.callId === null || msg.callSid === '') return refuse('bad_setup');
       const settings = await deps.store.callSettings(msg.callId);
       const lines = settings.lines;
-      if (!settings.script || !lines) {
-        // No script to fall back to (A14) - her stop line and words are the
-        // bucket's since B50, but a script is still her backup until B53. The
-        // action URL is asked next, and the call goes on there.
-        log.error('ai_relay.no_script', { callId: msg.callId });
-        close(FAILED, 'no_script');
+      if (!lines) {
+        // Nothing to take her stop line and words from - only a row that is not
+        // the robot's call has none (B50). She needs no script (B53). The action
+        // URL is asked next, and the call goes on there.
+        log.error('ai_relay.no_lines', { callId: msg.callId });
+        close(FAILED, 'no_lines');
         return;
       }
       if (msg.reconnect) {

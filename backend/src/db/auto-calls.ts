@@ -43,12 +43,13 @@ import { pool } from './pool';
  *   (`automatedCallUsedSql`);
  * - `bucket_off` - the conversation's bucket has its robot calls switched off
  *   (B34): switched off since the dialler looked;
- * - `no_script` - the conversation's bucket has no active call script (B18),
- *   so there is nothing to say;
+ * - `no_caller` - the conversation's bucket has no active call script (B18) and
+ *   Seri is not taking the call (`seriOn`, B53), so there is nothing to say -
+ *   `no_script` until B53;
  * - `not_test_number` - outside production, the number is not one of ours
  *   (`AUTO_CALL_TEST_NUMBERS`).
  */
-export type AutoCallRefusal = 'not_found' | 'blocked' | 'already_called' | 'bucket_off' | 'no_script' | 'not_test_number';
+export type AutoCallRefusal = 'not_found' | 'blocked' | 'already_called' | 'bucket_off' | 'no_caller' | 'not_test_number';
 
 export type StartAutoCallResult = { ok: true; callId: number; phone: string } | { ok: false; reason: AutoCallRefusal };
 
@@ -96,6 +97,8 @@ export async function startAutomatedCall(opts: {
   leadId: number;
   conversationId: number;
   mayRing: (phone: string) => boolean;
+  /** Seri takes the call - her switch, key and readiness, as the dialler read them: no script needed (B53). Off when not given. */
+  seriOn?: boolean;
 }): Promise<StartAutoCallResult> {
   const client = await pool.connect();
   try {
@@ -122,8 +125,8 @@ export async function startAutomatedCall(opts: {
           ? 'already_called'
           : !lead.calls_on
             ? 'bucket_off'
-            : !lead.scripted
-              ? 'no_script'
+            : !lead.scripted && !opts.seriOn
+              ? 'no_caller'
               : !opts.mayRing(lead.phone)
                 ? 'not_test_number'
                 : null;
@@ -581,9 +584,10 @@ export interface TransferContext {
    * The step of the lead's last chosen answer - the "yes" being put through; a
    * ring shows its heading. A call Seri took, with no answer on the script:
    * the call's script's first step, the offer her call is about (A14) - its
-   * bucket's (B18).
+   * bucket's (B18). None on a call of hers whose bucket has no script (B53):
+   * the ring says only that the lead said yes.
    */
-  yesStepId: number | null;
+  yesStep: { id: number; heading: string } | null;
 }
 
 /**
@@ -599,17 +603,22 @@ export async function transferContext(callId: number): Promise<TransferContext |
     phone: string;
     assigned_to: number | null;
     yes_step_id: number | null;
+    yes_step_heading: string | null;
   }>(
-    `SELECT l.id, l.first_name, l.last_name, l.phone, l.assigned_to,
-            COALESCE(
-              (SELECT a.step_id FROM call_answers a
-               WHERE a.call_id = c.id AND a.result = 'choice' ORDER BY a.id DESC LIMIT 1),
-              (SELECT s.id FROM call_steps s
-               WHERE c.ai_started_at IS NOT NULL AND s.script_id = ${conversationScriptIdSql('c.conversation_id')}
-               ORDER BY s.position LIMIT 1)
-            ) AS yes_step_id
-     FROM calls c JOIN leads l ON l.id = c.lead_id
-     WHERE c.id = $1 AND c.direction = 'automated'`,
+    `SELECT y.id, y.first_name, y.last_name, y.phone, y.assigned_to, y.yes_step_id, ys.heading AS yes_step_heading
+     FROM (
+       SELECT l.id, l.first_name, l.last_name, l.phone, l.assigned_to,
+              COALESCE(
+                (SELECT a.step_id FROM call_answers a
+                 WHERE a.call_id = c.id AND a.result = 'choice' ORDER BY a.id DESC LIMIT 1),
+                (SELECT s.id FROM call_steps s
+                 WHERE c.ai_started_at IS NOT NULL AND s.script_id = ${conversationScriptIdSql('c.conversation_id')}
+                 ORDER BY s.position LIMIT 1)
+              ) AS yes_step_id
+       FROM calls c JOIN leads l ON l.id = c.lead_id
+       WHERE c.id = $1 AND c.direction = 'automated'
+     ) y
+     LEFT JOIN call_steps ys ON ys.id = y.yes_step_id`,
     [callId]
   );
   const row = rows[0];
@@ -617,7 +626,7 @@ export async function transferContext(callId: number): Promise<TransferContext |
   return {
     lead: { id: row.id, name: [row.first_name, row.last_name].filter(Boolean).join(' '), phone: row.phone },
     heldBy: row.assigned_to,
-    yesStepId: row.yes_step_id,
+    yesStep: row.yes_step_id === null ? null : { id: row.yes_step_id, heading: row.yes_step_heading ?? '' },
   };
 }
 

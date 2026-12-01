@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   const lines = (await loadBucketLines(pool, antibiotics))!;
   {
     check('there is one, and it is active', script?.key, 'antibiotics');
-    check('spoken in its voice - Kore, chosen by ear (018)', script?.voice, 'Google.en-US-Chirp3-HD-Kore');
+    check('spoken in its voice - Kore, chosen by ear (018)', lines.voice, 'Google.en-US-Chirp3-HD-Kore');
     check('two steps, in order', script?.steps.map((s) => [s.key, s.position, s.heading]), [
       ['q1', 10, 'Offer'],
       ['q2', 20, 'Link'],
@@ -91,7 +91,7 @@ async function main(): Promise<void> {
     check('stop words, on every step', lines.optOutWords.includes('stop calling'), true);
     check('no email anywhere - the voicemail ends at calling back', lines.voicemailBody.endsWith('Please call us back at {callback_number}. Thanks, and have a great day!'), true);
     check('the link is the one the SMS script sends', lines.linkText.includes('https://www.edrugstore.com/anti-ez'), true);
-    check('on hold, the place in its own words (019)', [script!.holdBody, script!.holdNextBody, script!.holdPlaceBody], [
+    check('on hold, the place in its own words (019)', [lines.holdBody, lines.holdNextBody, lines.holdPlaceBody], [
       'All our agents are on other calls. Please stay on the line.',
       'You are next.',
       'You are number {place} in line.',

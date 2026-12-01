@@ -169,7 +169,7 @@ describe('the automated call, in Twilio\'s words (T12)', () => {
   });
 
   it('asks: a second of quiet, the lead-in with nothing listening, then the question itself, listening from its first word', () => {
-    const xml = autoCallTwiml(SETTINGS, { callId: 42, script: SCRIPT, stopWords: LINES.optOutWords, action: ask, pauseFirst: true });
+    const xml = autoCallTwiml(SETTINGS, { callId: 42, lines: LINES, action: ask, pauseFirst: true });
     // "Hello?" over the greeting is not the answer: nothing listens yet.
     expect(xml).toMatch(
       /^<\?xml[^>]*><Response><Pause length="1"\/><Say voice="Google\.en-US-Chirp3-HD-Kore">Hi, this is Seri calling from eDrugstore\. Today we're offering 25% off antibiotics\.<\/Say><Gather /
@@ -189,14 +189,14 @@ describe('the automated call, in Twilio\'s words (T12)', () => {
   });
 
   it('listens hardest for the step\'s own words and the stop words', () => {
-    const xml = autoCallTwiml(SETTINGS, { callId: 42, script: SCRIPT, stopWords: LINES.optOutWords, action: ask });
+    const xml = autoCallTwiml(SETTINGS, { callId: 42, lines: LINES, action: ask });
     const hints = /hints="([^"]*)"/.exec(xml)![1].split(', ');
     expect(hints).toEqual(expect.arrayContaining(['yes', 'not interested', 'stop calling', 'remove me']));
     expect(new Set(hints).size).toBe(hints.length);
   });
 
   it('the stop words listened for are the ones given - the call\'s bucket\'s (B50)', () => {
-    const xml = autoCallTwiml(SETTINGS, { callId: 42, script: SCRIPT, stopWords: ['quit it'], action: ask });
+    const xml = autoCallTwiml(SETTINGS, { callId: 42, lines: { ...LINES, optOutWords: ['quit it'] }, action: ask });
     const hints = /hints="([^"]*)"/.exec(xml)![1].split(', ');
     expect([hints.includes('quit it'), hints.includes('stop calling')]).toEqual([true, false]);
   });
@@ -204,7 +204,7 @@ describe('the automated call, in Twilio\'s words (T12)', () => {
   it('a later asking has no pause, and never a recording notice - nothing is recorded before a transfer', () => {
     const xml = autoCallTwiml(
       { ...SETTINGS, transcriptionServiceSid: `GA${'4'.repeat(32)}` },
-      { callId: 42, script: SCRIPT, stopWords: LINES.optOutWords, action: ask }
+      { callId: 42, lines: LINES, action: ask }
     );
     expect(xml).not.toContain('<Pause');
     expect(xml).not.toContain('recorded');
@@ -212,11 +212,11 @@ describe('the automated call, in Twilio\'s words (T12)', () => {
 
   it('ends: says the lines, then hangs up - no listening', () => {
     const end = { kind: 'end' as const, say: [SCRIPT.noResponseBody], result: 'no_response' as const };
-    const xml = autoCallTwiml(SETTINGS, { callId: 42, script: SCRIPT, stopWords: LINES.optOutWords, action: end });
+    const xml = autoCallTwiml(SETTINGS, { callId: 42, lines: LINES, action: end });
     expect(xml).toContain('<Say voice="Google.en-US-Chirp3-HD-Kore">Thank you for your time. Have a great day.</Say><Hangup/>');
     expect(xml).not.toContain('<Gather');
     // The busy line's way, with no stop words to give: the same words.
-    expect(endTwiml(SCRIPT, end)).toBe(
+    expect(endTwiml(LINES, end)).toBe(
       '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">Thank you for your time. Have a great day.</Say><Hangup/></Response>'
     );
   });
@@ -230,7 +230,7 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
   const base = {
     callId: 42,
     callSid: 'CA900',
-    script: SCRIPT,
+    lines: LINES,
     say: ['Great, connecting you with a live agent now. Please hold.'],
     notice: true,
     agentIds: [16, 21],
@@ -300,14 +300,14 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
 
 describe('on hold, in Twilio\'s words (T16)', () => {
   it('a "yes" just put on hold: the lines, then straight to /auto/hold - no music yet', () => {
-    const xml = holdTwiml(SETTINGS, { callId: 42, script: SCRIPT, say: ['Please hold.', SCRIPT.holdBody], track: null });
+    const xml = holdTwiml(SETTINGS, { callId: 42, lines: LINES, say: ['Please hold.', LINES.holdBody], track: null });
     expect(xml).toContain('<Say voice="Google.en-US-Chirp3-HD-Kore">Please hold.</Say><Say voice="Google.en-US-Chirp3-HD-Kore">All our agents');
     expect(xml).not.toContain('<Play>');
     expect(xml).toMatch(/<Redirect method="POST">https:\/\/calls\.example\.com\/api\/webhooks\/twilio\/auto\/hold\?call=42<\/Redirect><\/Response>$/);
   });
 
   it('waiting: the place, a track, then back to /auto/hold when it ends', () => {
-    const xml = holdTwiml(SETTINGS, { callId: 42, script: SCRIPT, say: ['You are next.'], track: HOLD_MUSIC[0] });
+    const xml = holdTwiml(SETTINGS, { callId: 42, lines: LINES, say: ['You are next.'], track: HOLD_MUSIC[0] });
     expect(xml).toContain(`You are next.</Say><Play>${HOLD_MUSIC[0]}</Play><Redirect method="POST">`);
   });
 
@@ -329,15 +329,15 @@ describe('on hold, in Twilio\'s words (T16)', () => {
   });
 
   it('the count goes with the music: back to the hold page, told which track comes next', () => {
-    const xml = holdTwiml(SETTINGS, { callId: 42, script: SCRIPT, say: ['You are next.'], track: HOLD_MUSIC[2], nextTrack: 3 });
+    const xml = holdTwiml(SETTINGS, { callId: 42, lines: LINES, say: ['You are next.'], track: HOLD_MUSIC[2], nextTrack: 3 });
     expect(xml).toContain('/auto/hold?call=42&amp;track=3</Redirect>');
-    expect(holdTwiml(SETTINGS, { callId: 42, script: SCRIPT, say: [], track: null, nextTrack: 3 })).toContain('/auto/hold?call=42</Redirect>');
+    expect(holdTwiml(SETTINGS, { callId: 42, lines: LINES, say: [], track: null, nextTrack: 3 })).toContain('/auto/hold?call=42</Redirect>');
   });
 });
 
 describe('the voicemail message, in Twilio\'s words (T18)', () => {
   it('said in the script\'s voice, our number digit by digit, a second\'s quiet, then the call ends - nothing before it', () => {
-    expect(voicemailTwiml(SETTINGS, SCRIPT, LINES)).toBe(
+    expect(voicemailTwiml(SETTINGS, LINES)).toBe(
       '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">' +
         "Hi, this is Seri calling from eDrugstore with a quick message - we're offering antibiotics at 25% off right now. " +
         "We'd love to connect. Please call us back at 4 8 0, 4 7 0, 8 2 5 9. Thanks, and have a great day!</Say>" +
