@@ -97,6 +97,11 @@
   color: var(--color-text-subtle);
 }
 
+/* The person's buckets, under that line (B30). */
+.lead-head__who .bucket-badges {
+  margin-top: var(--space-2);
+}
+
 /* Too narrow for one line: stacked, rather than a dot starting the next line. */
 @media (max-width: 600px) {
   .lead-head__facts {

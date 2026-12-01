@@ -51,6 +51,17 @@ export interface LeadDetail {
   chips: AnswerChip[];
   breakdown: BreakdownLine[];
 
+  /**
+   * Every bucket the person arrived in (B30) - from `bucket_arrivals` - with the
+   * bucket of their newest conversation, the current one, first, then the rest,
+   * newest arrival first. `held`: their newest arrival there was held - active in
+   * another bucket, so nothing started (BUCKETS.md, "One person, one lead"). The
+   * current bucket is listed even without an arrival of its own.
+   */
+  buckets: { key: string; name: string; current: boolean; held: boolean }[];
+  /** How many buckets there are: a screen names buckets only with more than one (B27). */
+  bucketCount: number;
+
   /** Who is working it, if anyone active. */
   claimedBy: { id: number; name: string; at: string } | null;
   /**
@@ -124,7 +135,20 @@ const SQL = `
     ou.name AS outcome_by,
     ac.scheduled_at AS ai_callback_at,
     ac.note AS ai_callback_note,
-    ac.agent_name AS ai_callback_agent
+    ac.agent_name AS ai_callback_agent,
+    -- The person's buckets (B30): each one's newest arrival, and the current one - the newest conversation's.
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+              'key', b.key, 'name', b.name, 'current', b.id IS NOT DISTINCT FROM f.bucket_id, 'held', ba.result IS NOT DISTINCT FROM 'held')
+              ORDER BY b.id IS NOT DISTINCT FROM f.bucket_id DESC, ba.arrived_at DESC NULLS LAST, b.id), '[]'::jsonb)
+     FROM buckets b
+     LEFT JOIN LATERAL (
+       SELECT a.result, a.arrived_at FROM bucket_arrivals a
+       WHERE a.lead_id = l.id AND a.bucket_id = b.id
+       ORDER BY a.arrived_at DESC, a.id DESC
+       LIMIT 1
+     ) ba ON true
+     WHERE ba.result IS NOT NULL OR b.id = f.bucket_id) AS buckets,
+    (SELECT count(*)::int FROM buckets) AS bucket_count
   FROM leads l
   LEFT JOIN ${newestConversation(
     `c.id, c.lead_id, c.status, c.step, c.flow_id, c.current_question_id, c.end_outcome,
@@ -215,6 +239,9 @@ export async function getLeadDetail(leadId: number): Promise<LeadDetail | null> 
 
     chips: answerChips(answers),
     breakdown: scored ? scoreBreakdown(scored, answers) : [],
+
+    buckets: r.buckets,
+    bucketCount: r.bucket_count,
 
     claimedBy: r.holder_id
       ? { id: r.holder_id, name: r.holder_name, at: r.assigned_at?.toISOString() ?? '' }

@@ -14,7 +14,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/lead-detail-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seedArrival, seedConversation, seedLead } from './seed';
+import { seedArrival, seedBucket, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { listQueue } from '../src/db/queue';
@@ -250,6 +250,55 @@ async function main(): Promise<void> {
     const { leadId: gap } = await seedLead(pool, { phone: '+15550000303', source: 'API', received: { ago: '2 days' }, conversation: completed, arrival: false });
     await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
     check('no arrival: when its row was made, with no source', await card(gap), [2 * 1440, null]);
+  }
+
+  console.log('\nthe person\'s buckets (B30)');
+  {
+    const open = { status: 'open', step: 10 } as const;
+    const done = { status: 'completed', step: 30, score: 40, tier: 'LOW' } as const;
+    const bucketsOf = async (id: number) => {
+      const d = (await getLeadDetail(id))!;
+      return { buckets: d.buckets, count: d.bucketCount };
+    };
+    const abx = { key: 'antibiotics', name: 'Antibiotics' };
+
+    const { leadId: one } = await seedLead(pool, { phone: '+15550000401', conversation: { start: 'open' } });
+    check('one bucket: its own, current - and one bucket there', await bucketsOf(one), { buckets: [{ ...abx, current: true, held: false }], count: 1 });
+
+    await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+    const wl = { key: 'weightloss', name: 'Weight loss' };
+
+    const { leadId: two } = await seedLead(pool, { phone: '+15550000402', received: { ago: '9 days' }, conversation: done });
+    await seedArrival(pool, two, { result: 'started', at: { ago: '1 hour' }, bucket: 'weightloss', conversation: open });
+    check('back for a second bucket: the new one current and first, then the first - two buckets there', await bucketsOf(two), {
+      buckets: [{ ...wl, current: true, held: false }, { ...abx, current: false, held: false }],
+      count: 2,
+    });
+
+    const { leadId: held } = await seedLead(pool, { phone: '+15550000403', received: { ago: '2 days' }, conversation: open });
+    await seedArrival(pool, held, { result: 'held', at: { ago: '1 hour' }, bucket: 'weightloss' });
+    check('arrived in a second bucket while active in the first: that one held, the first still current', await bucketsOf(held), {
+      buckets: [{ ...abx, current: true, held: false }, { ...wl, current: false, held: true }],
+      count: 2,
+    });
+
+    const { leadId: later } = await seedLead(pool, { phone: '+15550000404', received: { ago: '30 days' }, conversation: done });
+    await seedArrival(pool, later, { result: 'held', at: { ago: '20 days' }, bucket: 'weightloss' });
+    await seedArrival(pool, later, { result: 'started', at: { ago: '1 day' }, bucket: 'weightloss', conversation: open });
+    check('held once, then back there and started: held no longer - its newest arrival counts', (await bucketsOf(later)).buckets, [
+      { ...wl, current: true, held: false },
+      { ...abx, current: false, held: false },
+    ]);
+
+    const { leadId: older } = await seedLead(pool, { phone: '+15550000405', received: { ago: '30 days' }, bucket: 'weightloss', conversation: done });
+    await seedArrival(pool, older, { result: 'held', at: { ago: '2 days' }, bucket: 'antibiotics' });
+    check('the current one first even when another arrival is newer', (await bucketsOf(older)).buckets.map((b) => b.key), ['weightloss', 'antibiotics']);
+
+    const { leadId: none } = await seedLead(pool, { phone: '+15550000406', conversation: null });
+    check('no arrival and no conversation: none', await bucketsOf(none), { buckets: [], count: 2 });
+
+    const { leadId: noArrival } = await seedLead(pool, { phone: '+15550000407', conversation: open, arrival: false });
+    check('a conversation with no arrival of its own: its bucket all the same, current', (await bucketsOf(noArrival)).buckets, [{ ...abx, current: true, held: false }]);
   }
 
   console.log(verdict());

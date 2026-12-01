@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LeadDetail } from '../../api/workspace';
-import { sendingStopsQuestions } from './SmsCompose';
+import { sendingStopsQuestions, stopsWhat } from './SmsCompose';
 
 const convo = (over: Partial<NonNullable<LeadDetail['conversation']>>): LeadDetail['conversation'] => ({
   id: 1,
@@ -35,5 +35,23 @@ describe('the warning that sending stops the automated questions', () => {
 
   it('does not show for a lead with no conversation', () => {
     expect(sendingStopsQuestions(null)).toBe(false);
+  });
+});
+
+describe('what the warning says a text would stop (B30)', () => {
+  const weight = { key: 'weightloss', name: 'Weight loss', current: true, held: false };
+  const antibiotics = { key: 'antibiotics', name: 'Antibiotics', current: false, held: false };
+
+  it('one bucket in all: the automated questions, as it always said', () => {
+    expect(stopsWhat({ buckets: [{ ...antibiotics, current: true }], bucketCount: 1 })).toBe('the automated questions');
+  });
+
+  it('several: the current bucket\'s - only its questions run', () => {
+    expect(stopsWhat({ buckets: [weight, antibiotics], bucketCount: 2 })).toBe('the automated Weight loss questions');
+  });
+
+  it('no current bucket to name: the automated questions', () => {
+    expect(stopsWhat({ buckets: [antibiotics], bucketCount: 2 })).toBe('the automated questions');
+    expect(stopsWhat({ buckets: [], bucketCount: 2 })).toBe('the automated questions');
   });
 });

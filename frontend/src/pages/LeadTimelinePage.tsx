@@ -13,6 +13,7 @@ import {
   type TimelineEntry,
 } from '../api/workspace';
 import { Badge } from '../components/Badge';
+import { BucketBadges } from '../components/BucketBadges';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { Spinner } from '../components/Spinner';
@@ -20,6 +21,7 @@ import { Timeline } from '../components/Timeline';
 import { formatPhone, formatRelative, leadName } from '../lib/format';
 import { toApiError } from '../api/client';
 import { questionsLabel } from './workspace/LeadHeader';
+import { namesBuckets } from '../lib/buckets';
 
 /**
  * The read-only history of one lead: full width, with a summary sidebar.
@@ -113,6 +115,22 @@ const whenFormat = new Intl.DateTimeFormat(undefined, {
   hour: 'numeric',
   minute: '2-digit',
 });
+
+/**
+ * The summary's Buckets row (B30): the person's buckets as badges - with more
+ * than one bucket only, as on the queue; with one, no row at all.
+ */
+export function SummaryBuckets({ lead }: { lead: Pick<LeadDetail, 'buckets' | 'bucketCount'> }) {
+  if (!namesBuckets(lead.bucketCount) || lead.buckets.length === 0) return null;
+  return (
+    <>
+      <dt>Buckets</dt>
+      <dd>
+        <BucketBadges buckets={lead.buckets} bucketCount={lead.bucketCount} />
+      </dd>
+    </>
+  );
+}
 
 export function LeadTimelinePage() {
   const { id } = useParams<{ id: string }>();
@@ -215,6 +233,8 @@ export function LeadTimelinePage() {
           <h2 className="timeline-page__side-title">Summary</h2>
 
           <dl className="summary">
+            <SummaryBuckets lead={lead} />
+
             <dt>Status</dt>
             <dd>{lead.conversation ? questionsLabel(lead.conversation) : 'No conversation'}</dd>
 

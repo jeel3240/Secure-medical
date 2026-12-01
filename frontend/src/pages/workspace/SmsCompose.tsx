@@ -3,6 +3,7 @@ import { toApiError } from '../../api/client';
 import { sendAgentSms, SMS_LIMIT, type LeadDetail } from '../../api/workspace';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
+import { namesBuckets } from '../../lib/buckets';
 
 /**
  * The composer at the foot of the conversation. DESIGN-PROMPT.md 3, "SMS
@@ -61,6 +62,15 @@ const TEMPLATES: { label: string; body: (lead: LeadDetail) => string }[] = [
  */
 export function sendingStopsQuestions(conversation: LeadDetail['conversation']): boolean {
   return conversation?.status === 'open' && !conversation.agentTookOverAt && !conversation.phoneTookOverAt;
+}
+
+/**
+ * What the warning says a text would stop: the automated questions - with more
+ * than one bucket, whose (B30): the current bucket's, as only its questions run.
+ */
+export function stopsWhat(lead: Pick<LeadDetail, 'buckets' | 'bucketCount'>): string {
+  const current = namesBuckets(lead.bucketCount) ? lead.buckets.find((b) => b.current) : undefined;
+  return current ? `the automated ${current.name} questions` : 'the automated questions';
 }
 
 export function SmsCompose({
@@ -128,7 +138,7 @@ export function SmsCompose({
             send: it cannot be undone. */}
         {stopsQuestions && body.trim() !== '' && (
           <p className="composer__warning">
-            Sending stops the automated questions for this lead. You will be handling the
+            Sending stops {stopsWhat(lead)} for this lead. You will be handling the
             conversation from here.
           </p>
         )}

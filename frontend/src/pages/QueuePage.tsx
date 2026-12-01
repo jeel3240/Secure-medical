@@ -16,6 +16,7 @@ import { Spinner } from '../components/Spinner';
 import { formatAge, formatPhone, leadName } from '../lib/format';
 import { useSecond } from '../lib/useSecond';
 import { rowAction } from '../lib/lock';
+import { namesBuckets } from '../lib/buckets';
 
 /**
  * The agents' landing screen: every lead that needs a person - the promised
@@ -79,7 +80,7 @@ export function orderText(autoCalls: boolean): string {
  * exactly as it was.
  */
 export function showBuckets(buckets: QueueResponse['buckets'] | undefined): boolean {
-  return (buckets?.length ?? 0) > 1;
+  return namesBuckets(buckets?.length ?? 0);
 }
 
 const SINCE: { key: string; label: string }[] = [

@@ -131,8 +131,8 @@ the agent's own callback, and they may not hold the lead at that moment
 `core/score-breakdown.ts` for the words. It carries the name, phone, email,
 source and `receivedAt` - "Received" and its arrival's source, as the queue has
 them (`QUEUE.md`, "When a lead was received") - the newest conversation, the answer
-chips, the score breakdown, the holder (`claimedBy`), `closed`, `aiCallback` and the
-flags:
+chips, the score breakdown, the person's `buckets` and `bucketCount`, the holder
+(`claimedBy`), `closed`, `aiCallback` and the flags:
 
 | Flag | True when |
 |---|---|
@@ -159,6 +159,14 @@ flags:
   badge. Null for a lead someone holds, so the holder's buttons start clear.
 - **`aiCallback`** is an open call back Seri booked: its time, her line, and whose
   it is once taken (`CALLBACKS.md`, "Seri's call backs").
+- **`buckets`** (B30) is every bucket the person arrived in (`bucket_arrivals`), each
+  with its key and name, whether it is the current one - the bucket of the newest
+  conversation, the card's - and whether it is held: their newest arrival there was
+  held, as they were active in another bucket, so nothing started (`BUCKETS.md`, "One
+  person, one lead"). The current one first, then newest arrival first; the current
+  bucket is listed even without an arrival of its own. **`bucketCount`** is how many
+  buckets there are: the page names buckets only with more than one, as the queue
+  does (`namesBuckets`, `lib/buckets.ts`) - with one, every lead would say the same.
 - **One chip per question the lead answered**, with the question's own heading,
   and nothing for a branch they never took. The words are the ones saved with each
   answer (`conversation_answers`), not the choices' current names, so the chips,
@@ -405,7 +413,10 @@ raw messages below before acting."
 #### Layout
 
 A header card over three cards. **The header** (`LeadHeader.tsx`): the name; phone,
-source in words ("Web interface", "API") and age; **Score** "90 / 100"; **Questions**
+source in words ("Web interface", "API") and age - and under them, with more than one
+bucket, the person's buckets as small badges (`BucketBadges.tsx`, B30): the current
+one plain and first, the others quieter, a held one "Weight loss · held" in the
+warning colour; **Score** "90 / 100"; **Questions**
 and the badges ("The lead card"); the Call button (`TWILIO.md`, "The screen"). **The
 cards:** left, "What Priya told us" as plain text and the score breakdown, light blue
 to navy (`LeadAnswers.tsx`), with the Notes card; centre, the conversation and the
@@ -447,7 +458,10 @@ one costs one awkward message, not every lead's. It counts down from 160 charact
   the first send, because it cannot be undone (`STATE-MACHINE.md` rule 2b) - and only
   while the questions are running and nobody has taken them over
   (`sendingStopsQuestions`): a completed, expired or review conversation, or one a
-  phone call already stopped (rule 2d), has none left to stop. The first send adds
+  phone call already stopped (rule 2d), has none left to stop. With more than one
+  bucket it names whose (`stopsWhat`, B30): "Sending stops the automated Weight loss
+  questions for this lead" - the current bucket's, as only its questions run; with
+  one, it reads as it always did. The first send adds
   "Agent took over - automated questions stopped" to the thread. On a DNC lead there is
   no message box at all ("Blocking a number").
 - **Ticks and a red "!", not banners.** Two ticks when EZ Texting accepted a send - not
@@ -542,7 +556,8 @@ action recorded.
 | `frontend/src/pages/WorkspacePage.tsx` | The page: the data, picking and releasing, the strips and badges, marking read, the layout |
 | `frontend/src/pages/workspace/LeadHeader.tsx` | The header card; `questionsLabel`, `aiCallbackLabel` |
 | `frontend/src/pages/workspace/LeadAnswers.tsx`, `frontend/src/pages/workspace/LeadNotes.tsx` | The left column |
-| `frontend/src/pages/workspace/Conversation.tsx`, `frontend/src/pages/workspace/SmsCompose.tsx` | The conversation and the message box; `replyLabel`, `sendingStopsQuestions` |
+| `frontend/src/pages/workspace/Conversation.tsx`, `frontend/src/pages/workspace/SmsCompose.tsx` | The conversation and the message box; `replyLabel`, `sendingStopsQuestions`, `stopsWhat` |
+| `frontend/src/components/BucketBadges.tsx`, `frontend/src/lib/buckets.ts` | The person's buckets as badges, on the header and the timeline page's summary; `namesBuckets`, the one rule for when a screen names buckets (B27, B30) |
 | `frontend/src/pages/workspace/ActionsPanel.tsx` | Wrap up; the popup asking why a lead is closed |
 | `frontend/src/api/workspace.ts` | `setDisposition`, `CLOSE_REASONS`, `CLOSE_REASON_LABEL`, `outcomeLabel` - an outcome's words on every screen |
 | `frontend/src/pages/workspace/CallControl.tsx`, `frontend/src/pages/workspace/CallBar.tsx`, `frontend/src/pages/workspace/useLeadCall.ts` | Calling - `TWILIO.md` |
@@ -554,7 +569,8 @@ action recorded.
 |---|---|
 | Two agents claiming in the same millisecond leave exactly one holder; re-claiming keeps `assigned_at`; a deactivated agent's claim is free; release and force-release | `scripts/claims-live-check.ts`, `api/__tests__/claims.test.ts` |
 | The write guard on every route: mine, free, someone else's, no such lead | `api/__tests__/holder-guard.test.ts` |
-| The card's SQL: which conversation wins, the released-DNC join, the deactivated holder | `scripts/lead-detail-live-check.ts`, `api/__tests__/lead-detail.test.ts` |
+| The card's SQL: which conversation wins, the released-DNC join, the deactivated holder; the person's buckets - one, two, a held one, held then back and started, the current one first, none, a conversation with no arrival - and how many there are (B30) | `scripts/lead-detail-live-check.ts`, `api/__tests__/lead-detail.test.ts` |
+| The buckets on screen: none with one bucket; with several, a badge each - the current plain and first, a held one marked - on the header and as the timeline page's Buckets row; the message box's warning naming the current bucket (B30) | `components/BucketBadges.test.tsx`, `pages/workspace/LeadHeader.render.test.tsx`, `pages/workspace/SmsCompose.test.ts` |
 | The chips and the breakdown | `core/score-breakdown.test.ts` |
 | A taken-over lead leaves the queue once read; a completed one stays | `scripts/read-flag-live-check.ts`, `api/__tests__/read-flag.test.ts` |
 | Notes | `api/__tests__/notes.test.ts` |
@@ -605,6 +621,7 @@ action recorded.
 
 ## History
 
+- 2026-12-01 · The person's buckets on the lead card (`buckets`, `bucketCount`), as badges under the header's phone line and as the timeline page's Buckets row, a held one marked; the message box's warning names the bucket whose questions a text would stop. Only with more than one bucket - with one, the page as it was · B30
 - 2026-11-30 · A Closed applies to the conversation it names (B19); the reason becomes required in B52, after Phase 8's one deploy, not in B19
 - 2026-11-28 · The card's age and source are the newest arrival that made the person new, not `ezt_added_at` and `leads.source` (`QUEUE.md`, "When a lead was received") · Jeel, decision 3 · B11
 - 2026-11-28 · An outcome's words: the lead's screens are `outcomeLabel`'s, the timeline's and Overview's feed linked to their owners rather than written here; `conversation_id` can be null on an outcome the old code saved during 025's deploy, which B19 fills in · review of B01-B06
