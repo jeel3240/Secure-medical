@@ -102,6 +102,8 @@ async function cycle(): Promise<void> {
     log.info('poll.tick', {
       fetched: stats.fetched,
       inserted: stats.inserted,
+      returned: stats.returned,
+      noted: stats.noted,
       skipped: stats.skipped,
       suppressed: stats.suppressed,
       openers: stats.openersSent,

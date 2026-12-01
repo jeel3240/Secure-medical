@@ -195,12 +195,13 @@ The **partner delivering the same number again**, so the poller would find it
 in EZ Texting - not the lead texting us after their conversation expired, which
 is "Expiry" above.
 
-**It is not handled.** The poller never sees a number it already holds: EZ
-Texting keeps one contact per number, and a re-delivery updates that contact
-without moving its `createdAt` (`EZTEXTING-API.md`, "One contact per phone
-number"); a phone we already hold is skipped by the insert in any case
-(`POLLER.md`). So a returning number starts nothing: no new conversation, no
-text.
+**Taking it in is built; seeing it is not yet.** The poller never sees a number
+it already holds: EZ Texting keeps one contact per number, and a re-delivery
+updates that contact without moving its `createdAt` (`EZTEXTING-API.md`, "One
+contact per phone number"). And one it does read again - the overlap - is skipped
+while its arrival in the bucket is not yet moved, which with one bucket and no
+moves (B24) is every phone we hold (`POLLER.md`). So today a returning number
+starts nothing: no new conversation, no text.
 
 **One person is always one lead row.** The **newest** conversation is the one
 that drives the flow, the queue and the status on Admin > Leads; any earlier
@@ -208,9 +209,10 @@ one is history, kept exactly as it ended. How a return will start a new
 conversation is the Phase 8 design: `BUCKETS.md`, "One person, one lead" and
 "Finding people: two groups per bucket".
 
-**What a return will do is decided - `decideArrival`** (`core/arrivals.ts`, B22),
-pure and tested row by row; the poller acts on it from B23, and until then still
-skips a phone it holds. A blocked number, an opted-out contact, or a person whose
+**What a return does is decided - `decideArrival`** (`core/arrivals.ts`, B22),
+pure and tested row by row - **and done** by `takeIn` (`db/take-in.ts`, B23), the
+one transaction the poller takes every contact in with; the two-group read (B24)
+is what will bring a return to it. A blocked number, an opted-out contact, or a person whose
 newest conversation is suppressed gets nothing, ever; a wrong number, nothing; a
 person still answering the questions, nothing; a person who is **active** -
 another bucket's questions open, an agent holding them, an open callback, or a
@@ -590,6 +592,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-12-01 · A number that comes back: taken in by `takeIn` as `decideArrival` says, in one transaction - built for one bucket; seen once the two-group read moves people (B24) · B23
 - 2026-12-01 · A number that comes back: decided by `decideArrival` - a review conversation holds the person, as an agent, a callback or open questions do; acted on from B23 · B22
 - 2026-11-30 · The call's link text is its bucket's, not its script's · B50
 - 2026-11-30 · The missed-call text is the lead's bucket's, not a `settings` row · B33

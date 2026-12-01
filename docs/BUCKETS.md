@@ -80,8 +80,9 @@ Nothing starts the new bucket's questions later by itself.
 
 These rows, and those of the next section, are one pure function, `decideArrival`
 (`backend/src/core/arrivals.ts`) - built by B22, each row a unit test; taking a
-person in acts on it (B23), and until then a phone the app already holds is still
-skipped. In order, first that holds wins: **blocked** - on the DNC list, opted out
+person in acts on it - built by B23 (`takeIn`, `db/take-in.ts`), the poller's one
+transaction for every contact; with one bucket and no moves (B24) a phone the app
+already holds is still skipped, its arrival there not yet moved. In order, first that holds wins: **blocked** - on the DNC list, opted out
 in EZ Texting, or their newest conversation suppressed; **wrong number** - their
 newest Closed, still in force, a wrong number; **mid-flow** - this bucket's questions
 open and not past their expiry; **active** - held, or mid-flow when it is this bucket
@@ -292,8 +293,8 @@ first reads it.
 
 **New: `bucket_arrivals`** - add-only, one row each time the poller takes a person in
 for a bucket. Built by B09 - its columns, checks and triggers are `SCHEMA.md`'s,
-`bucket_arrivals`; today's poller writes one for each new lead, and a known phone is
-still skipped with no trace until B23. What each `result` means:
+`bucket_arrivals`; the poller writes one for each person it takes in (B23), and a
+phone already arrived in the bucket, not yet moved, is skipped. What each `result` means:
 
 | Result | When |
 |---|---|
@@ -494,6 +495,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-01 · Taking a person in: `takeIn`, one transaction - the lead locked or saved, skipped when already arrived and not moved, the facts in one query, `decideArrival`, then the conversation, arrival and block; the poller's insert replaced, its counts `returned` and `noted`. Built differently: `takeIn` is in `db/take-in.ts`, not `db/arrivals.ts` - `lead-state.ts` imports that, and `takeIn` needs `lead-state.ts`; a stale open conversation is expired when the decision says so (`expireOpen`) rather than always - a held person's is left for the sweep; the review that holds is the newest conversation's. With one bucket nothing changes for anyone: every phone we hold is still skipped · B23
 - 2026-12-01 · Who an arrival is: `decideArrival`, pure, the arrival tables' every row and decisions 2, 5 and 6 as unit tests, every branch covered - acted on by B23. Built beyond the ticket: a re-delivery to the bucket a person is already active in - an agent, a callback or a review of this bucket's - is `mid_flow`, not `held`: one bucket, so no "2 buckets" tag and no new "Received". The arrival results' list now in `core/arrivals.ts` · B22
 - 2026-12-01 · The lead page shows the person's buckets: badges under the header's phone line and a Buckets row on the timeline page, the current one first, a held one "· held"; the message box's warning names the current bucket. Built differently: only with more than one bucket, as the queue (B27) - the ticket had one badge with one bucket, which every lead page would show alike today; the rule now one for every screen (`namesBuckets`) · B30
 - 2026-12-01 · The test sets per pack: a run names its pack and runs its own cases with the shared ones; antibiotics' cases moved to `evals/antibiotics/` and the ones that name nothing of it to `evals/shared/`, each unchanged - all 230 prompts the same byte for byte, and the scores as recorded give or take two cases. Built beyond the ticket: every pack compiled in must have cases of both kinds; the shared speak cases open with the running pack's own introduction · B42

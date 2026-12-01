@@ -10,7 +10,7 @@
  */
 
 import { pool } from '../db/pool';
-import { readExpiryDays } from '../db/sql';
+import { pastExpirySql, readExpiryDays } from '../db/sql';
 
 
 export interface ExpirySweep {
@@ -36,8 +36,7 @@ export async function expireStaleConversations(): Promise<ExpirySweep> {
   const { rowCount } = await pool.query(
     `UPDATE conversations
      SET status = 'expired', updated_at = now()
-     WHERE status = 'open'
-       AND COALESCE(expires_at, created_at + ($1 || ' days')::interval) <= now()`,
+     WHERE status = 'open' AND ${pastExpirySql('', '$1')}`,
     [String(days)]
   );
 
