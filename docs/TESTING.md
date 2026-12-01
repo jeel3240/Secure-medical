@@ -26,6 +26,11 @@ npx tsc --noEmit             # the app's types
 npm run typecheck:scripts    # scripts/ and the tests, with the app
 ```
 
+A file's coverage, for a ticket that asks for it (B22): `npx jest
+src/core/arrivals.test.ts --coverage --collectCoverageFrom=src/core/arrivals.ts`.
+It writes a report to `backend/coverage/` - ignored by git (`.gitignore`); one was
+committed by mistake once.
+
 ```bash
 cd frontend
 npm test                     # Vitest with jsdom and Testing Library, once
@@ -310,6 +315,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-01 · A file's coverage, and `coverage/` ignored - B22's report was committed by mistake and removed
 - 2026-12-01 · Seri's test sets name their pack, `-- antibiotics`; a pack with no cases refused · B42
 - 2026-11-30 · `packs-upgrade-check`; the start-up check for a bucket's pack proved by starting the api against a scratch database, as `index.ts` is no unit's · B36
 - 2026-11-30 · `bucketInsertSql` gives a bucket its transfer lines and voice; `transfer-lines-upgrade-check` · B53
