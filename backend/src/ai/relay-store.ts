@@ -17,6 +17,7 @@ import { TAKEN_BY_VERDICT_SQL } from '../db/calls';
 import type { CallHours } from '../core/auto-dial';
 import type { CallLines } from '../core/call-script';
 import { recordActivity } from '../db/activity';
+import { callPackKeySql } from '../db/buckets';
 import { loadCallLines, readCallHours } from '../db/call-script';
 import type { Db } from '../db/flows';
 import { freePeople, someoneOnOrJustOffCall } from '../db/presence';
@@ -49,10 +50,12 @@ export type StartResult = { ok: true; call: AiCall } | { ok: false; reason: Star
 /** Why a reconnect does not pick a call back up. `not_started`: she never took it - the relay starts it instead. */
 export type ResumeRefusal = 'no_such_call' | 'not_automated' | 'other_call' | 'not_started' | 'over';
 
-/** A call picked back up: when she took it, and every turn kept so far, in order. */
+/** A call picked back up: when she took it, the pack she took it with, and every turn kept so far, in order. */
 export interface Resumed {
   call: AiCall;
   startedAt: Date;
+  /** The pack she started the call with (`ai_knowledge_key`, B36) - null for a call the code before B36 started, which saved none. */
+  knowledgeKey: string | null;
   turns: { who: TurnWho; text: string }[];
   /** The action she had ended with before the line dropped - it is carried out, not talked over again. Null while she was still talking. */
   ended: Handoff | null;
@@ -74,11 +77,14 @@ export interface Turn {
 
 /**
  * What a call of hers reads once, at the start: its bucket's lines - her stop
- * line and words (B50) - and the agents' hours. Not its script: she needs none
- * (B53); it is her backup only when she fails, read then (`/auto/ai-after`).
+ * line and words (B50) - and pack (B40), and the agents' hours. Not its
+ * script: she needs none (B53); it is her backup only when she fails, read
+ * then (`/auto/ai-after`).
  */
 export interface CallSettings {
   lines: CallLines | null;
+  /** The key of its bucket's knowledge pack (`buckets.knowledge_key`) - null when the bucket has none. */
+  knowledgeKey: string | null;
   hours: CallHours;
 }
 
@@ -171,7 +177,7 @@ export async function resumeAiCall(
     const { rows } = await client.query(
       `SELECT c.id AS "callId", c.lead_id AS "leadId", l.first_name AS "firstName", l.phone,
               c.direction, c.twilio_call_sid AS "callSid", c.ai_started_at AS "startedAt",
-              c.ai_ended_with AS "endedWith", c.ended_at IS NOT NULL OR c.script_result IS NOT NULL AS over
+              c.ai_knowledge_key AS "knowledgeKey", c.ai_ended_with AS "endedWith", c.ended_at IS NOT NULL OR c.script_result IS NOT NULL AS over
          FROM calls c
          JOIN leads l ON l.id = c.lead_id
         WHERE c.id = $1
@@ -212,6 +218,7 @@ export async function resumeAiCall(
       ok: true,
       call: { callId: c.callId, leadId: c.leadId, firstName: c.firstName, phone: c.phone },
       startedAt: c.startedAt,
+      knowledgeKey: c.knowledgeKey,
       // A record only where one was kept (A31): the lead's turns and hers carry words alone.
       turns: turns.rows.map((t) => (t.data === null ? { who: t.who, text: t.text } : t)),
       ended,
@@ -315,14 +322,20 @@ export async function recordedHandoff(q: Db, callId: number): Promise<Handoff | 
   return rows[0] ? fromHandoff(rows[0].text) : null;
 }
 
+/** The key of the pack of the call's bucket (B40) - null when it has none. */
+async function callPackKey(q: Db, callId: number): Promise<string | null> {
+  const { rows } = await q.query(`SELECT ${callPackKeySql('$1::int')} AS key`, [callId]);
+  return rows[0].key;
+}
+
 export function pgRelayStore(pool: Pool): RelayStore {
   return {
     startAiCall: (input) => startAiCall(pool, input),
     resumeAiCall: (input) => resumeAiCall(pool, input),
     saveTurn: (turn) => saveTurn(pool, turn),
     callSettings: async (callId) => {
-      const [lines, hours] = await Promise.all([loadCallLines(pool, callId), readCallHours(pool)]);
-      return { lines, hours };
+      const [lines, knowledgeKey, hours] = await Promise.all([loadCallLines(pool, callId), callPackKey(pool, callId), readCallHours(pool)]);
+      return { lines, knowledgeKey, hours };
     },
     whoIsThere: (callId) => whoIsThere(pool, callId),
     endAiCall: (callId, handoff) => endAiCall(pool, callId, handoff),

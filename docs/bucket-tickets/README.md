@@ -119,7 +119,7 @@ below, is a suggested path through it.
 | B37 | [The campaign in the pack](B37-campaign-in-the-pack.md) | B36 | S | Done 2026-12-01 - `campaign.json`, antibiotics' words copied exactly and held to the code by a test; read by B38, B39 |
 | B38 | [Speak and understand read the pack](B38-speak-and-understand-read-the-pack.md) | B37 | M | Done 2026-12-01 - the brand, offer and products from the call's pack; every prompt the same, byte for byte |
 | B39 | [Safety and policy read the pack](B39-safety-and-policy-read-the-pack.md) | B37 | S | Done 2026-12-01 - the pack's percentage and product objection; the ids the code names in every pack |
-| B40 | [Each call gets its bucket's pack](B40-each-call-gets-its-pack.md) | B15, B36-B39 | S | To do |
+| B40 | [Each call gets its bucket's pack](B40-each-call-gets-its-pack.md) | B15, B36-B39 | S | Done 2026-12-01 - each call its bucket's pack; a bucket with none the script's |
 | B41 | [Seri's health per bucket](B41-seri-health-per-bucket.md) | B15, B35 | S | Waits on A22 |
 | B42 | [The evals per pack](B42-evals-per-pack.md) | B37 | S | To do |
 | | **H. Proving it and shipping** | | | |

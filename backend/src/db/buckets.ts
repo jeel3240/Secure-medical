@@ -65,6 +65,16 @@ export function conversationHasPackSql(conversation: string): string {
                     JOIN buckets pb ON pb.id = pf.bucket_id WHERE pv.id = ${conversation}), false)`;
 }
 
+/**
+ * The knowledge pack of the bucket of the call `call` (an SQL expression for its
+ * id) - its conversation's (B15) - by key (B36): the pack Seri takes the call
+ * with (B40). Null when the bucket has none, or the call no conversation.
+ */
+export function callPackKeySql(call: string): string {
+  return `(SELECT kb.knowledge_key FROM calls kc JOIN conversations kv ON kv.id = kc.conversation_id
+           JOIN flows kf ON kf.id = kv.flow_id JOIN buckets kb ON kb.id = kf.bucket_id WHERE kc.id = ${call})`;
+}
+
 /** A bucket's id by its key - `antibiotics`. Null when there is no such bucket. */
 export async function bucketByKey(q: Db, key: string): Promise<number | null> {
   const { rows } = await q.query(`SELECT id FROM buckets WHERE key = $1`, [key]);

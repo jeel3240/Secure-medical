@@ -9,7 +9,8 @@ import campaignFile from './knowledge/antibiotics/campaign.json';
 import productsFile from './knowledge/antibiotics/products.json';
 import playbookFile from './knowledge/antibiotics/sales-playbook.json';
 import { REQUIRED_IDS } from './policy';
-import { checkKnowledge, checkPacks, KnowledgeError, loadKnowledge, loadPacks, pack, packKeys, PACKS, unknownPacks, type KnowledgeFiles } from './knowledge';
+import { checkKnowledge, checkPacks, KnowledgeError, loadPacks, pack, packKeys, PACKS, unknownPacks, type KnowledgeFiles } from './knowledge';
+import { TEST_PACK_KEY, TEST_PACK_VERSION, testPack } from './pack-fixtures';
 
 /** Fresh copies of the real files, to break one thing in. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -17,7 +18,7 @@ const copies = (): { answers: any; products: any; playbook: any; campaign: any }
   JSON.parse(JSON.stringify({ answers: answersFile, products: productsFile, playbook: playbookFile, campaign: campaignFile }));
 
 const problemsOf = (files: KnowledgeFiles) => {
-  const result = checkKnowledge(files);
+  const result = checkKnowledge(files, 'antibiotics');
   expect(result.knowledge).toBeNull();
   return result.problems;
 };
@@ -26,7 +27,7 @@ const answerAt = (files: ReturnType<typeof copies>, id: string) =>
   files.answers.answers.find((a: { id: string }) => a.id === id);
 
 describe('the real files', () => {
-  const knowledge = loadKnowledge();
+  const knowledge = pack('antibiotics');
 
   it('load, at one version', () => {
     expect(knowledge.version).toBe('approved-2026-11-23');
@@ -62,7 +63,8 @@ describe('the real files', () => {
   });
 
   it('is checked once and kept', () => {
-    expect(loadKnowledge()).toBe(knowledge);
+    expect(pack('antibiotics')).toBe(knowledge);
+    expect(loadPacks()).toBe(loadPacks());
   });
 });
 
@@ -204,9 +206,17 @@ describe('the packs - one per bucket (B36)', () => {
     expect(packKeys()).toEqual(['antibiotics']);
   });
 
-  it('the pack a call uses until B40 is antibiotics\', the same one checked', () => {
-    expect(loadKnowledge()).toBe(pack('antibiotics'));
-    expect(loadKnowledge().key).toBe('antibiotics');
+  it('a pack by its key: the one checked, kept', () => {
+    expect(pack('antibiotics')).toBe(loadPacks().get('antibiotics'));
+    expect(pack('antibiotics').key).toBe('antibiotics');
+  });
+
+  it('the test pack (pack-fixtures.ts, B40): one the loader takes, in no registry - no bucket can name it', () => {
+    const acme = testPack();
+    expect([acme.key, acme.version, acme.campaign.brand, acme.campaign.offerPercentage]).toEqual([TEST_PACK_KEY, TEST_PACK_VERSION, 'Acme Health', 30]);
+    expect(acme.version).not.toBe(pack('antibiotics').version);
+    expect(packKeys()).not.toContain(TEST_PACK_KEY);
+    expect(() => pack(TEST_PACK_KEY)).toThrow(`no knowledge pack "${TEST_PACK_KEY}"`);
   });
 
   it('a pack that is not there: an error naming the ones that are', () => {
@@ -249,11 +259,11 @@ describe('the packs - one per bucket (B36)', () => {
 
 describe('the campaign - what makes her the bucket\'s (B37)', () => {
   it('antibiotics\' loads with the pack, at its version', () => {
-    const { campaign } = loadKnowledge();
+    const { campaign } = pack('antibiotics');
     expect(campaign.brand).toBe('eDrugstore');
     expect(campaign.offerPercentage).toBe(25);
     expect(campaign.productObjection).toBe('dont_need_antibiotics');
-    expect(campaignFile.version).toBe(loadKnowledge().version);
+    expect(campaignFile.version).toBe(pack('antibiotics').version);
   });
 
   it('every field there and not empty', () => {
@@ -370,7 +380,7 @@ describe('the campaign - what makes her the bucket\'s (B37)', () => {
 
 describe('the ids named in code - every pack has them (B39)', () => {
   it('antibiotics\' has every one', () => {
-    const knowledge = loadKnowledge();
+    const knowledge = pack('antibiotics');
     expect(REQUIRED_IDS.answers.filter((id) => !knowledge.answers.some((a) => a.id === id))).toEqual([]);
     expect(REQUIRED_IDS.objections.filter((id) => !knowledge.playbook.objections.some((o) => o.id === id))).toEqual([]);
   });
@@ -398,6 +408,6 @@ describe('the ids named in code - every pack has them (B39)', () => {
     const files = copies();
     files.answers.answers = files.answers.answers.filter((a: { id: string }) => a.id !== 'shipping');
     files.playbook.objections = files.playbook.objections.filter((o: { id: string }) => o.id !== 'not_interested');
-    expect(checkKnowledge(files).problems).toEqual([]);
+    expect(checkKnowledge(files, 'antibiotics').problems).toEqual([]);
   });
 });

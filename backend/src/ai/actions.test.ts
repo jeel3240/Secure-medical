@@ -22,10 +22,10 @@ import {
   type Handoff,
 } from './actions';
 import { checkSentence } from './safety';
-import { loadKnowledge } from './knowledge';
+import { pack } from './knowledge';
 
 /** Antibiotics' offer: the one percentage she may say on its calls (B39). */
-const OFFER = loadKnowledge().campaign.offerPercentage;
+const OFFER = pack('antibiotics').campaign.offerPercentage;
 
 const NOW = new Date('2026-11-11T19:00:00Z');
 const NY = 'America/New_York';

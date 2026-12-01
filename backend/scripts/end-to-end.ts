@@ -86,7 +86,7 @@ import request from 'supertest';
 import twilio from 'twilio';
 import WebSocket from 'ws';
 import { cachedProbe, fallbackStreak, openAiProbe, seriState } from '../src/ai/health';
-import { loadKnowledge } from '../src/ai/knowledge';
+import { loadPacks } from '../src/ai/knowledge';
 import { Brain } from '../src/ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { attachRelay } from '../src/ai/relay';
@@ -795,7 +795,7 @@ async function main(): Promise<void> {
     const server = http.createServer(api());
     const relay = attachRelay(server, {
       twilio: TWILIO,
-      knowledge: loadKnowledge(),
+      packs: loadPacks(),
       store: pgRelayStore(pool),
       // Her brain, as api/index.ts wires it: understand, decide, speak - one per call.
       brain: (setup) => new Brain(setup, { understand: openAiUnderstand(OPENAI_KEY), speak: openAiSpeak(OPENAI_KEY) }),
@@ -868,6 +868,9 @@ async function main(): Promise<void> {
     d.relay.said().includes('This is Seri from eDrugstore, calling about our offer of up to 25% off your first order.'),
     openAiAsked.length,
   ], [true, askedBefore]);
+  check('she took it with its bucket\'s pack, antibiotics\' - the key and version saved on the call (B40)',
+    (await pool.query(`SELECT ai_knowledge_key AS key, ai_knowledge_version AS version FROM calls WHERE id = $1`, [d.call.id])).rows[0],
+    { key: 'antibiotics', version: loadPacks().get('antibiotics')?.version });
   understood.push({ acts: ['wants_callback'], time: { day: 'tomorrow', hour: 3, minute: null, ampm: 'pm' } });
   spoken.push(sayTimeBack);
   await d.relay.says("I'm driving. Can someone call me tomorrow at 3?");

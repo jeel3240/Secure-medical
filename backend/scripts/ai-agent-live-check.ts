@@ -17,10 +17,10 @@
  */
 import { check, failureCount, refusedBy, verdict } from './check';
 import { newestConversationOf } from './robot-call';
-import { seedLead } from './seed';
+import { seedBucket, seedLead } from './seed';
 import { seriGreeting } from '../src/ai/answer';
 import { fallbackStreak } from '../src/ai/health';
-import { endAiCall, recordedHandoff, resumeAiCall, saveTurn, startAiCall, verdictState, whoIsThere } from '../src/ai/relay-store';
+import { endAiCall, pgRelayStore, recordedHandoff, resumeAiCall, saveTurn, startAiCall, verdictState, whoIsThere } from '../src/ai/relay-store';
 import { switchAiAgent } from '../src/ai/settings';
 import { actOnVerdict, keepCallResult, transferContext } from '../src/db/auto-calls';
 import { recordAnsweredBy } from '../src/db/calls';
@@ -44,9 +44,16 @@ async function refuseIfNotEmpty(): Promise<void> {
 }
 
 let phones = 0;
-async function makeLead(): Promise<number> {
+/**
+ * A lead with an open conversation - in antibiotics, started at its first
+ * question; or, in the bucket given, written as a row: a check's bucket has no
+ * questions to start at (`seedBucket`).
+ */
+async function makeLead(bucket?: number): Promise<number> {
   phones++;
-  return (await seedLead(pool, { phone: `+1555000${String(phones).padStart(4, '0')}`, conversation: { start: 'open' } })).leadId;
+  const phone = `+1555000${String(phones).padStart(4, '0')}`;
+  const conversation = bucket === undefined ? ({ start: 'open' } as const) : ({ status: 'open', step: 10 } as const);
+  return (await seedLead(pool, { phone, bucket, conversation })).leadId;
 }
 
 async function makeCall(leadId: number, direction: 'automated' | 'outbound', agentId: number | null = null): Promise<number> {
@@ -327,6 +334,7 @@ async function main(): Promise<void> {
         { who: 'lead', text: 'Who?' },
       ],
       ended: null,
+      knowledgeKey: 'antibiotics',
     });
     check('recorded, by the system, with the attempt', await records(call), [
       { actor_id: null, lead_id: lead, detail: { ended: false, callId: call, attempt: 1 } },
@@ -393,6 +401,56 @@ async function main(): Promise<void> {
 
     await pool.query(`UPDATE users SET taking_calls = false WHERE id = $1`, [ana]);
     check('on a call with the switch off: nobody - never rung for a transfer', await whoIsThere(pool, call), 'nobody');
+  }
+
+  console.log('\neach call its bucket\'s pack (B40)');
+  {
+    const store = pgRelayStore(pool);
+    // A bucket with a script and no pack yet - as a new bucket is until its Seri is written (B49).
+    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true, calls: true });
+    const antibioticsLead = await makeLead();
+    const antibioticsCall = await makeCall(antibioticsLead, 'automated');
+    const weightLead = await makeLead(weight.bucketId);
+    await pool.query(`UPDATE leads SET first_name = 'Wren' WHERE id = $1`, [weightLead]);
+    const weightCall = await makeCall(weightLead, 'automated');
+    const agentCall = await makeCall(await makeLead(), 'outbound', maya);
+    const packOf = async (callId: number) => (await store.callSettings(callId)).knowledgeKey;
+
+    check('a call in antibiotics: its bucket\'s pack', await packOf(antibioticsCall), 'antibiotics');
+    check('a call in a bucket with no pack: none', await packOf(weightCall), null);
+    check('an agent\'s call: none - no robot call of a bucket\'s', await packOf(agentCall), null);
+    await switchAiAgent(pool, 'on');
+    check('Seri on: the antibiotics call is hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
+    check('Seri on: the call in the bucket with no pack is the script\'s', await seriGreeting(pool, weightCall, 'sk-test'), null);
+
+    await pool.query(`UPDATE buckets SET knowledge_key = 'acme' WHERE id = $1`, [weight.bucketId]);
+    check('its bucket names a pack: that one', await packOf(weightCall), 'acme');
+    check('a pack this build lacks: still the script\'s - never another pack', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [weight.bucketId]);
+    check('a pack the build has: hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
+    await switchAiAgent(pool, 'off');
+
+    // Each call saves the pack and version it was taken with - what the relay passes from the pack it chose.
+    await startAiCall(pool, { callId: antibioticsCall, callSid: `CA-check-${antibioticsLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-a' });
+    await startAiCall(pool, { callId: weightCall, callSid: `CA-check-${weightLead}-automated`, knowledgeKey: 'acme', knowledgeVersion: 'approved-b' });
+    check(
+      'the key and version saved per call',
+      (await pool.query(`SELECT id, ai_knowledge_key AS key, ai_knowledge_version AS version FROM calls WHERE id IN ($1, $2) ORDER BY id`, [antibioticsCall, weightCall])).rows,
+      [
+        { id: antibioticsCall, key: 'antibiotics', version: 'approved-a' },
+        { id: weightCall, key: 'acme', version: 'approved-b' },
+      ]
+    );
+    const resumedKey = async (callId: number, callSid: string) => {
+      const r = await resumeAiCall(pool, { callId, callSid, attempt: 1 });
+      return r.ok ? r.knowledgeKey : r.reason;
+    };
+    check('picked back up: the pack it was taken with, whatever its bucket names now', await resumedKey(weightCall, `CA-check-${weightLead}-automated`), 'acme');
+    const oldLead = await makeLead();
+    const oldCall = await makeCall(oldLead, 'automated');
+    // As the code before B36 starts her call: a version, no key.
+    await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'approved-old' WHERE id = $1`, [oldCall]);
+    check('a call the code before B36 started: no key - the relay takes its bucket\'s', await resumedKey(oldCall, `CA-check-${oldLead}-automated`), null);
   }
 
   console.log('\nthe call goes to her (A13)');

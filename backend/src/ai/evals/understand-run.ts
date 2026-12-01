@@ -12,7 +12,7 @@
 
 import OpenAI from 'openai';
 import type { ReasoningEffort } from 'openai/resources/shared';
-import { loadKnowledge } from '../knowledge';
+import { pack } from '../knowledge';
 import { UNDERSTAND_CACHE_KEY, UNDERSTAND_EFFORT, UNDERSTAND_MODEL } from '../model';
 import { parseActs, understandFormat, understandMessages } from '../understand';
 import { criticalPrecision, gradeUnderstand, loadUnderstandCases, type UnderstandCase } from './understand-grade';
@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error('OPENAI_API_KEY is not set');
   const { models, cases: prefixes, runs, concurrency } = parseArgs(process.argv.slice(2));
-  const knowledge = loadKnowledge();
+  const knowledge = pack('antibiotics');
   const format = understandFormat(knowledge);
   const cases = loadUnderstandCases().filter((c) => prefixes.length === 0 || prefixes.some((p) => c.id.startsWith(p)));
   const client = new OpenAI({ apiKey, timeout: 30_000, maxRetries: 0 });

@@ -3,11 +3,11 @@
  * fast path - without OpenAI. How well OpenAI labels is `npm run ai:eval:understand`.
  */
 import { criticalPrecision, gradeUnderstand, loadUnderstandCases, type UnderstandCase } from './evals/understand-grade';
-import { loadKnowledge } from './knowledge';
+import { pack } from './knowledge';
 import { REAL_PERSON, REQUIRED_IDS, UNCOVERED, type Act } from './policy';
 import { actLabel, actLabels, fastPath, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError } from './understand';
 
-const knowledge = loadKnowledge();
+const knowledge = pack('antibiotics');
 
 describe('the labels', () => {
   it('the plain acts, a question for every approved answer and the two of our own, and the objections that are not already an act', () => {

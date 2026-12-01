@@ -13,7 +13,7 @@
 import OpenAI from 'openai';
 import type { ReasoningEffort } from 'openai/resources/shared';
 import { DEFAULT_CALL_HOURS } from '../../core/auto-dial';
-import { loadKnowledge } from '../knowledge';
+import { pack } from '../knowledge';
 import { SERI_MODEL } from '../model';
 import { startState } from '../policy';
 import { codeLines, replyBrief, speakMessages, speakSystem } from '../speak';
@@ -31,7 +31,7 @@ async function main(): Promise<void> {
   const [modelName, effort] = ((arg('--model') as string | undefined) ?? SERI_MODEL).split(':');
   const runs = Math.max(1, Number(arg('--runs') ?? 3));
   const prefixes = arg('--case', true) as string[];
-  const knowledge = loadKnowledge();
+  const knowledge = pack('antibiotics');
   // Wednesday noon in Arizona, unless a case is set on its own day (call 129: a Saturday).
   const systemAt = (now = '2026-11-11T19:00:00Z') => speakSystem({ knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS });
   const cases = SPEAK_CASES.filter((c) => prefixes.length === 0 || prefixes.some((p) => c.id.startsWith(p)));

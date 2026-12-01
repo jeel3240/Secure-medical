@@ -13,16 +13,27 @@ the only one so far.
   imported there, so a pack is in `PACKS` or it does not exist. A pack is added -
   its folder, and its line in `PACKS` - with its bucket's Seri (B49).
 - **Named by its bucket.** `buckets.knowledge_key` (`SCHEMA.md`); empty, the bucket
-  has no pack, and Seri never calls it (`AUTO-CALLS.md`, "When a lead is called").
+  has no pack, and Seri never calls it (`AUTO-CALLS.md`, "When a lead is called") -
+  a call the script places there goes to the script when answered, her switch on or
+  not (`seriGreeting`, B40).
 - **Checked at start-up, every one** (`loadPacks`): the first broken pack stops the
   api, named with its every problem (decision 7, `BUCKETS.md`); a key not written as
   one, or in the registry twice, stops it too. Then every bucket's key must be a pack
   in the registry, or the api refuses to start naming the bucket and the pack
   (`ai_pack_unknown`, `api/index.ts`); the database not answering then is no reason to
   refuse - it starts, and says so (`api.packs_unchecked`).
+- **Each call its bucket's** (B40). The relay is handed every pack (`loadPacks()`,
+  `api/index.ts`) and takes the one the call's bucket names - its conversation's
+  bucket (`callPackKeySql`, `db/buckets.ts`); picked back up after the line drops,
+  the one it started with (`AI-AGENT.md`, "When the line drops").
 - **Recorded on each call.** A call she takes saves the pack's key with its version
   (`calls.ai_knowledge_key`, `ai_knowledge_version`), and `ai_agent.started` both.
-  Every call uses antibiotics' pack until each gets its bucket's (B40).
+- **A test pack, never registered** (`pack-fixtures.ts`, B40): antibiotics' files with
+  a campaign of its own - Acme Health, up to 30% off the first month - its brand and
+  offer wherever antibiotics' answers say theirs, its own product objection and its
+  own version. Checked by the loader like any pack; the tests use it to prove a
+  call, a brief or a check takes its own pack's words. Not in `PACKS`, so no bucket
+  can name it.
 
 ## The files
 
@@ -99,7 +110,7 @@ the words speak is told to use when it words her introduction itself.
 - every id the code names (`REQUIRED_IDS`, B39) - `answers.json: no answer "emergency" - named in code, so every pack needs it`;
 - the campaign (B37): `offer_percentage` a whole number from 1 to 100, and both offer lines saying "up to" it, as the safety check lets her say an offer; the opening line her tones only (`TONES`, `tone.ts`), saying "Seri from" the brand and the offer as `offer_line` has it; `product_objection` an objection in the playbook.
 
-Any problem and the api does not start: `api.refused_start` with `reason: ai_knowledge_invalid` and the `pack`, one line per problem, then it exits - whether or not Seri is switched on, since a broken file is a bug in the repo. `api.started` names the version. The tests load the real files (`knowledge.test.ts`), so a broken one fails before a deploy; `campaign.test.ts` holds the campaign to the words still in the code (above, "The campaign").
+Any problem and the api does not start: `api.refused_start` with `reason: ai_knowledge_invalid` and the `pack`, one line per problem, then it exits - whether or not Seri is switched on, since a broken file is a bug in the repo. `api.started` names each pack and its version - `antibiotics approved-2026-11-23`. The tests load the real files (`knowledge.test.ts`), so a broken one fails before a deploy; `campaign.test.ts` holds antibiotics' campaign to the words that were in the code (above, "The campaign"), and the test pack to its own.
 
 ## The versions
 
@@ -136,6 +147,7 @@ Crawled through a browser from the site's sitemap, blog posts left out. Two page
 
 ## History
 
+- 2026-12-01 · Each call gets its bucket's pack; `loadKnowledge()` - antibiotics' for every call - gone, the tests and evals naming it (`pack('antibiotics')`), and `checkKnowledge` given the key every time; a test pack, never registered (`pack-fixtures.ts`); `api.started` names each pack and its version · B40
 - 2026-12-01 · Safety and the policy read the campaign: `offer_percentage` the one percentage she may say on the pack's calls, `product_objection` the no to the product; every pack must have the ids the code names (`REQUIRED_IDS`), or the api refuses to start · B39
 - 2026-12-01 · Speak and understand read the campaign from the call's pack - its brand, offer lines, introduction, other products, product and the product objection's first `lead_says`; every prompt the same byte for byte; safety's percentage and the policy's objection still in code until B39 · B38
 - 2026-12-01 · The campaign: a fourth file, `campaign.json` - antibiotics' brand, product, offer in its two forms and percentage, introduction, other products, product objection and product types, each copied word for word from the code and held to it by `campaign.test.ts`; checked with the pack; a product's type checked against the pack's own types, no longer a list in code. Read by no call until B38 and B39; the version unchanged, as nothing she is given changed · B37

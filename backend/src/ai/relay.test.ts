@@ -20,13 +20,21 @@ import type { BrainSetup } from './brain';
 import { Conversation, type VerdictState } from './conversation';
 import { FakeClock } from './fake-clock';
 import type { WhoIsThere } from './instructions';
-import { loadKnowledge } from './knowledge';
+import { pack, type Knowledge } from './knowledge';
 import type { ModelEvent, SeriModel } from './openai';
+import { TEST_PACK_KEY, testPack } from './pack-fixtures';
 import { attachRelay, type Relay } from './relay';
 import { reconnectedNote, RELAY_PATH } from './relay-messages';
 import type { AiCall, CallSettings, RelayStore, ResumeResult, StartResult, Turn } from './relay-store';
 
-const KNOWLEDGE = loadKnowledge();
+const KNOWLEDGE = pack('antibiotics');
+/** The test pack - Acme Health, up to 30% off (pack-fixtures.ts). */
+const ACME = testPack();
+/** The relay's registry: antibiotics' and the test pack - each call takes its bucket's (B40). */
+const PACKS: ReadonlyMap<string, Knowledge> = new Map([
+  ['antibiotics', KNOWLEDGE],
+  [TEST_PACK_KEY, ACME],
+]);
 const STOP = ANTIBIOTICS_LINES.optOutBody;
 
 const TOKEN = 'test-auth-token';
@@ -42,11 +50,13 @@ class FakeStore implements RelayStore {
   startFails = false;
   saveFails = false;
 
+  /** Other calls she can take, by id - any other is `result`'s. */
+  byCall: Record<number, AiCall> = {};
   async startAiCall(input: { callId: number; callSid: string; knowledgeKey: string; knowledgeVersion: string }): Promise<StartResult> {
     this.started.push(input);
     if (this.startDelayMs) await new Promise((r) => setTimeout(r, this.startDelayMs));
     if (this.startFails) throw new Error('database down');
-    return this.result;
+    return input.callId in this.byCall ? { ok: true, call: this.byCall[input.callId] } : this.result;
   }
 
   /** A reconnect: the call so far, unless a test says otherwise. */
@@ -65,12 +75,14 @@ class FakeStore implements RelayStore {
     this.turns.push(turn);
   }
 
-  settings: CallSettings = { lines: ANTIBIOTICS_LINES, hours: DEFAULT_CALL_HOURS };
+  settings: CallSettings = { lines: ANTIBIOTICS_LINES, knowledgeKey: 'antibiotics', hours: DEFAULT_CALL_HOURS };
   /** The calls whose settings were asked for - each its own bucket's script (B18). */
   settingsFor: number[] = [];
+  /** A call's own bucket's pack, where a test gives it one - any other's is `settings`' (B40). */
+  packOf: Record<number, string | null> = {};
   async callSettings(callId: number): Promise<CallSettings> {
     this.settingsFor.push(callId);
-    return this.settings;
+    return callId in this.packOf ? { ...this.settings, knowledgeKey: this.packOf[callId] } : this.settings;
   }
 
   who: WhoIsThere = 'free';
@@ -127,11 +139,11 @@ let clock: FakeClock;
 let logged: { level: string; event: string; fields: unknown }[];
 const sockets: WebSocket[] = [];
 
-async function start(opts: { setupTimeoutMs?: number; knowledge?: typeof KNOWLEDGE } = {}): Promise<void> {
+async function start(opts: { setupTimeoutMs?: number } = {}): Promise<void> {
   server = http.createServer((_req, res) => res.writeHead(404).end());
   relay = attachRelay(server, {
     twilio: { authToken: TOKEN, publicUrl: PUBLIC, callerId: '+14805308582' },
-    knowledge: opts.knowledge ?? KNOWLEDGE,
+    packs: PACKS,
     store,
     brain: (setup) => {
       brains.push(setup);
@@ -230,28 +242,7 @@ describe('a call Seri takes', () => {
     expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeKey: 'antibiotics', knowledgeVersion: KNOWLEDGE.version }]);
     expect(store.settingsFor).toEqual([7]);
     expect(store.turns).toEqual([{ callId: 7, who: 'seri', text: 'Hi, is this John?' }]);
-    expect(events('ai_relay.started')).toEqual([{ callId: 7, leadId: 3, callSid: 'CA1' }]);
-  });
-
-  it('the call records the pack she is given, by its key and version (B36)', async () => {
-    await stop();
-    await start({ knowledge: { ...KNOWLEDGE, key: 'weightloss', version: 'approved-test' } });
-    const c = await connected();
-    c.send(SETUP);
-    await until(() => store.started.length === 1, 'started');
-    expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeKey: 'weightloss', knowledgeVersion: 'approved-test' }]);
-  });
-
-  it('the call\'s pack\'s offer is the one percentage she may say (B39)', async () => {
-    await stop();
-    await start({ knowledge: { ...KNOWLEDGE, campaign: { ...KNOWLEDGE.campaign, offerPercentage: 30 } } });
-    model.replies.push([text('You can get up to 30% off your first order. '), text('Or up to 25% off. ')]);
-    const c = await connected();
-    c.send(SETUP);
-    c.send({ type: 'prompt', voicePrompt: 'What is the offer?', lang: 'en', last: true });
-    await until(() => store.turns.some((t) => t.who === 'system'), 'the second sentence replaced');
-    expect(c.received[0]).toEqual({ type: 'text', token: 'You can get up to 30% off your first order. ', last: false });
-    expect(store.turns.find((t) => t.who === 'system')?.text).toBe('Replaced (discount, "25%"): Or up to 25% off.');
+    expect(events('ai_relay.started')).toEqual([{ callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics' }]);
   });
 
   it('a lead with no usable name was greeted "Hi there!"', async () => {
@@ -377,6 +368,69 @@ describe('a call Seri takes', () => {
     await until(() => events('ai_relay.closed').length === 1, 'the close');
     const all = JSON.stringify(logged);
     for (const words of ['4111', 'Someone', 'Thanks', 'John', '+1555']) expect(all).not.toContain(words);
+  });
+});
+
+describe('each call its bucket\'s pack (B40)', () => {
+  const ANNA: AiCall = { callId: 8, leadId: 4, firstName: 'anna', phone: '+15550002222' };
+  const ANNA_SETUP = { ...SETUP, callSid: 'CA2', customParameters: { call: '8' } };
+  const replaced = (callId: number) => store.turns.filter((t) => t.callId === callId && t.who === 'system').map((t) => t.text);
+
+  it('two calls at once, in two buckets: each takes its own bucket\'s pack - the record, her brain, the one percentage she may say', async () => {
+    store.byCall = { 8: ANNA };
+    store.packOf = { 8: TEST_PACK_KEY };
+    const john = await connected();
+    const anna = await connected();
+    john.send(SETUP);
+    anna.send(ANNA_SETUP);
+    await until(() => store.turns.filter((t) => t.who === 'seri').length === 2, 'both greetings');
+
+    expect(store.started).toEqual(
+      expect.arrayContaining([
+        { callId: 7, callSid: 'CA1', knowledgeKey: 'antibiotics', knowledgeVersion: KNOWLEDGE.version },
+        { callId: 8, callSid: 'CA2', knowledgeKey: TEST_PACK_KEY, knowledgeVersion: ACME.version },
+      ])
+    );
+    expect(store.started).toHaveLength(2);
+    expect(brains.find((b) => b.callId === 7)?.knowledge).toBe(KNOWLEDGE);
+    expect(brains.find((b) => b.callId === 8)?.knowledge).toBe(ACME);
+    expect(events('ai_relay.started')).toEqual(
+      expect.arrayContaining([
+        { callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics' },
+        { callId: 8, leadId: 4, callSid: 'CA2', pack: TEST_PACK_KEY },
+      ])
+    );
+
+    // Safety holds each call to its own pack's offer, and never the other's.
+    model.replies.push([text('You can get up to 30% off. '), text('Or up to 25% off. ')]);
+    anna.send({ type: 'prompt', voicePrompt: 'What is the offer?', last: true });
+    await until(() => replaced(8).length === 1, 'a sentence of Anna\'s call replaced');
+    model.replies.push([text('You can get up to 25% off. '), text('Or up to 30% off. ')]);
+    john.send({ type: 'prompt', voicePrompt: 'What is the offer?', last: true });
+    await until(() => replaced(7).length === 1, 'a sentence of John\'s call replaced');
+    expect(anna.received[0]).toEqual({ type: 'text', token: 'You can get up to 30% off. ', last: false });
+    expect(replaced(8)).toEqual(['Replaced (discount, "25%"): Or up to 25% off.']);
+    expect(john.received[0]).toEqual({ type: 'text', token: 'You can get up to 25% off. ', last: false });
+    expect(replaced(7)).toEqual(['Replaced (discount, "30%"): Or up to 30% off.']);
+  });
+
+  it('a call whose bucket has no pack: closed as a fault before she takes it - nothing started, kept or said', async () => {
+    store.packOf = { 7: null };
+    const c = await connected();
+    c.send(SETUP);
+    expect(await c.closed).toBe(1011);
+    expect([store.started, store.turns, c.received, brains]).toEqual([[], [], [], []]);
+    expect(events('ai_relay.no_pack')).toEqual([{ callId: 7, pack: null }]);
+    expect(events('ai_relay.started')).toEqual([]);
+  });
+
+  it('a pack the build lacks: the same, naming it', async () => {
+    store.packOf = { 7: 'weightloss' };
+    const c = await connected();
+    c.send(SETUP);
+    expect(await c.closed).toBe(1011);
+    expect([store.started, store.turns, brains]).toEqual([[], [], []]);
+    expect(events('ai_relay.no_pack')).toEqual([{ callId: 7, pack: 'weightloss' }]);
   });
 });
 
@@ -520,6 +574,7 @@ describe('Seri talks (A11)', () => {
   it('the stop words and line are the call\'s bucket\'s, not its script\'s (B50)', async () => {
     store.settings = {
       lines: { ...ANTIBIOTICS_LINES, optOutWords: ['quit it'], optOutBody: 'Weight loss: we will not call again.' },
+      knowledgeKey: 'antibiotics',
       hours: DEFAULT_CALL_HOURS,
     };
     const c = await connected();
@@ -565,7 +620,7 @@ describe('Seri talks (A11)', () => {
   });
 
   it('no lines for the call - not the robot\'s: closed as a failure, and never started', async () => {
-    store.settings = { lines: null, hours: DEFAULT_CALL_HOURS };
+    store.settings = { lines: null, knowledgeKey: 'antibiotics', hours: DEFAULT_CALL_HOURS };
     const c = await connected();
     c.send(SETUP);
     expect(await c.closed).toBe(1011);
@@ -755,10 +810,11 @@ describe('when the line drops: Twilio reconnects, and the call is picked back up
     { who: 'lead', text: 'Yes.' },
     { who: 'seri', text: 'This is Seri from eDrugstore.' },
   ];
-  const pickedUp = (over: { turns?: typeof SO_FAR; ended?: Handoff | null } = {}): ResumeResult => ({
+  const pickedUp = (over: { turns?: typeof SO_FAR; ended?: Handoff | null; knowledgeKey?: string | null } = {}): ResumeResult => ({
     ok: true,
     call: JOHN,
     startedAt: new Date(Date.now() - 30_000),
+    knowledgeKey: over.knowledgeKey === undefined ? 'antibiotics' : over.knowledgeKey,
     turns: over.turns ?? SO_FAR,
     ended: over.ended ?? null,
   });
@@ -819,6 +875,44 @@ describe('when the line drops: Twilio reconnects, and the call is picked back up
     await until(() => store.turns.length === 1, 'the greeting');
     expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeKey: 'antibiotics', knowledgeVersion: KNOWLEDGE.version }]);
     expect(kept()).toEqual([{ who: 'seri', text: 'Hi, is this John?' }]);
+  });
+
+  it('picked up with the pack she started it with, whatever its bucket names now (B40)', async () => {
+    store.resumed = pickedUp({ knowledgeKey: TEST_PACK_KEY });
+    const c = await connected();
+    c.send(RECONNECT);
+    await until(() => brains.length === 1, 'her brain');
+    expect(brains[0].knowledge).toBe(ACME);
+    expect(store.started).toEqual([]);
+  });
+
+  it('a call the code before B36 started - no pack saved on it: its bucket\'s', async () => {
+    store.resumed = pickedUp({ knowledgeKey: null });
+    store.packOf = { 7: TEST_PACK_KEY };
+    const c = await connected();
+    c.send(RECONNECT);
+    await until(() => brains.length === 1, 'her brain');
+    expect(brains[0].knowledge).toBe(ACME);
+  });
+
+  it('the pack she started with gone from the build: closed as a fault, the note of the reconnect kept', async () => {
+    store.resumed = pickedUp({ knowledgeKey: 'weightloss' });
+    const c = await connected();
+    c.send(RECONNECT);
+    expect(await c.closed).toBe(1011);
+    expect(brains).toEqual([]);
+    expect(events('ai_relay.no_pack')).toEqual([{ callId: 7, pack: 'weightloss' }]);
+    await until(() => store.turns.length === 1, 'the note');
+    expect(kept()).toEqual([{ who: 'system', text: reconnectedNote(1) }]);
+  });
+
+  it('her action already chosen: carried out with no pack needed', async () => {
+    store.resumed = pickedUp({ knowledgeKey: 'weightloss', ended: { action: 'send_link' } });
+    const c = await connected();
+    c.send(RECONNECT);
+    await until(() => gotEnd(c) && store.endedWith.length === 1, 'the end');
+    expect(store.endedWith).toEqual([{ callId: 7, handoff: { action: 'send_link' } }]);
+    expect(events('ai_relay.no_pack')).toEqual([]);
   });
 
   it('a reconnect for a call that is over, or not this call: closed, nothing kept or said', async () => {

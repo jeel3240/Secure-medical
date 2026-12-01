@@ -27,7 +27,7 @@ import { Brain, type BrainRecord } from '../src/ai/brain';
 import { Conversation } from '../src/ai/conversation';
 import { FakeClock } from '../src/ai/fake-clock';
 import type { WhoIsThere } from '../src/ai/instructions';
-import { loadKnowledge } from '../src/ai/knowledge';
+import { pack } from '../src/ai/knowledge';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { NEVER_SAY, says } from '../src/ai/evals/speak-grade';
 
@@ -47,7 +47,7 @@ async function replay(callId: number, lines: string[], apiKey: string): Promise<
   const records: BrainRecord[] = [];
   const kept: { who: string; text: string }[] = [];
   const ended: Handoff[] = [];
-  const knowledge = loadKnowledge();
+  const knowledge = pack('antibiotics');
   const brain = new Brain(
     { callId, knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259', keep: (r) => records.push(r) },
     { understand: openAiUnderstand(apiKey), speak: openAiSpeak(apiKey) }

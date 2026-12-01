@@ -9,8 +9,9 @@
  *
  *   connection  refused unless signed by Twilio for the relay's own address
  *   setup       names our `calls` row; Seri starts it once (relay-store.ts),
- *               with a brain of its own for the call (brain.ts), and her
- *               greeting - which Twilio says itself - is her first turn
+ *               with a brain of its own for the call (brain.ts) and the
+ *               knowledge pack of its bucket (B40), and her greeting - which
+ *               Twilio says itself - is her first turn
  *   reconnect   a `setup` after the line dropped - the api restarting, or the
  *               network (`applicationReconnect`): the call is picked back up
  *               from its kept turns (resume.ts), and what the lead said that
@@ -72,8 +73,11 @@ export interface RelayDeps {
    * public address, and the number she gives when asked how to call back.
    */
   twilio: { authToken: string; publicUrl: string; callerId: string };
-  /** Seri's knowledge files, checked at start-up; their version is kept on each call she takes. */
-  knowledge: Knowledge;
+  /**
+   * Every knowledge pack, by key - the registry, checked at start-up (B36). A
+   * call gets its bucket's (B40); its key and version are kept on the call.
+   */
+  packs: ReadonlyMap<string, Knowledge>;
   store: RelayStore;
   /**
    * The brain (A30, section 12): understand, decide, speak - one per call, as
@@ -265,7 +269,29 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
     listedAs = callId;
   };
 
-  const begin = (aiCall: AiCall, lines: CallLines, settings: CallSettings, earlier?: Earlier, record?: CallState | null): Conversation => {
+  /**
+   * The pack she takes the call with, by `key`: its bucket's, or, picked back
+   * up, the one she started it with. None - a bucket with no pack is never sent
+   * to her (`seriGreeting`, answer.ts), and the api refuses to start on a key the
+   * build lacks (B36), so a fault - and the session is closed, as with no lines.
+   */
+  const packFor = (callId: number, key: string | null): Knowledge | null => {
+    const knowledge = key === null ? undefined : deps.packs.get(key);
+    if (knowledge) return knowledge;
+    // `pack`, not `knowledgeKey`: a field ending in "key" is redacted (LOGGING.md, "Redaction").
+    log.error('ai_relay.no_pack', { callId, pack: key });
+    close(FAILED, 'no_pack');
+    return null;
+  };
+
+  const begin = (
+    aiCall: AiCall,
+    lines: CallLines,
+    settings: CallSettings,
+    knowledge: Knowledge,
+    earlier?: Earlier,
+    record?: CallState | null
+  ): Conversation => {
     return new Conversation(
       {
         callId: aiCall.callId,
@@ -275,14 +301,14 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
         hours: settings.hours,
         stopLine: lines.optOutBody,
         optOutWords: lines.optOutWords,
-        offerPercentage: deps.knowledge.campaign.offerPercentage,
+        offerPercentage: knowledge.campaign.offerPercentage,
         zoneKnown: leadTimeZone(aiCall.phone).known,
         earlier,
       },
       {
         model: deps.brain({
           callId: aiCall.callId,
-          knowledge: deps.knowledge,
+          knowledge,
           lead: { firstName: aiCall.firstName, phone: aiCall.phone },
           now: () => deps.now?.() ?? new Date(),
           hours: settings.hours,
@@ -335,7 +361,10 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       startedAt: resumed.startedAt,
     };
     if (dropped) return;
-    conversation = begin(aiCall, lines, settings, earlier, recordFromTurns(resumed.turns));
+    // The pack she started with; a call the code before B36 started saved none - its bucket's.
+    const knowledge = packFor(aiCall.callId, resumed.knowledgeKey ?? settings.knowledgeKey);
+    if (!knowledge) return;
+    conversation = begin(aiCall, lines, settings, knowledge, earlier, recordFromTurns(resumed.turns));
     log.info('ai_relay.resumed', { ...fields, answering: earlier.pending.length > 0 });
     conversation.start();
   };
@@ -379,20 +408,23 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
           return refuse(resumed.reason, { callId: msg.callId, callSid: msg.callSid, reconnect: true });
         }
       }
+      // Her call's bucket's pack (B40) - before she takes the call, so a fault takes nothing.
+      const knowledge = packFor(msg.callId, settings.knowledgeKey);
+      if (!knowledge) return;
       const started = await deps.store.startAiCall({
         callId: msg.callId,
         callSid: msg.callSid,
-        // The pack and its version she uses - recorded with the call (B36). Antibiotics' for every call until B40.
-        knowledgeKey: deps.knowledge.key,
-        knowledgeVersion: deps.knowledge.version,
+        // The pack and its version she uses, recorded with the call (B36).
+        knowledgeKey: knowledge.key,
+        knowledgeVersion: knowledge.version,
       });
       if (!started.ok) return refuse(started.reason, { callId: msg.callId, callSid: msg.callSid });
       const aiCall = started.call;
       call = aiCall;
       if (!msg.reconnect) await takeCall(aiCall.callId, msg.callSid);
-      log.info('ai_relay.started', { callId: aiCall.callId, leadId: aiCall.leadId, callSid: msg.callSid });
+      log.info('ai_relay.started', { callId: aiCall.callId, leadId: aiCall.leadId, callSid: msg.callSid, pack: knowledge.key });
       if (dropped) return;
-      conversation = begin(aiCall, lines, settings);
+      conversation = begin(aiCall, lines, settings, knowledge);
       keep({ who: 'seri', text: welcomeGreeting(aiCall.firstName) });
       conversation.start();
       return;

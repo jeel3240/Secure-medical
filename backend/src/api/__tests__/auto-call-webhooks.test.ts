@@ -304,11 +304,11 @@ describe('the lead picks up', () => {
 });
 
 describe('the call goes to Seri (A13)', () => {
-  /** The database's answers to Seri's two reads - her switch, the lead's first name - and nothing else. */
-  const seriRows = (switchValue: string | null, firstName: string | null = 'John') =>
+  /** The database's answers to Seri's two reads - her switch; the lead's first name and the call's bucket's pack (B40) - and nothing else. */
+  const seriRows = (switchValue: string | null, firstName: string | null = 'John', packKey: string | null = 'antibiotics') =>
     poolQuery.mockImplementation(async (sql: string) => {
       if (/key = 'ai_agent'/.test(sql)) return { rows: switchValue === null ? [] : [{ value: switchValue }], rowCount: 1 };
-      if (/first_name/.test(sql)) return { rows: [{ firstName }], rowCount: 1 };
+      if (/first_name/.test(sql)) return { rows: [{ firstName, packKey }], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     });
   const withKey = () => buildApp({ twilio: SETTINGS, autoCalls: true, openAiKey: 'sk-test' });
@@ -380,6 +380,23 @@ describe('the call goes to Seri (A13)', () => {
     const res = await fromTwilio(app, ANSWER, PICKED_UP);
     expect(res.text).toContain('<ConversationRelay url="wss://calls.example.com/api/ai/relay"');
     expect(info).toHaveBeenCalledWith('auto_call.answered', { callId: 42, callSid: 'CA900', to: 'seri' });
+  });
+
+  it('the call\'s bucket has no pack: the script\'s first question, even with her on - she knows nothing of that bucket (B40)', async () => {
+    seriRows('on', 'John', null);
+    const { app } = await withKey();
+    const res = await fromTwilio(app, ANSWER, PICKED_UP);
+    expect(res.text).toContain('<Pause length="1"/><Say voice="Google.en-US-Chirp3-HD-Kore">Hi, this is Seri calling from eDrugstore.');
+    expect(res.text).not.toContain('ConversationRelay');
+    // The pack is read for the row the address names, with the name.
+    expect(poolQuery.mock.calls.find(([sql]) => /first_name/.test(sql))?.[1]).toEqual([42]);
+    expect(info).toHaveBeenCalledWith('auto_call.answered', { callId: 42, callSid: 'CA900', to: 'script' });
+  });
+
+  it('a pack the build lacks: the script\'s too - never another pack', async () => {
+    seriRows('on', 'John', 'weightloss');
+    const { app } = await withKey();
+    expect((await fromTwilio(app, ANSWER, PICKED_UP)).text).not.toContain('ConversationRelay');
   });
 
   it('no script, and she is off: the call ends - nothing to say (never placed, B34)', async () => {

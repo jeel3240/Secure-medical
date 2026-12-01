@@ -4,14 +4,14 @@
  */
 import productsFile from './knowledge/antibiotics/products.json';
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
-import { loadKnowledge } from './knowledge';
+import { pack } from './knowledge';
 import { startState, markOpening, type Move } from './policy';
 import { answerLine, codeLines, moveBrief, needsSpeak, openingByCode, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
 import { checkSentence } from './safety';
 import { SentenceSplitter } from './sentences';
 import { TONES, spokenWords, strayBrackets } from './tone';
 
-const knowledge = loadKnowledge();
+const knowledge = pack('antibiotics');
 const { campaign } = knowledge;
 const OPENING_LINE = campaign.openingLine;
 const setup = { knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: new Date('2026-11-11T19:00:00Z'), hours: DEFAULT_CALL_HOURS };

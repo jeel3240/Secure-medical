@@ -20,9 +20,11 @@
  * and source, a product's type, Rx flag and URL, the objections'
  * examples, the closing questions and `learning` - is kept for people: checked
  * here, so the files stay whole, and read by no call. The campaign is read by
- * no call yet either: its words are still in the code that will read it from
- * here - speak and understand (B38), safety and the policy (B39) - and
- * `campaign.test.ts` holds the two the same. docs/AI-KNOWLEDGE.md.
+ * speak and understand (B38), safety and the policy (B39); `campaign.test.ts`
+ * holds antibiotics' to the words that were in that code. docs/AI-KNOWLEDGE.md.
+ *
+ * Each call of hers is handed its bucket's pack (B40): the relay gets the
+ * registry, `loadPacks()`, and takes the pack the call's bucket names (`relay.ts`).
  *
  * Every id the code names - the policy's, and the labels the understand step
  * defines (`REQUIRED_IDS`, policy.ts) - must be in every pack (B39).
@@ -442,11 +444,11 @@ function requiredIds(answers: readonly KnowledgeAnswer[], playbook: SalesPlayboo
 }
 
 /**
- * Checks the four files together: every problem in every file, not just the
- * first, so one run of the tests lists them all. `knowledge` is null when
- * there is any.
+ * Checks the four files of the pack `key` together: every problem in every
+ * file, not just the first, so one run of the tests lists them all.
+ * `knowledge` is null when there is any.
  */
-export function checkKnowledge(files: KnowledgeFiles, key = 'antibiotics'): { knowledge: Knowledge | null; problems: string[] } {
+export function checkKnowledge(files: KnowledgeFiles, key: string): { knowledge: Knowledge | null; problems: string[] } {
   const answers = checkAnswers(files.answers);
   const products = checkProducts(files.products);
   const playbook = checkPlaybook(files.playbook);
@@ -549,14 +551,6 @@ export function pack(key: string): Knowledge {
   const found = loadPacks().get(key);
   if (!found) throw new Error(`no knowledge pack "${key}" - the packs are ${packKeys().join(', ')}`);
   return found;
-}
-
-/**
- * The pack every call of Seri's uses until each gets its bucket's (B40):
- * antibiotics', the one there is.
- */
-export function loadKnowledge(): Knowledge {
-  return pack('antibiotics');
 }
 
 /**
