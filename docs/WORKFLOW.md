@@ -163,8 +163,9 @@ bucket arrivals), 029 (B11, the indexes "Received" reads), 030 (B15, each robot
 call's conversation), 031 (B17, one robot call per conversation, no longer per
 lead), 032 (B18, one active robot script per bucket, no longer one in all), 033
 (B33, the missed-call text and line per bucket), 034 (B34, each bucket's robot
-calls switch), 035 (B50, the call lines per bucket) and 036 (B53, the transfer's lines
-and the voice per bucket). The next migration is 037.
+calls switch), 035 (B50, the call lines per bucket), 036 (B53, the transfer's lines
+and the voice per bucket) and 037 (B36, each bucket's knowledge pack). The next
+migration is 038.
 
 **A rule the old code would break gets a bridge.** 030 requires a conversation on
 every automated call, which the code before it never writes; a trigger fills one in
@@ -182,6 +183,7 @@ the trigger (B13) - `SCHEMA.md`, `calls`.
 
 ## History
 
+- 2026-11-30 · 037 on `dev`: each bucket's Seri knowledge pack, and the pack on each call of hers · B36
 - 2026-11-30 · 036 on `dev`: the transfer's lines and the voice per bucket; the script's copy kept for the old code, B13 dropping it · B53
 - 2026-11-30 · 035 on `dev`: the call lines per bucket; the script's copy kept for the old code while it deploys, B13 dropping it · B50
 - 2026-11-30 · 034 on `dev`: each bucket's robot calls switch, antibiotics on · B34

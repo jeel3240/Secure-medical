@@ -6,7 +6,7 @@ were never used - are removed, so each fact is stored once.
 **Why:** Jeel, 2026-11-27: the database stays clean, each fact in one place, copied
 then removed (`BUCKETS.md`, "The database").
 
-**Depends on:** B11, B12, B14, B15, B23, B33, B50, B53 · **Size:** S · **Status:** To do · **Deploy
+**Depends on:** B11, B12, B14, B15, B23, B33, B36, B50, B53 · **Size:** S · **Status:** To do · **Deploy
 note:** **a later deploy than B11, B14, B15 and B23** - production must already run code
 that no longer reads or writes these columns before they go, and that writes each robot
 call's conversation before its bridge goes. There is no rollback after this one.
@@ -50,6 +50,12 @@ lost.
 while they deployed; nothing reads them since. It stops unless each active script's nine still
 equal its bucket's - a difference is words that would be lost. A seeded script
 (`scripts/seed.ts`, `seedBucket`) stops writing them.
+
+**And the knowledge key B36 left optional** (037): a call Seri took while 037
+deployed - by the code before it - has a version and no key. They are given
+`antibiotics`, the one pack that code knew, and then a call she took must have its
+key: `CHECK ((ai_started_at IS NULL) = (ai_knowledge_key IS NULL))`, beside
+`calls_ai_started_with_version`.
 
 Any code still writing them goes in this ticket: `grep` for each column in `src` and
 `scripts` must find nothing but migrations. Among them, found by B11: the checks that

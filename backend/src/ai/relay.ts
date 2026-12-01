@@ -381,6 +381,8 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       const started = await deps.store.startAiCall({
         callId: msg.callId,
         callSid: msg.callSid,
+        // The pack and its version she uses - recorded with the call (B36). Antibiotics' for every call until B40.
+        knowledgeKey: deps.knowledge.key,
         knowledgeVersion: deps.knowledge.version,
       });
       if (!started.ok) return refuse(started.reason, { callId: msg.callId, callSid: msg.callSid });

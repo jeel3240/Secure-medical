@@ -175,7 +175,7 @@ On `ended` and `failed` her action is also passed to `endAiCall`: recorded once,
 
 ### 5. What Seri knows
 
-Three JSON files in `backend/src/ai/knowledge/` - the approved answers and rules, the products she may name, and the sales playbook - loaded and checked when the api starts; a broken one stops it starting, whether or not she is on. What each holds, which parts a call reads, the versions and where the words came from: [AI-KNOWLEDGE.md](AI-KNOWLEDGE.md).
+A pack per bucket, three JSON files in `backend/src/ai/knowledge/<key>/` - the approved answers and rules, the products she may name, and the sales playbook - every pack loaded and checked when the api starts; a broken one stops it starting, whether or not she is on, and so does a bucket naming a pack that is not compiled in (B36). Antibiotics' is the only one, and every call uses it until each gets its bucket's (B40). What each holds, which parts a call reads, the versions and where the words came from: [AI-KNOWLEDGE.md](AI-KNOWLEDGE.md).
 
 ### 6. Limits and backups
 
@@ -245,7 +245,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 | Where | What |
 |---|---|
-| `calls.ai_started_at`, `calls.ai_knowledge_version` | When she took the call, and which version of her knowledge - written together, only on an automated call |
+| `calls.ai_started_at`, `calls.ai_knowledge_key`, `calls.ai_knowledge_version` | When she took the call, and which pack and version of her knowledge (the key since B36) - written together, only on an automated call |
 | `calls.ai_ended_with` | How her part ended: one of the five actions, or `fallback`; null when the lead hung up first. A call that fell back then gets the script's own `script_result`, so this is the only record that she failed - the robot counts it. Written by the relay when she acts - a goodbye, the link or a call back only once Twilio's verdict is in, and not at all when the voicemail message took the call - and for every fallback it decides; by the action URL too, whichever comes first |
 | `calls.script_result` | `callback_booked` beside the script's results |
 | `call_ai_turns` | One add-only row per turn: the call, who (`lead`, `seri`, `action`, `system`), the text, when, and `latency_ms` on hers; `data` only on the brain's record of a reply (`AI-BRAIN.md`, "Data") |
@@ -341,6 +341,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-11-30 · Her knowledge is a pack per bucket, checked at start-up; each call records the pack's key with its version · B36
 - 2026-11-30 · She takes a call in a bucket with no script: nothing she needs is the script's but her backup when she fails (B51). The relay reads the bucket's lines only, `ai_relay.no_lines` when there are none · B53
 - 2026-11-30 · Her stop words and line are the call's bucket's (`CallSettings.lines`, B50); the script is still her backup, and a call with none is still refused - B53 lifts that
 - 2026-11-30 · Her stop line and words are the call's own bucket's script, asked for with the call · B18

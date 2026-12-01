@@ -1,6 +1,28 @@
 # What Seri knows
 
-Everything Seri may say about eDrugstore is in three JSON files in `backend/src/ai/knowledge/`, written from the client's emails and a crawl of edrugstore.com and approved by Jeel. `backend/src/ai/knowledge.ts` imports them - so the build carries them into `dist/` - checks them once when the api starts, and hands them out typed. Listed here: what each file holds, which parts a call reads, the rules the files keep, each version, and where the words came from. How a call uses them - the approved answers said by code, the facts each reply's brief carries - is [AI-BRAIN.md](AI-BRAIN.md).
+Everything Seri may say about eDrugstore is in three JSON files in `backend/src/ai/knowledge/antibiotics/` - the antibiotics bucket's pack (below, "Packs") - written from the client's emails and a crawl of edrugstore.com and approved by Jeel. `backend/src/ai/knowledge.ts` imports them - so the build carries them into `dist/` - checks them once when the api starts, and hands them out typed. Listed here: what each file holds, which parts a call reads, the rules the files keep, each version, and where the words came from. How a call uses them - the approved answers said by code, the facts each reply's brief carries - is [AI-BRAIN.md](AI-BRAIN.md).
+
+## Packs
+
+What she knows is a **pack** per bucket (B36): a folder of the three files,
+`backend/src/ai/knowledge/<key>/`, named by its key - antibiotics' is `antibiotics`,
+the only one so far.
+
+- **Compiled in, by a registry.** `PACKS` (`knowledge.ts`) imports each pack's files,
+  so the build carries them into `dist/`; the production image holds only what is
+  imported there, so a pack is in `PACKS` or it does not exist. A pack is added -
+  its folder, and its line in `PACKS` - with its bucket's Seri (B49).
+- **Named by its bucket.** `buckets.knowledge_key` (`SCHEMA.md`); empty, the bucket
+  has no pack, and Seri never calls it (`AUTO-CALLS.md`, "When a lead is called").
+- **Checked at start-up, every one** (`loadPacks`): the first broken pack stops the
+  api, named with its every problem (decision 7, `BUCKETS.md`); a key not written as
+  one, or in the registry twice, stops it too. Then every bucket's key must be a pack
+  in the registry, or the api refuses to start naming the bucket and the pack
+  (`ai_pack_unknown`, `api/index.ts`); the database not answering then is no reason to
+  refuse - it starts, and says so (`api.packs_unchecked`).
+- **Recorded on each call.** A call she takes saves the pack's key with its version
+  (`calls.ai_knowledge_key`, `ai_knowledge_version`), and `ai_agent.started` both.
+  Every call uses antibiotics' pack until each gets its bucket's (B40).
 
 ## The files
 
@@ -11,7 +33,7 @@ Everything Seri may say about eDrugstore is in three JSON files in `backend/src/
 | `sales-playbook.json` | How she talks (`style`), the 9 objections, the closing questions, what she never does (`never`), and how a change is tested (`learning`) |
 | `data/edrugstore-site/` | The crawl the files were written from - reference only, **never read by the app** (below) |
 
-The three files share one version, saved on every call she takes (`calls.ai_knowledge_version`), so what she knew on any call can be traced.
+The three files share one version, saved on every call she takes with the pack's key (`calls.ai_knowledge_version`, `ai_knowledge_key`), so what she knew on any call can be traced.
 
 ## What a call reads
 
@@ -36,7 +58,7 @@ The other objections never reach her as an approach: three are an approved answe
 | **One placeholder** | `{callback_number}` in an answer is the number the call came from (`TWILIO_PHONE_NUMBER`), read out digit by digit as the voicemail message reads it (`spokenNumber`): (480) 470-8259 on production, the dev number (480) 530-8582 on a laptop |
 | **Two lines are not from the files** | That she is eDrugstore's virtual assistant when asked if she is a person (approved by Jeel), and her saved introduction (`OPENING_LINE`, `speak.ts`) |
 
-**The loader's checks** (`loadKnowledge`, `knowledge.ts`), every problem in every file listed by file and field - `answers.json: answers[id=price].answer is missing`:
+**The loader's checks** (`checkKnowledge`, for each pack by `loadPacks`, `knowledge.ts`), every problem in every file listed by file and field - `answers.json: answers[id=price].answer is missing`:
 
 - every field it reads present and not empty; one version shared by the three files;
 - answer ids, objection ids and product slugs each used once; an objection id in small letters, digits and underscores, as the understand step writes it;
@@ -45,7 +67,7 @@ The other objections never reach her as an approach: three are an approved answe
 - an open answer has its `fallback_answer`;
 - no placeholder but `{callback_number}` in anything she says.
 
-Any problem and the api does not start: `api.refused_start` with `reason: ai_knowledge_invalid`, one line per problem, then it exits - whether or not Seri is switched on, since a broken file is a bug in the repo. `api.started` names the version. The tests load the real files (`knowledge.test.ts`), so a broken one fails before a deploy.
+Any problem and the api does not start: `api.refused_start` with `reason: ai_knowledge_invalid` and the `pack`, one line per problem, then it exits - whether or not Seri is switched on, since a broken file is a bug in the repo. `api.started` names the version. The tests load the real files (`knowledge.test.ts`), so a broken one fails before a deploy.
 
 ## The versions
 
@@ -75,13 +97,14 @@ Crawled through a browser from the site's sitemap, blog posts left out. Two page
 
 ## How to add an entry
 
-1. Edit the file - an answer, a product, an objection, a line of style - with its `source` for an answer. Never edit it on the server.
-2. Bump `version` in all three files to `approved-YYYY-MM-DD`.
+1. Edit the file, in its pack's folder - an answer, a product, an objection, a line of style - with its `source` for an answer. Never edit it on the server.
+2. Bump `version` in the pack's three files to `approved-YYYY-MM-DD`.
 3. Run the loader's tests (`npm test`), the understand and speak test sets (`npm run ai:eval:understand`, `npm run ai:eval:speak`) and the real calls replayed (`npm run ai:replay`) - [AI-BRAIN.md](AI-BRAIN.md), "Tests". A new answer id or objection id is a new label the understand step can write.
 4. A row in "The versions" above, and a PR into `dev`.
 
 ## History
 
+- 2026-11-30 · Packs: the three files moved, unchanged, to `knowledge/antibiotics/`; a registry, `PACKS`, every pack checked at start-up and named when broken; each bucket names its pack (`buckets.knowledge_key`) and the api refuses to start on one not compiled in; each call records the pack's key (migration 037) · B36
 - 2026-11-27 · Written from `AI-AGENT.md` section 5; the counts checked against the files (10 rules, 37 answers, 30 products, 9 objections); "all of it goes into her instructions, about 3,500 words" dropped as the removed brain's · D41
 - 2026-11-23 · `approved-2026-11-23`; what a call reads, and what is kept only for people, written down - since the new brain not all of the files reached OpenAI, as the doc had said · review Q1
 - 2026-11-19 · The whole files stopped going to OpenAI on every call: her instructions built from them (`buildInstructions`, about 3,500 words, 3,300 when first built, sent with a cache key and read from OpenAI's cache 87-95% of the time) went with the one-request brain, and the answer test set and the instructions' snapshot test with them · the new brain reads only what each step needs · `AI-BRAIN.md`, History

@@ -1,11 +1,16 @@
 /**
- * What Seri knows - docs/AI-AGENT.md section 5: three JSON files in
- * `knowledge/`, imported here so the build carries them into `dist/`, checked
- * once, and handed out typed.
+ * What Seri knows - docs/AI-AGENT.md section 5, docs/AI-KNOWLEDGE.md: a pack
+ * for each bucket (B36), each three JSON files in `knowledge/<key>/`, imported
+ * here so the build carries them into `dist/` - the production image holds only
+ * what is imported, so a pack is in `PACKS` or it does not exist - checked once,
+ * and handed out typed.
  *
- * A broken file must never reach a live call. `api/index.ts` loads them at
- * start-up and refuses to start on any problem, each named by file and field;
- * the files are in the repo, so the tests (knowledge.test.ts) find it first.
+ * A broken pack must never reach a live call (decision 7, 2026-11-27).
+ * `api/index.ts` loads every pack at start-up and refuses to start on any
+ * problem, each named by pack, file and field; the files are in the repo, so the
+ * tests (knowledge.test.ts) find it first. A bucket names its pack
+ * (`buckets.knowledge_key`), and the API refuses to start when one names a pack
+ * not here.
  *
  * What a call reads (review Q1, 2026-11-23): the rules; each answer's id,
  * questions, words and offers; each product's name and spoken line; the
@@ -23,9 +28,9 @@
  *   `fallback_answer`, and that is all Seri gets of it (`spoken`).
  */
 
-import answersFile from './knowledge/answers.json';
-import productsFile from './knowledge/products.json';
-import playbookFile from './knowledge/sales-playbook.json';
+import antibioticsAnswers from './knowledge/antibiotics/answers.json';
+import antibioticsProducts from './knowledge/antibiotics/products.json';
+import antibioticsPlaybook from './knowledge/antibiotics/sales-playbook.json';
 
 export type AnswerStatus = 'approved' | 'needs_confirmation';
 
@@ -78,6 +83,8 @@ export interface SalesPlaybook {
 }
 
 export interface Knowledge {
+  /** The pack's key - `antibiotics` - its folder, and what a bucket names it by. Saved with every call Seri takes (B36). */
+  key: string;
   /** The one version all three files share - saved with every call Seri takes. */
   version: string;
   rules: string[];
@@ -280,7 +287,7 @@ function checkPlaybook(raw: unknown): { version: string; playbook: SalesPlaybook
  * first, so one run of the tests lists them all. `knowledge` is null when
  * there is any.
  */
-export function checkKnowledge(files: KnowledgeFiles): { knowledge: Knowledge | null; problems: string[] } {
+export function checkKnowledge(files: KnowledgeFiles, key = 'antibiotics'): { knowledge: Knowledge | null; problems: string[] } {
   const answers = checkAnswers(files.answers);
   const products = checkProducts(files.products);
   const playbook = checkPlaybook(files.playbook);
@@ -296,6 +303,7 @@ export function checkKnowledge(files: KnowledgeFiles): { knowledge: Knowledge | 
 
   return {
     knowledge: {
+      key,
       version: answers.version,
       rules: answers.rules,
       answers: answers.answers,
@@ -307,19 +315,84 @@ export function checkKnowledge(files: KnowledgeFiles): { knowledge: Knowledge | 
 }
 
 export class KnowledgeError extends Error {
-  constructor(readonly problems: string[]) {
-    super(`Seri's knowledge files are broken: ${problems.join('; ')}`);
+  constructor(
+    readonly problems: string[],
+    /** The pack they are in - null for a problem with the registry itself. */
+    readonly pack: string | null = null
+  ) {
+    super(`Seri's knowledge ${pack === null ? 'packs are' : `pack "${pack}" is`} broken: ${problems.join('; ')}`);
     this.name = 'KnowledgeError';
   }
 }
 
-let loaded: Knowledge | null = null;
+/** A pack in the registry: its key, and its three files as imported. */
+export interface PackFiles {
+  key: string;
+  files: KnowledgeFiles;
+}
 
-/** Seri's knowledge, checked the first time and kept. Throws `KnowledgeError` naming every problem. */
+/**
+ * Every pack compiled in, by key - the registry (B36). A bucket's
+ * `knowledge_key` names one of these; a pack is added here, with its folder, by
+ * the change that adds its bucket's Seri (B49).
+ */
+export const PACKS: readonly PackFiles[] = [
+  { key: 'antibiotics', files: { answers: antibioticsAnswers, products: antibioticsProducts, playbook: antibioticsPlaybook } },
+];
+
+/** A pack's key: small letters, digits and underscores, as a bucket's is written. */
+const PACK_KEY = /^[a-z][a-z0-9_]*$/;
+
+/**
+ * Checks every pack in `packs`, in order, and returns them by key. Throws
+ * `KnowledgeError` on the first broken one, naming it and every problem in it;
+ * and on a key used twice, or not written as a key - the registry's own mistake.
+ */
+export function checkPacks(packs: readonly PackFiles[]): ReadonlyMap<string, Knowledge> {
+  const checked = new Map<string, Knowledge>();
+  for (const { key, files } of packs) {
+    if (!PACK_KEY.test(key)) throw new KnowledgeError([`"${key}" is not a pack key: small letters, digits and underscores`]);
+    if (checked.has(key)) throw new KnowledgeError([`"${key}" is in the registry twice`]);
+    const { knowledge, problems } = checkKnowledge(files, key);
+    if (!knowledge) throw new KnowledgeError(problems, key);
+    checked.set(key, knowledge);
+  }
+  return checked;
+}
+
+let loaded: ReadonlyMap<string, Knowledge> | null = null;
+
+/** Every pack, checked the first time and kept. Throws `KnowledgeError` naming the broken pack and its every problem. */
+export function loadPacks(): ReadonlyMap<string, Knowledge> {
+  loaded ??= checkPacks(PACKS);
+  return loaded;
+}
+
+/** The keys of every pack compiled in. */
+export function packKeys(): string[] {
+  return PACKS.map((p) => p.key);
+}
+
+/** The pack `key`, checked. Throws when there is none: a key is checked against the registry at start-up. */
+export function pack(key: string): Knowledge {
+  const found = loadPacks().get(key);
+  if (!found) throw new Error(`no knowledge pack "${key}" - the packs are ${packKeys().join(', ')}`);
+  return found;
+}
+
+/**
+ * The pack every call of Seri's uses until each gets its bucket's (B40):
+ * antibiotics', the one there is.
+ */
 export function loadKnowledge(): Knowledge {
-  if (loaded) return loaded;
-  const { knowledge, problems } = checkKnowledge({ answers: answersFile, products: productsFile, playbook: playbookFile });
-  if (!knowledge) throw new KnowledgeError(problems);
-  loaded = knowledge;
-  return knowledge;
+  return pack('antibiotics');
+}
+
+/**
+ * The buckets whose pack is not compiled in - `buckets` the bucket and the key
+ * it names, `keys` the registry's. The API refuses to start with any (B36):
+ * a call in such a bucket would find no pack.
+ */
+export function unknownPacks<T extends { bucketId: number; knowledgeKey: string }>(buckets: readonly T[], keys: readonly string[]): T[] {
+  return buckets.filter((b) => !keys.includes(b.knowledgeKey));
 }

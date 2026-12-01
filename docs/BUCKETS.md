@@ -196,9 +196,10 @@ There is one Seri, handed the lead's bucket's knowledge pack on each call.
 - A lead never hears another bucket's offer or answers.
 - Each bucket has its own Seri switch; with it off, antibiotics' calls use its robot
   script, and a bucket with no script places no calls.
-- A broken pack stops the API, as a broken knowledge file does today: packs are
-  compiled in and every pack is checked by the tests before any merge, so a broken
-  one never reaches the server.
+- A broken pack stops the API, as a broken knowledge file did: packs are compiled in
+  and every pack is checked by the tests before any merge, so a broken one never
+  reaches the server - built by B36, and a bucket naming a pack not compiled in stops
+  it too (`AI-KNOWLEDGE.md`, "Packs").
 - An improvement to how she talks, listens or books call backs helps every bucket at
   once.
 
@@ -254,7 +255,7 @@ first reads it.
 |---|---|
 | `ezt_group_id`, `ezt_group_name` | The main group the partner adds leads to; unique |
 | `ezt_taken_group_id`, `ezt_taken_group_name` | The "- taken" group; unique |
-| `knowledge_key` | Seri's pack, the folder `backend/src/ai/knowledge/<key>/`. Her knowledge stays in the repo, changed by a reviewed PR |
+| `knowledge_key` | Seri's pack, the folder `backend/src/ai/knowledge/<key>/`. Her knowledge stays in the repo, changed by a reviewed PR. Built by B36 (`SCHEMA.md`, `buckets`); empty, no pack, and Seri never calls the bucket |
 | `missed_call_text`, `missed_call_speech` | Copied from `settings.message_missed_call` and the code's line - built by B33 (`SCHEMA.md`, `buckets`); the settings row deleted by B13 |
 | `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent`. `calls_on` built by B34, with `calls_since`, when it was last switched on (`SCHEMA.md`, `buckets`) |
 | `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, read by Seri and by antibiotics' robot script - one place for every bucket. Built by B50 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
@@ -310,7 +311,7 @@ by the migration that adds it.
 | `call_scripts` | One active per bucket; each call speaks its own bucket's - built by B07 and B18 | Antibiotics' only; a new bucket has none |
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
-| Seri's knowledge | Three files in `backend/src/ai/knowledge/` | A pack per bucket |
+| Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up; antibiotics' the only one, used by every call - built by B36 | Each call its bucket's pack (B40) |
 | Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch"); a bucket with no script called by Seri alone - built by B53 | Unchanged; Seri's own switch per bucket with B35 |
 | A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`AUTO-CALL-SCRIPT.md`, "The script") | Unchanged |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
@@ -463,6 +464,7 @@ on its own by B01.
 
 ## History
 
+- 2026-11-30 · Seri's knowledge is a pack per bucket, compiled in, every pack checked at start-up and each bucket's key with it (decision 7, built); each call records its pack (migration 037). Built beyond the ticket: Seri is someone to answer only for a bucket with a pack - since B53 a bucket with no script and no pack would have been called with antibiotics' pack. Built differently: "a call she took has its key" is B13's - the code before 037 starts her calls without it while 037 deploys · B36
 - 2026-11-30 · A bucket with no robot script is called when Seri is on - every line of her call outside her own words is the bucket's (migration 036: the voice, hold, place-in-line and busy lines), and the dialler, the room and the lock count Seri on as someone to answer (`no_caller`). Built differently: the ring's step and heading come from `transferContext`, so the hold, offer and after routes need no script; a transfer from Seri with no script rings as "said yes" with no step · B53
 - 2026-11-30 · A call's stop words and line, voicemail and link text are its bucket's (migration 035), read by the script and by Seri. Built differently: the script's copy is kept for the old code while 035 deploys - B13 drops it; and "Seri on stands for a script", moved into B50 from B34, is a ticket of its own, B53 - her transfer's hold and busy lines, its voice and her backup are the script's too, found while building this · B50
 - 2026-11-30 · Each bucket's robot calls switched on and off on their own (migration 034, antibiotics on), read by the dialler and again under the lead's lock; a bucket switched on later has its backlog called after every bucket's new leads. Built differently: Seri on does not yet make a bucket with no script callable - she still reads her stop line and words from it, and a call with none is hung up when answered - so B34 asks for a script in every case, and B50, which moves those lines onto the bucket, lets Seri on stand for it · B34

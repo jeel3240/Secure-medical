@@ -91,6 +91,10 @@ async function main(): Promise<void> {
     }
     check('ended with anything else: refused', await set(call, `ai_ended_with = 'maybe'`), 'calls_ai_ended_with_check');
     check('on an agent\'s own call: refused', await set(agentCall, `ai_started_at = now(), ai_knowledge_version = 'v'`), 'calls_ai_is_automated');
+    // Her pack's key (B36): only on a call she took. Required with it from B13 - the code before 037 writes none.
+    const neverHers = await makeCall(await makeLead(), 'automated');
+    check('a pack key on a call she never took: refused', await set(neverHers, `ai_knowledge_key = 'antibiotics'`), 'calls_ai_key_only_when_started');
+    check('started with the key and the version', await set(neverHers, `ai_started_at = now(), ai_knowledge_version = 'v', ai_knowledge_key = 'antibiotics'`), 'allowed');
     check('her new result, callback_booked, on a robot call', await set(call, `script_result = 'callback_booked'`), 'allowed');
     check('every earlier result still allowed', await set(call, `script_result = 'not_placed'`), 'allowed');
     check('a result that is not one: refused', await set(call, `script_result = 'maybe'`), 'calls_script_result_check');
@@ -159,9 +163,11 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE leads SET first_name = 'John' WHERE id = $1`, [lead]);
     const call = await makeCall(lead, 'automated');
     const sid = `CA-check-${lead}-automated`;
-    const start = (callId: number, callSid = sid) => startAiCall(pool, { callId, callSid, knowledgeVersion: 'approved-test' });
+    const start = (callId: number, callSid = sid) => startAiCall(pool, { callId, callSid, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     const started = (callId: number) =>
-      pool.query(`SELECT ai_started_at IS NOT NULL AS started, ai_knowledge_version AS version FROM calls WHERE id = $1`, [callId]).then((r) => r.rows[0]);
+      pool
+        .query(`SELECT ai_started_at IS NOT NULL AS started, ai_knowledge_key AS key, ai_knowledge_version AS version FROM calls WHERE id = $1`, [callId])
+        .then((r) => r.rows[0]);
     const records = (callId: number) =>
       pool
         .query(`SELECT actor_id, lead_id, detail FROM activity_log WHERE action = 'ai_agent.started' AND (detail->>'callId')::int = $1`, [callId])
@@ -172,16 +178,16 @@ async function main(): Promise<void> {
       ok: true,
       call: { callId: call, leadId: lead, firstName: 'John', phone: phoneRows[0].phone },
     });
-    check('the row marked, with the knowledge version', await started(call), { started: true, version: 'approved-test' });
-    check('recorded, by the system, with the call', await records(call), [
-      { actor_id: null, lead_id: lead, detail: { callId: call, knowledgeVersion: 'approved-test' } },
+    check('the row marked, with the pack and its version (B36)', await started(call), { started: true, key: 'antibiotics', version: 'approved-test' });
+    check('recorded, by the system, with the call, the pack and its version', await records(call), [
+      { actor_id: null, lead_id: lead, detail: { callId: call, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' } },
     ]);
     check('a second connection for the call: refused', await start(call), { ok: false, reason: 'already_started' });
     check('and recorded once', (await records(call)).length, 1);
 
     const other = await makeCall(await makeLead(), 'automated');
     check('another Twilio call naming this row: refused', await start(other, 'CA-someone-else'), { ok: false, reason: 'other_call' });
-    check('and the row left alone', await started(other), { started: false, version: null });
+    check('and the row left alone', await started(other), { started: false, key: null, version: null });
     check('nothing recorded for a refusal', (await records(other)).length, 0);
 
     const agentLead = await makeLead();
@@ -236,7 +242,7 @@ async function main(): Promise<void> {
   {
     const lead = await makeLead();
     const call = await makeCall(lead, 'automated');
-    await startAiCall(pool, { callId: call, callSid: `CA-check-${lead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: call, callSid: `CA-check-${lead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     const records = () =>
       pool
         .query(`SELECT actor_id, lead_id, detail FROM activity_log WHERE action = 'ai_agent.ended' AND (detail->>'callId')::int = $1`, [call])
@@ -257,7 +263,7 @@ async function main(): Promise<void> {
 
     const otherLead = await makeLead();
     const other = await makeCall(otherLead, 'automated');
-    await startAiCall(pool, { callId: other, callSid: `CA-check-${otherLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: other, callSid: `CA-check-${otherLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await endAiCall(pool, other, { action: 'transfer_to_agent' });
     check(
       'any other action: no reason in the record',
@@ -268,7 +274,7 @@ async function main(): Promise<void> {
     console.log('\nher part failing: the fallback (A12)');
     const failLead = await makeLead();
     const failed = await makeCall(failLead, 'automated');
-    await startAiCall(pool, { callId: failed, callSid: `CA-check-${failLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: failed, callSid: `CA-check-${failLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     check('recorded', await endAiCall(pool, failed, { action: 'fallback', why: 'model_slow' }), true);
     check('on the call as fallback - what the robot counts (A17)', (await pool.query(`SELECT ai_ended_with FROM calls WHERE id = $1`, [failed])).rows[0].ai_ended_with, 'fallback');
     check(
@@ -279,7 +285,7 @@ async function main(): Promise<void> {
 
     const silentLead = await makeLead();
     const silent = await makeCall(silentLead, 'automated');
-    await startAiCall(pool, { callId: silent, callSid: `CA-check-${silentLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: silent, callSid: `CA-check-${silentLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await endAiCall(pool, silent, { action: 'end_call', reason: 'no_response' });
     check(
       'the relay\'s own ending - silence - is end_call, with its reason',
@@ -304,7 +310,7 @@ async function main(): Promise<void> {
     check('a call she never took: not picked up - the relay takes it from her greeting', await resume(call), { ok: false, reason: 'not_started' });
     check('nothing recorded for it', (await records(call)).length, 0);
 
-    await startAiCall(pool, { callId: call, callSid: sid, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: call, callSid: sid, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     const { rows: startedRows } = await pool.query(`SELECT ai_started_at FROM calls WHERE id = $1`, [call]);
     await saveTurn(pool, { callId: call, who: 'seri', text: 'Hi, is this Ivy?' });
     await saveTurn(pool, { callId: call, who: 'lead', text: 'Yes.' });
@@ -338,7 +344,7 @@ async function main(): Promise<void> {
 
     const endedLead = await makeLead();
     const endedCall = await makeCall(endedLead, 'automated');
-    await startAiCall(pool, { callId: endedCall, callSid: `CA-check-${endedLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: endedCall, callSid: `CA-check-${endedLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await endAiCall(pool, endedCall, { action: 'transfer_to_agent' });
     const noTurn = await resume(endedCall, `CA-check-${endedLead}-automated`);
     check('her part recorded as over with no action kept: given back as a fallback', noTurn.ok ? noTurn.ended : noTurn, {
@@ -353,12 +359,12 @@ async function main(): Promise<void> {
     check('no such call: refused', await resume(999999), { ok: false, reason: 'no_such_call' });
     const overLead = await makeLead();
     const over = await makeCall(overLead, 'automated');
-    await startAiCall(pool, { callId: over, callSid: `CA-check-${overLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: over, callSid: `CA-check-${overLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await pool.query(`UPDATE calls SET ended_at = now(), outcome = 'completed' WHERE id = $1`, [over]);
     check('a call already over: refused', await resume(over, `CA-check-${overLead}-automated`), { ok: false, reason: 'over' });
     const resultLead = await makeLead();
     const withResult = await makeCall(resultLead, 'automated');
-    await startAiCall(pool, { callId: withResult, callSid: `CA-check-${resultLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: withResult, callSid: `CA-check-${resultLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await pool.query(`UPDATE calls SET script_result = 'link_sent' WHERE id = $1`, [withResult]);
     check('a call the script has a result for: refused', await resume(withResult, `CA-check-${resultLead}-automated`), { ok: false, reason: 'over' });
     check('nothing recorded for a refusal', (await records(over)).length + (await records(withResult)).length + (await records(agentCall)).length, 0);
@@ -566,7 +572,7 @@ async function main(): Promise<void> {
   console.log('\nher fallbacks pause the robot (A17)');
   {
     // Every earlier section's calls are hers no longer: only these count.
-    await pool.query(`UPDATE calls SET ai_started_at = NULL, ai_knowledge_version = NULL, ai_ended_with = NULL WHERE ai_started_at IS NOT NULL`);
+    await pool.query(`UPDATE calls SET ai_started_at = NULL, ai_knowledge_version = NULL, ai_knowledge_key = NULL, ai_ended_with = NULL WHERE ai_started_at IS NOT NULL`);
     const seriCall = async (endedWith: string | null, minutesAgo: number) => {
       const id = await makeCall(await makeLead(), 'automated');
       await pool.query(

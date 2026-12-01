@@ -84,7 +84,7 @@ export interface CallSettings {
 
 /** What the relay needs of the database - faked in its tests. */
 export interface RelayStore {
-  startAiCall(input: { callId: number; callSid: string; knowledgeVersion: string }): Promise<StartResult>;
+  startAiCall(input: { callId: number; callSid: string; knowledgeKey: string; knowledgeVersion: string }): Promise<StartResult>;
   resumeAiCall(input: { callId: number; callSid: string; attempt: number | null }): Promise<ResumeResult>;
   saveTurn(turn: Turn): Promise<void>;
   callSettings(callId: number): Promise<CallSettings>;
@@ -94,20 +94,20 @@ export interface RelayStore {
 }
 
 /**
- * Marks the call as Seri's - `ai_started_at` and the knowledge version she
- * uses - and records `ai_agent.started`, together. One UPDATE decides, so two
- * connections for one call cannot both start it.
+ * Marks the call as Seri's - `ai_started_at`, and the knowledge pack and its
+ * version she uses (B36) - and records `ai_agent.started`, together. One UPDATE
+ * decides, so two connections for one call cannot both start it.
  */
 export async function startAiCall(
   pool: Pool,
-  input: { callId: number; callSid: string; knowledgeVersion: string }
+  input: { callId: number; callSid: string; knowledgeKey: string; knowledgeVersion: string }
 ): Promise<StartResult> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
       `UPDATE calls c
-          SET ai_started_at = now(), ai_knowledge_version = $3
+          SET ai_started_at = now(), ai_knowledge_version = $3, ai_knowledge_key = $4
          FROM leads l
         WHERE c.id = $1
           AND l.id = c.lead_id
@@ -117,7 +117,7 @@ export async function startAiCall(
           AND c.ended_at IS NULL
           AND c.script_result IS NULL
         RETURNING c.id AS "callId", c.lead_id AS "leadId", l.first_name AS "firstName", l.phone`,
-      [input.callId, input.callSid, input.knowledgeVersion]
+      [input.callId, input.callSid, input.knowledgeVersion, input.knowledgeKey]
     );
     if (rows.length === 0) {
       await client.query('ROLLBACK');
@@ -128,7 +128,7 @@ export async function startAiCall(
       action: 'ai_agent.started',
       actorId: null,
       leadId: call.leadId,
-      detail: { callId: call.callId, knowledgeVersion: input.knowledgeVersion },
+      detail: { callId: call.callId, knowledgeKey: input.knowledgeKey, knowledgeVersion: input.knowledgeVersion },
     });
     await client.query('COMMIT');
     return { ok: true, call };

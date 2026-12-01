@@ -53,7 +53,8 @@ database, never here.
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
 | `api.started` | info | The api is listening: `port`, `calling` (`on`, `off` or `incomplete`), `autoCalls` (`on` or `off`), `knowledge` - the version of Seri's knowledge files | `api/index.ts` |
-| `api.refused_start` | error | The api will not start: `reason` - `weak_jwt_secret`, `no_webhook_token` or `twilio_incomplete` (with `missing`, the settings not set) in production (`api/startup-checks.ts`); or, in any environment, `ai_knowledge_invalid`, one line per problem in Seri's knowledge files with the `problem`, its file and field (`ai/knowledge.ts`) | `api/index.ts` |
+| `api.refused_start` | error | The api will not start: `reason` - `weak_jwt_secret`, `no_webhook_token` or `twilio_incomplete` (with `missing`, the settings not set) in production (`api/startup-checks.ts`); or, in any environment, `ai_knowledge_invalid`, one line per problem in a knowledge pack of Seri's with the `pack` and the `problem`, its file and field (`ai/knowledge.ts`); or `ai_pack_unknown`, a bucket naming a pack not compiled in, with the `bucketId` and the `pack` (B36) | `api/index.ts` |
+| `api.packs_unchecked` | warn | The database did not answer as the api started, so the buckets' knowledge packs were not checked against the ones compiled in; it starts all the same: `err` (B36) | `api/index.ts` |
 | `api.stopping` | info | Docker's SIGTERM, or SIGINT: `signal`, and `seriCalls` - the calls with Seri whose line is handed back to Twilio to reconnect (`AI-AGENT.md`, "When the line drops") | `api/index.ts` |
 | `calling.off` | warn | At start, Twilio set up only partly outside production: `reason: incomplete_settings`, `missing` | `api/index.ts` |
 | `auto_calls.off` | warn | At start: `AUTO_CALLS` said something other than `on` or `off` (`reason: unknown_value`, with the `value`), or `on` without calling set up (`reason: calling_off`) | `api/index.ts` |
@@ -326,6 +327,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-11-30 · `api.refused_start` with `ai_pack_unknown`, and `pack` on `ai_knowledge_invalid`; `api.packs_unchecked` · B36
 - 2026-11-30 · `auto_call.no_caller` in place of the worker's `auto_call.no_script`; `auto_call.no_lines`; `ai_relay.no_lines` in place of `ai_relay.no_script` · B53
 - 2026-11-30 · `auto_call.no_script` and `ai_relay.no_script` also when the call's lines cannot be found · B50
 - 2026-11-30 · `auto_call.calls_off`; `auto_call.no_script` only for the buckets whose calls are on; `auto_call.refused` may say `bucket_off` · B34

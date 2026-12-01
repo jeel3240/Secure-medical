@@ -23,7 +23,7 @@ import {
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
-import { conversationCallsOnSql } from './buckets';
+import { conversationCallsOnSql, conversationHasPackSql } from './buckets';
 import { conversationScriptIdSql } from './call-script';
 import { bookAiCallback } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
@@ -44,8 +44,8 @@ import { pool } from './pool';
  * - `bucket_off` - the conversation's bucket has its robot calls switched off
  *   (B34): switched off since the dialler looked;
  * - `no_caller` - the conversation's bucket has no active call script (B18) and
- *   Seri is not taking the call (`seriOn`, B53), so there is nothing to say -
- *   `no_script` until B53;
+ *   Seri is not taking the call (`seriOn`, B53) - or it has no knowledge pack
+ *   for her (B36) - so there is nothing to say; `no_script` until B53;
  * - `not_test_number` - outside production, the number is not one of ours
  *   (`AUTO_CALL_TEST_NUMBERS`).
  */
@@ -104,12 +104,20 @@ export async function startAutomatedCall(opts: {
   try {
     await client.query('BEGIN');
 
-    const { rows } = await client.query<{ phone: string; blocked: boolean; called: boolean; calls_on: boolean; scripted: boolean }>(
+    const { rows } = await client.query<{
+      phone: string;
+      blocked: boolean;
+      called: boolean;
+      calls_on: boolean;
+      scripted: boolean;
+      has_pack: boolean;
+    }>(
       `SELECT l.phone,
               EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL) AS blocked,
               ${automatedCallUsedSql('$2::int')} AS called,
               ${conversationCallsOnSql('$2::int')} AS calls_on,
-              ${conversationScriptIdSql('$2::int')} IS NOT NULL AS scripted
+              ${conversationScriptIdSql('$2::int')} IS NOT NULL AS scripted,
+              ${conversationHasPackSql('$2::int')} AS has_pack
        FROM leads l
        WHERE l.id = $1
        FOR UPDATE OF l`,
@@ -125,7 +133,7 @@ export async function startAutomatedCall(opts: {
           ? 'already_called'
           : !lead.calls_on
             ? 'bucket_off'
-            : !lead.scripted && !opts.seriOn
+            : !lead.scripted && !(opts.seriOn && lead.has_pack)
               ? 'no_caller'
               : !opts.mayRing(lead.phone)
                 ? 'not_test_number'

@@ -592,7 +592,10 @@ async function main(): Promise<void> {
     console.log('\n  with Seri on, a bucket with no script is called too (B53)');
     const seri = { seriOn: true };
     await switchCalls(pool, skin.bucketId, true);
-    check('skin care, calls on, no script: due when she is on', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
+    // No knowledge pack: she knows nothing of the bucket - not hers to call (B36).
+    check('skin care, no script and no pack: not due even with her', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [skin.bucketId]);
+    check('skin care, calls on, no script, a pack: due when she is on', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
     check('asked again just before its call: due with her, not without', [
       (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: skinLead, ...seri }))?.leadId,
       await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: skinLead }),

@@ -35,14 +35,14 @@ const JOHN: AiCall = { callId: 7, leadId: 3, firstName: 'john', phone: '+1555000
 const SETUP = { type: 'setup', sessionId: 'VX1', callSid: 'CA1', callType: 'PSTN', customParameters: { call: '7' } };
 
 class FakeStore implements RelayStore {
-  started: { callId: number; callSid: string; knowledgeVersion: string }[] = [];
+  started: { callId: number; callSid: string; knowledgeKey: string; knowledgeVersion: string }[] = [];
   turns: Turn[] = [];
   result: StartResult = { ok: true, call: JOHN };
   startDelayMs = 0;
   startFails = false;
   saveFails = false;
 
-  async startAiCall(input: { callId: number; callSid: string; knowledgeVersion: string }): Promise<StartResult> {
+  async startAiCall(input: { callId: number; callSid: string; knowledgeKey: string; knowledgeVersion: string }): Promise<StartResult> {
     this.started.push(input);
     if (this.startDelayMs) await new Promise((r) => setTimeout(r, this.startDelayMs));
     if (this.startFails) throw new Error('database down');
@@ -127,11 +127,11 @@ let clock: FakeClock;
 let logged: { level: string; event: string; fields: unknown }[];
 const sockets: WebSocket[] = [];
 
-async function start(opts: { setupTimeoutMs?: number } = {}): Promise<void> {
+async function start(opts: { setupTimeoutMs?: number; knowledge?: typeof KNOWLEDGE } = {}): Promise<void> {
   server = http.createServer((_req, res) => res.writeHead(404).end());
   relay = attachRelay(server, {
     twilio: { authToken: TOKEN, publicUrl: PUBLIC, callerId: '+14805308582' },
-    knowledge: KNOWLEDGE,
+    knowledge: opts.knowledge ?? KNOWLEDGE,
     store,
     brain: (setup) => {
       brains.push(setup);
@@ -227,10 +227,19 @@ describe('a call Seri takes', () => {
     c.send(SETUP);
     await until(() => store.turns.length === 1, 'the greeting');
 
-    expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeVersion: KNOWLEDGE.version }]);
+    expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeKey: 'antibiotics', knowledgeVersion: KNOWLEDGE.version }]);
     expect(store.settingsFor).toEqual([7]);
     expect(store.turns).toEqual([{ callId: 7, who: 'seri', text: 'Hi, is this John?' }]);
     expect(events('ai_relay.started')).toEqual([{ callId: 7, leadId: 3, callSid: 'CA1' }]);
+  });
+
+  it('the call records the pack she is given, by its key and version (B36)', async () => {
+    await stop();
+    await start({ knowledge: { ...KNOWLEDGE, key: 'weightloss', version: 'approved-test' } });
+    const c = await connected();
+    c.send(SETUP);
+    await until(() => store.started.length === 1, 'started');
+    expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeKey: 'weightloss', knowledgeVersion: 'approved-test' }]);
   });
 
   it('a lead with no usable name was greeted "Hi there!"', async () => {
@@ -796,7 +805,7 @@ describe('when the line drops: Twilio reconnects, and the call is picked back up
     const c = await connected();
     c.send(RECONNECT);
     await until(() => store.turns.length === 1, 'the greeting');
-    expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeVersion: KNOWLEDGE.version }]);
+    expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeKey: 'antibiotics', knowledgeVersion: KNOWLEDGE.version }]);
     expect(kept()).toEqual([{ who: 'seri', text: 'Hi, is this John?' }]);
   });
 

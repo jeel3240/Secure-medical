@@ -148,6 +148,7 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `held_at` | When an automated call's lead went on hold. A call is waiting while it has one, no result and no end (`AUTO-CALL-TRANSFER.md`, "The hold line") | `calls_held_is_automated` | 019 |
 | `ai_started_at` | When Seri took the call - the relay's `setup` | | 022 |
 | `ai_knowledge_version` | The version of her knowledge files on that call (`ai/knowledge.ts`) | `calls_ai_started_with_version`: written with `ai_started_at` | 022 |
+| `ai_knowledge_key` | The pack she used on that call (`AI-KNOWLEDGE.md`, "Packs") - antibiotics' on every call before 037, filled in by it. Written with the version since B36; required with `ai_started_at` from B13 - the code before 037 starts her calls without it while 037 deploys | `calls_ai_key_only_when_started`: only on a call she took | 037 |
 | `ai_ended_with` | How her part ended: one of her five actions - `transfer_to_agent`, `book_callback`, `send_link`, `opt_out`, `end_call` - or `fallback`, when she failed and the script took over. The only record of a fallback, since the call then gets the script's result. NULL while she talks, or when the lead hung up first (`AI-AGENT.md`) | check; `calls_ai_ended_after_start` | 022 |
 | `conversation_id` | The conversation an automated call was placed for - the lead's newest when it was placed, written by `startAutomatedCall` (B15). Filled in by 030 for every older one with its lead's newest conversation started at or before the call; 030 stops if one gets none. NULL on an agent's or an incoming call: a call to or from a person is about the person, not one bucket | `calls_automated_has_conversation`: not null on an automated call; with `lead_id`, references `conversations (id, lead_id)` - the lead's own (`calls_conversation_fk`) | 030 |
 
@@ -533,6 +534,7 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `voice` | The voice Twilio says every line of a call in - its questions too (B53). Antibiotics' copied from its active script | not null | 036 |
 | `hold_body`, `hold_next_body`, `hold_place_body` | A "yes" put on hold, and the lead's place in line: "You are next.", "You are number {place} in line." Antibiotics' copied from its script | not null; `buckets_hold_place_says_place`: says `{place}` | 036 |
 | `busy_body` | A "yes" nobody took, and nobody coming. Antibiotics' copied from its script | not null | 036 |
+| `knowledge_key` | Its Seri knowledge pack - a key in the registry compiled in (`PACKS`, `AI-KNOWLEDGE.md`, "Packs"), checked at the api's start. Antibiotics' `antibiotics`; empty, no pack yet, and Seri never calls the bucket | `buckets_knowledge_key_shape`: small letters, digits and underscores | 037 |
 
 ## `bucket_arrivals`
 
@@ -649,6 +651,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-11-30 · Migration 037: `buckets.knowledge_key`, antibiotics' `antibiotics`; `calls.ai_knowledge_key`, `antibiotics` on every call Seri took, only on such a call - required with it from B13 · B36
 - 2026-11-30 · Migration 036: `buckets.voice`, `hold_body`, `hold_next_body`, `hold_place_body` (saying `{place}`, as on the script) and `busy_body`, each bucket's copied from its active script; it stops if a bucket has none. The script's five kept for the old code, dropped by B13 · B53
 - 2026-11-30 · Migration 035: `buckets.opt_out_words`, `opt_out_body`, `voicemail_body` and `link_text`, each bucket's copied from its active script; it stops if a bucket has none. The script's four kept for the old code, dropped by B13 · B50
 - 2026-11-30 · Migration 034: `buckets.calls_on`, antibiotics' on and every other bucket's off, and `calls_since`, antibiotics' copied from `settings.auto_calls_since` - only in the worker's own form, null otherwise, which orders the calls the same · B34

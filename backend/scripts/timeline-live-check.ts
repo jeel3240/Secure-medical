@@ -308,7 +308,7 @@ async function main(): Promise<void> {
       const started = await startRobotCall(lead);
       const callId = started.ok ? started.callId : 0;
       await linkAutomatedCall(callId, sid);
-      await startAiCall(pool, { callId, callSid: sid, knowledgeVersion: 'v' });
+      await startAiCall(pool, { callId, callSid: sid, knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
       return { lead, callId };
     };
     // A call's detail is typed loosely (`Record<string, unknown>`): her part as the timeline builds it.
