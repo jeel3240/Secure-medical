@@ -53,7 +53,7 @@ async function replay(callId: number, lines: string[], apiKey: string): Promise<
     { understand: openAiUnderstand(apiKey), speak: openAiSpeak(apiKey) }
   );
   const conversation = new Conversation(
-    { callId, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords },
+    { callId, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords, offerPercentage: knowledge.campaign.offerPercentage },
     { model: brain, whoIsThere: async () => who, keep: (t) => kept.push(t), ended: (h) => ended.push(h), send: () => undefined, now: () => NOW, timers: new FakeClock() }
   );
   conversation.start();

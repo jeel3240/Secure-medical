@@ -95,7 +95,7 @@ beforeEach(() => {
     { understand, speak }
   );
   conversation = new Conversation(
-    { callId: 7, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords },
+    { callId: 7, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords, offerPercentage: pack.campaign.offerPercentage },
     {
       model: brain,
       whoIsThere: async () => who,

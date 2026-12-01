@@ -224,7 +224,7 @@ describe('her introduction, saved (2026-11-18)', () => {
     expect(strayBrackets(OPENING_LINE)).toEqual([]);
     const splitter = new SentenceSplitter();
     const sentences = [...splitter.push(spokenWords(OPENING_LINE)), ...splitter.flush()].map((x) => x.trim()).filter(Boolean);
-    for (const sentence of sentences) expect(checkSentence(sentence).reason).toBeFalsy();
+    for (const sentence of sentences) expect(checkSentence(sentence, campaign.offerPercentage).reason).toBeFalsy();
     expect(sentences.filter((x) => x.includes('?'))).toEqual([sentences[sentences.length - 1]]);
     expect(spokenWords(OPENING_LINE)).toMatch(/^This is Seri from eDrugstore, calling about our offer of up to 25% off your first order\./);
   });

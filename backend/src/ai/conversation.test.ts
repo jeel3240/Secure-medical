@@ -28,6 +28,10 @@ import type { WhoIsThere } from './instructions';
 import type { ModelEvent, SeriModel } from './openai';
 import type { Turn } from './relay-store';
 import { checkSentence, SPECIALIST_LINE, SPECIALIST_LINE_NOBODY } from './safety';
+import { loadKnowledge } from './knowledge';
+
+/** Antibiotics' offer: the one percentage she may say on its calls (B39). */
+const OFFER = loadKnowledge().campaign.offerPercentage;
 
 /** Thursday 2026-11-12, noon in Arizona: inside the agents' hours. */
 const NOW = new Date('2026-11-12T19:00:00Z');
@@ -99,6 +103,7 @@ beforeEach(() => {
       hours: DEFAULT_CALL_HOURS,
       stopLine: STOP,
       optOutWords: ANTIBIOTICS_LINES.optOutWords,
+      offerPercentage: OFFER,
     },
     {
       model,
@@ -179,7 +184,7 @@ describe('her reply', () => {
 
   it('a sentence the check would replace: the specialist line in its place, and the rest of that reply dropped', async () => {
     const risky = 'You should take 500 mg twice a day.';
-    const check = checkSentence(risky);
+    const check = checkSentence(risky, OFFER);
     expect(check.reason).toBe('advice');
     model.replies.push([text('Sure. '), text(`${risky} `), text('Anything else?')]);
     conversation.heard('How should I take it?');
@@ -1156,7 +1161,7 @@ describe('limits and failures (A12)', () => {
   });
 
   it('every line the relay says itself passes the sentence check', () => {
-    for (const line of [STILL_THERE_LINE, FILLER_LINE]) expect(checkSentence(line).reason).toBeNull();
+    for (const line of [STILL_THERE_LINE, FILLER_LINE]) expect(checkSentence(line, OFFER).reason).toBeNull();
   });
 });
 
@@ -1175,6 +1180,7 @@ describe('waiting for Twilio\'s verdict before ending (A18)', () => {
         hours: DEFAULT_CALL_HOURS,
         stopLine: STOP,
         optOutWords: ANTIBIOTICS_LINES.optOutWords,
+        offerPercentage: OFFER,
       },
       {
         model,
@@ -1275,7 +1281,7 @@ describe('waiting for Twilio\'s verdict before ending (A18)', () => {
 
     sent = [];
     const stopper = new Conversation(
-      { callId: 8, greeting: 'Hi there!', hours: DEFAULT_CALL_HOURS, stopLine: STOP, optOutWords: ANTIBIOTICS_LINES.optOutWords },
+      { callId: 8, greeting: 'Hi there!', hours: DEFAULT_CALL_HOURS, stopLine: STOP, optOutWords: ANTIBIOTICS_LINES.optOutWords, offerPercentage: OFFER },
       {
         model,
         whoIsThere: async () => who,
@@ -1296,7 +1302,7 @@ describe('waiting for Twilio\'s verdict before ending (A18)', () => {
 
   it('the verdict cannot be read: the call is not held', async () => {
     const failing = new Conversation(
-      { callId: 9, greeting: 'Hi there!', hours: DEFAULT_CALL_HOURS, stopLine: STOP, optOutWords: ANTIBIOTICS_LINES.optOutWords },
+      { callId: 9, greeting: 'Hi there!', hours: DEFAULT_CALL_HOURS, stopLine: STOP, optOutWords: ANTIBIOTICS_LINES.optOutWords, offerPercentage: OFFER },
       {
         model,
         whoIsThere: async () => who,
@@ -1329,6 +1335,7 @@ describe('a call picked back up after the line dropped', () => {
         hours: DEFAULT_CALL_HOURS,
         stopLine: STOP,
         optOutWords: ANTIBIOTICS_LINES.optOutWords,
+        offerPercentage: OFFER,
         earlier: {
           messages: earlier.messages ?? SO_FAR,
           pending: earlier.pending ?? [],

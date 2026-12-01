@@ -1,9 +1,11 @@
 /**
- * Seri's campaign - B37, B38. Antibiotics' pack gives exactly the words that were
- * written in her code: B37 copied them into the pack, word for word, and B38 had
- * speak and understand read them from it - every one of their prompts, 2,709,
- * built before and after and the same byte for byte. Another pack's campaign gives
- * its own words, and none of antibiotics': a lead hears only their bucket's offer.
+ * Seri's campaign - B37-B39. Antibiotics' pack gives exactly the words that were
+ * written in her code: B37 copied them into the pack, word for word; B38 had speak
+ * and understand read them from it - every one of their prompts, 2,709, built
+ * before and after and the same byte for byte - and B39 safety and the policy,
+ * their verdicts and decisions the same. Another pack's campaign gives its own
+ * words, percentage and product no, and none of antibiotics': a lead hears only
+ * their bucket's offer.
  */
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { END_REASONS, RELAY_END_REASONS, type Handoff } from './actions';
@@ -67,14 +69,14 @@ describe('antibiotics\' pack: the words her code held, exactly', () => {
     expect(prompt).toContain(', product (not antibiotics in particular - "I don\'t need antibiotics right now").\n');
   });
 
-  // Still in safety's and the policy's code until B39 reads them from the pack: held equal to it.
-  it('safety lets her say the offer\'s percentage, and no other; both offer lines pass', () => {
-    const allowed = Array.from({ length: 100 }, (_, i) => i + 1).filter((n) => checkSentence(`You can get up to ${n}% off your first order.`).reason === null);
-    expect(allowed).toEqual([campaign.offerPercentage]);
-    for (const offer of [campaign.offerLine, campaign.offerBrief]) expect(checkSentence(`It's ${offer}.`).reason).toBeNull();
+  it('safety lets her say 25%, and no other; both offer lines pass', () => {
+    const allowed = Array.from({ length: 100 }, (_, i) => i + 1).filter((n) => checkSentence(`You can get up to ${n}% off your first order.`, campaign.offerPercentage).reason === null);
+    expect(allowed).toEqual([25]);
+    for (const offer of [campaign.offerLine, campaign.offerBrief]) expect(checkSentence(`It's ${offer}.`, campaign.offerPercentage).reason).toBeNull();
   });
 
-  it('the policy answers the product objection, and no other, with the other products', () => {
+  it('the policy answers its product objection, dont_need_antibiotics, and no other, with the other products', () => {
+    expect(campaign.productObjection).toBe('dont_need_antibiotics');
     const context: PolicyContext = { who: 'free', now: NOW, hours: DEFAULT_CALL_HOURS, leadZone: 'America/Phoenix', knowledge };
     const opened = (): CallState => {
       const first = decide(startState(), [{ act: 'confirm_identity' }], context);
@@ -174,6 +176,18 @@ describe('another pack: its own campaign, and none of antibiotics\'', () => {
     // This test pack borrows antibiotics' rules and products; a real one has its own.
     const fromFiles = new Set([...knowledge.rules, ...knowledge.products.map((p) => `${p.name}: "${p.spokenLine}"`)].map((line) => `- ${line}`));
     expect(system.split('\n').filter((line) => ANTIBIOTICS.test(line) && !fromFiles.has(line))).toEqual([]);
+  });
+
+  it('safety: its percentage, never antibiotics\'', () => {
+    expect(checkSentence(`It's ${OTHER.offerLine}.`, OTHER.offerPercentage).reason).toBeNull();
+    expect(checkSentence(`It's ${campaign.offerLine}.`, OTHER.offerPercentage).reason).toBe('discount');
+  });
+
+  it('the policy: its own objection is the no to the product', () => {
+    const context: PolicyContext = { who: 'free', now: NOW, hours: DEFAULT_CALL_HOURS, leadZone: 'America/Phoenix', knowledge: other };
+    const first = decide(startState(), [{ act: 'confirm_identity' }], context);
+    const opened = markSaid(first.state, first.moves);
+    expect(decide(opened, [{ act: 'objection', id: 'dont_need_it' }], context).moves).toEqual([{ move: 'offer', kind: 'products' }]);
   });
 
   it('the understand step: its brand, and its own no to the product', () => {

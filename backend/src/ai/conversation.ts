@@ -161,6 +161,8 @@ export interface ConversationSetup {
   /** The script's stop line, and its stop words. */
   stopLine: string;
   optOutWords: readonly string[];
+  /** The call's pack's offer: the one percentage the safety check lets her say (B39). */
+  offerPercentage: number;
   /** False when the lead's area code does not tell their zone: a call back's time is then said as Arizona time (review H11). */
   zoneKnown?: boolean;
   /**
@@ -610,7 +612,7 @@ export class Conversation {
   private speak(reply: Reply, sentence: string): boolean {
     const words = spokenWords(sentence);
     if (!words) return true;
-    const check = checkSentence(words);
+    const check = checkSentence(words, this.setup.offerPercentage);
     const said = check.reason ? specialistLine(reply.who) : withTone(sentence);
     this.deps.send(textMessage(`${said} `, false));
     reply.sent.push(said);

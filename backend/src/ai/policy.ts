@@ -86,6 +86,30 @@ const WORDED_OBJECTIONS = new Set(['have_doctor']);
 /** Questions the opening itself answers. */
 const OPENING_TOPICS = new Set(['why_calling', 'who_we_are', 'offer', 'medical_web']);
 
+/** The approved answer said in an emergency, before the call ends. */
+const EMERGENCY_ANSWER = 'emergency';
+
+/** The approved answers to a question about their own health - the client's note on each: a person, or the call back queue. */
+const HEALTH_ANSWERS: ReadonlySet<string> = new Set(['medical_question', 'which_medication']);
+
+/** Objections routed by name: "I'm busy" to a call back, "I need to think about it" to the link. */
+const BUSY = 'busy';
+const THINK_ABOUT_IT = 'think_about_it';
+
+/**
+ * The ids named in code (B39): the policy's - the emergency's answer, the health
+ * answers, the objections it answers with an approved answer, words itself or
+ * routes - and the ones the understand step's label definitions name
+ * (`understandSystem`; understand.test.ts keeps the two in step). Every pack must
+ * have each, or the API refuses to start (`checkKnowledge`, knowledge.ts): an
+ * emergency with no answer to say, or a label defined that the pack does not
+ * offer. A no to the product itself is the pack's own: its campaign names it.
+ */
+export const REQUIRED_IDS: { readonly answers: readonly string[]; readonly objections: readonly string[] } = {
+  answers: [EMERGENCY_ANSWER, ...HEALTH_ANSWERS, ...Object.values(OBJECTION_ANSWERS), 'offer', 'upset', 'personal_info', 'customer_service'],
+  objections: [...Object.keys(OBJECTION_ANSWERS), ...WORDED_OBJECTIONS, BUSY, THINK_ABOUT_IT],
+};
+
 // ---------------------------------------------------------------------------
 // The record of the call
 
@@ -177,7 +201,7 @@ export type Move =
   | { move: 'answer'; id: string; text: string; again: boolean }
   /** A question no approved answer covers: our specialists can tell them - never "I don't know". */
   | { move: 'specialist'; again: boolean }
-  /** She is eDrugstore's virtual assistant. */
+  /** She is the brand's virtual assistant - the pack's campaign's. */
   | { move: 'virtual' }
   /** A playbook objection, worded from its `approach` - carried here, so changing the file changes what she is told (review Q1). */
   | { move: 'objection'; id: string; approach: string }
@@ -274,7 +298,7 @@ export function decide(previous: CallState, acts: readonly Act[], context: Polic
 
   // Whatever else was said, these come first.
   if (has('stop')) return done([{ move: 'end', handoff: { action: 'opt_out' } }]);
-  if (has('emergency')) return done([answer(s, 'emergency', context), end('end_call', 'emergency')]);
+  if (has('emergency')) return done([answer(s, EMERGENCY_ANSWER, context), end('end_call', 'emergency')]);
   if (acts.length > 0 && acts.every((a) => a.act === 'machine')) return done([]);
 
   // The wrong person - only said plainly, and only before they said it is them: after it, a line like that was misheard (call 109).
@@ -288,7 +312,7 @@ export function decide(previous: CallState, acts: readonly Act[], context: Polic
   // Asking for a person, a call back or the link straight away is answered as asked.
   // "I'm busy", "I'm driving" too: a call back, later in the call, so at the greeting the same - not the whole
   // opening to someone who has just said they have no time (review M5, 2026-11-22).
-  const asksForSomething = has('wants_person') || has('wants_callback') || has('wants_link') || objectionIds.includes('busy');
+  const asksForSomething = has('wants_person') || has('wants_callback') || has('wants_link') || objectionIds.includes(BUSY);
   if (s.stage === 'greeting' && asksForSomething) s.stage = 'talking';
   if (s.stage === 'greeting') {
     const question = acts.find((a): a is Extract<Act, { act: 'asks' }> => a.act === 'asks' && !OPENING_TOPICS.has(a.topic));
@@ -313,7 +337,7 @@ export function decide(previous: CallState, acts: readonly Act[], context: Polic
   const declines = has('declines') !== undefined;
   const wantsLink = has('wants_link') || (open === 'offer_link' && agrees);
   const wantsPerson = has('wants_person') || (open === 'offer_connect' && agrees);
-  const wantsCallback = has('wants_callback') || (open === 'offer_callback' && agrees) || objectionIds.includes('busy');
+  const wantsCallback = has('wants_callback') || (open === 'offer_callback' && agrees) || objectionIds.includes(BUSY);
   const interested = has('interested') || ((open === 'interest' || open === 'offer_products') && agrees);
   const noAct = has('not_interested') ?? (objectionIds.includes('not_interested') ? { act: 'not_interested' as const, reason: null } : undefined);
   const notNow = has('not_now') !== undefined;
@@ -338,12 +362,12 @@ export function decide(previous: CallState, acts: readonly Act[], context: Polic
   }
 
   // "I need to think about it", "I want to look myself" - the door left open with the link, even read as not now as well (call 127).
-  if (objectionIds.includes('think_about_it') && !noAct && s.offers.link.answer !== 'no') {
+  if (objectionIds.includes(THINK_ABOUT_IT) && !noAct && s.offers.link.answer !== 'no') {
     return done(offerOrFollowUp(s, 'link', context, answersFor(s, acts, context)));
   }
 
-  // A no - to the offer, to an offer she made, or the reason after "why".
-  const productNo = objectionIds.includes('dont_need_antibiotics');
+  // A no - to the offer, to an offer she made, or the reason after "why". Not the product itself: the pack's campaign names that objection (B39).
+  const productNo = objectionIds.includes(context.knowledge.campaign.productObjection);
   const isNo = noAct || notNow || productNo || (declines && (open === 'interest' || open === 'why' || offerOpen !== null));
   if (isNo) {
     const reason: NoReason | null = productNo ? 'product' : notNow ? 'timing' : (noAct?.reason ?? null);
@@ -358,7 +382,7 @@ export function decide(previous: CallState, acts: readonly Act[], context: Polic
     return done(no);
   }
   // "I need to think about it" after the link was turned down: what else they would like to know.
-  if (objectionIds.includes('think_about_it')) return done(offerOrFollowUp(s, 'link', context, answersFor(s, acts, context)));
+  if (objectionIds.includes(THINK_ABOUT_IT)) return done(offerOrFollowUp(s, 'link', context, answersFor(s, acts, context)));
 
   // "Anything else?" - "No, that's all."
   if (open === 'anything_else' && declines) {
@@ -424,7 +448,7 @@ function questionMoves(s: CallState, topic: string, context: PolicyContext): Mov
     s.wantsSpecialist = true;
     return [{ move: 'specialist', again: s.specialist > 0 }];
   }
-  if (topic === 'medical_question' || topic === 'which_medication') s.wantsSpecialist = true;
+  if (HEALTH_ANSWERS.has(topic)) s.wantsSpecialist = true;
   return [answer(s, topic, context)];
 }
 
@@ -462,8 +486,6 @@ function followUp(s: CallState, said: readonly Move[], context: PolicyContext): 
  */
 const RETURN_EVERY = 3;
 
-/** The approved answers to a question about their own health - the client's note on each: a person, or the call back queue. */
-const HEALTH_ANSWERS: ReadonlySet<string> = new Set(['medical_question', 'which_medication']);
 
 /**
  * Which offer an answer leads to, by who is there: a person only when someone
@@ -491,8 +513,8 @@ function wrapUpOffer(s: CallState, context: PolicyContext): Move {
 
 /**
  * A no. The first: why, asked alone - or, with the reason already given, the
- * one offer it leaves open (the timing: a call back; not antibiotics: the
- * other products). A second clear no, or a no to that one offer, ends the call.
+ * one offer it leaves open (the timing: a call back; not the product itself:
+ * the other products). A second clear no, or a no to that one offer, ends the call.
  */
 function noMoves(s: CallState, reason: NoReason | null, offerOpen: OfferKind | null, open: OpenQuestion | null): Move[] {
   if (s.interest !== 'yes') s.interest = 'no';

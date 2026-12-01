@@ -22,6 +22,10 @@ import {
   type Handoff,
 } from './actions';
 import { checkSentence } from './safety';
+import { loadKnowledge } from './knowledge';
+
+/** Antibiotics' offer: the one percentage she may say on its calls (B39). */
+const OFFER = loadKnowledge().campaign.offerPercentage;
 
 const NOW = new Date('2026-11-11T19:00:00Z');
 const NY = 'America/New_York';
@@ -313,7 +317,7 @@ describe('the line the relay adds after hers (A09)', () => {
     ];
     for (const handoff of handoffs) {
       const line = lastLine(handoff, ctx)!;
-      for (const sentence of line.split(/(?<=[.?!])\s+/)) expect(checkSentence(sentence).reason).toBeNull();
+      for (const sentence of line.split(/(?<=[.?!])\s+/)) expect(checkSentence(sentence, OFFER).reason).toBeNull();
     }
   });
 });

@@ -4,7 +4,7 @@
  */
 import { criticalPrecision, gradeUnderstand, loadUnderstandCases, type UnderstandCase } from './evals/understand-grade';
 import { loadKnowledge } from './knowledge';
-import { REAL_PERSON, UNCOVERED, type Act } from './policy';
+import { REAL_PERSON, REQUIRED_IDS, UNCOVERED, type Act } from './policy';
 import { actLabel, actLabels, fastPath, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError } from './understand';
 
 const knowledge = loadKnowledge();
@@ -155,5 +155,18 @@ describe('marking an answer (evals/understand-grade.ts)', () => {
       { c: c({ want: ['wants_person'] }), labels: ['wants_person'] },
     ];
     expect(criticalPrecision(results)).toEqual({ stop: { read: 2, right: 1 }, wrong_person: { read: 0, right: 0 }, wants_person: { read: 1, right: 1 } });
+  });
+});
+
+describe('the ids its labels name (B39)', () => {
+  it('each one every pack must have - REQUIRED_IDS, the loader refusing a pack without', () => {
+    const prompt = understandSystem(knowledge);
+    const labels = prompt.slice(0, prompt.indexOf('## Answer topics'));
+    const named = [...labels.matchAll(/\b(asks|objection):([a-z_]+)/g)].filter((m) => m[2] !== UNCOVERED && m[2] !== REAL_PERSON);
+    expect(named.length).toBeGreaterThan(0);
+    for (const [, kind, id] of named) expect(kind === 'asks' ? REQUIRED_IDS.answers : REQUIRED_IDS.objections).toContain(id);
+    // Named bare: "who will call them back ... (never customer_service)".
+    expect(labels).toMatch(/\bcustomer_service\b/);
+    expect(REQUIRED_IDS.answers).toContain('customer_service');
   });
 });

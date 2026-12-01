@@ -24,6 +24,9 @@
  * here - speak and understand (B38), safety and the policy (B39) - and
  * `campaign.test.ts` holds the two the same. docs/AI-KNOWLEDGE.md.
  *
+ * Every id the code names - the policy's, and the labels the understand step
+ * defines (`REQUIRED_IDS`, policy.ts) - must be in every pack (B39).
+ *
  * Two things never get past this file:
  * - **Prices.** `site_price_usd` is in products.json for reference only; a
  *   product here has no field for it.
@@ -35,6 +38,7 @@ import antibioticsAnswers from './knowledge/antibiotics/answers.json';
 import antibioticsCampaign from './knowledge/antibiotics/campaign.json';
 import antibioticsProducts from './knowledge/antibiotics/products.json';
 import antibioticsPlaybook from './knowledge/antibiotics/sales-playbook.json';
+import { REQUIRED_IDS } from './policy';
 import { strayBrackets } from './tone';
 
 export type AnswerStatus = 'approved' | 'needs_confirmation';
@@ -415,6 +419,29 @@ function campaignFits(campaign: Campaign, products: readonly KnowledgeProduct[],
 }
 
 /**
+ * Every id named in code there (`REQUIRED_IDS`, policy.ts - B39): an emergency
+ * with no answer to say, or a label the understand step defines that the pack
+ * does not offer, would reach a call. Only where the list is there - a list
+ * missing is already named.
+ */
+function requiredIds(answers: readonly KnowledgeAnswer[], playbook: SalesPlaybook): string[] {
+  const problems: string[] = [];
+  if (answers.length > 0) {
+    for (const id of REQUIRED_IDS.answers) {
+      if (!answers.some((a) => a.id === id)) problems.push(`answers.json: no answer "${id}" - named in code, so every pack needs it (REQUIRED_IDS, policy.ts)`);
+    }
+  }
+  if (playbook.objections.length > 0) {
+    for (const id of REQUIRED_IDS.objections) {
+      if (!playbook.objections.some((o) => o.id === id)) {
+        problems.push(`sales-playbook.json: no objection "${id}" - named in code, so every pack needs it (REQUIRED_IDS, policy.ts)`);
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * Checks the four files together: every problem in every file, not just the
  * first, so one run of the tests lists them all. `knowledge` is null when
  * there is any.
@@ -430,6 +457,7 @@ export function checkKnowledge(files: KnowledgeFiles, key = 'antibiotics'): { kn
     ...playbook.problems,
     ...campaign.problems,
     ...campaignFits(campaign.campaign, products.products, playbook.playbook),
+    ...requiredIds(answers.answers, playbook.playbook),
   ];
 
   const versions = [answers.version, products.version, playbook.version, campaign.version];

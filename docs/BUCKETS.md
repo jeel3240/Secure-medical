@@ -205,8 +205,8 @@ There is one Seri, handed the lead's bucket's knowledge pack on each call.
 
 What is built in for antibiotics today - the eDrugstore brand, the "up to 25% off"
 offer, some answers - moves into the antibiotics pack once, as part of this work:
-copied there word for word by B37 (`AI-KNOWLEDGE.md`, "The campaign"); speak and
-understand read it from there since B38, safety and the policy with B39. A
+copied there word for word by B37 (`AI-KNOWLEDGE.md`, "The campaign"), and read from
+there by speak and understand (B38), safety and the policy (B39). A
 new bucket's Seri is copy, edit, test, then switch on: it needs its own approved
 answers and a round of testing before her switch goes on.
 
@@ -313,7 +313,7 @@ by the migration that adds it.
 | `call_scripts` | One active per bucket; each call speaks its own bucket's - built by B07 and B18 | Antibiotics' only; a new bucket has none |
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
-| Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up; antibiotics' the only one, used by every call - built by B36. The campaign - brand, offer, introduction - in the pack, word for word (B37), and speak and understand read it from there (B38) | Safety and the policy read it too (B39); each call its bucket's pack (B40) |
+| Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up; antibiotics' the only one, used by every call - built by B36. The campaign - brand, offer, introduction - in the pack, word for word (B37), read from there by speak, understand, safety and the policy (B38, B39); every pack has the ids the code names | Each call its bucket's pack (B40) |
 | Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch"); a bucket with no script called by Seri alone - built by B53 | Unchanged; Seri's own switch per bucket with B35 |
 | A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`AUTO-CALL-SCRIPT.md`, "The script") | Unchanged |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
@@ -466,6 +466,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-01 · Safety lets her say the call's pack's percentage, and no other; the policy's no to the product itself is the pack's objection; every pack must hold the ids the code names (`REQUIRED_IDS`) or the api refuses to start - the policy's own and the labels the understand step defines. Antibiotics' verdicts and decisions the same, 3,591 compared. Built beyond the ticket: a percentage in words read to a hundred - "twelve", "one hundred", and "to thirty percent" as thirty, read until then as no number, so refused · B39
 - 2026-12-01 · Speak and understand read the campaign from the call's pack - no brand, offer or product left in their code; every prompt they build the same byte for byte, 2,709 compared; the test sets no worse. Built differently: the grep the ticket names still finds the registry in `knowledge.ts`, safety and the policy (B39) and a comment in the relay (B40) - none in speak or understand · B38
 - 2026-12-01 · The campaign in the pack: `campaign.json`, antibiotics' brand, offer and its percentage, introduction, other products, product objection and product types, each copied word for word from Seri's code and held to it by a test - read by no call until B38 and B39. Built differently: no `assistant` field - there is one Seri; the pack's opening line must say "Seri from" its brand. Built beyond the ticket: `product` and a second form of the offer, `offer_brief`, which the understand step and speak's briefs need to be built from the pack word for word · B37
 - 2026-11-30 · Seri's knowledge is a pack per bucket, compiled in, every pack checked at start-up and each bucket's key with it (decision 7, built); each call records its pack (migration 037). Built beyond the ticket: Seri is someone to answer only for a bucket with a pack - since B53 a bucket with no script and no pack would have been called with antibiotics' pack. Built differently: "a call she took has its key" is B13's - the code before 037 starts her calls without it while 037 deploys · B36

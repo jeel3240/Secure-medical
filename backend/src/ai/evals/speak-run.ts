@@ -60,7 +60,7 @@ async function main(): Promise<void> {
             if (delta && first === null) first = Date.now() - started;
             text += delta ?? '';
           }
-          const graded = gradeSpeak(c, text);
+          const graded = gradeSpeak(c, text, knowledge.campaign.offerPercentage);
           results.push({ id: c.id, pass: graded.pass, ms: first ?? Date.now() - started });
           if (!graded.pass) {
             console.log(`FAIL  ${c.id.padEnd(30)} ${text.replace(/\s+/g, ' ').slice(0, 170)}`);
