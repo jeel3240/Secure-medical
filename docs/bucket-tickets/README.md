@@ -94,7 +94,7 @@ below, is a suggested path through it.
 | | **D. Several buckets in intake - waits on the client's OK for two groups** | | | |
 | B20 | [EZ Texting: groups and moving a contact](B20-ezt-client-groups-and-moves.md) | - | S | Waits on the client |
 | B21 | [Bucket groups](B21-bucket-groups.md) | B07, B20 | M | Waits on the client |
-| B22 | [Who an arrival is](B22-decide-arrival.md) | B04, B19 | S | To do |
+| B22 | [Who an arrival is](B22-decide-arrival.md) | B04, B19 | S | Done 2026-12-01 - `decideArrival`, every row and decision a unit test |
 | B23 | [Taking a person in](B23-taking-a-person-in.md) | B08, B09, B22 | M | To do |
 | B24 | [The two-group read](B24-two-group-read.md) | B06, B14, B17, B20, B21, B23, B28, B33, B34 | M | Waits on the client - deploys with B25 |
 | B25 | [The switch-over, and `EZT_GROUP` retired](B25-switch-over.md) | B24 | S | Waits on the client - deploys with B24 |

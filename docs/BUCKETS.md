@@ -76,8 +76,27 @@ When a person arrives in a new bucket:
 
 An agent who opens a person tagged **Needs review · 2 buckets** sees both buckets on
 the lead page and calls them; the tag clears as soon as an agent picks them up.
-Nothing starts the new bucket's questions later by itself. `decideArrival` (B22) is
-where these rows, and those of the next section, live in code.
+Nothing starts the new bucket's questions later by itself.
+
+These rows, and those of the next section, are one pure function, `decideArrival`
+(`backend/src/core/arrivals.ts`) - built by B22, each row a unit test; taking a
+person in acts on it (B23), and until then a phone the app already holds is still
+skipped. In order, first that holds wins: **blocked** - on the DNC list, opted out
+in EZ Texting, or their newest conversation suppressed; **wrong number** - their
+newest Closed, still in force, a wrong number; **mid-flow** - this bucket's questions
+open and not past their expiry; **active** - held, or mid-flow when it is this bucket
+that is active (below); otherwise **started**. An open conversation past its expiry
+counts as expired: it is expired first, and the person starts. A person already
+known who is not started gets the arrival only - never a conversation row, which
+the reply flow and the screens would read as their newest.
+
+**The same bucket again** - the partner sending someone to the bucket they are
+already in: their questions open, **mid-flow**; finished, a new conversation there,
+as for any new lead; and active in this bucket itself - an agent holding them, an open
+callback or a review conversation, this bucket's being their newest - **mid-flow**
+too, not held: there are not two buckets, so neither the **Needs review · 2 buckets**
+tag nor a new "Received" is right. Decided in B22, as decision 2 speaks of a person's
+new bucket.
 
 ### A closed lead joins a new bucket
 
@@ -282,7 +301,7 @@ still skipped with no trace until B23. What each `result` means:
 | `held` | Active in another bucket - the **Needs review · 2 buckets** tag |
 | `blocked` | On do-not-call or opted out |
 | `wrong_number` | Closed as Wrong number, or the retired `wrong_number` - the phone is not that person ("A closed lead joins a new bucket") |
-| `mid_flow` | Already answering this bucket's questions |
+| `mid_flow` | Already answering this bucket's questions - or this bucket already in hand: an agent holding them, an open callback, or its review (B22) |
 
 One arrival without `moved_at` per person and bucket (a unique index): a move that
 failed is retried on the next read, never a second arrival and never a second text.
@@ -342,7 +361,7 @@ calls per bucket - Seri's for every new bucket - then Seri per bucket.
 |---|---|
 | Every constraint of each new migration, against a real Postgres | A live check, as for every migration since 012 |
 | A migration that fills in existing rows, on a copy of today's data | The upgrade check (B03) |
-| Each row of the arrival tables above | Unit tests on `decideArrival`, one per row (B22) |
+| Each row of the arrival tables above | Unit tests on `decideArrival`, one per row and per decision, and the order when several hold - built by B22 (`src/core/arrivals.test.ts`, every branch covered) |
 | Two buckets end to end: a held person, each bucket's words, calls only where on, a bucket with no script called only by Seri | `npm run e2e`, across a test bucket (B43) |
 | Every path on the test account | B45 |
 | The antibiotics bucket exactly as today, before each step goes live | The gates in the tracker, "The rules every ticket keeps" |
@@ -475,6 +494,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-01 · Who an arrival is: `decideArrival`, pure, the arrival tables' every row and decisions 2, 5 and 6 as unit tests, every branch covered - acted on by B23. Built beyond the ticket: a re-delivery to the bucket a person is already active in - an agent, a callback or a review of this bucket's - is `mid_flow`, not `held`: one bucket, so no "2 buckets" tag and no new "Received". The arrival results' list now in `core/arrivals.ts` · B22
 - 2026-12-01 · The lead page shows the person's buckets: badges under the header's phone line and a Buckets row on the timeline page, the current one first, a held one "· held"; the message box's warning names the current bucket. Built differently: only with more than one bucket, as the queue (B27) - the ticket had one badge with one bucket, which every lead page would show alike today; the rule now one for every screen (`namesBuckets`) · B30
 - 2026-12-01 · The test sets per pack: a run names its pack and runs its own cases with the shared ones; antibiotics' cases moved to `evals/antibiotics/` and the ones that name nothing of it to `evals/shared/`, each unchanged - all 230 prompts the same byte for byte, and the scores as recorded give or take two cases. Built beyond the ticket: every pack compiled in must have cases of both kinds; the shared speak cases open with the running pack's own introduction · B42
 - 2026-12-01 · Each call gets its bucket's pack: the relay is handed every pack and takes the one the call's bucket names - for her brain, the safety check and the record; picked back up, the one the call started with. Built beyond the ticket: a call in a bucket with no pack goes to the script even with her on - before, it reached her with antibiotics' pack; `loadKnowledge()` gone, so no code can take antibiotics' for a call; a test pack, never registered (`pack-fixtures.ts`), used by every test of another pack. Built differently: `answer.ts` changes only whether she takes the call - her greeting holds nothing of a campaign · B40
