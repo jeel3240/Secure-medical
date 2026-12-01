@@ -1,9 +1,10 @@
 /**
  * What Seri knows - docs/AI-AGENT.md section 5, docs/AI-KNOWLEDGE.md: a pack
- * for each bucket (B36), each three JSON files in `knowledge/<key>/`, imported
+ * for each bucket (B36), each four JSON files in `knowledge/<key>/`, imported
  * here so the build carries them into `dist/` - the production image holds only
  * what is imported, so a pack is in `PACKS` or it does not exist - checked once,
- * and handed out typed.
+ * and handed out typed. The fourth, the campaign (B37), is what makes her that
+ * bucket's: the brand, the offer, her introduction, the other products.
  *
  * A broken pack must never reach a live call (decision 7, 2026-11-27).
  * `api/index.ts` loads every pack at start-up and refuses to start on any
@@ -18,8 +19,10 @@
  * approach of an objection she words herself. The rest - an answer's topic
  * and source, a product's type, Rx flag and URL, the objections'
  * examples, the closing questions and `learning` - is kept for people: checked
- * here, so the files stay whole, and read by no call. docs/AI-AGENT.md
- * section 5.
+ * here, so the files stay whole, and read by no call. The campaign is read by
+ * no call yet either: its words are still in the code that will read it from
+ * here - speak and understand (B38), safety and the policy (B39) - and
+ * `campaign.test.ts` holds the two the same. docs/AI-KNOWLEDGE.md.
  *
  * Two things never get past this file:
  * - **Prices.** `site_price_usd` is in products.json for reference only; a
@@ -29,8 +32,10 @@
  */
 
 import antibioticsAnswers from './knowledge/antibiotics/answers.json';
+import antibioticsCampaign from './knowledge/antibiotics/campaign.json';
 import antibioticsProducts from './knowledge/antibiotics/products.json';
 import antibioticsPlaybook from './knowledge/antibiotics/sales-playbook.json';
+import { strayBrackets } from './tone';
 
 export type AnswerStatus = 'approved' | 'needs_confirmation';
 
@@ -55,12 +60,11 @@ export interface KnowledgeAnswer {
   source: string;
 }
 
-export type ProductType = 'antibiotic' | 'antiviral' | 'kit' | 'test_kit';
-
 export interface KnowledgeProduct {
   slug: string;
   name: string;
-  type: ProductType;
+  /** One of its pack's `productTypes` - `antibiotic`, `test_kit`. */
+  type: string;
   rxRequired: boolean;
   spokenLine: string;
   url: string;
@@ -82,15 +86,42 @@ export interface SalesPlaybook {
   learning: string;
 }
 
+/**
+ * What makes Seri a bucket's (B37) - `campaign.json`. Antibiotics' values are the
+ * words that were in her code, exactly; each reaches a call once the step that
+ * used them reads it from here (B38, B39).
+ */
+export interface Campaign {
+  /** The brand she calls for: "eDrugstore" - her persona, the virtual-assistant line, the understand step's prompt. */
+  brand: string;
+  /** What the offer is for, as a lead names it: "antibiotics" - the understand step's no to the product itself. */
+  product: string;
+  /** The offer as she says it, word for word: "up to 25% off your first order". */
+  offerLine: string;
+  /** The same offer as her briefs speak of it: "up to 25% off their first order". */
+  offerBrief: string;
+  /** The offer's percentage: 25 - the only one the safety check lets her say. */
+  offerPercentage: number;
+  /** Her introduction, said by code as written, tones and all, once the greeting is answered. */
+  openingLine: string;
+  /** The other products, offered after a no to the product itself: "at-home STI test kits and other treatments". */
+  productsLine: string;
+  /** The playbook objection that is a no to the product, not the offer: `dont_need_antibiotics`. */
+  productObjection: string;
+  /** The types a product of the pack may be - every one some product's. */
+  productTypes: string[];
+}
+
 export interface Knowledge {
   /** The pack's key - `antibiotics` - its folder, and what a bucket names it by. Saved with every call Seri takes (B36). */
   key: string;
-  /** The one version all three files share - saved with every call Seri takes. */
+  /** The one version all four files share - saved with every call Seri takes. */
   version: string;
   rules: string[];
   answers: KnowledgeAnswer[];
   products: KnowledgeProduct[];
   playbook: SalesPlaybook;
+  campaign: Campaign;
 }
 
 /** The files as read - anything at all, until checked. */
@@ -98,13 +129,13 @@ export interface KnowledgeFiles {
   answers: unknown;
   products: unknown;
   playbook: unknown;
+  campaign: unknown;
 }
 
 const STATUSES: readonly AnswerStatus[] = ['approved', 'needs_confirmation'];
 const OFFERS: readonly AnswerOffer[] = ['connect', 'callback', 'link'];
 /** An id: small letters, digits and underscores - how the understand step writes it. */
 const ID = /^[a-z][a-z0-9_]*$/;
-const PRODUCT_TYPES: readonly ProductType[] = ['antibiotic', 'antiviral', 'kit', 'test_kit'];
 
 /** The only placeholder a spoken line may hold: the number the call came from, filled in by A04. */
 const ALLOWED_PLACEHOLDERS = new Set(['{callback_number}']);
@@ -130,6 +161,20 @@ class FileCheck {
       return '';
     }
     if (v.trim() === '') this.problem(path, 'is empty');
+    return v;
+  }
+
+  /** A campaign line: nothing is filled into it - said as written, or carried into a brief - so no placeholder at all. */
+  plain(o: Obj, key: string): string {
+    const v = this.text(o, key, '');
+    for (const found of v.match(/\{[^}]*\}/g) ?? []) this.problem(key, `holds ${found}, which nothing fills in`);
+    return v;
+  }
+
+  /** An id, as the understand step and the policy write one. */
+  id(o: Obj, key: string): string {
+    const v = this.text(o, key, '');
+    if (v && !ID.test(v)) this.problem(key, 'must be small letters, digits and underscores');
     return v;
   }
 
@@ -249,7 +294,8 @@ function checkProducts(raw: unknown): { version: string; products: KnowledgeProd
     return {
       slug,
       name: c.text(p, 'name', where),
-      type: c.oneOf(p, 'type', where, PRODUCT_TYPES),
+      // One of the campaign's types - checked with the campaign (`campaignFits`).
+      type: c.text(p, 'type', where),
       rxRequired: c.oneOf(p, 'rx_required', where, ['yes', 'no']) === 'yes',
       spokenLine: c.spoken(p, 'spoken_line', where),
       url,
@@ -282,8 +328,94 @@ function checkPlaybook(raw: unknown): { version: string; playbook: SalesPlaybook
   return { version, playbook, problems: c.problems };
 }
 
+function checkCampaign(raw: unknown): { version: string; campaign: Campaign; problems: string[] } {
+  const c = new FileCheck('campaign.json');
+  const empty: Campaign = {
+    brand: '',
+    product: '',
+    offerLine: '',
+    offerBrief: '',
+    offerPercentage: 0,
+    openingLine: '',
+    productsLine: '',
+    productObjection: '',
+    productTypes: [],
+  };
+  if (!isObj(raw)) return { version: '', campaign: empty, problems: ['campaign.json: is not an object'] };
+  const version = c.text(raw, 'version', '');
+  const brand = c.plain(raw, 'brand');
+
+  const percentage = raw.offer_percentage;
+  const whole = typeof percentage === 'number' && Number.isInteger(percentage) && percentage >= 1 && percentage <= 100;
+  if (!whole) c.problem('offer_percentage', 'must be a whole number from 1 to 100');
+  // The percentage with "up to" before it: the one way the safety check lets her say an offer.
+  const offer = (key: string): string => {
+    const v = c.plain(raw, key);
+    if (v.trim() && whole && !v.includes(`up to ${percentage}%`)) c.problem(key, `must say "up to ${percentage}%" - the offer's percentage, with "up to" before it`);
+    return v;
+  };
+  const offerLine = offer('offer_line');
+  const offerBrief = offer('offer_brief');
+
+  const openingLine = c.plain(raw, 'opening_line');
+  for (const bracket of strayBrackets(openingLine)) c.problem('opening_line', `holds ${bracket}, which is not one of her tones`);
+  // Said by code when nothing else in the reply needs her words, worded by speak when something does: the same introduction either way.
+  if (openingLine.trim() && brand.trim() && !openingLine.includes(`Seri from ${brand}`)) {
+    c.problem('opening_line', `must say "Seri from ${brand}" - who speak is told to say she is`);
+  }
+  if (openingLine.trim() && offerLine.trim() && !openingLine.includes(offerLine)) c.problem('opening_line', `must say the offer as offer_line has it: "${offerLine}"`);
+
+  const types = c.texts(raw, 'product_types', '');
+  const seen = new Set<string>();
+  types.forEach((type, i) => {
+    if (type && !ID.test(type)) c.problem(`product_types[${i}]`, 'must be small letters, digits and underscores');
+    c.unique(seen, type, `product_types[${i}]`);
+  });
+
+  return {
+    version,
+    campaign: {
+      brand,
+      product: c.plain(raw, 'product'),
+      offerLine,
+      offerBrief,
+      offerPercentage: whole ? percentage : 0,
+      openingLine,
+      productsLine: c.plain(raw, 'products_line'),
+      productObjection: c.id(raw, 'product_objection'),
+      productTypes: types,
+    },
+    problems: c.problems,
+  };
+}
+
 /**
- * Checks the three files together: every problem in every file, not just the
+ * The campaign against the pack's other files: each product's type one of its
+ * types, and each type some product's; its product objection one of the
+ * playbook's. Only what both files have - a field missing is already named.
+ */
+function campaignFits(campaign: Campaign, products: readonly KnowledgeProduct[], playbook: SalesPlaybook): string[] {
+  const problems: string[] = [];
+  const types = campaign.productTypes;
+  if (types.length > 0) {
+    for (const p of products) {
+      if (p.type && !types.includes(p.type)) {
+        problems.push(`products.json: products[slug=${p.slug}].type must be one of campaign.json's product_types: ${types.join(', ')}`);
+      }
+    }
+    if (products.length > 0) {
+      for (const type of types) if (!products.some((p) => p.type === type)) problems.push(`campaign.json: product_types "${type}" is no product's type`);
+    }
+  }
+  const objection = campaign.productObjection;
+  if (objection && playbook.objections.length > 0 && !playbook.objections.some((o) => o.id === objection)) {
+    problems.push(`campaign.json: product_objection "${objection}" is not an objection in sales-playbook.json`);
+  }
+  return problems;
+}
+
+/**
+ * Checks the four files together: every problem in every file, not just the
  * first, so one run of the tests lists them all. `knowledge` is null when
  * there is any.
  */
@@ -291,12 +423,19 @@ export function checkKnowledge(files: KnowledgeFiles, key = 'antibiotics'): { kn
   const answers = checkAnswers(files.answers);
   const products = checkProducts(files.products);
   const playbook = checkPlaybook(files.playbook);
-  const problems = [...answers.problems, ...products.problems, ...playbook.problems];
+  const campaign = checkCampaign(files.campaign);
+  const problems = [
+    ...answers.problems,
+    ...products.problems,
+    ...playbook.problems,
+    ...campaign.problems,
+    ...campaignFits(campaign.campaign, products.products, playbook.playbook),
+  ];
 
-  const versions = [answers.version, products.version, playbook.version];
+  const versions = [answers.version, products.version, playbook.version, campaign.version];
   if (versions.every(Boolean) && new Set(versions).size > 1) {
     problems.push(
-      `the three files must share one version: answers.json ${answers.version}, products.json ${products.version}, sales-playbook.json ${playbook.version}`
+      `the four files must share one version: answers.json ${answers.version}, products.json ${products.version}, sales-playbook.json ${playbook.version}, campaign.json ${campaign.version}`
     );
   }
   if (problems.length > 0) return { knowledge: null, problems };
@@ -309,6 +448,7 @@ export function checkKnowledge(files: KnowledgeFiles, key = 'antibiotics'): { kn
       answers: answers.answers,
       products: products.products,
       playbook: playbook.playbook,
+      campaign: campaign.campaign,
     },
     problems: [],
   };
@@ -325,7 +465,7 @@ export class KnowledgeError extends Error {
   }
 }
 
-/** A pack in the registry: its key, and its three files as imported. */
+/** A pack in the registry: its key, and its four files as imported. */
 export interface PackFiles {
   key: string;
   files: KnowledgeFiles;
@@ -337,7 +477,10 @@ export interface PackFiles {
  * the change that adds its bucket's Seri (B49).
  */
 export const PACKS: readonly PackFiles[] = [
-  { key: 'antibiotics', files: { answers: antibioticsAnswers, products: antibioticsProducts, playbook: antibioticsPlaybook } },
+  {
+    key: 'antibiotics',
+    files: { answers: antibioticsAnswers, products: antibioticsProducts, playbook: antibioticsPlaybook, campaign: antibioticsCampaign },
+  },
 ];
 
 /** A pack's key: small letters, digits and underscores, as a bucket's is written. */

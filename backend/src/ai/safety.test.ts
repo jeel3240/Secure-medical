@@ -124,10 +124,12 @@ describe('every line in the knowledge files passes unchanged', () => {
     ...knowledge.products.map((p): [string, string] => [`product ${p.slug}`, p.spokenLine]),
     ...knowledge.playbook.objections.map((o, i): [string, string] => [`objection ${i}`, o.example]),
     ...knowledge.playbook.closing.map((c): [string, string] => [`closing: ${c.situation}`, c.ask]),
+    // The campaign's introduction, her words without the tones (B37).
+    ['campaign opening_line', spokenWords(knowledge.campaign.openingLine)],
   ];
 
   it('as many as the files hold', () => {
-    expect(lines).toHaveLength(37 + 37 + 30 + 9 + 3);
+    expect(lines).toHaveLength(37 + 37 + 30 + 9 + 3 + 1);
   });
 
   it.each(lines)('%s', (_, line) => {

@@ -1,10 +1,10 @@
 # What Seri knows
 
-Everything Seri may say about eDrugstore is in three JSON files in `backend/src/ai/knowledge/antibiotics/` - the antibiotics bucket's pack (below, "Packs") - written from the client's emails and a crawl of edrugstore.com and approved by Jeel. `backend/src/ai/knowledge.ts` imports them - so the build carries them into `dist/` - checks them once when the api starts, and hands them out typed. Listed here: what each file holds, which parts a call reads, the rules the files keep, each version, and where the words came from. How a call uses them - the approved answers said by code, the facts each reply's brief carries - is [AI-BRAIN.md](AI-BRAIN.md).
+Everything Seri may say about eDrugstore is in four JSON files in `backend/src/ai/knowledge/antibiotics/` - the antibiotics bucket's pack (below, "Packs") - written from the client's emails and a crawl of edrugstore.com and approved by Jeel. `backend/src/ai/knowledge.ts` imports them - so the build carries them into `dist/` - checks them once when the api starts, and hands them out typed. Listed here: what each file holds, which parts a call reads, the rules the files keep, each version, and where the words came from. How a call uses them - the approved answers said by code, the facts each reply's brief carries - is [AI-BRAIN.md](AI-BRAIN.md).
 
 ## Packs
 
-What she knows is a **pack** per bucket (B36): a folder of the three files,
+What she knows is a **pack** per bucket (B36): a folder of the four files,
 `backend/src/ai/knowledge/<key>/`, named by its key - antibiotics' is `antibiotics`,
 the only one so far.
 
@@ -31,21 +31,49 @@ the only one so far.
 | `answers.json` | 10 rules, and 37 spoken answers - 36 approved, 1 open (`medical_web`) - each with the questions it answers, its words, who approved it and when (`source`), and the offers it leads to |
 | `products.json` | The 30 products she may name - 7 antibiotics, 4 STI antivirals, the Emergency Medical Kit and 18 test kits - each with a line to say about it; `site_price_usd` for reference only |
 | `sales-playbook.json` | How she talks (`style`), the 9 objections, the closing questions, what she never does (`never`), and how a change is tested (`learning`) |
+| `campaign.json` | What makes her the bucket's (B37): the brand, what the offer is for, the offer - as she says it and as her briefs speak of it - and its percentage, her introduction, the other products, the objection that is a no to the product itself, and the types a product may be (below, "The campaign") |
 | `data/edrugstore-site/` | The crawl the files were written from - reference only, **never read by the app** (below) |
 
-The three files share one version, saved on every call she takes with the pack's key (`calls.ai_knowledge_version`, `ai_knowledge_key`), so what she knew on any call can be traced.
+The four files share one version, saved on every call she takes with the pack's key (`calls.ai_knowledge_version`, `ai_knowledge_key`), so what she knew on any call can be traced.
 
 ## What a call reads
 
-Not all of a file reaches a call. The rest is kept for people - the record of what the client approved. The loader checks it too - all but each answer's `note` and each product's `site_price_usd`, which it never reads - so a broken file stops the api either way.
+Not all of a file reaches a call. The rest is kept for people - the record of what the client approved. The loader checks it too - all but each answer's `note`, each product's `site_price_usd` and the `note` atop `products.json` and `campaign.json`, which it never reads - so a broken file stops the api either way.
 
 | File | Read by a call | Kept for people |
 |---|---|---|
 | `answers.json` | `rules` (speak's persona); each answer's `id` and first three `questions` (the understand step), its words - `answer`, or `fallback_answer` while its `status` is `needs_confirmation` (said by code) - and its `offers` (the policy) | each answer's `topic`, `source` and `note` |
 | `products.json` | each product's `name` and `spoken_line` (speak's persona) | `slug`, `type`, `rx_required`, `url`, `site_price_usd` |
 | `sales-playbook.json` | `style` and `never` (speak's persona); each objection's `id` and `lead_says` (the understand step); the `approach` of `have_doctor`, the one objection she words herself (the policy carries it on its move) | the other objections' `approach`, every objection's `example`, `closing`, `learning` |
+| `campaign.json` | nothing yet: its words are still in the code that will read them from here - speak and understand from B38, safety and the policy from B39 | `note`; `product_types`, which the loader checks each product's `type` against |
 
 The other objections never reach her as an approach: three are an approved answer, said word for word (`scam` as `scam`, `too_expensive` as `cheaper_pharmacy`, `never_signed_up` as `how_got_number` - `OBJECTION_ANSWERS`, `policy.ts`), and the rest are a route in code - a no, busy, the link, the other products, the wrong person. Their `approach` says so, for a person reading the file.
+
+## The campaign
+
+What made her antibiotics' was written into her code, not the files: the brand, the
+offer, her introduction. B37 copied each value into `campaign.json`, word for word, so
+the code can read it from the pack (B38, B39) and a new bucket's pack can say its own.
+Until then the words are in both places, and `campaign.test.ts` holds them the same:
+each value, put back in the sentence it came from, gives exactly what the code builds -
+so moving them is proved to change nothing.
+
+| Field | Antibiotics' | Where the words are in the code, until read from here |
+|---|---|---|
+| `brand` | eDrugstore | Speak's persona, twice ("You are Seri, eDrugstore's virtual assistant ... one of eDrugstore's partner sites") and the virtual-assistant brief; the understand step's first line |
+| `product` | antibiotics | The understand step's no to the product itself: "not antibiotics in particular" |
+| `offer_line` | up to 25% off your first order | Speak's persona: "say ... exactly so"; and inside `opening_line` |
+| `offer_brief` | up to 25% off their first order | Speak's briefs - the opening, and "They have already heard the offer": they speak of the lead, so a second form of the same offer |
+| `offer_percentage` | 25 | The safety check: the only percentage it lets her say (`wrongPercentage`, `safety.ts`) |
+| `opening_line` | [friendly, upbeat] This is Seri from eDrugstore, calling about our offer of up to 25% off your first order. [curious] Would you like to hear more about it? | `OPENING_LINE` (`speak.ts`), said by code once the greeting is answered |
+| `products_line` | at-home STI test kits and other treatments | Speak's brief for the other-products offer |
+| `product_objection` | `dont_need_antibiotics` | The policy: the objection that is a no to the product, not the offer, answered with the other products |
+| `product_types` | `antibiotic`, `antiviral`, `kit`, `test_kit` | The loader's own list (`knowledge.ts`) - read from here since B37 |
+
+Her name is not a field: there is one Seri (`BUCKETS.md`, "Seri with several
+buckets"), and her persona and the understand step name her. How she introduces
+herself is the pack's - its `opening_line` - and it must say "Seri from" the brand,
+the words speak is told to use when it words her introduction itself.
 
 ## The rules the files keep
 
@@ -54,20 +82,21 @@ The other objections never reach her as an approach: three are an approved answe
 | **No prices, ever** | `site_price_usd` is stored for reference; the typed product (`KnowledgeProduct`) has no field for it, so it never reaches a call. Every sentence is checked for a price before it is said as well (`AI-AGENT.md`, section 6) |
 | **An answer not yet confirmed is said only as its fallback** | `status` is `approved` (by the client or Jeel) or `needs_confirmation`; one that needs confirmation carries a `fallback_answer`, and that is all a call gets of it (`spoken`). Only `medical_web` is open: she says "We're calling on behalf of eDrugstore." |
 | **An answer's words are facts, its offers beside them** | What an answer leads to - `connect` (a person), `callback`, `link` - is its `offers` list, never in its words: said word for word, an answer's own "I can connect you now" was said with nobody free, and offered again what the lead had turned down. Which offer is made, and in what words, is the policy's, by who can take the call and what was already offered ([AI-BRAIN.md](AI-BRAIN.md), "Rules"). Five answers carry offers - `price` (connect, link); `which_medication`, `medical_question` and `upset` (connect, callback); `personal_info` (link) - and the ending each once had is kept in its `note`. `products_overview`, `talk_to_doctor` and `customer_service` only mention a representative, and have none |
-| **Objections are named by id** | `not_interested`, `too_expensive`, `scam`, `busy`, `think_about_it`, `have_doctor`, `dont_need_antibiotics`, `never_signed_up`, `wrong_person` - how the understand step labels them (`objection:<id>`). `not_interested` and `wrong_person` are written as the plain acts instead, so each has one label |
+| **Objections are named by id** | `not_interested`, `too_expensive`, `scam`, `busy`, `think_about_it`, `have_doctor`, `dont_need_antibiotics`, `never_signed_up`, `wrong_person` - how the understand step labels them (`objection:<id>`). `not_interested` and `wrong_person` are written as the plain acts instead, so each has one label. `dont_need_antibiotics` is the campaign's `product_objection` |
 | **One placeholder** | `{callback_number}` in an answer is the number the call came from (`TWILIO_PHONE_NUMBER`), read out digit by digit as the voicemail message reads it (`spokenNumber`): (480) 470-8259 on production, the dev number (480) 530-8582 on a laptop |
-| **Two lines are not from the files** | That she is eDrugstore's virtual assistant when asked if she is a person (approved by Jeel), and her saved introduction (`OPENING_LINE`, `speak.ts`) |
+| **Two lines are not from the files** | That she is eDrugstore's virtual assistant when asked if she is a person (approved by Jeel), and her saved introduction (`OPENING_LINE`, `speak.ts`) - copied into the campaign by B37 (`brand`, `opening_line`), still said from the code until B38 |
 
 **The loader's checks** (`checkKnowledge`, for each pack by `loadPacks`, `knowledge.ts`), every problem in every file listed by file and field - `answers.json: answers[id=price].answer is missing`:
 
-- every field it reads present and not empty; one version shared by the three files;
+- every field it reads present and not empty; one version shared by the four files;
 - answer ids, objection ids and product slugs each used once; an objection id in small letters, digits and underscores, as the understand step writes it;
-- `status`, a product's `type` and `rx_required` from their lists; an offer known, and not listed twice;
+- `status` and `rx_required` from their lists, a product's `type` from the campaign's `product_types` - and each of those some product's; an offer known, and not listed twice;
 - product URLs `https://`;
 - an open answer has its `fallback_answer`;
-- no placeholder but `{callback_number}` in anything she says.
+- no placeholder but `{callback_number}` in anything she says, and none at all in the campaign - the opening is said as written, the rest go into her briefs;
+- the campaign (B37): `offer_percentage` a whole number from 1 to 100, and both offer lines saying "up to" it, as the safety check lets her say an offer; the opening line her tones only (`TONES`, `tone.ts`), saying "Seri from" the brand and the offer as `offer_line` has it; `product_objection` an objection in the playbook.
 
-Any problem and the api does not start: `api.refused_start` with `reason: ai_knowledge_invalid` and the `pack`, one line per problem, then it exits - whether or not Seri is switched on, since a broken file is a bug in the repo. `api.started` names the version. The tests load the real files (`knowledge.test.ts`), so a broken one fails before a deploy.
+Any problem and the api does not start: `api.refused_start` with `reason: ai_knowledge_invalid` and the `pack`, one line per problem, then it exits - whether or not Seri is switched on, since a broken file is a bug in the repo. `api.started` names the version. The tests load the real files (`knowledge.test.ts`), so a broken one fails before a deploy; `campaign.test.ts` holds the campaign to the words still in the code (above, "The campaign").
 
 ## The versions
 
@@ -98,12 +127,13 @@ Crawled through a browser from the site's sitemap, blog posts left out. Two page
 ## How to add an entry
 
 1. Edit the file, in its pack's folder - an answer, a product, an objection, a line of style - with its `source` for an answer. Never edit it on the server.
-2. Bump `version` in the pack's three files to `approved-YYYY-MM-DD`.
+2. Bump `version` in the pack's four files to `approved-YYYY-MM-DD`.
 3. Run the loader's tests (`npm test`), the understand and speak test sets (`npm run ai:eval:understand`, `npm run ai:eval:speak`) and the real calls replayed (`npm run ai:replay`) - [AI-BRAIN.md](AI-BRAIN.md), "Tests". A new answer id or objection id is a new label the understand step can write.
 4. A row in "The versions" above, and a PR into `dev`.
 
 ## History
 
+- 2026-12-01 · The campaign: a fourth file, `campaign.json` - antibiotics' brand, product, offer in its two forms and percentage, introduction, other products, product objection and product types, each copied word for word from the code and held to it by `campaign.test.ts`; checked with the pack; a product's type checked against the pack's own types, no longer a list in code. Read by no call until B38 and B39; the version unchanged, as nothing she is given changed · B37
 - 2026-11-30 · Packs: the three files moved, unchanged, to `knowledge/antibiotics/`; a registry, `PACKS`, every pack checked at start-up and named when broken; each bucket names its pack (`buckets.knowledge_key`) and the api refuses to start on one not compiled in; each call records the pack's key (migration 037) · B36
 - 2026-11-27 · Written from `AI-AGENT.md` section 5; the counts checked against the files (10 rules, 37 answers, 30 products, 9 objections); "all of it goes into her instructions, about 3,500 words" dropped as the removed brain's · D41
 - 2026-11-23 · `approved-2026-11-23`; what a call reads, and what is kept only for people, written down - since the new brain not all of the files reached OpenAI, as the doc had said · review Q1

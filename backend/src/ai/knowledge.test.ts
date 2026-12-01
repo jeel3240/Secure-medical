@@ -5,14 +5,15 @@
  * check.
  */
 import answersFile from './knowledge/antibiotics/answers.json';
+import campaignFile from './knowledge/antibiotics/campaign.json';
 import productsFile from './knowledge/antibiotics/products.json';
 import playbookFile from './knowledge/antibiotics/sales-playbook.json';
 import { checkKnowledge, checkPacks, KnowledgeError, loadKnowledge, loadPacks, pack, packKeys, PACKS, unknownPacks, type KnowledgeFiles } from './knowledge';
 
 /** Fresh copies of the real files, to break one thing in. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const copies = (): { answers: any; products: any; playbook: any } =>
-  JSON.parse(JSON.stringify({ answers: answersFile, products: productsFile, playbook: playbookFile }));
+const copies = (): { answers: any; products: any; playbook: any; campaign: any } =>
+  JSON.parse(JSON.stringify({ answers: answersFile, products: productsFile, playbook: playbookFile, campaign: campaignFile }));
 
 const problemsOf = (files: KnowledgeFiles) => {
   const result = checkKnowledge(files);
@@ -93,7 +94,7 @@ describe('a broken file is refused, by file and field', () => {
     const files = copies();
     files.products.version = 'approved-2026-11-14';
     expect(problemsOf(files)).toEqual([
-      'the three files must share one version: answers.json approved-2026-11-23, products.json approved-2026-11-14, sales-playbook.json approved-2026-11-23',
+      'the four files must share one version: answers.json approved-2026-11-23, products.json approved-2026-11-14, sales-playbook.json approved-2026-11-23, campaign.json approved-2026-11-23',
     ]);
   });
 
@@ -163,8 +164,9 @@ describe('a broken file is refused, by file and field', () => {
     expect(problemsOf(files)).toEqual([
       'answers.json: answers[id=offer].status must be one of approved, needs_confirmation',
       'products.json: products[slug=amoxicillin-clavulanate-potass].url must start with https://',
-      'products.json: products[slug=amoxicillin-clavulanate-potass].type must be one of antibiotic, antiviral, kit, test_kit',
       'products.json: products[slug=amoxicillin-clavulanate-potass].rx_required must be one of yes, no',
+      // The type against the campaign's own list (B37), once every file is read.
+      "products.json: products[slug=amoxicillin-clavulanate-potass].type must be one of campaign.json's product_types: antibiotic, antiviral, kit, test_kit",
     ]);
   });
 
@@ -187,7 +189,7 @@ describe('a broken file is refused, by file and field', () => {
 });
 
 describe('the packs - one per bucket (B36)', () => {
-  const good: KnowledgeFiles = { answers: answersFile, products: productsFile, playbook: playbookFile };
+  const good: KnowledgeFiles = { answers: answersFile, products: productsFile, playbook: playbookFile, campaign: campaignFile };
 
   it('every pack compiled in passes, each with its key', () => {
     const packs = loadPacks();
@@ -236,5 +238,126 @@ describe('the packs - one per bucket (B36)', () => {
     expect(unknownPacks(buckets, ['antibiotics'])).toEqual([{ bucketId: 2, knowledgeKey: 'weightloss' }]);
     expect(unknownPacks(buckets, ['antibiotics', 'weightloss'])).toEqual([]);
     expect(unknownPacks([], ['antibiotics'])).toEqual([]);
+  });
+});
+
+describe('the campaign - what makes her the bucket\'s (B37)', () => {
+  it('antibiotics\' loads with the pack, at its version', () => {
+    const { campaign } = loadKnowledge();
+    expect(campaign.brand).toBe('eDrugstore');
+    expect(campaign.offerPercentage).toBe(25);
+    expect(campaign.productObjection).toBe('dont_need_antibiotics');
+    expect(campaignFile.version).toBe(loadKnowledge().version);
+  });
+
+  it('every field there and not empty', () => {
+    const files = copies();
+    for (const key of ['brand', 'product', 'offer_line', 'offer_brief', 'opening_line', 'products_line', 'product_objection']) delete files.campaign[key];
+    files.campaign.product_types = [];
+    delete files.campaign.offer_percentage;
+    expect(problemsOf(files)).toEqual([
+      'campaign.json: brand is missing',
+      'campaign.json: offer_percentage must be a whole number from 1 to 100',
+      'campaign.json: offer_line is missing',
+      'campaign.json: offer_brief is missing',
+      'campaign.json: opening_line is missing',
+      'campaign.json: product_types is missing or empty',
+      'campaign.json: product is missing',
+      'campaign.json: products_line is missing',
+      'campaign.json: product_objection is missing',
+    ]);
+    // Blank, a field is named once - not again by the checks that compare it with another.
+    files.campaign = { ...copies().campaign, brand: ' ', offer_line: ' ', opening_line: '  ', products_line: '' };
+    expect(problemsOf(files)).toEqual([
+      'campaign.json: brand is empty',
+      'campaign.json: offer_line is empty',
+      'campaign.json: opening_line is empty',
+      'campaign.json: products_line is empty',
+    ]);
+  });
+
+  it.each([0, 101, 25.5, '25', null])('a percentage that is not a whole number from 1 to 100: %j', (value) => {
+    const files = copies();
+    files.campaign.offer_percentage = value;
+    expect(problemsOf(files)).toEqual(['campaign.json: offer_percentage must be a whole number from 1 to 100']);
+  });
+
+  it('each offer line says the percentage, with "up to" before it - as the safety check lets her say it', () => {
+    const files = copies();
+    files.campaign.offer_brief = '25% off their first order';
+    expect(problemsOf(files)).toEqual(['campaign.json: offer_brief must say "up to 25%" - the offer\'s percentage, with "up to" before it']);
+    files.campaign = { ...copies().campaign, offer_percentage: 30 };
+    expect(problemsOf(files)).toEqual([
+      'campaign.json: offer_line must say "up to 30%" - the offer\'s percentage, with "up to" before it',
+      'campaign.json: offer_brief must say "up to 30%" - the offer\'s percentage, with "up to" before it',
+    ]);
+  });
+
+  it('the opening line: her tones only, who she is, the offer as the offer line says it', () => {
+    const files = copies();
+    files.campaign.opening_line = '[excited] This is Seri with eDrugstore, calling about up to 25% off. [curious] Interested?';
+    expect(problemsOf(files)).toEqual([
+      'campaign.json: opening_line holds [excited], which is not one of her tones',
+      'campaign.json: opening_line must say "Seri from eDrugstore" - who speak is told to say she is',
+      'campaign.json: opening_line must say the offer as offer_line has it: "up to 25% off your first order"',
+    ]);
+  });
+
+  it('a placeholder nothing fills in - the opening is said as written, the rest go into her briefs', () => {
+    const files = copies();
+    files.campaign.opening_line = files.campaign.opening_line.replace('This is', 'Hi {first_name}, this is');
+    files.campaign.products_line = 'kits for {callback_number}';
+    expect(problemsOf(files)).toEqual([
+      'campaign.json: opening_line holds {first_name}, which nothing fills in',
+      'campaign.json: products_line holds {callback_number}, which nothing fills in',
+    ]);
+  });
+
+  it('the product types match the products: each product\'s type listed, each type some product\'s', () => {
+    const files = copies();
+    files.campaign.product_types = ['antibiotic', 'antiviral', 'kit', 'vitamin'];
+    expect(problemsOf(files)).toEqual([
+      ...files.products.products
+        .filter((p: { type: string }) => p.type === 'test_kit')
+        .map((p: { slug: string }) => `products.json: products[slug=${p.slug}].type must be one of campaign.json's product_types: antibiotic, antiviral, kit, vitamin`),
+      'campaign.json: product_types "vitamin" is no product\'s type',
+    ]);
+  });
+
+  it('a product type written twice, or not as an id', () => {
+    const files = copies();
+    files.campaign.product_types = ['antibiotic', 'antiviral', 'kit', 'test_kit', 'kit', 'Test Kit'];
+    expect(problemsOf(files)).toEqual([
+      'campaign.json: product_types[4] repeats "kit"',
+      'campaign.json: product_types[5] must be small letters, digits and underscores',
+      'campaign.json: product_types "Test Kit" is no product\'s type',
+    ]);
+  });
+
+  it('the product objection: one of the playbook\'s, written as an id', () => {
+    const files = copies();
+    files.campaign.product_objection = 'dont_need_vitamins';
+    expect(problemsOf(files)).toEqual(['campaign.json: product_objection "dont_need_vitamins" is not an objection in sales-playbook.json']);
+    files.campaign.product_objection = 'Dont Need';
+    expect(problemsOf(files)).toEqual([
+      'campaign.json: product_objection must be small letters, digits and underscores',
+      'campaign.json: product_objection "Dont Need" is not an objection in sales-playbook.json',
+    ]);
+  });
+
+  it('its version the pack\'s', () => {
+    const files = copies();
+    files.campaign.version = 'approved-2026-11-30';
+    expect(problemsOf(files)).toEqual([
+      'the four files must share one version: answers.json approved-2026-11-23, products.json approved-2026-11-23, sales-playbook.json approved-2026-11-23, campaign.json approved-2026-11-30',
+    ]);
+    delete files.campaign.version;
+    expect(problemsOf(files)).toEqual(['campaign.json: version is missing']);
+  });
+
+  it('missing, or not an object', () => {
+    const files = copies();
+    expect(problemsOf({ ...files, campaign: undefined })).toEqual(['campaign.json: is not an object']);
+    expect(problemsOf({ ...files, campaign: [] })).toEqual(['campaign.json: is not an object']);
   });
 });

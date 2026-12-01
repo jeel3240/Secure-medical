@@ -1,0 +1,13 @@
+{
+  "version": "approved-2026-11-23",
+  "note": "What makes Seri this bucket's: the brand she calls for, the offer and how she introduces herself, the other products, and the no to the product itself. Antibiotics' values are the words that were in Seri's code, copied exactly (B37); docs/AI-KNOWLEDGE.md says which step reads each.",
+  "brand": "eDrugstore",
+  "product": "antibiotics",
+  "offer_line": "up to 25% off your first order",
+  "offer_brief": "up to 25% off their first order",
+  "offer_percentage": 25,
+  "opening_line": "[friendly, upbeat] This is Seri from eDrugstore, calling about our offer of up to 25% off your first order. [curious] Would you like to hear more about it?",
+  "products_line": "at-home STI test kits and other treatments",
+  "product_objection": "dont_need_antibiotics",
+  "product_types": ["antibiotic", "antiviral", "kit", "test_kit"]
+}
