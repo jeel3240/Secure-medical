@@ -12,5 +12,9 @@ postgres_data/
 /*.png
 /frontend/*.png
 
+# Jest's coverage report (`--coverage`) - generated, never committed; one was by
+# mistake with B22, 2026-12-01.
+coverage/
+
 # Raw crawl of edrugstore.com (13 MB), regenerate instead of committing
 /data/edrugstore-site/raw/
