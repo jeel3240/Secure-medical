@@ -130,3 +130,28 @@ describe('a call back Seri booked (A16)', () => {
     expect(queueTag(facts({ dueCallback, missedYes: true }))?.kind).toBe('wants_call');
   });
 });
+
+describe('held for a second bucket - B28, BUCKETS.md decision 1', () => {
+  it('Needs review · 2 buckets - partway through the first bucket\'s questions, in the queue for this alone', () => {
+    expect(queueTag(facts({ twoBuckets: true, conversationStatus: 'open' }))).toEqual({ kind: 'two_buckets' });
+  });
+
+  it('above replies nobody understood - both need a person to look, and this one says why the person is here', () => {
+    expect(queueTag(facts({ twoBuckets: true, conversationStatus: 'review' }))).toEqual({ kind: 'two_buckets' });
+  });
+
+  it('below everything else: someone working them, a call or text of theirs, a callback, a request for a rep', () => {
+    const at = '2026-12-01T15:00:00.000Z';
+    expect(queueTag(facts({ twoBuckets: true, holder: { id: 7, name: 'Michael' } }))?.kind).toBe('working');
+    expect(queueTag(facts({ twoBuckets: true, missedCall: true }))?.kind).toBe('missed_call');
+    expect(queueTag(facts({ twoBuckets: true, missedYes: true }))?.kind).toBe('wants_call');
+    expect(queueTag(facts({ twoBuckets: true, dueCallback: { agentId: null, agentName: null, at } }))).toEqual({ kind: 'callback', at, due: true });
+    expect(queueTag(facts({ twoBuckets: true, hasUnreadInbound: true }))?.kind).toBe('inbound_reply');
+    expect(queueTag(facts({ twoBuckets: true, nextCallback: { agentId: 21, agentName: 'Maya Chen', at } }))?.kind).toBe('callback');
+    expect(queueTag(facts({ twoBuckets: true, wantsContact: true }))?.kind).toBe('wants_call');
+  });
+
+  it('not held: nothing to say for it', () => {
+    expect(queueTag(facts({ twoBuckets: false, conversationStatus: 'open' }))).toBeNull();
+  });
+});

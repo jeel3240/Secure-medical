@@ -178,9 +178,14 @@ number with no file, and a database already past it.
 How fast every screen's read is with a lot of leads: it loads 50,000 fake leads
 into an empty scratch database and times the function behind each screen, the
 reply path and the robot's look for the leads due, every half minute
-(`backend/scripts/speed-check.ts`; `QUEUE.md`, "How fast it is"). The
-numbers depend on the machine: compare runs on the same one, before and after a
-change.
+(`backend/scripts/speed-check.ts`; `QUEUE.md`, "How fast it is"). The leads
+come with a log of a dozen records each and a second bucket, one person in a
+hundred held for it; Admin > Configuration is timed before that bucket is added,
+as it reads one bucket until B31. The database is vacuumed once loaded, as
+autovacuum keeps a live one: only analysed, Postgres priced index-only reads as
+table reads and chose plans production would not. The numbers depend on the
+machine: compare runs on the same one, before and after a change - on a busy
+machine, the two versions in turn on one database.
 
 ```bash
 docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE speed'
@@ -315,6 +320,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-01 · The speed check: a log of real size, a second bucket with held people, a vacuumed database, and Admin > Configuration timed while there is one bucket · B28
 - 2026-12-01 · A file's coverage, and `coverage/` ignored - B22's report was committed by mistake and removed
 - 2026-12-01 · Seri's test sets name their pack, `-- antibiotics`; a pack with no cases refused · B42
 - 2026-11-30 · `packs-upgrade-check`; the start-up check for a bucket's pack proved by starting the api against a scratch database, as `index.ts` is no unit's · B36

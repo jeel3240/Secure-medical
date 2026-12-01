@@ -345,6 +345,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-01 · The queue's **Needs review · 2 buckets** status, with Needs review's triangle, not bold (`QUEUE.md`, "The tag"; `FRONTEND-STYLE.md`, "Status icons") · B28
 - 2026-12-01 · The lead page's bucket badges, the timeline page's Buckets row and the message box naming the bucket, only with more than one bucket; `namesBuckets`, the queue's rule made one for every screen · B30
 - 2026-11-30 · The queue's Bucket column and select, only with more than one bucket (`QUEUE.md`, "The screen") · B27
 - 2026-11-28 · Overview's five totals, Sold the fifth; `.stats` takes as many columns as it has totals · Admin counts sales · B05

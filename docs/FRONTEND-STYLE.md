@@ -249,7 +249,7 @@ no dot is drawn anywhere.
 | Handset | `phone` | Queue: Wants a call - not bold, though it ranks with Missed call when it is a "yes" nobody took | They asked for a call |
 | Price tag | `tag` | Admin > Leads: Offers, muted | Offers only |
 | Circle with a line through it | `minus` | Admin > Leads: Not interested, muted | Said no to everything |
-| Warning triangle | `warning` | Queue and Admin > Leads: Needs review | A person has to look at the replies |
+| Warning triangle | `warning` | Queue and Admin > Leads: Needs review; queue: Needs review · 2 buckets | A person has to look - at the replies, or at a second bucket that sent nothing |
 | Barred circle | `ban` | Admin > Leads: Opted out, red; DNC list: Blocked, red; Agents: Inactive, muted | Blocked |
 | Hourglass | `hourglass` | Admin > Leads: Expired, muted | Ran out of time |
 | Shield | `shield` | Agents: Superadmin | Can manage the others |
@@ -274,6 +274,7 @@ tag"; `ADMIN-LEADS.md`, "Status". Bold is
 
 ## History
 
+- 2026-12-01 · The warning triangle for the queue's Needs review · 2 buckets as well - a review too, so one picture for one state · B28
 - 2026-11-27 · Written, from `FRONTEND.md`'s type system, shared class names,
   date picker and status-icon sections, each value checked against `tokens.css` ·
   the design system in one reference doc · D28

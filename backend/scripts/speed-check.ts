@@ -4,7 +4,7 @@
  *
  * Loads fake leads into an empty scratch database - with their conversations,
  * answers, messages, calls - the robot's too, and the call backs Seri books -
- * notes, callbacks and outcomes, in the proportions
+ * notes, callbacks, outcomes, pick-ups and people held for a second bucket, in the proportions
  * a year or two of real use would leave - then times the function behind each
  * screen, and the reply path, the way the API calls them.
  *
@@ -27,6 +27,7 @@ import { listAdminLeads } from '../src/db/leads';
 import { pool } from '../src/db/pool';
 import { listQueue } from '../src/db/queue';
 import { getTimeline } from '../src/db/timeline';
+import { bucketInsertSql } from './seed';
 
 const LEADS = Math.max(1000, Number(process.argv[2]) || 50_000);
 
@@ -147,20 +148,70 @@ async function load(): Promise<void> {
            FROM speed_plan WHERE kind >= 40 AND kind < 75 AND n % 10 = 0`);
   await q(`UPDATE leads SET assigned_to = 1 + (id % 10), assigned_at = now() - interval '10 minutes' WHERE id % 500 = 0`);
   await q(`UPDATE leads SET has_unread_inbound = true WHERE id % 700 = 0`);
-  await q(`DROP TABLE speed_plan`);
+  // The rest of the activity log, a dozen records a lead - texts, calls, replies
+  // read, notes, outcomes (docs/AUDIT.md) - so a read of it is timed against a log
+  // of the size real use leaves, not one of pick-ups alone: with those only,
+  // Postgres read the whole log for the held people's pick-ups (B28).
+  await q(`INSERT INTO activity_log (at, actor_id, action, lead_id, detail)
+           SELECT p.at + k * interval '10 minutes', 1 + (p.n % 10),
+                  (ARRAY['sms.sent', 'call.started', 'call.ended', 'call.answered_by', 'call.recorded', 'call.transcribed',
+                         'reply.read', 'note.added', 'callback.booked', 'callback.done', 'outcome.set', 'lead.released'])[k],
+                  p.n, '{}'::jsonb
+           FROM speed_plan p, generate_series(1, 12) k`);
   await q(`ANALYZE`);
 }
 
-async function time(name: string, fn: () => Promise<unknown>, runs = 7): Promise<void> {
+/**
+ * A second bucket with its held people, and the log's pick-ups that clear them -
+ * loaded once Admin > Configuration has been timed: it reads the one bucket, and
+ * refuses two until B31 (`onlyBucket`).
+ */
+async function loadSecondBucket(): Promise<void> {
+  const q = (sql: string) => pool.query(sql);
+  // A second bucket, and one person in a hundred sent to it while busy in the
+  // first: held (B28), halfway between their arrival and now. Those held more
+  // than two days ago have been picked up since; the rest wait, tagged Needs
+  // review · 2 buckets.
+  await q(bucketInsertSql('weightloss', 'Weight loss'));
+  await q(`INSERT INTO bucket_arrivals (lead_id, bucket_id, arrived_at, ezt_added_at, source, result)
+           SELECT n, (SELECT id FROM buckets WHERE key = 'weightloss'), at + (now() - at) / 2, at, 'API', 'held'
+           FROM speed_plan WHERE n % 100 = 1 AND kind < 98`);
+  // Every pick-up in the log, as the app writes one (db/claims.ts): each lead an
+  // agent worked, an hour in, and each held one picked up since.
+  await q(`INSERT INTO activity_log (at, actor_id, action, lead_id, detail)
+           SELECT at + interval '1 hour', 1 + (n % 10), 'lead.picked_up', n, '{}'::jsonb FROM speed_plan WHERE kind >= 40 AND kind < 75
+           UNION ALL
+           SELECT a.arrived_at + interval '1 hour', 1 + (a.lead_id % 10), 'lead.picked_up', a.lead_id, '{}'::jsonb FROM bucket_arrivals a
+           WHERE a.result = 'held' AND a.arrived_at < now() - interval '2 days'`);
+  // And whoever holds a lead now picked it up, as the app records.
+  await q(`INSERT INTO activity_log (at, actor_id, action, lead_id, detail)
+           SELECT assigned_at, assigned_to, 'lead.picked_up', id, '{}'::jsonb FROM leads WHERE assigned_to IS NOT NULL`);
+  await q(`DROP TABLE speed_plan`);
+  // Vacuumed as well as analysed - the state autovacuum keeps a live database
+  // in. Bulk-loaded and only analysed, every page looks unvisited: Postgres
+  // prices each index-only read as a read of the table too, and chose worse
+  // plans than production would (B28).
+  await q(`VACUUM ANALYZE`);
+}
+
+/** `fn`'s times over `runs` runs, fastest first. */
+async function measure(fn: () => Promise<unknown>, runs = 7): Promise<number[]> {
   const ms: number[] = [];
   for (let i = 0; i < runs; i++) {
     const started = process.hrtime.bigint();
     await fn();
     ms.push(Number(process.hrtime.bigint() - started) / 1e6);
   }
-  ms.sort((a, b) => a - b);
+  return ms.sort((a, b) => a - b);
+}
+
+function report(name: string, ms: number[]): void {
   const fmt = (n: number) => n.toFixed(1).padStart(8);
-  console.log(`  ${name.padEnd(40)} median ${fmt(ms[Math.floor(runs / 2)])} ms   slowest ${fmt(ms[runs - 1])} ms`);
+  console.log(`  ${name.padEnd(40)} median ${fmt(ms[Math.floor(ms.length / 2)])} ms   slowest ${fmt(ms[ms.length - 1])} ms`);
+}
+
+async function time(name: string, fn: () => Promise<unknown>): Promise<void> {
+  report(name, await measure(fn));
 }
 
 async function main(): Promise<void> {
@@ -172,6 +223,8 @@ async function main(): Promise<void> {
 
   console.log(`loading ${LEADS.toLocaleString()} leads...`);
   await load();
+  const config = await measure(() => getAdminConfig());
+  await loadSecondBucket();
   const count = async (table: string) => (await pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n.toLocaleString();
   console.log(
     `  ${await count('leads')} leads, ${await count('conversation_answers')} answers, ${await count('messages')} messages, ` +
@@ -221,7 +274,7 @@ async function main(): Promise<void> {
   console.log('\nthe rest');
   await time('My Callbacks, today', () => listCallbacks({ agentId: 3, when: 'today', timeZone: 'America/Phoenix' }));
   await time('Admin > Overview, 30 days', () => getOverview('30d', 'America/Phoenix'));
-  await time('Admin > Configuration', () => getAdminConfig());
+  report('Admin > Configuration (one bucket)', config);
 
   await pool.end();
 }

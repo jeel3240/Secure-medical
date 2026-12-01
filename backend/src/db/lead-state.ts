@@ -352,6 +352,41 @@ export const PROMISED_CALLBACK_DUE_SQL = `(EXISTS (SELECT 1 FROM callbacks dc WH
 export const PROMISED_CALLBACK_DUE_AT_SQL = `(SELECT min(dc.scheduled_at) FROM callbacks dc WHERE ${PROMISED_CALLBACK_DUE})`;
 
 /**
+ * Held for a second bucket, and nobody has picked them up since - B28,
+ * decision 1 (Jeel, 2026-11-27; BUCKETS.md, "Active in one bucket at a time").
+ * The person arrived in a new bucket while active in another, so nothing was
+ * sent for it (`held`, `decideArrival`), and a person must look: the queue lets
+ * them in on this alone and tags them **Needs review · 2 buckets**.
+ *
+ * **A pick-up clears it**, as reading an Inbound reply does: a `lead.picked_up`
+ * after the arrival - every way a lead becomes someone's records one
+ * (`db/claims.ts`), whoever it was and whether they still hold it. Nothing has
+ * to be marked, and it stays cleared once they let go. A pick-up from before
+ * the arrival does not count: an agent who held them as they arrived was
+ * working the first bucket, so once let go they are tagged until someone picks
+ * them up again.
+ *
+ * Any held arrival not yet picked up, not only the newest: a later arrival -
+ * a re-delivery to the first bucket, say - does not answer for it.
+ *
+ * Named after the tag: `HELD_SQL`, below, is an agent holding the lead. Written
+ * against the arrival's lead, never `l` beyond `ha.lead_id = l.id`, so Postgres
+ * works out every such arrival once per statement, as `nobodyGotBackSince` - from
+ * two partial indexes, the held arrivals and the pick-ups (migration 038; without
+ * them it read every arrival: QUEUE.md, "How fast it is").
+ */
+export const TWO_BUCKETS_SQL = `(
+  EXISTS (
+    SELECT 1 FROM bucket_arrivals ha
+    WHERE ha.lead_id = l.id AND ha.result = 'held'
+      AND NOT EXISTS (
+        SELECT 1 FROM activity_log hp
+        WHERE hp.lead_id = ha.lead_id AND hp.action = 'lead.picked_up' AND hp.at > ha.arrived_at
+      )
+  )
+)`;
+
+/**
  * Closed: the newest disposition is `closed` (or a retired value that meant
  * the same - `core/dispositions.ts`), and nothing has reopened it since. Four
  * things reopen a closed lead:

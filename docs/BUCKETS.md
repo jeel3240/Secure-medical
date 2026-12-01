@@ -76,7 +76,10 @@ When a person arrives in a new bucket:
 
 An agent who opens a person tagged **Needs review · 2 buckets** sees both buckets on
 the lead page and calls them; the tag clears as soon as an agent picks them up.
-Nothing starts the new bucket's questions later by itself.
+Nothing starts the new bucket's questions later by itself. Built by B28
+(`TWO_BUCKETS_SQL`; `QUEUE.md`, "Who is in it" and "The tag"): in the queue on that
+alone, never past the DNC bar, until a pick-up after the arrival - one from before
+it, by an agent who held them as they arrived, was the first bucket's.
 
 These rows, and those of the next section, are one pure function, `decideArrival`
 (`backend/src/core/arrivals.ts`) - built by B22, each row a unit test; taking a
@@ -345,7 +348,7 @@ by the migration that adds it.
 | Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch"); a bucket with no script called by Seri alone - built by B53 | Unchanged; Seri's own switch per bucket with B35 |
 | A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`AUTO-CALL-SCRIPT.md`, "The script") | Unchanged |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
-| Queue, Admin > Leads | The queue's Bucket column and filter, shown with more than one bucket (B27); Admin > Leads has no bucket | The same on Admin > Leads (B29); the **Needs review · 2 buckets** tag (B28) |
+| Queue, Admin > Leads | The queue's Bucket column and filter, shown with more than one bucket (B27), and its **Needs review · 2 buckets** tag for a held person - built by B28; Admin > Leads has no bucket | The same on Admin > Leads, a held person under Needs review (B29) |
 | The lead page | The person's buckets as badges on the header and the timeline page, a held one marked, and the message box naming the bucket a text would stop - with more than one bucket - built by B30 | Unchanged |
 | Wrap up's Closed | Asks why - Sold, Not interested or Wrong number - and saves it with the outcome (B04) | The reason decides whether a new bucket starts (B22) |
 | A closed lead | Reopened by four things (`CLOSED_SQL`) | Also by a new bucket starting, when closed as Sold or Not interested |
@@ -479,7 +482,7 @@ only, and is decided when Part 3 starts.
 | One score scale for every bucket: each bucket's points are written so the best answers reach 100, and the tiers - HOT 75-100, WARM 45-74, LOW 1-44 - stay shared, so one queue sorts fairly | Jeel | 2026-11-27 |
 | Switching a bucket's texts on texts everyone who waited in its group while it was off, however long ago they arrived | Jeel | 2026-11-27 |
 | The database is kept clean: each fact in one place - what moves to a new table is copied, then removed from the old place - and every rule enforced by the database itself | Jeel | 2026-11-27 |
-| The **Needs review · 2 buckets** tag clears when an agent picks the person up, as Inbound reply does; on Admin > Leads a held person counts under Needs review | Jeel | 2026-11-27 |
+| The **Needs review · 2 buckets** tag clears when an agent picks the person up, as Inbound reply does; on Admin > Leads a held person counts under Needs review. The queue's tag built - B28 | Jeel | 2026-11-27 |
 | "Active" in a bucket means: its text questions are open, or an agent holds the person, or they have an open callback, or a review conversation - an active person's new bucket is held | Jeel | 2026-11-27 |
 | A person's "Received" date is their newest arrival, so someone who comes back for a new bucket counts as new today. Built - B11 | Jeel | 2026-11-27 |
 | "Worked" means worked since this bucket's conversation began: a new bucket counts as a new lead and gets its own call | Jeel | 2026-11-27 |
@@ -495,6 +498,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-01 · The queue's **Needs review · 2 buckets**: a person held for a second bucket is in the queue on that alone, never past the DNC bar, tagged above Needs review, until a pick-up after the arrival (`TWO_BUCKETS_SQL`; `QUEUE.md`, "Who is in it") - decision 1's queue half, Admin > Leads' being B29. Built differently: the rule is `TWO_BUCKETS_SQL`, as `HELD_SQL` in `lead-state.ts` already means an agent holding the lead; the tag carries no bucket's name - its words name none, and the lead page shows which (B30); a pick-up from before the arrival - an agent holding them as they arrived - does not clear it. Built beyond the ticket: two partial indexes, migration 038 - without them the queue went from 87 ms to 94 at 50,000 leads, with them 89 · B28
 - 2026-12-01 · Taking a person in: `takeIn`, one transaction - the lead locked or saved, skipped when already arrived and not moved, the facts in one query, `decideArrival`, then the conversation, arrival and block; the poller's insert replaced, its counts `returned` and `noted`. Built differently: `takeIn` is in `db/take-in.ts`, not `db/arrivals.ts` - `lead-state.ts` imports that, and `takeIn` needs `lead-state.ts`; a stale open conversation is expired when the decision says so (`expireOpen`) rather than always - a held person's is left for the sweep; the review that holds is the newest conversation's. With one bucket nothing changes for anyone: every phone we hold is still skipped · B23
 - 2026-12-01 · Who an arrival is: `decideArrival`, pure, the arrival tables' every row and decisions 2, 5 and 6 as unit tests, every branch covered - acted on by B23. Built beyond the ticket: a re-delivery to the bucket a person is already active in - an agent, a callback or a review of this bucket's - is `mid_flow`, not `held`: one bucket, so no "2 buckets" tag and no new "Received". The arrival results' list now in `core/arrivals.ts` · B22
 - 2026-12-01 · The lead page shows the person's buckets: badges under the header's phone line and a Buckets row on the timeline page, the current one first, a held one "· held"; the message box's warning names the current bucket. Built differently: only with more than one bucket, as the queue (B27) - the ticket had one badge with one bucket, which every lead page would show alike today; the rule now one for every screen (`namesBuckets`) · B30
