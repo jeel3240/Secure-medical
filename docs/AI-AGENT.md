@@ -175,7 +175,7 @@ On `ended` and `failed` her action is also passed to `endAiCall`: recorded once,
 
 ### 5. What Seri knows
 
-A pack per bucket, three JSON files in `backend/src/ai/knowledge/<key>/` - the approved answers and rules, the products she may name, and the sales playbook - every pack loaded and checked when the api starts; a broken one stops it starting, whether or not she is on, and so does a bucket naming a pack that is not compiled in (B36). Antibiotics' is the only one, and every call uses it until each gets its bucket's (B40). What each holds, which parts a call reads, the versions and where the words came from: [AI-KNOWLEDGE.md](AI-KNOWLEDGE.md).
+A pack per bucket, four JSON files in `backend/src/ai/knowledge/<key>/` - the approved answers and rules, the products she may name, the sales playbook, and the campaign: the brand, the offer and her introduction (B37) - every pack loaded and checked when the api starts; a broken one stops it starting, whether or not she is on, and so does a bucket naming a pack that is not compiled in (B36). Antibiotics' is the only one, and every call uses it until each gets its bucket's (B40). The campaign's words are still in her code too, until speak and understand read them from the pack (B38) and safety and the policy (B39). What each holds, which parts a call reads, the versions and where the words came from: [AI-KNOWLEDGE.md](AI-KNOWLEDGE.md).
 
 ### 6. Limits and backups
 
@@ -341,6 +341,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-01 · The campaign in the pack: the brand, the offer, her introduction, the other products and the product objection copied word for word into `campaign.json`, held to the code by a test; read by no call yet (B38, B39) · B37
 - 2026-11-30 · Her knowledge is a pack per bucket, checked at start-up; each call records the pack's key with its version · B36
 - 2026-11-30 · She takes a call in a bucket with no script: nothing she needs is the script's but her backup when she fails (B51). The relay reads the bucket's lines only, `ai_relay.no_lines` when there are none · B53
 - 2026-11-30 · Her stop words and line are the call's bucket's (`CallSettings.lines`, B50); the script is still her backup, and a call with none is still refused - B53 lifts that

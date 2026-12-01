@@ -204,7 +204,9 @@ There is one Seri, handed the lead's bucket's knowledge pack on each call.
   once.
 
 What is built in for antibiotics today - the eDrugstore brand, the "up to 25% off"
-offer, some answers - moves into the antibiotics pack once, as part of this work. A
+offer, some answers - moves into the antibiotics pack once, as part of this work:
+copied there word for word by B37 (`AI-KNOWLEDGE.md`, "The campaign"), read from it
+by B38 and B39. A
 new bucket's Seri is copy, edit, test, then switch on: it needs its own approved
 answers and a round of testing before her switch goes on.
 
@@ -311,7 +313,7 @@ by the migration that adds it.
 | `call_scripts` | One active per bucket; each call speaks its own bucket's - built by B07 and B18 | Antibiotics' only; a new bucket has none |
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
-| Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up; antibiotics' the only one, used by every call - built by B36 | Each call its bucket's pack (B40) |
+| Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up; antibiotics' the only one, used by every call - built by B36. The campaign - brand, offer, introduction - in the pack, word for word, and still in her code - B37 | Her code reads the campaign from the pack (B38, B39); each call its bucket's pack (B40) |
 | Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch"); a bucket with no script called by Seri alone - built by B53 | Unchanged; Seri's own switch per bucket with B35 |
 | A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`AUTO-CALL-SCRIPT.md`, "The script") | Unchanged |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
@@ -464,6 +466,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-01 · The campaign in the pack: `campaign.json`, antibiotics' brand, offer and its percentage, introduction, other products, product objection and product types, each copied word for word from Seri's code and held to it by a test - read by no call until B38 and B39. Built differently: no `assistant` field - there is one Seri; the pack's opening line must say "Seri from" its brand. Built beyond the ticket: `product` and a second form of the offer, `offer_brief`, which the understand step and speak's briefs need to be built from the pack word for word · B37
 - 2026-11-30 · Seri's knowledge is a pack per bucket, compiled in, every pack checked at start-up and each bucket's key with it (decision 7, built); each call records its pack (migration 037). Built beyond the ticket: Seri is someone to answer only for a bucket with a pack - since B53 a bucket with no script and no pack would have been called with antibiotics' pack. Built differently: "a call she took has its key" is B13's - the code before 037 starts her calls without it while 037 deploys · B36
 - 2026-11-30 · A bucket with no robot script is called when Seri is on - every line of her call outside her own words is the bucket's (migration 036: the voice, hold, place-in-line and busy lines), and the dialler, the room and the lock count Seri on as someone to answer (`no_caller`). Built differently: the ring's step and heading come from `transferContext`, so the hold, offer and after routes need no script; a transfer from Seri with no script rings as "said yes" with no step · B53
 - 2026-11-30 · A call's stop words and line, voicemail and link text are its bucket's (migration 035), read by the script and by Seri. Built differently: the script's copy is kept for the old code while 035 deploys - B13 drops it; and "Seri on stands for a script", moved into B50 from B34, is a ticket of its own, B53 - her transfer's hold and busy lines, its voice and her backup are the script's too, found while building this · B50
