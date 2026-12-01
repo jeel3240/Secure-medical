@@ -227,14 +227,20 @@ whether a real phone buzzes or rings, or what the real model would say.
 ## Seri's test sets
 
 Run by hand against OpenAI before every change to her knowledge files or her
-brain's prompts (`AI-BRAIN.md`, "Tests", says what each checks):
+brain's prompts (`AI-BRAIN.md`, "Tests", says what each checks). A test set runs one
+pack at a time - its own cases and the shared ones (B42): a change to a pack runs that
+pack's; a change to her brain, every pack's.
 
 ```bash
 cd backend
-OPENAI_API_KEY=... npm run ai:eval:understand
-OPENAI_API_KEY=... npm run ai:eval:speak
+OPENAI_API_KEY=... npm run ai:eval:understand -- antibiotics
+OPENAI_API_KEY=... npm run ai:eval:speak -- antibiotics
 OPENAI_API_KEY=... npm run ai:replay -- --real turns.json --runs 10
 ```
+
+No pack named, one not compiled in, or one with no cases of its own: the run stops
+before asking OpenAI, saying what is missing (exit 2). `ai:replay` is antibiotics'
+still - its calls were all antibiotics'.
 
 `ai:replay` says whole real calls - a local export of `call_ai_turns`, never
 committed - to the real brain, and exits 1 when a replay breaks a rule.
@@ -304,6 +310,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-01 · Seri's test sets name their pack, `-- antibiotics`; a pack with no cases refused · B42
 - 2026-11-30 · `packs-upgrade-check`; the start-up check for a bucket's pack proved by starting the api against a scratch database, as `index.ts` is no unit's · B36
 - 2026-11-30 · `bucketInsertSql` gives a bucket its transfer lines and voice; `transfer-lines-upgrade-check` · B53
 - 2026-11-30 · `bucketInsertSql` gives a bucket its call lines; it writes the database as it is now, so an upgrade check writes its buckets out itself - `calls-switch-upgrade-check` changed to; `call-lines-upgrade-check` runs 035's guard and copy · B50

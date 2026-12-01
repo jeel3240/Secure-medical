@@ -1,8 +1,9 @@
 /**
  * Understand (A28): the prompt, the answer's shape, reading it back, and the
- * fast path - without OpenAI. How well OpenAI labels is `npm run ai:eval:understand`.
+ * fast path - without OpenAI. How well OpenAI labels is `npm run ai:eval:understand -- <pack>`.
  */
-import { criticalPrecision, gradeUnderstand, loadUnderstandCases, type UnderstandCase } from './evals/understand-grade';
+import { packsWithCases, understandSet } from './evals/sets';
+import { criticalPrecision, gradeUnderstand, type UnderstandCase } from './evals/understand-grade';
 import { pack } from './knowledge';
 import { REAL_PERSON, REQUIRED_IDS, UNCOVERED, type Act } from './policy';
 import { actLabel, actLabels, fastPath, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError } from './understand';
@@ -29,10 +30,13 @@ describe('the labels', () => {
     expect(format.json_schema.schema.properties.acts.items.enum).toEqual(actLabels(knowledge));
   });
 
-  it('every label in the labelled set is one OpenAI can write - a typo there would fail for ever', () => {
-    const known = new Set([...actLabels(knowledge), 'not_interested:closed', 'not_interested:timing', 'not_interested:product']);
-    for (const c of loadUnderstandCases()) {
-      for (const label of [...c.want.flatMap((g) => g.split('|')), ...c.allow]) expect([c.id, label, known.has(label)]).toEqual([c.id, label, true]);
+  it('every label in each pack\'s labelled set - its own and the shared - is one OpenAI can write with that pack (B42): a typo there would fail for ever', () => {
+    for (const key of packsWithCases('understand')) {
+      const set = understandSet(key);
+      const known = new Set([...actLabels(set.knowledge), 'not_interested:closed', 'not_interested:timing', 'not_interested:product']);
+      for (const c of set.cases) {
+        for (const label of [...c.want.flatMap((g) => g.split('|')), ...c.allow]) expect([key, c.id, label, known.has(label)]).toEqual([key, c.id, label, true]);
+      }
     }
   });
 });

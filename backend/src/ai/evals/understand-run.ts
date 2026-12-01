@@ -2,8 +2,11 @@
  * Runs the understand step's labelled set against OpenAI - A28,
  * docs/AI-BRAIN.md, "Tests". By hand, never in CI: it calls OpenAI.
  *
- *   OPENAI_API_KEY=... npm run ai:eval:understand
- *   npm run ai:eval:understand -- --model gpt-5.6-luna:none --runs 3 --case call1
+ *   OPENAI_API_KEY=... npm run ai:eval:understand -- antibiotics
+ *   npm run ai:eval:understand -- antibiotics --model gpt-5.6-luna:none --runs 3 --case call1
+ *
+ * One pack a run (B42): its cases and the shared ones, with that pack - its
+ * labels, answer ids and objections (`sets.ts`). A pack with no cases is refused.
  *
  * Prints each failure and why, then for each model: how many passed, how
  * often stop, the wrong person and wanting a person were right when read, and
@@ -12,10 +15,10 @@
 
 import OpenAI from 'openai';
 import type { ReasoningEffort } from 'openai/resources/shared';
-import { pack } from '../knowledge';
 import { UNDERSTAND_CACHE_KEY, UNDERSTAND_EFFORT, UNDERSTAND_MODEL } from '../model';
 import { parseActs, understandFormat, understandMessages } from '../understand';
-import { criticalPrecision, gradeUnderstand, loadUnderstandCases, type UnderstandCase } from './understand-grade';
+import { EvalSetError, takePack, understandSet } from './sets';
+import { criticalPrecision, gradeUnderstand, type UnderstandCase } from './understand-grade';
 
 interface Model {
   name: string;
@@ -50,16 +53,18 @@ const pct = (values: number[], p: number) => {
 };
 
 async function main(): Promise<void> {
+  // The pack first: a wrong one is said before any key is needed.
+  const { pack, rest } = takePack(process.argv.slice(2), 'understand');
+  const { models, cases: prefixes, runs, concurrency } = parseArgs(rest);
+  const { knowledge, cases: all } = understandSet(pack);
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error('OPENAI_API_KEY is not set');
-  const { models, cases: prefixes, runs, concurrency } = parseArgs(process.argv.slice(2));
-  const knowledge = pack('antibiotics');
   const format = understandFormat(knowledge);
-  const cases = loadUnderstandCases().filter((c) => prefixes.length === 0 || prefixes.some((p) => c.id.startsWith(p)));
+  const cases = all.filter((c) => prefixes.length === 0 || prefixes.some((p) => c.id.startsWith(p)));
   const client = new OpenAI({ apiKey, timeout: 30_000, maxRetries: 0 });
 
   for (const model of models) {
-    const label = model.effort ? `${model.name}:${model.effort}` : model.name;
+    const label = `${pack}, ${model.effort ? `${model.name}:${model.effort}` : model.name}`;
     const jobs = cases.flatMap((c) => Array.from({ length: runs }, () => c));
     const results: { c: UnderstandCase; labels: string[]; pass: boolean; ms: number; problems: string[] }[] = [];
     let next = 0;
@@ -104,6 +109,10 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
+  if (err instanceof EvalSetError) {
+    console.error(err.message);
+    process.exit(2);
+  }
   console.error(err);
   process.exit(1);
 });

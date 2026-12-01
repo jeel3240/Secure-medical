@@ -299,7 +299,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 | Her conversation under the call | `frontend/src/components/SeriConversation.test.tsx` |
 | On a real Postgres: starting once, two connections racing, each refusal, turns in order, picking back up, who is there, each call's bucket's pack and the key and version saved per call, the pack given back on a reconnect, a call in a bucket with no pack the script's (B40), her result once, the block once, her call backs, the fallback streak, the voicemail rule with her turns, the brain's record | `scripts/ai-agent-live-check.ts`; also `queue-live-check`, `agent-sms-live-check` (rule 2d), `presence-live-check` (her transfer ringing), `activity-live-check`, `admin-live-check` |
 | End to end, Twilio stubbed at its HTTP edge and OpenAI a local server: switched on with the command's own function; the robot placing nothing while OpenAI does not answer, then calling again; her calls through her real relay - a call back (booked, due, first in the queue, taken on pick-up, on My Callbacks), a transfer taken, the link texted once, a stop with no OpenAI asked, her call saving its bucket's pack - antibiotics' key and version (B40), the understand step failing into the script, and the api stopped mid-call with the call picked up by a fresh relay | `npm run e2e` |
-| Her brain - understand, decide, speak, and the test sets run against OpenAI | `AI-BRAIN.md`, "Tests" |
+| Her brain - understand, decide, speak, and the test sets run against OpenAI, one pack a run: its own cases and the shared ones (B42) | `AI-BRAIN.md`, "Tests" |
 | Every path on a real phone, on the dev number: A21's checklist, walked again as A34 on calls 113-140 - the three minutes left to the tests; the api restarted mid-call and the call picked back up, heard on call 92 | `ai-agent-tickets/A21-every-path-on-a-real-phone.md`, `ai-agent-tickets/A34-a21-walked-again.md` |
 
 ## Not done
@@ -341,6 +341,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-01 · The test sets per pack: each pack's own cases and the shared ones, run by naming the pack; antibiotics' the same cases and prompts as before · B42
 - 2026-12-01 · Each call gets its bucket's pack: the relay is handed every pack and takes the one the call's bucket names, for her brain, the safety check and the record; picked back up, the one she started with. A bucket with no pack is the script's, even with her on · B40
 - 2026-12-01 · Safety allows the pack's own percentage, the policy takes the product objection from the pack, and a pack missing an id the code names stops the api · B39
 - 2026-12-01 · Speak and understand read the campaign from the pack: no brand, offer or product written in their code; every prompt the same, byte for byte · B38

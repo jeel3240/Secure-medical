@@ -121,7 +121,7 @@ below, is a suggested path through it.
 | B39 | [Safety and policy read the pack](B39-safety-and-policy-read-the-pack.md) | B37 | S | Done 2026-12-01 - the pack's percentage and product objection; the ids the code names in every pack |
 | B40 | [Each call gets its bucket's pack](B40-each-call-gets-its-pack.md) | B15, B36-B39 | S | Done 2026-12-01 - each call its bucket's pack; a bucket with none the script's |
 | B41 | [Seri's health per bucket](B41-seri-health-per-bucket.md) | B15, B35 | S | Waits on A22 |
-| B42 | [The evals per pack](B42-evals-per-pack.md) | B37 | S | To do |
+| B42 | [The evals per pack](B42-evals-per-pack.md) | B37 | S | Done 2026-12-01 - a pack's own cases and the shared ones, run by naming the pack |
 | | **H. Proving it and shipping** | | | |
 | B43 | [A test bucket and the e2e across two buckets](B43-e2e-two-buckets.md) | B18, B28, B33, B34, B50, B51, B53 (the gate), B40 | M | To do |
 | B44 | [How to add a bucket](B44-how-to-add-a-bucket.md) | B43 | S | To do |
