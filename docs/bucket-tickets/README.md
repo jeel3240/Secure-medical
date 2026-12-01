@@ -117,7 +117,7 @@ below, is a suggested path through it.
 | B35 | [Seri's switch per bucket](B35-seri-switch-per-bucket.md) | B15, A22 | M | Waits on A22 |
 | B36 | [Knowledge packs](B36-knowledge-packs.md) | B07 | M | Done 2026-11-30 - a pack per bucket, compiled in, checked at start-up; each call records its pack |
 | B37 | [The campaign in the pack](B37-campaign-in-the-pack.md) | B36 | S | Done 2026-12-01 - `campaign.json`, antibiotics' words copied exactly and held to the code by a test; read by B38, B39 |
-| B38 | [Speak and understand read the pack](B38-speak-and-understand-read-the-pack.md) | B37 | M | To do |
+| B38 | [Speak and understand read the pack](B38-speak-and-understand-read-the-pack.md) | B37 | M | Done 2026-12-01 - the brand, offer and products from the call's pack; every prompt the same, byte for byte |
 | B39 | [Safety and policy read the pack](B39-safety-and-policy-read-the-pack.md) | B37 | S | To do |
 | B40 | [Each call gets its bucket's pack](B40-each-call-gets-its-pack.md) | B15, B36-B39 | S | To do |
 | B41 | [Seri's health per bucket](B41-seri-health-per-bucket.md) | B15, B35 | S | Waits on A22 |
