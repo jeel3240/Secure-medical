@@ -6,12 +6,14 @@ import productsFile from './knowledge/antibiotics/products.json';
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { loadKnowledge } from './knowledge';
 import { startState, markOpening, type Move } from './policy';
-import { OPENING_LINE, answerLine, codeLines, moveBrief, needsSpeak, openingByCode, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
+import { answerLine, codeLines, moveBrief, needsSpeak, openingByCode, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
 import { checkSentence } from './safety';
 import { SentenceSplitter } from './sentences';
 import { TONES, spokenWords, strayBrackets } from './tone';
 
 const knowledge = loadKnowledge();
+const { campaign } = knowledge;
+const OPENING_LINE = campaign.openingLine;
 const setup = { knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: new Date('2026-11-11T19:00:00Z'), hours: DEFAULT_CALL_HOURS };
 
 describe('her persona', () => {
@@ -37,7 +39,7 @@ describe('no price, nor a product\'s web address, in anything she is told', () =
   it('her persona and every brief', () => {
     const prices = productsFile.products.map((p) => p.site_price_usd).filter((p): p is string => typeof p === 'string');
     expect(prices.length).toBeGreaterThan(0);
-    const told = [speakSystem(setup), ...knowledge.answers.map((a) => replyBrief([{ move: 'answer', id: a.id, text: a.spoken, again: true }], startState(), 'free', 'John'))].join('\n');
+    const told = [speakSystem(setup), ...knowledge.answers.map((a) => replyBrief(campaign, [{ move: 'answer', id: a.id, text: a.spoken, again: true }], startState(), 'free', 'John'))].join('\n');
     for (const price of prices) {
       expect(told).not.toContain(price);
       expect(told).not.toContain(price.replace(/\.00$/, ' dollars'));
@@ -48,7 +50,7 @@ describe('no price, nor a product\'s web address, in anything she is told', () =
 });
 
 describe('the brief for each move', () => {
-  const brief = (move: Move, who: 'free' | 'nobody' = 'free') => moveBrief(move, who, 'John');
+  const brief = (move: Move, who: 'free' | 'nobody' = 'free') => moveBrief(campaign, move, who, 'John');
 
   it('the opening: who she is and the offer, then the question', () => {
     expect(brief({ move: 'opening' })).toMatch(/Seri from eDrugstore.*25% off.*interested/);
@@ -112,41 +114,41 @@ describe('the brief for each move', () => {
 
 describe('one reply\'s brief', () => {
   it('the moves in order, the one question last - and with nobody free, never an offer to connect', () => {
-    const text = replyBrief([{ move: 'busy' }, { move: 'ask_time', day: null }], startState(), 'nobody', 'John');
+    const text = replyBrief(campaign, [{ move: 'busy' }, { move: 'ask_time', day: null }], startState(), 'nobody', 'John');
     expect(text).toMatch(/^Your reply now.*\n1\. Say plainly.*\n2\. Ask what time.*\nNobody on our team is free.*\nAt most one question/s);
   });
 
   it('an ending: no question in it', () => {
-    expect(replyBrief([{ move: 'end', handoff: { action: 'send_link' } }], startState(), 'free', null)).toContain('This is your last line: no question in it.');
+    expect(replyBrief(campaign, [{ move: 'end', handoff: { action: 'send_link' } }], startState(), 'free', null)).toContain('This is your last line: no question in it.');
   });
 
   it('her name for the lead once after the greeting, then never again - the goodbye too (call 127: in every reply)', () => {
     const goodbye: Move[] = [{ move: 'end', handoff: { action: 'end_call', reason: 'not_interested' } }];
-    expect(replyBrief(goodbye, startState(), 'free', 'John', 0)).not.toContain('their name');
-    const named = replyBrief(goodbye, startState(), 'free', 'John', 1);
+    expect(replyBrief(campaign, goodbye, startState(), 'free', 'John', 0)).not.toContain('their name');
+    const named = replyBrief(campaign, goodbye, startState(), 'free', 'John', 1);
     expect(named).not.toContain('John');
     expect(named).toContain("You have already said their name on this call: don't say it again.");
-    expect(replyBrief(goodbye, startState(), 'free', null, 1)).not.toContain('their name');
+    expect(replyBrief(campaign, goodbye, startState(), 'free', null, 1)).not.toContain('their name');
   });
 
   it('the offer brought up only when she comes back to it - every other reply is told they have heard it (call 135)', () => {
     const heard = "They have already heard the offer - up to 25% off their first order: don't bring it up in this reply (call 135).";
-    expect(replyBrief([{ move: 'anything_else' }], startState(), 'free', null)).toContain(heard);
-    expect(replyBrief([{ move: 'offer', kind: 'link' }], startState(), 'free', null)).toContain(heard);
-    expect(replyBrief([{ move: 'return_to', open: 'interest' }], startState(), 'free', null)).not.toContain(heard);
-    expect(replyBrief([{ move: 'opening' }], startState(), 'free', null)).not.toContain(heard);
+    expect(replyBrief(campaign, [{ move: 'anything_else' }], startState(), 'free', null)).toContain(heard);
+    expect(replyBrief(campaign, [{ move: 'offer', kind: 'link' }], startState(), 'free', null)).toContain(heard);
+    expect(replyBrief(campaign, [{ move: 'return_to', open: 'interest' }], startState(), 'free', null)).not.toContain(heard);
+    expect(replyBrief(campaign, [{ move: 'opening' }], startState(), 'free', null)).not.toContain(heard);
   });
 
   it('that the team is busy, said once: every later reply is told so (call 137)', () => {
     const told = "You have already told them everyone on our team is busy: don't say it again (call 137).";
     const busy = { ...startState(), busySaid: true };
-    expect(replyBrief([{ move: 'return_to', open: 'time' }], busy, 'nobody', null)).toContain(told);
-    expect(replyBrief([{ move: 'busy' }, { move: 'ask_time', day: null }], startState(), 'nobody', null)).not.toContain(told);
+    expect(replyBrief(campaign, [{ move: 'return_to', open: 'time' }], busy, 'nobody', null)).toContain(told);
+    expect(replyBrief(campaign, [{ move: 'busy' }, { move: 'ask_time', day: null }], startState(), 'nobody', null)).not.toContain(told);
   });
 
   it('said again more simply, and several questions taken one at a time (calls 136, 137)', () => {
-    expect(moveBrief({ move: 'say_again' }, 'free', null)).toContain('Say it again more simply');
-    expect(moveBrief({ move: 'which_next' }, 'free', null)).toContain("don't answer the others yourself");
+    expect(moveBrief(campaign, { move: 'say_again' }, 'free', null)).toContain('Say it again more simply');
+    expect(moveBrief(campaign, { move: 'which_next' }, 'free', null)).toContain("don't answer the others yourself");
   });
 
   it('counts the replies that said the name, as a word - never a longer word holding it', () => {
@@ -157,7 +159,7 @@ describe('one reply\'s brief', () => {
 
   it('how her last replies began, so this one begins otherwise', () => {
     const state = markOpening(markOpening(startState(), 'Totally fair, John.'), 'Great - sure.');
-    expect(replyBrief([{ move: 'anything_else' }], state, 'free', null)).toContain('Your last replies began "Totally fair" and "Great -" - begin this one differently.');
+    expect(replyBrief(campaign, [{ move: 'anything_else' }], state, 'free', null)).toContain('Your last replies began "Totally fair" and "Great -" - begin this one differently.');
   });
 
   it('the messages: her persona, the last six turns, then the brief', () => {
@@ -171,7 +173,7 @@ describe('one reply\'s brief', () => {
 
   it('what code already said of this reply comes as her own words, tones taken out, before the brief - the question shown answered (calls 118-120)', () => {
     const recent = [{ who: 'lead' as const, text: 'How much is it?' }];
-    const said = codeLines([{ move: 'answer', id: 'price', text: 'Prices depend on the medication and quantity.', again: false }, { move: 'return_to', open: 'interest' }], 'x');
+    const said = codeLines(campaign, [{ move: 'answer', id: 'price', text: 'Prices depend on the medication and quantity.', again: false }, { move: 'return_to', open: 'interest' }], 'x');
     expect(said).toEqual(['[friendly] Prices depend on the medication and quantity.']);
     const messages = speakMessages('persona', recent, 'brief', said);
     expect(messages.slice(1)).toEqual([
@@ -206,14 +208,14 @@ describe('her introduction, saved (2026-11-18)', () => {
     expect(needsSpeak([{ move: 'opening' }])).toBe(false);
     expect(openingByCode([answer, { move: 'opening' }])).toBe(true);
     expect(needsSpeak([answer, { move: 'opening' }])).toBe(false);
-    expect(codeLines([answer, { move: 'opening' }], 'x')).toEqual(['[friendly] x', OPENING_LINE]);
+    expect(codeLines(campaign, [answer, { move: 'opening' }], 'x')).toEqual(['[friendly] x', OPENING_LINE]);
   });
 
   it('worded by speak, with the rest, when anything else needs her words - her one question stays last', () => {
     const moves: Move[] = [{ move: 'specialist', again: false }, { move: 'opening' }];
     expect(openingByCode(moves)).toBe(false);
     expect(spokenMoves(moves)).toEqual(moves);
-    expect(codeLines(moves, 'x')).toEqual([]);
+    expect(codeLines(campaign, moves, 'x')).toEqual([]);
     expect(openingByCode([{ ...answer, again: true }, { move: 'opening' }])).toBe(false);
     expect(openingByCode([answer])).toBe(false);
   });

@@ -32,8 +32,8 @@ none - data, no reader yet.
 
 - [x] `src/ai/knowledge.test.ts`: the campaign checks, each refusal.
 - [x] The pinning test passes (`src/ai/campaign.test.ts`).
-- [ ] Jeel has read the campaign file - it changes no words. Shown to Jeel with the
-      ticket's report, 2026-12-01; that it changes no words is the pinning test's.
+- [x] Jeel has read the campaign file - it changes no words. Shown to Jeel with the
+      ticket's report, 2026-12-01, asked to go on if it read right: "continue".
 
 ## Tests
 

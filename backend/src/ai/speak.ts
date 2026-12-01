@@ -12,13 +12,18 @@
  *
  * Two things are not hers to word: an approved answer, said by code exactly
  * as the client wrote it (`answerLine`), and the stop line.
+ *
+ * What makes her the bucket's - the brand, the offer, her introduction, the
+ * other products - is the call's pack's campaign (B38, docs/AI-KNOWLEDGE.md,
+ * "The campaign"): no campaign's words are written here, so a lead hears only
+ * their own bucket's offer.
  */
 
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { CallHours } from '../core/auto-dial';
 import type { Handoff } from './actions';
 import { callPart, cleanFirstName, type WhoIsThere } from './instructions';
-import type { Knowledge } from './knowledge';
+import type { Campaign, Knowledge } from './knowledge';
 import type { CallState, Move, OfferKind, OpenQuestion } from './policy';
 import { TONES, spokenWords } from './tone';
 
@@ -31,16 +36,16 @@ export interface SpeakSetup {
 
 /** Her persona: the same on every call on this server up to the call's own details, so OpenAI keeps it read. */
 export function speakSystem({ knowledge, lead, now, hours }: SpeakSetup): string {
-  const { playbook } = knowledge;
+  const { playbook, campaign } = knowledge;
   return [
-    "You are Seri, eDrugstore's virtual assistant, on a live phone call with someone who signed up on one of eDrugstore's partner sites and asked to be contacted. Every word you write is spoken aloud by a voice as you write it.",
+    `You are Seri, ${campaign.brand}'s virtual assistant, on a live phone call with someone who signed up on one of ${campaign.brand}'s partner sites and asked to be contacted. Every word you write is spoken aloud by a voice as you write it.`,
     '',
     'What you do next has already been decided. Before each reply you are told what to do in it, in order, and the facts to use. Do exactly that, in your own words - nothing more and nothing else. You never decide to transfer, book a call back, text a link or end the call yourself: when the call ends, you are told so, and you say only your last line.',
     '',
     '## How you speak',
     '- This is a phone call. Write only words to be said: no lists, no symbols, no emojis, no web addresses.',
     ...playbook.style.map((line) => `- ${line}`),
-    '- Whenever you mention the offer, say "up to 25% off your first order", exactly so.',
+    `- Whenever you mention the offer, say "${campaign.offerLine}", exactly so.`,
     "- Never say you don't know, can't answer, can't provide or share something, or don't have that information.",
     '- Never the same sentence twice in a call: anything you say again, say in new words.',
     '',
@@ -63,11 +68,11 @@ export function speakSystem({ knowledge, lead, now, hours }: SpeakSetup): string
 // ---------------------------------------------------------------------------
 // What each move asks of her
 
-const OFFERS: Record<OfferKind, string> = {
-  connect: 'Offer to connect them with someone on our team now.',
-  callback: 'Offer a call back at a time that suits them.',
-  link: 'Offer to text them a link so they can look things over.',
-  products: 'Say we also have at-home STI test kits and other treatments, and ask if any of those would help.',
+const OFFERS: Record<OfferKind, (campaign: Campaign) => string> = {
+  connect: () => 'Offer to connect them with someone on our team now.',
+  callback: () => 'Offer a call back at a time that suits them.',
+  link: () => 'Offer to text them a link so they can look things over.',
+  products: (campaign) => `Say we also have ${campaign.productsLine}, and ask if any of those would help.`,
 };
 
 const OPEN: Record<OpenQuestion, string> = {
@@ -129,11 +134,11 @@ function endLine(handoff: Handoff, firstName: string | null): string {
   }
 }
 
-/** The brief for one move, in words she acts on. */
-export function moveBrief(move: Move, who: WhoIsThere, firstName: string | null): string {
+/** The brief for one move, in words she acts on - the call's campaign for who she is and what she offers. */
+export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, firstName: string | null): string {
   switch (move.move) {
     case 'opening':
-      return "Say who you are - Seri from eDrugstore - and that you're calling about our offer of up to 25% off their first order, then ask if it's something they'd be interested in. The greeting is already said: don't say hello or their name again. Don't say how we got their details.";
+      return `Say who you are - Seri from ${campaign.brand} - and that you're calling about our offer of ${campaign.offerBrief}, then ask if it's something they'd be interested in. The greeting is already said: don't say hello or their name again. Don't say how we got their details.`;
     case 'answer':
       return move.again
         ? `They asked again about something you already answered. Say it again briefly, in new words: "${move.text}"`
@@ -145,13 +150,13 @@ export function moveBrief(move: Move, who: WhoIsThere, firstName: string | null)
           : "It's a question our specialists can answer - say so in your own words. Never that you don't know, can't answer or don't have it."
       }${who === 'nobody' ? " Don't offer to connect them now: nobody is free." : ''}`;
     case 'virtual':
-      return "Say honestly that you're eDrugstore's virtual assistant.";
+      return `Say honestly that you're ${campaign.brand}'s virtual assistant.`;
     case 'objection':
       return move.approach;
     case 'ask_why':
       return "Ask, alone and kindly, whether it's more the timing or just not something they need right now. Offer nothing with it.";
     case 'offer':
-      return OFFERS[move.kind];
+      return OFFERS[move.kind](campaign);
     case 'busy':
       return 'Say plainly that everyone on our team is busy right now.';
     case 'ask_time':
@@ -203,10 +208,17 @@ export function timesNamed(replies: readonly string[], firstName: string | null)
 }
 
 /** One reply's brief: what to do, in order - the reply that follows an approved answer already said, if any. */
-export function replyBrief(moves: readonly Move[], state: CallState, who: WhoIsThere, firstName: string | null, namesSaid = 0): string {
+export function replyBrief(
+  campaign: Campaign,
+  moves: readonly Move[],
+  state: CallState,
+  who: WhoIsThere,
+  firstName: string | null,
+  namesSaid = 0
+): string {
   const named = namesSaid >= 1;
   const name = named ? null : cleanFirstName(firstName);
-  const steps = moves.map((m, i) => `${i + 1}. ${moveBrief(m, who, name)}`);
+  const steps = moves.map((m, i) => `${i + 1}. ${moveBrief(campaign, m, who, name)}`);
   const ending = moves.some((m) => m.move === 'end');
   return [
     'Your reply now - do these, in order, and nothing else:',
@@ -222,7 +234,7 @@ export function replyBrief(moves: readonly Move[], state: CallState, who: WhoIsT
       : []),
     ...(moves.some((m) => m.move === 'opening' || (m.move === 'return_to' && m.open === 'interest'))
       ? []
-      : ["They have already heard the offer - up to 25% off their first order: don't bring it up in this reply (call 135)."]),
+      : [`They have already heard the offer - ${campaign.offerBrief}: don't bring it up in this reply (call 135).`]),
   ].join('\n');
 }
 
@@ -271,15 +283,6 @@ export function answerLine(id: string, text: string, callbackNumber: string): st
 }
 
 /**
- * Her introduction, the same on every call, saved (2026-11-18): said by code the
- * moment the greeting is answered - after "Yes." she waited 1-2 s for speak to
- * write much the same line each call (calls 118, 119). No name in it, nothing of
- * the call's own.
- */
-export const OPENING_LINE =
-  '[friendly, upbeat] This is Seri from eDrugstore, calling about our offer of up to 25% off your first order. [curious] Would you like to hear more about it?';
-
-/**
  * Whether the introduction is said by code: when nothing else in the reply needs
  * her words - a bare "Yes.", or an approved answer and then the introduction. With
  * anything speak must word, speak words the introduction too, so her one question
@@ -289,10 +292,16 @@ export function openingByCode(moves: readonly Move[]): boolean {
   return moves.some((m) => m.move === 'opening') && moves.every((m) => m.move === 'opening' || (m.move === 'answer' && !m.again));
 }
 
-/** What code says of a reply before speak, in order: the approved answers, then her introduction when it is by code. */
-export function codeLines(moves: readonly Move[], callbackNumber: string): string[] {
+/**
+ * What code says of a reply before speak, in order: the approved answers, then
+ * her introduction when it is by code - the campaign's `openingLine`, the same on
+ * every call of the bucket, saved (2026-11-18): after "Yes." she waited 1-2 s for
+ * speak to write much the same line each call (calls 118, 119). No name in it,
+ * nothing of the call's own.
+ */
+export function codeLines(campaign: Campaign, moves: readonly Move[], callbackNumber: string): string[] {
   const lines = moves.flatMap((m) => (m.move === 'answer' && !m.again ? [answerLine(m.id, m.text, callbackNumber)] : []));
-  if (openingByCode(moves)) lines.push(OPENING_LINE);
+  if (openingByCode(moves)) lines.push(campaign.openingLine);
   return lines;
 }
 

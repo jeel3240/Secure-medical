@@ -45,29 +45,30 @@ Not all of a file reaches a call. The rest is kept for people - the record of wh
 | `answers.json` | `rules` (speak's persona); each answer's `id` and first three `questions` (the understand step), its words - `answer`, or `fallback_answer` while its `status` is `needs_confirmation` (said by code) - and its `offers` (the policy) | each answer's `topic`, `source` and `note` |
 | `products.json` | each product's `name` and `spoken_line` (speak's persona) | `slug`, `type`, `rx_required`, `url`, `site_price_usd` |
 | `sales-playbook.json` | `style` and `never` (speak's persona); each objection's `id` and `lead_says` (the understand step); the `approach` of `have_doctor`, the one objection she words herself (the policy carries it on its move) | the other objections' `approach`, every objection's `example`, `closing`, `learning` |
-| `campaign.json` | nothing yet: its words are still in the code that will read them from here - speak and understand from B38, safety and the policy from B39 | `note`; `product_types`, which the loader checks each product's `type` against |
+| `campaign.json` | `brand`, `offer_line`, `offer_brief`, `opening_line` and `products_line` (speak); `brand`, `product`, and the first of the `product_objection`'s `lead_says` in the playbook (the understand step) - since B38. `offer_percentage` and `product_objection` are still in safety's and the policy's code until B39 | `note`; `product_types`, which the loader checks each product's `type` against |
 
 The other objections never reach her as an approach: three are an approved answer, said word for word (`scam` as `scam`, `too_expensive` as `cheaper_pharmacy`, `never_signed_up` as `how_got_number` - `OBJECTION_ANSWERS`, `policy.ts`), and the rest are a route in code - a no, busy, the link, the other products, the wrong person. Their `approach` says so, for a person reading the file.
 
 ## The campaign
 
 What made her antibiotics' was written into her code, not the files: the brand, the
-offer, her introduction. B37 copied each value into `campaign.json`, word for word, so
-the code can read it from the pack (B38, B39) and a new bucket's pack can say its own.
-Until then the words are in both places, and `campaign.test.ts` holds them the same:
-each value, put back in the sentence it came from, gives exactly what the code builds -
-so moving them is proved to change nothing.
+offer, her introduction. B37 copied each value into `campaign.json`, word for word,
+and B38 had speak and understand read them from the call's pack - every prompt the
+two build, 2,709 across every move, kind of reply and call, the same byte for byte
+before and after. Safety and the policy read theirs with B39; until then the two
+values are in their code as well, and `campaign.test.ts` holds them the same. A new
+bucket's pack says its own: a lead hears only their bucket's brand and offer.
 
-| Field | Antibiotics' | Where the words are in the code, until read from here |
+| Field | Antibiotics' | Read by |
 |---|---|---|
-| `brand` | eDrugstore | Speak's persona, twice ("You are Seri, eDrugstore's virtual assistant ... one of eDrugstore's partner sites") and the virtual-assistant brief; the understand step's first line |
+| `brand` | eDrugstore | Speak's persona, twice ("You are Seri, eDrugstore's virtual assistant ... one of eDrugstore's partner sites"), the opening's brief ("Seri from eDrugstore") and the virtual-assistant brief; the understand step's first line |
 | `product` | antibiotics | The understand step's no to the product itself: "not antibiotics in particular" |
 | `offer_line` | up to 25% off your first order | Speak's persona: "say ... exactly so"; and inside `opening_line` |
 | `offer_brief` | up to 25% off their first order | Speak's briefs - the opening, and "They have already heard the offer": they speak of the lead, so a second form of the same offer |
-| `offer_percentage` | 25 | The safety check: the only percentage it lets her say (`wrongPercentage`, `safety.ts`) |
-| `opening_line` | [friendly, upbeat] This is Seri from eDrugstore, calling about our offer of up to 25% off your first order. [curious] Would you like to hear more about it? | `OPENING_LINE` (`speak.ts`), said by code once the greeting is answered |
+| `offer_percentage` | 25 | The safety check, the only percentage it lets her say - still `25` in its code (`wrongPercentage`, `safety.ts`) until B39 |
+| `opening_line` | [friendly, upbeat] This is Seri from eDrugstore, calling about our offer of up to 25% off your first order. [curious] Would you like to hear more about it? | Said by code once the greeting is answered (`codeLines`, `speak.ts`) - `OPENING_LINE` until B38 |
 | `products_line` | at-home STI test kits and other treatments | Speak's brief for the other-products offer |
-| `product_objection` | `dont_need_antibiotics` | The policy: the objection that is a no to the product, not the offer, answered with the other products |
+| `product_objection` | `dont_need_antibiotics` | The understand step: the first of its `lead_says`, "I don't need antibiotics right now", is its example of a no to the product. The policy: the objection that is a no to the product, not the offer, answered with the other products - still named in its code until B39 |
 | `product_types` | `antibiotic`, `antiviral`, `kit`, `test_kit` | The loader's own list (`knowledge.ts`) - read from here since B37 |
 
 Her name is not a field: there is one Seri (`BUCKETS.md`, "Seri with several
@@ -84,7 +85,7 @@ the words speak is told to use when it words her introduction itself.
 | **An answer's words are facts, its offers beside them** | What an answer leads to - `connect` (a person), `callback`, `link` - is its `offers` list, never in its words: said word for word, an answer's own "I can connect you now" was said with nobody free, and offered again what the lead had turned down. Which offer is made, and in what words, is the policy's, by who can take the call and what was already offered ([AI-BRAIN.md](AI-BRAIN.md), "Rules"). Five answers carry offers - `price` (connect, link); `which_medication`, `medical_question` and `upset` (connect, callback); `personal_info` (link) - and the ending each once had is kept in its `note`. `products_overview`, `talk_to_doctor` and `customer_service` only mention a representative, and have none |
 | **Objections are named by id** | `not_interested`, `too_expensive`, `scam`, `busy`, `think_about_it`, `have_doctor`, `dont_need_antibiotics`, `never_signed_up`, `wrong_person` - how the understand step labels them (`objection:<id>`). `not_interested` and `wrong_person` are written as the plain acts instead, so each has one label. `dont_need_antibiotics` is the campaign's `product_objection` |
 | **One placeholder** | `{callback_number}` in an answer is the number the call came from (`TWILIO_PHONE_NUMBER`), read out digit by digit as the voicemail message reads it (`spokenNumber`): (480) 470-8259 on production, the dev number (480) 530-8582 on a laptop |
-| **Two lines are not from the files** | That she is eDrugstore's virtual assistant when asked if she is a person (approved by Jeel), and her saved introduction (`OPENING_LINE`, `speak.ts`) - copied into the campaign by B37 (`brand`, `opening_line`), still said from the code until B38 |
+| **One line is code's** | That she is the brand's virtual assistant when asked if she is a person (approved by Jeel): the brief is in `speak.ts`, the brand the campaign's. Her saved introduction is the campaign's `opening_line` since B38 - `OPENING_LINE` in `speak.ts` before |
 
 **The loader's checks** (`checkKnowledge`, for each pack by `loadPacks`, `knowledge.ts`), every problem in every file listed by file and field - `answers.json: answers[id=price].answer is missing`:
 
@@ -133,6 +134,7 @@ Crawled through a browser from the site's sitemap, blog posts left out. Two page
 
 ## History
 
+- 2026-12-01 · Speak and understand read the campaign from the call's pack - its brand, offer lines, introduction, other products, product and the product objection's first `lead_says`; every prompt the same byte for byte; safety's percentage and the policy's objection still in code until B39 · B38
 - 2026-12-01 · The campaign: a fourth file, `campaign.json` - antibiotics' brand, product, offer in its two forms and percentage, introduction, other products, product objection and product types, each copied word for word from the code and held to it by `campaign.test.ts`; checked with the pack; a product's type checked against the pack's own types, no longer a list in code. Read by no call until B38 and B39; the version unchanged, as nothing she is given changed · B37
 - 2026-11-30 · Packs: the three files moved, unchanged, to `knowledge/antibiotics/`; a registry, `PACKS`, every pack checked at start-up and named when broken; each bucket names its pack (`buckets.knowledge_key`) and the api refuses to start on one not compiled in; each call records the pack's key (migration 037) · B36
 - 2026-11-27 · Written from `AI-AGENT.md` section 5; the counts checked against the files (10 rules, 37 answers, 30 products, 9 objections); "all of it goes into her instructions, about 3,500 words" dropped as the removed brain's · D41

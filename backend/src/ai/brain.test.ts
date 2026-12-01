@@ -13,23 +13,28 @@ import { SPECIALIST_LINE } from './safety';
 import type { Turn } from './relay-store';
 import { FakeClock } from './fake-clock';
 import type { WhoIsThere } from './instructions';
-import { loadKnowledge } from './knowledge';
+import { loadKnowledge, type Knowledge } from './knowledge';
 import type { SpeakModel, UnderstandModel } from './openai';
 
 /** Thursday 2026-11-12, noon in Arizona. */
 const NOW = new Date('2026-11-12T19:00:00Z');
 const knowledge = loadKnowledge();
+/** The call's pack - antibiotics', but where a test hands the call another. */
+let pack: Knowledge = knowledge;
 
 /** OpenAI's understand step, faked: each answer in turn, as JSON. */
 class FakeUnderstand implements UnderstandModel {
   answers: (string | Error)[] = [];
   asked: string[] = [];
+  /** The prompt's first part, each time. */
+  systems: string[] = [];
   /** Never answers - until the request is stopped. */
   hang = false;
   /** The next answer this late - sooner if the request is stopped. */
   slowMs = 0;
   async understand(messages: { content?: unknown }[], _format?: object, signal?: AbortSignal): Promise<string> {
     this.asked.push(String(messages[messages.length - 1].content));
+    this.systems.push(String(messages[0].content));
     if (this.hang) return new Promise<string>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('Request was aborted.'))));
     if (this.slowMs > 0) {
       const ms = this.slowMs;
@@ -86,7 +91,7 @@ beforeEach(() => {
     });
   }
   const brain = new Brain(
-    { callId: 7, knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259' },
+    { callId: 7, knowledge: pack, lead: { firstName: 'John', phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259' },
     { understand, speak }
   );
   conversation = new Conversation(
@@ -152,6 +157,50 @@ describe('the opening', () => {
     speak.replies.push("[friendly] Yes, I'm here. [curious] Would that be something you'd like?");
     await says('Hello. Hello.');
     expect(speak.briefs[0]).toMatch(/1\. Say you're here.*\n2\. Come back, briefly and in new words, to your question: whether the offer/s);
+  });
+});
+
+describe('the call\'s own pack: its campaign, never antibiotics\' (B38)', () => {
+  // The brand and the products its own; the offer still 25%, the one safety lets her say until B39.
+  const other: Knowledge = {
+    ...knowledge,
+    key: 'weightloss',
+    campaign: {
+      ...knowledge.campaign,
+      brand: 'Acme Health',
+      offerLine: 'up to 25% off your first month',
+      offerBrief: 'up to 25% off their first month',
+      openingLine: '[friendly, upbeat] This is Seri from Acme Health, calling about our offer of up to 25% off your first month. [curious] Would you like to hear more about it?',
+      productsLine: 'meal plans and coaching',
+    },
+  };
+  beforeAll(() => {
+    pack = other;
+  });
+  afterAll(() => {
+    pack = knowledge;
+  });
+
+  it('her introduction, said by code: its own', async () => {
+    expect(await says('Yes.')).toBe('This is Seri from Acme Health, calling about our offer of up to 25% off your first month. Would you like to hear more about it?');
+  });
+
+  it('speak and understand told its brand and offer', async () => {
+    understand.answers.push(acts(['confirm_identity', 'asks:uncovered']));
+    speak.replies.push('[friendly] Our specialists can tell you that. [curious] Would you like to hear more?');
+    await says('Yes. Who is your CEO?');
+    expect(speak.briefs[0]).toMatch(/\n2\. Say who you are - Seri from Acme Health - and that you're calling about our offer of up to 25% off their first month,/);
+    expect(String(speak.messages[0][0].content)).toMatch(/^You are Seri, Acme Health's virtual assistant/);
+    expect(understand.systems[0]).toMatch(/^You read what a caller just said on a sales phone call from Seri, the virtual assistant of Acme Health,/);
+    expect(speak.briefs[0]).not.toMatch(/eDrugstore/);
+  });
+
+  it('the other products: its own', async () => {
+    await says('Yes.');
+    understand.answers.push(acts(['objection:dont_need_antibiotics']));
+    speak.replies.push('[understanding] Fair enough. [curious] Would any of those help?');
+    await says('I do not need it.');
+    expect(speak.briefs[0]).toContain('Say we also have meal plans and coaching, and ask if any of those would help.');
   });
 });
 

@@ -89,7 +89,7 @@ Her call runs over a WebSocket between Twilio and our api, and a deploy restarts
 
 #### How a call goes
 
-Twilio says her greeting ("Hi, is this John?"); then she says who she is and the offer - up to 25% off the first order - and asks whether they're interested. From there the policy decides each reply ([AI-BRAIN.md](AI-BRAIN.md), "Rules"): a yes gets a person now if someone can take the call, else a call back at a time they pick; a no gets why, asked once, and two clear no's a polite goodbye; a question gets the approved answer, then back to the offer; a question she has no answer for, a medical question or an upset caller gets the specialists - a person now, or a call back; "stop calling me" is an opt-out every time; the wrong person only when they say it plainly. She never says "I don't know".
+Twilio says her greeting ("Hi, is this John?"); then she says who she is and the offer - her bucket's, from its pack: antibiotics' is up to 25% off the first order - and asks whether they're interested. From there the policy decides each reply ([AI-BRAIN.md](AI-BRAIN.md), "Rules"): a yes gets a person now if someone can take the call, else a call back at a time they pick; a no gets why, asked once, and two clear no's a polite goodbye; a question gets the approved answer, then back to the offer; a question she has no answer for, a medical question or an upset caller gets the specialists - a person now, or a call back; "stop calling me" is an opt-out every time; the wrong person only when they say it plainly. She never says "I don't know".
 
 #### Who is there - told to Seri on every turn
 
@@ -175,7 +175,7 @@ On `ended` and `failed` her action is also passed to `endAiCall`: recorded once,
 
 ### 5. What Seri knows
 
-A pack per bucket, four JSON files in `backend/src/ai/knowledge/<key>/` - the approved answers and rules, the products she may name, the sales playbook, and the campaign: the brand, the offer and her introduction (B37) - every pack loaded and checked when the api starts; a broken one stops it starting, whether or not she is on, and so does a bucket naming a pack that is not compiled in (B36). Antibiotics' is the only one, and every call uses it until each gets its bucket's (B40). The campaign's words are still in her code too, until speak and understand read them from the pack (B38) and safety and the policy (B39). What each holds, which parts a call reads, the versions and where the words came from: [AI-KNOWLEDGE.md](AI-KNOWLEDGE.md).
+A pack per bucket, four JSON files in `backend/src/ai/knowledge/<key>/` - the approved answers and rules, the products she may name, the sales playbook, and the campaign: the brand, the offer and her introduction (B37) - every pack loaded and checked when the api starts; a broken one stops it starting, whether or not she is on, and so does a bucket naming a pack that is not compiled in (B36). Antibiotics' is the only one, and every call uses it until each gets its bucket's (B40). Speak and understand read the campaign from the pack (B38); safety's percentage and the policy's product objection are still in their code until B39. What each holds, which parts a call reads, the versions and where the words came from: [AI-KNOWLEDGE.md](AI-KNOWLEDGE.md).
 
 ### 6. Limits and backups
 
@@ -341,6 +341,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-01 · Speak and understand read the campaign from the pack: no brand, offer or product written in their code; every prompt the same, byte for byte · B38
 - 2026-12-01 · The campaign in the pack: the brand, the offer, her introduction, the other products and the product objection copied word for word into `campaign.json`, held to the code by a test; read by no call yet (B38, B39) · B37
 - 2026-11-30 · Her knowledge is a pack per bucket, checked at start-up; each call records the pack's key with its version · B36
 - 2026-11-30 · She takes a call in a bucket with no script: nothing she needs is the script's but her backup when she fails (B51). The relay reads the bucket's lines only, `ai_relay.no_lines` when there are none · B53

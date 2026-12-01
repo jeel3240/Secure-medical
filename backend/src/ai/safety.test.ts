@@ -9,7 +9,6 @@ import { loadKnowledge } from './knowledge';
 import { checkSentence, SPECIALIST_LINE, SPECIALIST_LINE_NOBODY, specialistLine, type SafetyReason } from './safety';
 import { END_REASONS, lastLine, RELAY_END_REASONS } from './actions';
 import { FILLER_LINE, STILL_THERE_LINE } from './conversation';
-import { OPENING_LINE } from './speak';
 import { spokenWords } from './tone';
 
 const knowledge = loadKnowledge();
@@ -142,7 +141,7 @@ describe('and every line said by code, not written by OpenAI', () => {
   const context = { stopLine: ANTIBIOTICS_LINES.optOutBody, now: new Date('2026-11-11T19:00:00Z') };
   const callBack = { action: 'book_callback' as const, at: '2026-11-12T20:00:00.000Z', timeZone: 'America/New_York', reason: 'Asked for a call back.' };
   it.each([
-    spokenWords(OPENING_LINE),
+    spokenWords(knowledge.campaign.openingLine),
     FILLER_LINE,
     STILL_THERE_LINE,
     ...[

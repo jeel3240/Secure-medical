@@ -11,6 +11,9 @@
  *
  * A bare "yes" or "no" to a yes-or-no question of hers needs no OpenAI at all
  * (`fastPath`) - 39 of A21's 103 real lead lines (A24).
+ *
+ * The brand and the product a lead may turn down are the pack's campaign (B38),
+ * as every answer and objection id already is.
  */
 
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
@@ -66,10 +69,22 @@ export function actLabel(act: Act): string {
 // ---------------------------------------------------------------------------
 // The prompt
 
-/** The first part: the same on every call, so OpenAI keeps it read. */
+/**
+ * How a lead says no to the product itself, not the offer: the first way the
+ * playbook has the campaign's product objection said.
+ */
+function productNo(knowledge: Knowledge): string {
+  const objection = knowledge.playbook.objections.find((o) => o.id === knowledge.campaign.productObjection);
+  // The loader holds it there (`campaignFits`, knowledge.ts), and a pack comes from nowhere else.
+  if (!objection) throw new Error(`the campaign's product objection "${knowledge.campaign.productObjection}" is not in the playbook`);
+  return objection.leadSays[0];
+}
+
+/** The first part: the same on every call of a pack, so OpenAI keeps it read. */
 export function understandSystem(knowledge: Knowledge): string {
+  const { campaign } = knowledge;
   return [
-    'You read what a caller just said on a sales phone call from Seri, the virtual assistant of eDrugstore, and label it. You never reply to the caller: you only label.',
+    `You read what a caller just said on a sales phone call from Seri, the virtual assistant of ${campaign.brand}, and label it. You never reply to the caller: you only label.`,
     '',
     'Label only what the caller just said - the earlier lines are there to show what they are answering, not to be labelled again. Return every act in it, in the order said, each with exactly one label from the list, each label once. Most lines are one act.',
     "Their words reach you as speech turned into text, and are sometimes misheard. Read them as they were most likely meant, using what Seri had just said; a line that still makes no sense where it comes is \"unclear\" - never guess what it meant.",
@@ -77,7 +92,7 @@ export function understandSystem(knowledge: Knowledge): string {
     '## The labels',
     '- confirm_identity: they say they are the person Seri asked for ("Yes", "Speaking", "This is John").',
     "- interested: they want the offer (\"Yes, I'm interested\", \"I'd like to order\").",
-    "- not_interested: they turn the offer down - with `reason`: closed (a plain no, \"I'm not interested\", \"I don't need it\"), timing (now is a bad time, but maybe later - \"Just the timing\" when Seri asked whether it was the timing), product (not antibiotics in particular - \"I don't need antibiotics right now\").",
+    `- not_interested: they turn the offer down - with \`reason\`: closed (a plain no, "I'm not interested", "I don't need it"), timing (now is a bad time, but maybe later - "Just the timing" when Seri asked whether it was the timing), product (not ${campaign.product} in particular - "${productNo(knowledge)}").`,
     '- not_now: "Not right now", "Maybe later" - not now, without turning it down for good. Wanting to look or decide on their own first ("I want to look myself", "Let me check it out first") is objection:think_about_it, not not_now.',
     '- wants_person: they ask to talk to a person on our team, or to be put through now ("Now is good", "Put me through"). "I want to talk with you" said to Seri herself is not wants_person - they want to keep talking to her, not to be put through: declines.',
     '- wants_callback: they ask to be called later, or give a time for it - even a time alone ("Twelve PM.", "So twelve PM?", "Tomorrow at two"). Fill `time` with the parts they said: day as said ("today" - "tonight" is today - "tomorrow", a weekday like "monday", or a date as YYYY-MM-DD), hour 1-12 or 0-23, minute, am or pm; null for any part they did not say. Never work out a part they did not say.',
