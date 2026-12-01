@@ -11,7 +11,9 @@ the only one so far.
 - **Compiled in, by a registry.** `PACKS` (`knowledge.ts`) imports each pack's files,
   so the build carries them into `dist/`; the production image holds only what is
   imported there, so a pack is in `PACKS` or it does not exist. A pack is added -
-  its folder, and its line in `PACKS` - with its bucket's Seri (B49).
+  its folder, and its line in `PACKS` - with its bucket's Seri (B49), and with its own
+  test cases (`evals/<key>/`, B42): a pack compiled in without them fails the tests
+  (`evals/sets.test.ts`).
 - **Named by its bucket.** `buckets.knowledge_key` (`SCHEMA.md`); empty, the bucket
   has no pack, and Seri never calls it (`AUTO-CALLS.md`, "When a lead is called") -
   a call the script places there goes to the script when answered, her switch on or
@@ -142,11 +144,12 @@ Crawled through a browser from the site's sitemap, blog posts left out. Two page
 
 1. Edit the file, in its pack's folder - an answer, a product, an objection, a line of style - with its `source` for an answer. Never edit it on the server.
 2. Bump `version` in the pack's four files to `approved-YYYY-MM-DD`.
-3. Run the loader's tests (`npm test`), the understand and speak test sets (`npm run ai:eval:understand`, `npm run ai:eval:speak`) and the real calls replayed (`npm run ai:replay`) - [AI-BRAIN.md](AI-BRAIN.md), "Tests". A new answer id or objection id is a new label the understand step can write.
+3. Run the loader's tests (`npm test`), the pack's understand and speak test sets (`npm run ai:eval:understand -- <pack>`, `npm run ai:eval:speak -- <pack>`, B42) and the real calls replayed (`npm run ai:replay`) - [AI-BRAIN.md](AI-BRAIN.md), "Tests". A new answer id or objection id is a new label the understand step can write.
 4. A row in "The versions" above, and a PR into `dev`.
 
 ## History
 
+- 2026-12-01 · Each pack has its own test cases beside the shared ones, run by naming it (`npm run ai:eval:speak -- <pack>`); a pack compiled in without them fails the tests · B42
 - 2026-12-01 · Each call gets its bucket's pack; `loadKnowledge()` - antibiotics' for every call - gone, the tests and evals naming it (`pack('antibiotics')`), and `checkKnowledge` given the key every time; a test pack, never registered (`pack-fixtures.ts`); `api.started` names each pack and its version · B40
 - 2026-12-01 · Safety and the policy read the campaign: `offer_percentage` the one percentage she may say on the pack's calls, `product_objection` the no to the product; every pack must have the ids the code names (`REQUIRED_IDS`), or the api refuses to start · B39
 - 2026-12-01 · Speak and understand read the campaign from the call's pack - its brand, offer lines, introduction, other products, product and the product objection's first `lead_says`; every prompt the same byte for byte; safety's percentage and the policy's objection still in code until B39 · B38

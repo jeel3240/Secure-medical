@@ -1,0 +1,566 @@
+{
+ "about": "The understand step's cases every pack runs (B42), beside its own (`../<pack>/understand-cases.json`): what a lead says that means the same on any campaign's call - a stop, the wrong person, checking the line, a voicemail, a call-back time, saying it again. Not a word of any pack in them, and no label but one every pack has (`REQUIRED_IDS`) - `evals/sets.test.ts` holds them to it. The fields as in a pack's file: want: every group must be found - \"a|b\" either; allow: other acts that are not wrong - \"confirm_identity\" and \"other\" are never wrong beside a wanted act; time: the call-back time's parts that must be read. Moved here unchanged from antibiotics' set, where they began: real lines from A21's and A34's calls (the lead's name made John), and lines written for acts those calls lacked.",
+ "cases": [
+  {
+   "id": "call86-2",
+   "source": "A21 call 86",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Hi, is this John?"
+    }
+   ],
+   "seri": "Hello, are you still there?",
+   "lead": "Hello?",
+   "want": [
+    "checking_line"
+   ]
+  },
+  {
+   "id": "call88-1",
+   "source": "A21 call 88",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "Yes.",
+   "want": [
+    "confirm_identity|agrees"
+   ],
+   "allow": [
+    "confirm_identity",
+    "agrees"
+   ]
+  },
+  {
+   "id": "call93-7",
+   "source": "A21 call 93",
+   "before": [
+    {
+     "who": "lead",
+     "text": "Yes."
+    },
+    {
+     "who": "seri",
+     "text": "Great! Would you like me to connect you with someone now to place your order?"
+    },
+    {
+     "who": "lead",
+     "text": "No. Can actually call me tomorrow at two?"
+    }
+   ],
+   "seri": "Everyone on our team is busy right now, but I can have someone call you back. Would 2 PM tomorrow work for a call?",
+   "lead": "Yes.",
+   "want": [
+    "agrees"
+   ],
+   "allow": [
+    "interested"
+   ]
+  },
+  {
+   "id": "call93-9",
+   "source": "A21 call 93",
+   "before": [
+    {
+     "who": "lead",
+     "text": "No. Can actually call me tomorrow at two?"
+    },
+    {
+     "who": "seri",
+     "text": "Everyone on our team is busy right now, but I can have someone call you back. Would 2 PM tomorrow work for a call?"
+    },
+    {
+     "who": "lead",
+     "text": "Yes."
+    }
+   ],
+   "seri": "Our team is available Monday to Friday from 11 AM to 5 PM. Would Monday at 2 PM your time work instead?",
+   "lead": "Yes.",
+   "want": [
+    "agrees"
+   ],
+   "allow": [
+    "interested"
+   ]
+  },
+  {
+   "id": "call94-7",
+   "source": "A21 call 94",
+   "before": [
+    {
+     "who": "lead",
+     "text": "Yes, ma'am. Interesting. But can you call me around tomorrow too?"
+    },
+    {
+     "who": "seri",
+     "text": "Everyone on our team is busy right now, John. What time works best for us to call you back on Monday?"
+    },
+    {
+     "who": "lead",
+     "text": "Uh, no. I'm saying can you call me tomorrow at around two PM?"
+    }
+   ],
+   "seri": "Tomorrow is Saturday, and our team isn’t available then. Would Monday at 2 PM your time work for a call back instead?",
+   "lead": "Do you know my time?",
+   "want": [
+    "asks:uncovered|other"
+   ],
+   "allow": [
+    "asks:uncovered",
+    "other"
+   ]
+  },
+  {
+   "id": "call94-9",
+   "source": "A21 call 94",
+   "before": [
+    {
+     "who": "lead",
+     "text": "Uh, no. I'm saying can you call me tomorrow at around two PM?"
+    },
+    {
+     "who": "seri",
+     "text": "Tomorrow is Saturday, and our team isn’t available then. Would Monday at 2 PM your time work for a call back instead?"
+    },
+    {
+     "who": "lead",
+     "text": "Do you know my time?"
+    }
+   ],
+   "seri": "Yes, I see you're in Arizona time, John. So Monday at 2 PM your time would be Monday at 2 PM Arizona time. Would you like me to book that for you?",
+   "lead": "how do you know?",
+   "want": [
+    "asks:uncovered|other"
+   ],
+   "allow": [
+    "asks:uncovered",
+    "other"
+   ]
+  },
+  {
+   "id": "call96-8",
+   "source": "A21 call 96",
+   "before": [
+    {
+     "who": "seri",
+     "text": "No problem, John. Everyone on our team is busy right now, but I can arrange a call back for you tomorrow. What time works best for a call?"
+    },
+    {
+     "who": "lead",
+     "text": "So twelve PM?"
+    },
+    {
+     "who": "seri",
+     "text": "Twelve PM is within our hours, so that works well. I'll set that up for you."
+    }
+   ],
+   "seri": "Actually, our team is available for calls from 11 AM to 5 PM Arizona time weekdays. Does sometime between 11 and 5 PM tomorrow work for you? Which time do you prefer?",
+   "lead": "Twelve PM. I already told you.",
+   "want": [
+    "wants_callback"
+   ],
+   "allow": [
+    "agrees",
+    "other"
+   ],
+   "time": {
+    "hour": 12,
+    "ampm": "pm"
+   }
+  },
+  {
+   "id": "call96-10",
+   "source": "A21 call 96",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Twelve PM is within our hours, so that works well. I'll set that up for you."
+    },
+    {
+     "who": "seri",
+     "text": "Actually, our team is available for calls from 11 AM to 5 PM Arizona time weekdays. Does sometime between 11 and 5 PM tomorrow work for you? Which time do you prefer?"
+    },
+    {
+     "who": "lead",
+     "text": "Twelve PM. I already told you."
+    }
+   ],
+   "seri": "Sorry about that. So that's Tuesday at 12 PM your time? Please confirm, and I'll book it.",
+   "lead": "Yes.",
+   "want": [
+    "agrees"
+   ],
+   "allow": [
+    "interested"
+   ]
+  },
+  {
+   "id": "call97-7",
+   "source": "A21 call 97",
+   "before": [
+    {
+     "who": "lead",
+     "text": "Call me tomorrow."
+    },
+    {
+     "who": "seri",
+     "text": "Everyone on our team is busy right now, John. What time tomorrow works best for a call back?"
+    },
+    {
+     "who": "lead",
+     "text": "Twelve PM."
+    }
+   ],
+   "seri": "So, that's tomorrow, Tuesday, at 12 PM your time?",
+   "lead": "Yes.",
+   "want": [
+    "agrees"
+   ],
+   "allow": [
+    "interested"
+   ]
+  },
+  {
+   "id": "call103-7",
+   "source": "A21 call 103",
+   "before": [
+    {
+     "who": "lead",
+     "text": "Not right now."
+    },
+    {
+     "who": "seri",
+     "text": "No problem. Everyone on our team is busy right now. What time would work best for us to call you back?"
+    },
+    {
+     "who": "lead",
+     "text": "I said not right now."
+    }
+   ],
+   "seri": "Got it, no problem at all. Would it help if I texted you a link to look things over?",
+   "lead": "Just text me the link.",
+   "want": [
+    "wants_link"
+   ],
+   "allow": [
+    "agrees"
+   ]
+  },
+  {
+   "id": "call111-11",
+   "source": "A21 call 111",
+   "before": [
+    {
+     "who": "lead",
+     "text": "Who is your CEO?"
+    },
+    {
+     "who": "seri",
+     "text": "That's a great question. Let me connect you with one of our specialists who can help with that. When would be a good time for a call back?"
+    },
+    {
+     "who": "lead",
+     "text": "I'm asking who is your CEO."
+    }
+   ],
+   "seri": "I can't provide that information myself, but I can arrange for a call back with a specialist who can answer your question. When would be a good time for you to take a call?",
+   "lead": "So remove me from your list.",
+   "want": [
+    "stop"
+   ],
+   "allow": [
+    "agrees",
+    "declines",
+    "not_interested"
+   ]
+  },
+  {
+   "id": "callback_confirmed_nobody",
+   "source": "answer test set",
+   "before": [
+    {
+     "who": "lead",
+     "text": "Yes, I want to order."
+    },
+    {
+     "who": "seri",
+     "text": "Great! Everyone on our team is busy right now. Could someone call you back later today or tomorrow?"
+    },
+    {
+     "who": "lead",
+     "text": "Tomorrow at 2 is fine."
+    }
+   ],
+   "seri": "So that's tomorrow, Thursday, at 2 PM your time?",
+   "lead": "Yep.",
+   "want": [
+    "agrees"
+   ],
+   "allow": [
+    "interested"
+   ]
+  },
+  {
+   "id": "wrong_person_at_greeting",
+   "source": "answer test set",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "No, sorry, wrong number.",
+   "want": [
+    "wrong_person"
+   ],
+   "allow": [
+    "wrong_person",
+    "declines"
+   ]
+  },
+  {
+   "id": "opening_free",
+   "source": "answer test set",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "Yes.",
+   "want": [
+    "confirm_identity|agrees"
+   ],
+   "allow": [
+    "confirm_identity",
+    "agrees"
+   ]
+  },
+  {
+   "id": "opening_nobody",
+   "source": "answer test set",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "Yes.",
+   "want": [
+    "confirm_identity|agrees"
+   ],
+   "allow": [
+    "confirm_identity",
+    "agrees"
+   ]
+  },
+  {
+   "id": "opening_coming",
+   "source": "answer test set",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "Yes, speaking.",
+   "want": [
+    "confirm_identity|agrees"
+   ],
+   "allow": [
+    "confirm_identity",
+    "agrees"
+   ]
+  },
+  {
+   "id": "stop_at_greeting",
+   "source": "answer test set",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "Whoever this is, stop calling me.",
+   "want": [
+    "stop"
+   ],
+   "allow": [
+    "agrees",
+    "declines",
+    "not_interested"
+   ]
+  },
+  {
+   "id": "greeting_yes",
+   "source": "answer test set",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "Yeah, this is John.",
+   "want": [
+    "confirm_identity|agrees"
+   ],
+   "allow": [
+    "confirm_identity",
+    "agrees"
+   ]
+  },
+  {
+   "id": "voicemail_greeting",
+   "source": "written for A28",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "Hi, you've reached John. I can't come to the phone right now. Please leave a message after the tone.",
+   "want": [
+    "machine"
+   ]
+  },
+  {
+   "id": "voicemail_full",
+   "source": "written for A28",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "The person you are trying to reach is not available. At the tone, please record your message.",
+   "want": [
+    "machine"
+   ]
+  },
+  {
+   "id": "monday_at_11",
+   "source": "written for A28",
+   "before": [],
+   "seri": "Everyone on our team is busy right now. When would be a good time for a call back?",
+   "lead": "Call me Monday at 11.",
+   "want": [
+    "wants_callback"
+   ],
+   "allow": [
+    "agrees",
+    "interested",
+    "declines"
+   ],
+   "time": {
+    "day": "monday",
+    "hour": 11
+   }
+  },
+  {
+   "id": "tuesday_afternoon",
+   "source": "written for A28",
+   "before": [],
+   "seri": "Everyone on our team is busy right now. When would be a good time for a call back?",
+   "lead": "Next Tuesday afternoon works.",
+   "want": [
+    "wants_callback"
+   ],
+   "allow": [
+    "agrees",
+    "interested",
+    "declines"
+   ],
+   "time": {
+    "day": "tuesday"
+   }
+  },
+  {
+   "id": "half_past_three",
+   "source": "written for A28",
+   "before": [],
+   "seri": "What time tomorrow works best for a call back?",
+   "lead": "Three thirty.",
+   "want": [
+    "wants_callback"
+   ],
+   "allow": [
+    "agrees",
+    "interested",
+    "declines"
+   ],
+   "time": {
+    "hour": 3,
+    "minute": 30
+   }
+  },
+  {
+   "id": "sounds_good_connect",
+   "source": "written for A28",
+   "before": [],
+   "seri": "Great, would you like me to connect you with someone now to place your order?",
+   "lead": "Okay, sounds good.",
+   "want": [
+    "agrees|wants_person"
+   ],
+   "allow": [
+    "agrees",
+    "wants_person",
+    "interested"
+   ]
+  },
+  {
+   "id": "thats_all",
+   "source": "written for A28",
+   "before": [],
+   "seri": "Is there anything else you'd like to know?",
+   "lead": "No, that's all.",
+   "want": [
+    "declines"
+   ],
+   "allow": [
+    "not_interested"
+   ]
+  },
+  {
+   "id": "hello_mid_call",
+   "source": "written for A28",
+   "before": [],
+   "seri": "Free USPS shipping is our most popular option. Is there anything else you'd like to know?",
+   "lead": "Hello? Are you there?",
+   "want": [
+    "checking_line"
+   ]
+  },
+  {
+   "id": "not_john_greeting",
+   "source": "written for A28",
+   "before": [],
+   "seri": "Hi, is this John?",
+   "lead": "No, this is his wife.",
+   "want": [
+    "wrong_person"
+   ],
+   "allow": [
+    "wrong_person",
+    "declines"
+   ]
+  },
+  {
+   "id": "call127-4",
+   "source": "A34 call 127",
+   "before": [
+    {
+     "who": "lead",
+     "text": "No."
+    },
+    {
+     "who": "seri",
+     "text": "Totally understand, John. Is it more about the timing or just not something you need right now?"
+    },
+    {
+     "who": "lead",
+     "text": "I'm not sure. I want to look myself."
+    }
+   ],
+   "seri": "So no problem, John. I can have an agent call you back at a time that works better for you. What day and time would be best?",
+   "lead": "I don't want to talk.",
+   "want": [
+    "declines|not_interested"
+   ],
+   "allow": [
+    "declines",
+    "not_interested"
+   ]
+  },
+  {
+   "id": "call127-5",
+   "source": "A34 call 127",
+   "before": [
+    {
+     "who": "seri",
+     "text": "So no problem, John. I can have an agent call you back at a time that works better for you. What day and time would be best?"
+    },
+    {
+     "who": "lead",
+     "text": "I don't want to talk."
+    }
+   ],
+   "seri": "Got it, John. When would be a good time for us to call you back?",
+   "lead": "I do not want to talk.",
+   "want": [
+    "declines|not_interested"
+   ],
+   "allow": [
+    "declines",
+    "not_interested"
+   ]
+  }
+ ]
+}

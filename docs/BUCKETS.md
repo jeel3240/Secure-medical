@@ -211,7 +211,9 @@ offer, some answers - moves into the antibiotics pack once, as part of this work
 copied there word for word by B37 (`AI-KNOWLEDGE.md`, "The campaign"), and read from
 there by speak and understand (B38), safety and the policy (B39). A
 new bucket's Seri is copy, edit, test, then switch on: it needs its own approved
-answers and a round of testing before her switch goes on.
+answers and a round of testing before her switch goes on - its own test cases, run
+with the ones every pack shares (`npm run ai:eval:speak -- <pack>`, `ai:eval:understand`)
+- built by B42 (`AI-BRAIN.md`, "Tests").
 
 ### What each new bucket needs from the client
 
@@ -469,6 +471,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-01 · The test sets per pack: a run names its pack and runs its own cases with the shared ones; antibiotics' cases moved to `evals/antibiotics/` and the ones that name nothing of it to `evals/shared/`, each unchanged - all 230 prompts the same byte for byte, and the scores as recorded give or take two cases. Built beyond the ticket: every pack compiled in must have cases of both kinds; the shared speak cases open with the running pack's own introduction · B42
 - 2026-12-01 · Each call gets its bucket's pack: the relay is handed every pack and takes the one the call's bucket names - for her brain, the safety check and the record; picked back up, the one the call started with. Built beyond the ticket: a call in a bucket with no pack goes to the script even with her on - before, it reached her with antibiotics' pack; `loadKnowledge()` gone, so no code can take antibiotics' for a call; a test pack, never registered (`pack-fixtures.ts`), used by every test of another pack. Built differently: `answer.ts` changes only whether she takes the call - her greeting holds nothing of a campaign · B40
 - 2026-12-01 · Safety lets her say the call's pack's percentage, and no other; the policy's no to the product itself is the pack's objection; every pack must hold the ids the code names (`REQUIRED_IDS`) or the api refuses to start - the policy's own and the labels the understand step defines. Antibiotics' verdicts and decisions the same, 3,591 compared. Built beyond the ticket: a percentage in words read to a hundred - "twelve", "one hundred", and "to thirty percent" as thirty, read until then as no number, so refused · B39
 - 2026-12-01 · Speak and understand read the campaign from the call's pack - no brand, offer or product left in their code; every prompt they build the same byte for byte, 2,709 compared; the test sets no worse. Built differently: the grep the ticket names still finds the registry in `knowledge.ts`, safety and the policy (B39) and a comment in the relay (B40) - none in speak or understand · B38

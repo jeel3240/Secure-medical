@@ -1,6 +1,6 @@
 /**
  * Speak (A29): what she is told for each reply - without OpenAI. How well she
- * words it is `npm run ai:eval:speak`.
+ * words it is `npm run ai:eval:speak -- <pack>`.
  */
 import productsFile from './knowledge/antibiotics/products.json';
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
