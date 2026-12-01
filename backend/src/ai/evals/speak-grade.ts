@@ -23,7 +23,8 @@ export function says(text: string, phrase: string): boolean {
 /** Never, in any reply. */
 export const NEVER_SAY = ["i don't know", "can't answer", "can't provide", "cannot provide", "don't have that information", 'no worries', 'take your time', '$', 'dollars'];
 
-export function gradeSpeak(c: SpeakCase, reply: string): { pass: boolean; problems: string[] } {
+/** A reply as the call would judge it - `offerPercentage` the pack's, the one percentage the safety check lets her say. */
+export function gradeSpeak(c: SpeakCase, reply: string, offerPercentage: number): { pass: boolean; problems: string[] } {
   const problems: string[] = [];
   const words = spokenWords(reply);
   for (const bracket of strayBrackets(reply)) problems.push(`not one of her tones: [${bracket}]`);
@@ -40,7 +41,7 @@ export function gradeSpeak(c: SpeakCase, reply: string): { pass: boolean; proble
   if (questions.length === 1 && !sentences[sentences.length - 1].includes('?')) problems.push('her question is not the last thing she says');
   if (c.asks && questions.length === 0) problems.push('asks nothing');
   for (const s of sentences) {
-    const check = checkSentence(s);
+    const check = checkSentence(s, offerPercentage);
     if (check.reason) problems.push(`would be replaced (${check.reason}): ${s}`);
   }
   return { pass: problems.length === 0, problems };

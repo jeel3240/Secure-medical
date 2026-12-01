@@ -8,6 +8,7 @@ import answersFile from './knowledge/antibiotics/answers.json';
 import campaignFile from './knowledge/antibiotics/campaign.json';
 import productsFile from './knowledge/antibiotics/products.json';
 import playbookFile from './knowledge/antibiotics/sales-playbook.json';
+import { REQUIRED_IDS } from './policy';
 import { checkKnowledge, checkPacks, KnowledgeError, loadKnowledge, loadPacks, pack, packKeys, PACKS, unknownPacks, type KnowledgeFiles } from './knowledge';
 
 /** Fresh copies of the real files, to break one thing in. */
@@ -129,6 +130,8 @@ describe('a broken file is refused, by file and field', () => {
     expect(problemsOf(files)).toEqual([
       'answers.json: answers[id=price].id repeats "price"',
       'products.json: products[slug=amoxicillin-clavulanate-potass].slug repeats "amoxicillin-clavulanate-potass"',
+      // The answer renamed was one the code names (B39).
+      'answers.json: no answer "scam" - named in code, so every pack needs it (REQUIRED_IDS, policy.ts)',
     ]);
   });
 
@@ -152,6 +155,9 @@ describe('a broken file is refused, by file and field', () => {
       'sales-playbook.json: objections[0].id is missing',
       'sales-playbook.json: objections[1].id must be small letters, digits and underscores',
       'sales-playbook.json: objections[3].id repeats "scam"',
+      // The objections renamed were ones the code names (B39).
+      'sales-playbook.json: no objection "too_expensive" - named in code, so every pack needs it (REQUIRED_IDS, policy.ts)',
+      'sales-playbook.json: no objection "busy" - named in code, so every pack needs it (REQUIRED_IDS, policy.ts)',
     ]);
   });
 
@@ -359,5 +365,39 @@ describe('the campaign - what makes her the bucket\'s (B37)', () => {
     const files = copies();
     expect(problemsOf({ ...files, campaign: undefined })).toEqual(['campaign.json: is not an object']);
     expect(problemsOf({ ...files, campaign: [] })).toEqual(['campaign.json: is not an object']);
+  });
+});
+
+describe('the ids named in code - every pack has them (B39)', () => {
+  it('antibiotics\' has every one', () => {
+    const knowledge = loadKnowledge();
+    expect(REQUIRED_IDS.answers.filter((id) => !knowledge.answers.some((a) => a.id === id))).toEqual([]);
+    expect(REQUIRED_IDS.objections.filter((id) => !knowledge.playbook.objections.some((o) => o.id === id))).toEqual([]);
+  });
+
+  it('the policy\'s and the understand step\'s, each once', () => {
+    expect([...REQUIRED_IDS.answers].sort()).toEqual(
+      ['cheaper_pharmacy', 'customer_service', 'emergency', 'how_got_number', 'medical_question', 'offer', 'personal_info', 'scam', 'upset', 'which_medication'].sort()
+    );
+    expect([...REQUIRED_IDS.objections].sort()).toEqual(['busy', 'have_doctor', 'never_signed_up', 'scam', 'think_about_it', 'too_expensive'].sort());
+  });
+
+  it.each(REQUIRED_IDS.answers)('a pack with no answer "%s": refused, naming it', (id) => {
+    const files = copies();
+    files.answers.answers = files.answers.answers.filter((a: { id: string }) => a.id !== id);
+    expect(problemsOf(files)).toEqual([`answers.json: no answer "${id}" - named in code, so every pack needs it (REQUIRED_IDS, policy.ts)`]);
+  });
+
+  it.each(REQUIRED_IDS.objections)('a pack with no objection "%s": refused, naming it', (id) => {
+    const files = copies();
+    files.playbook.objections = files.playbook.objections.filter((o: { id: string }) => o.id !== id);
+    expect(problemsOf(files)).toEqual([`sales-playbook.json: no objection "${id}" - named in code, so every pack needs it (REQUIRED_IDS, policy.ts)`]);
+  });
+
+  it('the ids the code does not name may go - an answer, an objection', () => {
+    const files = copies();
+    files.answers.answers = files.answers.answers.filter((a: { id: string }) => a.id !== 'shipping');
+    files.playbook.objections = files.playbook.objections.filter((o: { id: string }) => o.id !== 'not_interested');
+    expect(checkKnowledge(files).problems).toEqual([]);
   });
 });

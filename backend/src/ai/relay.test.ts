@@ -242,6 +242,18 @@ describe('a call Seri takes', () => {
     expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeKey: 'weightloss', knowledgeVersion: 'approved-test' }]);
   });
 
+  it('the call\'s pack\'s offer is the one percentage she may say (B39)', async () => {
+    await stop();
+    await start({ knowledge: { ...KNOWLEDGE, campaign: { ...KNOWLEDGE.campaign, offerPercentage: 30 } } });
+    model.replies.push([text('You can get up to 30% off your first order. '), text('Or up to 25% off. ')]);
+    const c = await connected();
+    c.send(SETUP);
+    c.send({ type: 'prompt', voicePrompt: 'What is the offer?', lang: 'en', last: true });
+    await until(() => store.turns.some((t) => t.who === 'system'), 'the second sentence replaced');
+    expect(c.received[0]).toEqual({ type: 'text', token: 'You can get up to 30% off your first order. ', last: false });
+    expect(store.turns.find((t) => t.who === 'system')?.text).toBe('Replaced (discount, "25%"): Or up to 25% off.');
+  });
+
   it('a lead with no usable name was greeted "Hi there!"', async () => {
     store.result = { ok: true, call: { ...JOHN, firstName: 'TEST123' } };
     const c = await connected();

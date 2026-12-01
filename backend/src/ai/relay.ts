@@ -275,6 +275,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
         hours: settings.hours,
         stopLine: lines.optOutBody,
         optOutWords: lines.optOutWords,
+        offerPercentage: deps.knowledge.campaign.offerPercentage,
         zoneKnown: leadTimeZone(aiCall.phone).known,
         earlier,
       },

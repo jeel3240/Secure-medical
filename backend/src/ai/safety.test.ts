@@ -5,13 +5,15 @@ import answersFile from './knowledge/antibiotics/answers.json';
 import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import { spokenTime } from './callback-time';
 import { welcomeGreeting } from './instructions';
-import { loadKnowledge } from './knowledge';
+import { loadKnowledge, loadPacks } from './knowledge';
 import { checkSentence, SPECIALIST_LINE, SPECIALIST_LINE_NOBODY, specialistLine, type SafetyReason } from './safety';
 import { END_REASONS, lastLine, RELAY_END_REASONS } from './actions';
 import { FILLER_LINE, STILL_THERE_LINE } from './conversation';
 import { spokenWords } from './tone';
 
 const knowledge = loadKnowledge();
+/** Antibiotics' offer: the one percentage she may say on its calls. */
+const OFFER = knowledge.campaign.offerPercentage;
 const sentences = (text: string) => text.split(/(?<=[.?!])\s+/).filter(Boolean);
 
 describe('what is never said', () => {
@@ -69,18 +71,18 @@ describe('what is never said', () => {
     ["That's not information I have on hand.", 'cant_answer'],
     ["I don't have the CEO's name.", 'cant_answer'],
   ])('%j - %s', (sentence, reason) => {
-    expect(checkSentence(sentence)).toEqual({ say: SPECIALIST_LINE, reason, found: expect.any(String) });
+    expect(checkSentence(sentence, OFFER)).toEqual({ say: SPECIALIST_LINE, reason, found: expect.any(String) });
   });
 
   it('whatever the case or the apostrophes', () => {
-    expect(checkSentence('TAKE IT TWICE A DAY.').reason).toBe('advice');
-    expect(checkSentence('It sounds like you’ve got an infection.').reason).toBe('diagnosis');
+    expect(checkSentence('TAKE IT TWICE A DAY.', OFFER).reason).toBe('advice');
+    expect(checkSentence('It sounds like you’ve got an infection.', OFFER).reason).toBe('diagnosis');
   });
 
   it('names what it found, for the call\'s own record', () => {
-    expect(checkSentence('That one is 39 dollars.').found).toBe('dollars');
-    expect(checkSentence('You can get 50% off.').found).toBe('50%');
-    expect(checkSentence('That\'s twenty-five percent off.').found).toBe('twenty-five percent');
+    expect(checkSentence('That one is 39 dollars.', OFFER).found).toBe('dollars');
+    expect(checkSentence('You can get 50% off.', OFFER).found).toBe('50%');
+    expect(checkSentence('That\'s twenty-five percent off.', OFFER).found).toBe('twenty-five percent');
   });
 });
 
@@ -111,7 +113,7 @@ describe('what is said as written', () => {
     "I can't wait to help you get started.",
     "That's exactly what our specialists can tell you.",
   ])('%j', (sentence) => {
-    expect(checkSentence(sentence)).toEqual({ say: sentence, reason: null, found: null });
+    expect(checkSentence(sentence, OFFER)).toEqual({ say: sentence, reason: null, found: null });
   });
 });
 
@@ -132,8 +134,8 @@ describe('every line in the knowledge files passes unchanged', () => {
   });
 
   it.each(lines)('%s', (_, line) => {
-    expect(checkSentence(line).reason).toBeNull();
-    for (const sentence of sentences(line)) expect(checkSentence(sentence)).toEqual({ say: sentence, reason: null, found: null });
+    expect(checkSentence(line, OFFER).reason).toBeNull();
+    for (const sentence of sentences(line)) expect(checkSentence(sentence, OFFER)).toEqual({ say: sentence, reason: null, found: null });
   });
 });
 
@@ -158,7 +160,7 @@ describe('and every line said by code, not written by OpenAI', () => {
     SPECIALIST_LINE,
     SPECIALIST_LINE_NOBODY,
   ])('%j', (line) => {
-    for (const sentence of sentences(line)) expect(checkSentence(sentence).reason).toBeNull();
+    for (const sentence of sentences(line)) expect(checkSentence(sentence, OFFER).reason).toBeNull();
   });
 });
 
@@ -173,5 +175,52 @@ describe('the specialist line, for who is there (A25)', () => {
     expect(specialistLine('nobody')).toBe(SPECIALIST_LINE_NOBODY);
     expect(SPECIALIST_LINE_NOBODY).not.toMatch(/connect|transfer|talk to|speak (to|with)/i);
     expect(SPECIALIST_LINE_NOBODY).toMatch(/call you back/);
+  });
+});
+
+describe('the one percentage she may say is the call\'s pack\'s (B39)', () => {
+  const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const inWords = (n: number) => (n === 100 ? 'one hundred' : n < 20 ? ONES[n] : `${TENS[Math.floor(n / 10)]}${n % 10 ? `-${ONES[n % 10]}` : ''}`);
+  const ALL = Array.from({ length: 100 }, (_, i) => i + 1);
+  const allowed = (offer: number, write: (n: number) => string) => ALL.filter((n) => checkSentence(`You can get up to ${write(n)} off your first order.`, offer).reason === null);
+
+  it('a pack at 30%: 30 said, 25 replaced', () => {
+    expect(checkSentence('You can get up to 30% off your first order.', 30)).toEqual({ say: 'You can get up to 30% off your first order.', reason: null, found: null });
+    expect(checkSentence('You can get up to 25% off your first order.', 30)).toEqual({ say: SPECIALIST_LINE, reason: 'discount', found: '25%' });
+    expect(allowed(30, (n) => `${n}%`)).toEqual([30]);
+  });
+
+  it('antibiotics: 25, and no other - unchanged', () => {
+    expect(OFFER).toBe(25);
+    expect(allowed(OFFER, (n) => `${n}%`)).toEqual([25]);
+    expect(allowed(OFFER, (n) => `${n} percent`)).toEqual([25]);
+  });
+
+  it('every percentage from 1 to 100, in figures or in words, allowed only to a pack whose offer it is', () => {
+    for (const offer of ALL) {
+      expect(allowed(offer, (n) => `${n}%`)).toEqual([offer]);
+      expect(allowed(offer, (n) => `${inWords(n)} percent`)).toEqual([offer]);
+    }
+  });
+
+  it('still only with "up to" before it', () => {
+    expect(checkSentence('You can get 30% off.', 30).reason).toBe('discount');
+    expect(checkSentence('Thirty percent off, today.', 30).reason).toBe('discount');
+  });
+
+  it('every pack\'s own lines pass, at its own percentage', () => {
+    for (const [key, pack] of loadPacks()) {
+      const lines = [
+        ...pack.answers.map((a) => a.spoken),
+        ...pack.products.map((p) => p.spokenLine),
+        ...pack.playbook.objections.map((o) => o.example),
+        ...pack.playbook.closing.map((c) => c.ask),
+        spokenWords(pack.campaign.openingLine),
+      ];
+      for (const line of lines) {
+        for (const sentence of sentences(line)) expect([key, checkSentence(sentence, pack.campaign.offerPercentage).reason]).toEqual([key, null]);
+      }
+    }
   });
 });

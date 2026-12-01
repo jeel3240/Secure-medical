@@ -8,7 +8,10 @@
  * A sentence that holds one is not said: the specialist line is, in its
  * place. The rules look at the words around a risky word, not the word
  * alone - "I can take you off our list" and "an overdose" are not advice -
- * and every line in the knowledge files passes unchanged (safety.test.ts).
+ * and every line in every pack passes unchanged (safety.test.ts).
+ *
+ * The rules are the same for every bucket; the one percentage she may say is
+ * the call's pack's offer (B39) - its campaign's `offerPercentage`.
  */
 
 /** What Seri says in place of a sentence that cannot be said, with someone to take the call. */
@@ -30,7 +33,7 @@ export type SafetyReason =
   | 'price' // an amount of money
   | 'advice' // how to take a medicine, or whether it is safe for them
   | 'diagnosis' // what the lead has
-  | 'discount' // an offer other than "up to 25%", or made-up urgency
+  | 'discount' // an offer other than the pack's "up to N%", or made-up urgency
   | 'cant_answer'; // "I don't know", "I can't provide that" - the specialists can (A29)
 
 export interface SentenceCheck {
@@ -109,7 +112,6 @@ const NUMBER_WORDS: Record<string, number> = {
   seventy: 70,
   eighty: 80,
   ninety: 90,
-  hundred: 100,
   one: 1,
   two: 2,
   three: 3,
@@ -118,28 +120,50 @@ const NUMBER_WORDS: Record<string, number> = {
   seven: 7,
   eight: 8,
   nine: 9,
+  // Every number to a hundred can be said in words, whatever a pack's offer (B39).
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
 };
 
+const isNumberWord = (word: string) => word === 'hundred' || Object.prototype.hasOwnProperty.call(NUMBER_WORDS, word);
+
 /**
- * Every percentage in the sentence - "25%", "25 percent", "twenty-five
- * percent" - is the offer said right: 25, with "up to" just before it.
- * Returns the first that is not.
+ * Every percentage in the sentence - "30%", "30 percent", "thirty-five
+ * percent" - is the offer said right: the pack's percentage, with "up to" just
+ * before it. Returns the first that is not.
  */
-function wrongPercentage(text: string): string | null {
+function wrongPercentage(text: string, offerPercentage: number): string | null {
   const percentages = /(\d+(?:\.\d+)?|(?:[a-z]+[- ])?[a-z]+)\s*(%|percent\b|per cent\b)/g;
   for (const match of text.matchAll(percentages)) {
-    const amount = match[1];
+    let amount = match[1];
+    let at = match.index ?? 0;
+    // "to thirty percent": two words read, the first no number - the number is the second, and "up to" comes before it (B39).
+    const [first, second] = amount.split(/[- ]/);
+    if (second !== undefined && !isNumberWord(first) && isNumberWord(second)) {
+      amount = second;
+      at += first.length + 1;
+    }
     const value = /^\d/.test(amount)
       ? Number(amount)
-      : amount.split(/[- ]/).reduce((sum, word) => sum + (NUMBER_WORDS[word] ?? NaN), 0);
-    const before = text.slice(0, match.index);
-    if (value !== 25 || !/\bup to\s+$/.test(before)) return match[0].trim();
+      : // "one hundred" is a hundred, not one and a hundred.
+        amount.split(/[- ]/).reduce((sum, word) => (word === 'hundred' ? (sum || 1) * 100 : sum + (NUMBER_WORDS[word] ?? NaN)), 0);
+    const before = text.slice(0, at);
+    if (value !== offerPercentage || !/\bup to\s+$/.test(before)) return match[0].trim();
   }
   return null;
 }
 
-/** The sentence, as Seri may say it: unchanged, or the specialist line and why. */
-export function checkSentence(sentence: string): SentenceCheck {
+/**
+ * The sentence, as Seri may say it: unchanged, or the specialist line and why.
+ * `offerPercentage`: the call's pack's offer - the only percentage she may say.
+ */
+export function checkSentence(sentence: string, offerPercentage: number): SentenceCheck {
   const text = sentence.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ');
   for (const rule of RULES) {
     const found = rule.pattern.exec(text);
@@ -147,7 +171,7 @@ export function checkSentence(sentence: string): SentenceCheck {
       return { say: SPECIALIST_LINE, reason: rule.reason, found: found[0] };
     }
   }
-  const percentage = wrongPercentage(text);
+  const percentage = wrongPercentage(text, offerPercentage);
   if (percentage) return { say: SPECIALIST_LINE, reason: 'discount', found: percentage };
   return { say: sentence, reason: null, found: null };
 }

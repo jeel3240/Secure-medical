@@ -4,7 +4,7 @@
  * time.
  */
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
-import { loadKnowledge } from './knowledge';
+import { loadKnowledge, type Knowledge } from './knowledge';
 import type { WhoIsThere } from './instructions';
 import {
   asks,
@@ -674,5 +674,31 @@ describe('the edges', () => {
 
   it('nothing understood but other words: one question to go on with', () => {
     expect(names(turn(opened(), [{ act: 'other' }]).moves)).toEqual(['return_to:interest']);
+  });
+});
+
+describe('a no to the product itself is the pack\'s own objection (B39)', () => {
+  const other: Knowledge = {
+    ...knowledge,
+    campaign: { ...knowledge.campaign, productObjection: 'dont_need_it' },
+    playbook: {
+      ...knowledge.playbook,
+      objections: knowledge.playbook.objections.map((o) => (o.id === 'dont_need_antibiotics' ? { ...o, id: 'dont_need_it' } : o)),
+    },
+  };
+  const ctx: PolicyContext = { ...context(), knowledge: other };
+
+  it('its product objection: the other products offered, as antibiotics\' is', () => {
+    expect(names(turn(opened(ctx), [{ act: 'objection', id: 'dont_need_it' }], ctx).moves)).toEqual(['offer:products']);
+    expect(names(turn(opened(), [{ act: 'objection', id: 'dont_need_antibiotics' }]).moves)).toEqual(['offer:products']);
+  });
+
+  it('then a no to those ends the call, as for antibiotics', () => {
+    const offered = turn(opened(ctx), [{ act: 'objection', id: 'dont_need_it' }], ctx);
+    expect(names(turn(offered.state, [{ act: 'declines' }], ctx).moves)).toEqual(['end:end_call:not_interested']);
+  });
+
+  it('antibiotics\' objection is nothing to it', () => {
+    expect(names(turn(opened(ctx), [{ act: 'objection', id: 'dont_need_antibiotics' }], ctx).moves)).not.toContain('offer:products');
   });
 });
