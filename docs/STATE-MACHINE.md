@@ -208,6 +208,19 @@ one is history, kept exactly as it ended. How a return will start a new
 conversation is the Phase 8 design: `BUCKETS.md`, "One person, one lead" and
 "Finding people: two groups per bucket".
 
+**What a return will do is decided - `decideArrival`** (`core/arrivals.ts`, B22),
+pure and tested row by row; the poller acts on it from B23, and until then still
+skips a phone it holds. A blocked number, an opted-out contact, or a person whose
+newest conversation is suppressed gets nothing, ever; a wrong number, nothing; a
+person still answering the questions, nothing; a person who is **active** -
+another bucket's questions open, an agent holding them, an open callback, or a
+conversation in **review** - nothing, and held for an agent (`BUCKETS.md`, the
+arrival tables). A review conversation now holds a returning person, where the
+first plan (`worker/poller.ts`) would have started them again (decision 2,
+2026-11-27). Anyone else - finished, expired, closed as Sold, Not interested or
+with no reason - starts a new conversation: its first question, then its call. An
+open conversation past its expiry counts as expired, and is expired first.
+
 ## Rules
 
 ### What a reply does
@@ -577,6 +590,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-12-01 · A number that comes back: decided by `decideArrival` - a review conversation holds the person, as an agent, a callback or open questions do; acted on from B23 · B22
 - 2026-11-30 · The call's link text is its bucket's, not its script's · B50
 - 2026-11-30 · The missed-call text is the lead's bucket's, not a `settings` row · B33
 - 2026-11-29 · Rule 2d per conversation: the robot's answers and Seri's turns count only for the conversation the call was placed for; a lead ringing us, and a stop said on a call, stay the person's · until then a late answer on the first bucket's call would have stopped the second's questions · B16

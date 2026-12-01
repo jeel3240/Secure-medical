@@ -6,15 +6,15 @@
  * but for `moved_at`, filled in once when the person is moved to the bucket's
  * "- taken" group (B24). The database refuses anything else.
  */
+import type { ArrivalResult } from '../core/arrivals';
 import type { Db } from './flows';
 
 /**
- * What taking a person in did - the check `bucket_arrivals_result_known`.
- * Today's poller writes `started` and `blocked`; the rest come with returning
- * people (B23).
+ * What taking a person in did - the check `bucket_arrivals_result_known`, and
+ * which one is `decideArrival`'s (core/arrivals.ts, B22). Today's poller writes
+ * `started` and `blocked`; the rest come with returning people (B23).
  */
-export const ARRIVAL_RESULTS = ['started', 'held', 'blocked', 'wrong_number', 'mid_flow'] as const;
-export type ArrivalResult = (typeof ARRIVAL_RESULTS)[number];
+export { ARRIVAL_RESULTS, type ArrivalResult } from '../core/arrivals';
 
 /**
  * The results that make a person new: their "Received" is the newest arrival
