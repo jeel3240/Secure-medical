@@ -344,6 +344,13 @@
   color: var(--color-warm);
 }
 
+/* A person's buckets (B30): a row of badges that wraps. */
+.bucket-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
 .badge__dot {
   width: 6px;
   height: 6px;

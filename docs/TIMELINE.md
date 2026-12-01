@@ -209,7 +209,9 @@ read from the top: the list does not jump to its end under the reader.
   endpoint: Status, Attempts (calls, texts out, texts in - an agent's call and the
   robot's count, one the lead placed does not), Last contact, Next action ("Callback
   3:00 PM · Maya Chen"), DNC and the dispositions, each with its reason. Counting what the page already
-  holds costs nothing and cannot disagree with it.
+  holds costs nothing and cannot disagree with it. Above them, with more than one
+  bucket, **Buckets** - the person's, as the workspace's header shows them, from the
+  lead card (`SummaryBuckets`, B30; `AGENT-WORKSPACE.md`, "The lead card").
 - **Two of the brief's sidebar rows have no data and are shown as gaps** ("Not
   done"): Consent ref, and Duplicate check.
 - **A failed load says so** - a banner, with "Showing the last update" when there is
@@ -278,6 +280,7 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 
 ## History
 
+- 2026-12-01 · The sidebar's Buckets row, with more than one bucket · B30
 - 2026-11-29 · A robot call names its bucket - its conversation's - once the person has been in more than one; "Phone call - automated questions stopped" counts only the calls placed for that conversation, and a lead ringing us · B16
 - 2026-11-28 · Each arrival is an event - "Arrived in Antibiotics · API", and what came of it when it started nothing - in place of "Lead received", kept only for a lead with no arrival; every conversation's scored, taken-over and expired markers, not only the newest's, each naming its bucket once the person has been in more than one. A score not yet finished stands at the last reply before the next conversation began. Until then a second bucket would have hidden the first one's score and expiry · B12
 - 2026-11-28 · "Lead received" is placed at "Received", the newest arrival that made the person new, with that arrival's source - not `ezt_added_at` and `leads.source` · B11

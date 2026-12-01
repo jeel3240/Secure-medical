@@ -1,4 +1,5 @@
 import type { LeadDetail } from '../../api/workspace';
+import { BucketBadges } from '../../components/BucketBadges';
 import { formatAge, formatDay, formatPhone, formatTime } from '../../lib/format';
 import { CallControl } from './CallControl';
 import type { LeadCall } from './useLeadCall';
@@ -23,6 +24,10 @@ import type { LeadCall } from './useLeadCall';
  * **No tier and no Send SMS - Jeel, the same day.** The score beside it already
  * says how strong the lead is, and Send SMS only moved the cursor to the
  * message box that sits right under the header.
+ *
+ * **The person's buckets - B30.** Under that line, a small badge for each bucket
+ * they have been in, the current one first, a held one marked; nothing with one
+ * bucket, so the card is as it was (`BucketBadges`).
  */
 
 /** "WEBINTERFACE" -> "Web interface". EZ Texting's own words for how a contact arrived. */
@@ -109,6 +114,7 @@ export function LeadHeader({
             </span>
           ))}
         </p>
+        <BucketBadges buckets={lead.buckets} bucketCount={lead.bucketCount} />
       </div>
 
       <dl className="lead-head__stats">

@@ -47,7 +47,10 @@ row"):
   bucket's questions, answers, score and automated call;
 - the queue shows them once, with their current bucket - the bucket of their newest
   conversation - and the same agent works them across buckets;
-- the lead page and timeline show every bucket they have been in;
+- the lead page and timeline show every bucket they have been in - as badges, the
+  current one first and a held one marked, with more than one bucket - and the
+  message box says whose questions an agent's text would stop - built by B30
+  (`AGENT-WORKSPACE.md`, "The lead card");
 - a STOP or a do-not-call blocks the number in every bucket.
 
 Rejected: a lead per person per bucket. Dana would be two rows in the queue, two
@@ -323,6 +326,7 @@ by the migration that adds it.
 | A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`AUTO-CALL-SCRIPT.md`, "The script") | Unchanged |
 | Seri's switch | One `settings` row, `ai_agent` | One per bucket |
 | Queue, Admin > Leads | The queue's Bucket column and filter, shown with more than one bucket (B27); Admin > Leads has no bucket | The same on Admin > Leads (B29); the **Needs review · 2 buckets** tag (B28) |
+| The lead page | The person's buckets as badges on the header and the timeline page, a held one marked, and the message box naming the bucket a text would stop - with more than one bucket - built by B30 | Unchanged |
 | Wrap up's Closed | Asks why - Sold, Not interested or Wrong number - and saves it with the outcome (B04) | The reason decides whether a new bucket starts (B22) |
 | A closed lead | Reopened by four things (`CLOSED_SQL`) | Also by a new bucket starting, when closed as Sold or Not interested |
 | Admin > Configuration | Shows the one bucket | A bucket picker at the top; the Calls tab shows that bucket's calls and Seri switches, and its robot script if it has one |
@@ -471,6 +475,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-01 · The lead page shows the person's buckets: badges under the header's phone line and a Buckets row on the timeline page, the current one first, a held one "· held"; the message box's warning names the current bucket. Built differently: only with more than one bucket, as the queue (B27) - the ticket had one badge with one bucket, which every lead page would show alike today; the rule now one for every screen (`namesBuckets`) · B30
 - 2026-12-01 · The test sets per pack: a run names its pack and runs its own cases with the shared ones; antibiotics' cases moved to `evals/antibiotics/` and the ones that name nothing of it to `evals/shared/`, each unchanged - all 230 prompts the same byte for byte, and the scores as recorded give or take two cases. Built beyond the ticket: every pack compiled in must have cases of both kinds; the shared speak cases open with the running pack's own introduction · B42
 - 2026-12-01 · Each call gets its bucket's pack: the relay is handed every pack and takes the one the call's bucket names - for her brain, the safety check and the record; picked back up, the one the call started with. Built beyond the ticket: a call in a bucket with no pack goes to the script even with her on - before, it reached her with antibiotics' pack; `loadKnowledge()` gone, so no code can take antibiotics' for a call; a test pack, never registered (`pack-fixtures.ts`), used by every test of another pack. Built differently: `answer.ts` changes only whether she takes the call - her greeting holds nothing of a campaign · B40
 - 2026-12-01 · Safety lets her say the call's pack's percentage, and no other; the policy's no to the product itself is the pack's objection; every pack must hold the ids the code names (`REQUIRED_IDS`) or the api refuses to start - the policy's own and the labels the understand step defines. Antibiotics' verdicts and decisions the same, 3,591 compared. Built beyond the ticket: a percentage in words read to a hundred - "twelve", "one hundred", and "to thirty percent" as thirty, read until then as no number, so refused · B39

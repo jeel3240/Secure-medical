@@ -299,6 +299,7 @@ its doc's Tests table; these are the shared parts':
 | Queue: tier counters as pills, several at once; filters and table apart | One segmented switcher - All, Hot, Warm, Low with counts - one at a time; filters and table in one card | `QUEUE.md` |
 | Source as a multi-select | A single choice, on the queue and Admin > Leads; the APIs take several | `QUEUE.md`, `ADMIN-LEADS.md` |
 | No buckets on the queue | A Bucket column and select, shown only with more than one bucket (B27) - the mockup has one campaign | `QUEUE.md`, "The screen" |
+| No buckets on the lead page | With more than one bucket, the person's buckets as badges under the header's phone line and as the timeline page's Buckets row, a held one marked; the message box's warning names the bucket (B30). One rule for every screen, `namesBuckets` (`lib/buckets.ts`) | `AGENT-WORKSPACE.md`, "The lead card" |
 | Queue sorted by score, then freshness | The promised calls first, then by tier - Hot, Warm, Low - newest first in each | `QUEUE.md` |
 | Queue columns STATE, INTEREST, TIMING, PREFERENCE, AGE | No STATE; one Answers column; WAITING, with no amber or red | `QUEUE.md` |
 | Queue statuses New, Attempted, In progress, Callback, Needs review, Stalled, Inbound reply, Seen before | The tags of `QUEUE.md`, "The tag" | `QUEUE.md` |
@@ -344,6 +345,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-01 · The lead page's bucket badges, the timeline page's Buckets row and the message box naming the bucket, only with more than one bucket; `namesBuckets`, the queue's rule made one for every screen · B30
 - 2026-11-30 · The queue's Bucket column and select, only with more than one bucket (`QUEUE.md`, "The screen") · B27
 - 2026-11-28 · Overview's five totals, Sold the fifth; `.stats` takes as many columns as it has totals · Admin counts sales · B05
 - 2026-11-28 · Closed asks why, in a popup, the reason shown as "Closed · Sold" (`outcomeLabel`) · Jeel: one Closed stood for sold, not interested and wrong number alike · B04

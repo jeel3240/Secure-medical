@@ -30,6 +30,14 @@ export interface BreakdownLine {
 }
 
 /** Mirrors LeadDetail in backend/src/db/lead-detail.ts. */
+/** A bucket the person arrived in (B30). */
+export interface LeadBucket {
+  key: string;
+  name: string;
+  current: boolean;
+  held: boolean;
+}
+
 export interface LeadDetail {
   id: number;
   phone: string;
@@ -58,6 +66,14 @@ export interface LeadDetail {
   } | null;
   chips: AnswerChip[];
   breakdown: BreakdownLine[];
+  /**
+   * Every bucket the person arrived in (B30), the current one - their newest
+   * conversation's - first, then newest arrival first. `held`: their newest
+   * arrival there was held, as they were active in another bucket.
+   */
+  buckets: LeadBucket[];
+  /** How many buckets there are: a screen names buckets only with more than one (`namesBuckets`). */
+  bucketCount: number;
   claimedBy: { id: number; name: string; at: string } | null;
   /** Set while the lead is closed: who closed it, when, and why - null for one closed before that was asked (B04). */
   closed: { by: string | null; at: string; reason: CloseReason | null } | null;
