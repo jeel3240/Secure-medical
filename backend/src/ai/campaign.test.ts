@@ -9,13 +9,14 @@
  */
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { END_REASONS, RELAY_END_REASONS, type Handoff } from './actions';
-import { loadKnowledge, type Campaign, type Knowledge } from './knowledge';
+import { pack } from './knowledge';
+import { testPack } from './pack-fixtures';
 import { decide, markSaid, startState, type CallState, type Move, type OpenQuestion, type PolicyContext } from './policy';
 import { checkSentence } from './safety';
 import { codeLines, moveBrief, replyBrief, speakSystem } from './speak';
 import { understandSystem } from './understand';
 
-const knowledge = loadKnowledge();
+const knowledge = pack('antibiotics');
 const { campaign } = knowledge;
 const lead = { firstName: 'John', phone: '+14805551234' };
 const NOW = new Date('2026-11-11T19:00:00Z');
@@ -96,28 +97,9 @@ describe('antibiotics\' pack: the words her code held, exactly', () => {
 });
 
 describe('another pack: its own campaign, and none of antibiotics\'', () => {
-  const OTHER: Campaign = {
-    brand: 'Acme Health',
-    product: 'weight loss medicine',
-    offerLine: 'up to 30% off your first month',
-    offerBrief: 'up to 30% off their first month',
-    offerPercentage: 30,
-    openingLine: '[friendly, upbeat] This is Seri from Acme Health, calling about our offer of up to 30% off your first month. [curious] Would you like to hear more about it?',
-    productsLine: 'meal plans and coaching',
-    productObjection: 'dont_need_it',
-    productTypes: ['medicine'],
-  };
-  const other: Knowledge = {
-    ...knowledge,
-    key: 'weightloss',
-    campaign: OTHER,
-    playbook: {
-      ...knowledge.playbook,
-      objections: knowledge.playbook.objections.map((o) =>
-        o.id === campaign.productObjection ? { ...o, id: 'dont_need_it', leadSays: ["I don't need weight loss medicine"] } : o
-      ),
-    },
-  };
+  // The test pack (pack-fixtures.ts, B40): Acme Health, up to 30% off the first month, its own no to the product.
+  const other = testPack();
+  const OTHER = other.campaign;
   /** Antibiotics' campaign, however it is written in what she is told. */
   const ANTIBIOTICS = /edrugstore|25 ?%|antibiotic|STI test kits/i;
 
@@ -173,8 +155,8 @@ describe('another pack: its own campaign, and none of antibiotics\'', () => {
     const system = speakSystem({ knowledge: other, lead, now: NOW, hours: DEFAULT_CALL_HOURS });
     expect(system.split('\n')[0]).toContain("You are Seri, Acme Health's virtual assistant, on a live phone call with someone who signed up on one of Acme Health's partner sites");
     expect(system).toContain('- Whenever you mention the offer, say "up to 30% off your first month", exactly so.');
-    // This test pack borrows antibiotics' rules and products; a real one has its own.
-    const fromFiles = new Set([...knowledge.rules, ...knowledge.products.map((p) => `${p.name}: "${p.spokenLine}"`)].map((line) => `- ${line}`));
+    // The test pack keeps antibiotics' products, and a rule naming them; a real pack has its own.
+    const fromFiles = new Set([...other.rules, ...other.products.map((p) => `${p.name}: "${p.spokenLine}"`)].map((line) => `- ${line}`));
     expect(system.split('\n').filter((line) => ANTIBIOTICS.test(line) && !fromFiles.has(line))).toEqual([]);
   });
 

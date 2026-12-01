@@ -52,7 +52,7 @@ database, never here.
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
-| `api.started` | info | The api is listening: `port`, `calling` (`on`, `off` or `incomplete`), `autoCalls` (`on` or `off`), `knowledge` - the version of Seri's knowledge files | `api/index.ts` |
+| `api.started` | info | The api is listening: `port`, `calling` (`on`, `off` or `incomplete`), `autoCalls` (`on` or `off`), `knowledge` - each of Seri's knowledge packs and its version, `antibiotics approved-2026-11-23` (B40) | `api/index.ts` |
 | `api.refused_start` | error | The api will not start: `reason` - `weak_jwt_secret`, `no_webhook_token` or `twilio_incomplete` (with `missing`, the settings not set) in production (`api/startup-checks.ts`); or, in any environment, `ai_knowledge_invalid`, one line per problem in a knowledge pack of Seri's with the `pack` and the `problem`, its file and field (`ai/knowledge.ts`); or `ai_pack_unknown`, a bucket naming a pack not compiled in, with the `bucketId` and the `pack` (B36) | `api/index.ts` |
 | `api.packs_unchecked` | warn | The database did not answer as the api started, so the buckets' knowledge packs were not checked against the ones compiled in; it starts all the same: `err` (B36) | `api/index.ts` |
 | `api.stopping` | info | Docker's SIGTERM, or SIGINT: `signal`, and `seriCalls` - the calls with Seri whose line is handed back to Twilio to reconnect (`AI-AGENT.md`, "When the line drops") | `api/index.ts` |
@@ -202,7 +202,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `ai_agent.switched` | info | Her switch changed from Admin > Configuration: `to`, `changed`, `via: 'website'`, `userId`. The command prints instead; both are in the activity log | `api/admin/config.ts` |
 | `ai_agent.openai_down` | error | The robot stopped placing calls: OpenAI did not answer the one-word check - `err`, its status and code only (`OpenAI 401 invalid_api_key`, `OpenAI timed out`). Once when it starts | `worker/index.ts` |
 | `ai_agent.fallbacks_paused` | error | The robot stopped placing calls: her last three calls all fell back - `minutes`, the pause (15). Once when it starts. She is asked about only when there is room to place calls, so a look with nobody free leaves either stop standing - no `auto_call.dialling_again` until she has been asked again (`stopChange`, `worker/auto-calls.ts`) | `worker/index.ts` |
-| `ai_relay.started` | info | She took the call: `callId`, `leadId`, `callSid` | `ai/relay.ts` |
+| `ai_relay.started` | info | She took the call: `callId`, `leadId`, `callSid`, and `pack` - the knowledge pack she took it with, its bucket's (B40) | `ai/relay.ts` |
 | `ai_relay.refused` | warn | A connection refused, `reason`: `not_found` (another path, with the `path`), `bad_signature` (usually a wrong `PUBLIC_URL`), `no_setup` (something else came first - `first`, its type - or nothing within 10 seconds), `bad_setup` (no call named), or why the call could not be hers - `already_started`, `over`, `other_call`, `not_automated`, `no_such_call`; `reconnect: true` for a reconnect refused | `ai/relay.ts` |
 | `ai_relay.closed` | info | The session ended: the WebSocket `code`, how many `turns` were kept, and `ended` - whether her part had ended before it closed; false is a hang-up or Twilio's side ending it | `ai/relay.ts` |
 | `ai_relay.second_setup`, `ai_relay.bad_message` | warn | Ignored; the call goes on | `ai/relay.ts` |
@@ -211,6 +211,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `ai_relay.failed` | error | The relay itself failed: once she is on the call, her part ends with the fallback (`relay_failed`); before that, the socket is closed (code 1011) | `ai/relay.ts` |
 | `ai_relay.socket_error` | warn | Her part ends with the fallback (`socket_error`) | `ai/relay.ts` |
 | `ai_relay.no_lines` | error | No lines for the call at `setup` - only a row that is not the robot's call; the session closed before she started. `ai_relay.no_script` until B53, when she needed a script | `ai/relay.ts` |
+| `ai_relay.no_pack` | error | No knowledge pack for the call: `pack` - the key its bucket names, null for none, or, picked back up, the one it started with - not in this build. The session closed (1011) before she took the call - or, picked back up, before she went on. A fault: a call in a bucket with no pack goes to the script (`seriGreeting`), and the api refuses to start on a bucket naming a pack it lacks (B40) | `ai/relay.ts` |
 | `ai_relay.end_not_saved` | error | Her action could not be recorded on the call: `action`. The call ends as she chose all the same | `ai/relay.ts` |
 | `ai_relay.who_failed` | error | Who is there could not be read; taken as nobody | `ai/relay.ts`, `ai/conversation.ts` |
 | `ai_relay.resumed` | info | Twilio reconnected and the call was picked back up: `leadId`, `attempt` (Twilio's count, or null), `turns` (kept so far), and `answering` - the lead had said something she then answered at once - or `ended`, the action she had already chosen, carried out | `ai/relay.ts` |
@@ -327,6 +328,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-01 · `ai_relay.no_pack`; `pack` on `ai_relay.started`; `api.started`'s `knowledge` each pack and its version · B40
 - 2026-11-30 · `api.refused_start` with `ai_pack_unknown`, and `pack` on `ai_knowledge_invalid`; `api.packs_unchecked` · B36
 - 2026-11-30 · `auto_call.no_caller` in place of the worker's `auto_call.no_script`; `auto_call.no_lines`; `ai_relay.no_lines` in place of `ai_relay.no_script` · B53
 - 2026-11-30 · `auto_call.no_script` and `ai_relay.no_script` also when the call's lines cannot be found · B50

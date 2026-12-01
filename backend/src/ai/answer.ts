@@ -8,22 +8,33 @@
  * moment it connects, with no wait on OpenAI. Off: today's script, as before.
  * Read on every call, so switching her on or off changes the next call and no
  * call already going.
+ *
+ * She takes only a call whose bucket has a knowledge pack (B40): without one
+ * she knows nothing of its brand or offer, so the script takes it - the
+ * dialler calls such a bucket only when it has a script (`callableBucketSql`).
  */
 
+import { callPackKeySql } from '../db/buckets';
 import type { Db } from '../db/flows';
 import { welcomeGreeting } from './instructions';
+import { packKeys } from './knowledge';
 import { readAiAgentOn } from './settings';
 
 /**
  * Her greeting for this call - "Hi, is this John?", or "Hi there!" with no
  * name - when the call goes to her; null when it goes to the script. The relay
- * builds the same greeting from the same name, as her first turn.
+ * builds the same greeting from the same name, as her first turn. The greeting
+ * holds nothing of a campaign, so it is the same for every pack.
  */
 export async function seriGreeting(q: Db, callId: number, apiKey: string): Promise<string | null> {
   if (!(await readAiAgentOn(q, apiKey))) return null;
   const { rows } = await q.query(
-    `SELECT l.first_name AS "firstName" FROM calls c JOIN leads l ON l.id = c.lead_id WHERE c.id = $1`,
+    `SELECT l.first_name AS "firstName", ${callPackKeySql('c.id')} AS "packKey"
+     FROM calls c JOIN leads l ON l.id = c.lead_id WHERE c.id = $1`,
     [callId]
   );
-  return welcomeGreeting(rows[0]?.firstName ?? null);
+  const call = rows[0];
+  // No pack: the script's call. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
+  if (!call || !packKeys().includes(call.packKey)) return null;
+  return welcomeGreeting(call.firstName);
 }

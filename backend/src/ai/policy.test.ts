@@ -4,7 +4,7 @@
  * time.
  */
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
-import { loadKnowledge, type Knowledge } from './knowledge';
+import { pack, type Knowledge } from './knowledge';
 import type { WhoIsThere } from './instructions';
 import {
   asks,
@@ -22,7 +22,7 @@ import {
   type PolicyContext,
 } from './policy';
 
-const knowledge = loadKnowledge();
+const knowledge = pack('antibiotics');
 /** Wednesday 2026-11-11, noon in Arizona - the answer test set's "now". */
 const WEDNESDAY_NOON = new Date('2026-11-11T19:00:00Z');
 /** Friday 2026-11-13, 4:39 PM in Arizona - call 93. */

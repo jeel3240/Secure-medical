@@ -5,13 +5,14 @@ import answersFile from './knowledge/antibiotics/answers.json';
 import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import { spokenTime } from './callback-time';
 import { welcomeGreeting } from './instructions';
-import { loadKnowledge, loadPacks } from './knowledge';
+import { loadPacks, pack } from './knowledge';
+import { TEST_PACK_KEY, testPack } from './pack-fixtures';
 import { checkSentence, SPECIALIST_LINE, SPECIALIST_LINE_NOBODY, specialistLine, type SafetyReason } from './safety';
 import { END_REASONS, lastLine, RELAY_END_REASONS } from './actions';
 import { FILLER_LINE, STILL_THERE_LINE } from './conversation';
 import { spokenWords } from './tone';
 
-const knowledge = loadKnowledge();
+const knowledge = pack('antibiotics');
 /** Antibiotics' offer: the one percentage she may say on its calls. */
 const OFFER = knowledge.campaign.offerPercentage;
 const sentences = (text: string) => text.split(/(?<=[.?!])\s+/).filter(Boolean);
@@ -209,17 +210,17 @@ describe('the one percentage she may say is the call\'s pack\'s (B39)', () => {
     expect(checkSentence('Thirty percent off, today.', 30).reason).toBe('discount');
   });
 
-  it('every pack\'s own lines pass, at its own percentage', () => {
-    for (const [key, pack] of loadPacks()) {
+  it('every pack\'s own lines pass, at its own percentage - the test pack\'s too (B40)', () => {
+    for (const [key, checked] of [...loadPacks(), [TEST_PACK_KEY, testPack()] as const]) {
       const lines = [
-        ...pack.answers.map((a) => a.spoken),
-        ...pack.products.map((p) => p.spokenLine),
-        ...pack.playbook.objections.map((o) => o.example),
-        ...pack.playbook.closing.map((c) => c.ask),
-        spokenWords(pack.campaign.openingLine),
+        ...checked.answers.map((a) => a.spoken),
+        ...checked.products.map((p) => p.spokenLine),
+        ...checked.playbook.objections.map((o) => o.example),
+        ...checked.playbook.closing.map((c) => c.ask),
+        spokenWords(checked.campaign.openingLine),
       ];
       for (const line of lines) {
-        for (const sentence of sentences(line)) expect([key, checkSentence(sentence, pack.campaign.offerPercentage).reason]).toEqual([key, null]);
+        for (const sentence of sentences(line)) expect([key, checkSentence(sentence, checked.campaign.offerPercentage).reason]).toEqual([key, null]);
       }
     }
   });

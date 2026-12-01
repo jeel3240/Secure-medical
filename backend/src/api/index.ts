@@ -1,5 +1,5 @@
 import http from 'http';
-import { KnowledgeError, loadKnowledge, loadPacks, packKeys, unknownPacks, type Knowledge } from '../ai/knowledge';
+import { KnowledgeError, loadPacks, packKeys, unknownPacks, type Knowledge } from '../ai/knowledge';
 import { Brain } from '../ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../ai/openai';
 import { attachRelay, type Relay } from '../ai/relay';
@@ -43,10 +43,10 @@ if (problems.length > 0) {
 // must never reach a call, so it stops the start, whether or not the AI agent is
 // on: the packs are in the repo, so a broken one is a bug, found here on the
 // first start rather than when she is switched on (decision 7, 2026-11-27).
-let knowledge: Knowledge;
+// The relay gets them all, and each call its bucket's (B40).
+let packs: ReadonlyMap<string, Knowledge>;
 try {
-  loadPacks();
-  knowledge = loadKnowledge();
+  packs = loadPacks();
 } catch (err) {
   if (!(err instanceof KnowledgeError)) throw err;
   for (const problem of err.problems) {
@@ -91,7 +91,7 @@ const relay: Relay | null =
   autoCalls && config.twilio.status === 'on'
     ? attachRelay(server, {
         twilio: config.twilio.settings,
-        knowledge,
+        packs,
         store: pgRelayStore(pool),
         // Her brain (A30): understand, decide, speak - one per call.
         brain: (setup) => new Brain(setup, { understand: openAiUnderstand(config.openai.apiKey), speak: openAiSpeak(config.openai.apiKey) }),
@@ -173,7 +173,8 @@ function listen(): void {
       port,
       calling: config.twilio.status,
       autoCalls: autoCalls ? 'on' : 'off',
-      knowledge: knowledge.version,
+      // Each pack and its version - "antibiotics approved-2026-11-23".
+      knowledge: [...packs.values()].map((p) => `${p.key} ${p.version}`).join(', '),
     });
   });
 }

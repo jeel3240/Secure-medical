@@ -28,10 +28,10 @@ import type { WhoIsThere } from './instructions';
 import type { ModelEvent, SeriModel } from './openai';
 import type { Turn } from './relay-store';
 import { checkSentence, SPECIALIST_LINE, SPECIALIST_LINE_NOBODY } from './safety';
-import { loadKnowledge } from './knowledge';
+import { pack } from './knowledge';
 
 /** Antibiotics' offer: the one percentage she may say on its calls (B39). */
-const OFFER = loadKnowledge().campaign.offerPercentage;
+const OFFER = pack('antibiotics').campaign.offerPercentage;
 
 /** Thursday 2026-11-12, noon in Arizona: inside the agents' hours. */
 const NOW = new Date('2026-11-12T19:00:00Z');
