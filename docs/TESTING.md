@@ -304,6 +304,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-11-30 · `packs-upgrade-check`; the start-up check for a bucket's pack proved by starting the api against a scratch database, as `index.ts` is no unit's · B36
 - 2026-11-30 · `bucketInsertSql` gives a bucket its transfer lines and voice; `transfer-lines-upgrade-check` · B53
 - 2026-11-30 · `bucketInsertSql` gives a bucket its call lines; it writes the database as it is now, so an upgrade check writes its buckets out itself - `calls-switch-upgrade-check` changed to; `call-lines-upgrade-check` runs 035's guard and copy · B50
 - 2026-11-30 · `seedBucket`'s `calls`; `calls-switch-upgrade-check`, which also runs its migration's own file in a transaction rolled back, to try the values production cannot have twice · B34

@@ -120,9 +120,13 @@ The api refuses to start in production on any of three things, logging
   `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`;
 - the seven Twilio settings only partly set - all or none (`ENVIRONMENT.md`).
 
-And in any environment on a broken knowledge file of Seri's
-(`ai_knowledge_invalid`, `api/index.ts`): the files are in the repo, so a broken
-one is a bug, found on the first start (`AI-KNOWLEDGE.md`).
+And in any environment on a broken knowledge pack of Seri's
+(`ai_knowledge_invalid`, with the `pack`, `api/index.ts`): the packs are in the repo,
+so a broken one is a bug, found on the first start; or on a bucket naming a pack
+that is not compiled in (`ai_pack_unknown`, with the `bucketId` and the `pack`) - a
+migration that gave a bucket a pack this build does not have (`AI-KNOWLEDGE.md`,
+"Packs"). The database not answering at start is not a reason: the api starts as
+before, logging `api.packs_unchecked`.
 
 ## Pointing Twilio at the server
 
@@ -333,6 +337,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-11-30 · The api refuses to start on a bucket naming a knowledge pack not compiled in; a broken pack named · B36
 - 2026-11-30 · A bucket's robot calls switched with `npm run bucket -- calls <key> on|off` · B34
 - 2026-11-28 · "When it goes wrong": a second bucket stopping the poller · B08
 - 2026-11-28 · "When it goes wrong": a contact the database refuses (`poll.contact_failed`), which the health check does not show; and EZ Texting failing logs `poll.failed`, not a `poll.tick` with `inserted` at 0 - the worker logs `poll.tick` only on a poll that read the account. "Why the migrations go first" points to `WORKFLOW.md`, "Migrations", for how a migration suits the old code, rather than saying it again · review of B01-B06

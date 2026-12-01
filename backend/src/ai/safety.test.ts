@@ -1,7 +1,7 @@
 /**
  * Every sentence Seri is about to say, checked - A05, AI-AGENT.md section 6.
  */
-import answersFile from './knowledge/answers.json';
+import answersFile from './knowledge/antibiotics/answers.json';
 import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import { spokenTime } from './callback-time';
 import { welcomeGreeting } from './instructions';

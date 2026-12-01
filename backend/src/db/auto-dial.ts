@@ -95,12 +95,15 @@ export const REFUSED_PAUSE_MINUTES = 15;
 /**
  * Whether the bucket `b` places robot calls (B34, B53): its calls switched on,
  * and someone to answer them - Seri on (`seriOn`, an SQL boolean: her switch and
- * key, `readAiAgentOn`), or a call script active in it. Everything a call of
- * hers says outside her own words is the bucket's (B50, B53), so she needs no
- * script; with her off, a bucket with none has nothing to say.
+ * key, `readAiAgentOn`) for a bucket with a knowledge pack (B36), or a call
+ * script active in it. Everything a call of hers says outside her own words is
+ * the bucket's (B50, B53), so she needs no script; without a pack she knows
+ * nothing of the bucket, so it is not hers to call; with neither, a bucket has
+ * nothing to say.
  */
 export function callableBucketSql(seriOn: string): string {
-  return `(b.calls_on AND (${seriOn} OR EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active)))`;
+  return `(b.calls_on AND ((${seriOn} AND b.knowledge_key IS NOT NULL)
+                           OR EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active)))`;
 }
 
 /**

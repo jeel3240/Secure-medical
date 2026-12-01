@@ -9,7 +9,9 @@ image carries only what is compiled, so a pack must be in a registry in code - a
 the database cannot point at a file the build never imported (review, 2026-11-27).
 Decision 7 (2026-11-27): a broken pack stops the API, as today.
 
-**Depends on:** B07 · **Size:** M · **Status:** To do · **Deploy note:** additive.
+**Depends on:** B07 · **Size:** M · **Status:** Done 2026-11-30 - a pack per bucket,
+compiled in, checked at start-up; each call records its pack · **Deploy note:**
+additive - "a call she took has its key" is B13's, the old code writing none.
 
 ## Build
 
@@ -31,12 +33,13 @@ Decision 7 (2026-11-27): a broken pack stops the API, as today.
 
 ## Done when
 
-- [ ] `src/ai/knowledge.test.ts`: every registered pack passes; a broken pack refused
+- [x] `src/ai/knowledge.test.ts`: every registered pack passes; a broken pack refused
       with its name; a duplicate key refused.
-- [ ] A test of the start-up check: a bucket whose key has no pack stops the start.
-- [ ] `scripts/ai-agent-live-check.ts`: a call records its pack's key and version; the
-      check refuses one without the key.
-- [ ] `npm run e2e` passes.
+- [x] A test of the start-up check: a bucket whose key has no pack stops the start.
+- [x] `scripts/ai-agent-live-check.ts`: a call records its pack's key and version;
+      ~~the check refuses one without the key~~ - B13's (As built); a key on a call she
+      never took is refused.
+- [x] `npm run e2e` passes.
 
 ## Tests
 
@@ -52,7 +55,45 @@ The campaign's words in the pack (B37); a call using its bucket's pack (B40).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **The registry** (`ai/knowledge.ts`): `PACKS`, a list of key and files, so a key used
+  twice can be refused; `checkPacks` checks each in order and throws `KnowledgeError`
+  naming the first broken pack, with its every problem; `loadPacks`, `pack(key)`,
+  `packKeys`. `Knowledge` carries its `key`. `loadKnowledge()` stays, as antibiotics'
+  pack - the one every call uses until B40 - so the tests and evals read it unchanged.
+- **The files** moved to `knowledge/antibiotics/` unchanged, version
+  `approved-2026-11-23`; the review notes' path to one of them updated. The production
+  image built and looked into: `dist/ai/knowledge/antibiotics/` holds the three, and
+  `loadPacks` there finds `antibiotics`.
+- **The start-up check:** every pack checked, then every bucket's `knowledge_key`
+  against the registry (`unknownPacks`, pure; `bucketPackKeys`). The api now makes its
+  server first and listens only after that check - it was listening the moment the
+  module loaded. A bucket naming a missing pack: `api.refused_start`,
+  `ai_pack_unknown`, `bucketId` and `pack` - not `knowledgeKey`, which the log would
+  redact - and exit 1. The database not answering: `api.packs_unchecked`, and it starts
+  as before, so a moment's database trouble never keeps the api down. Proved by
+  starting the api against a scratch database three ways: as it is (health 200), a
+  bucket naming `weightloss` (refused, exit 1, not listening), the database
+  unreachable (warned, started).
+- **Migration 037:** `buckets.knowledge_key` (antibiotics `antibiotics`,
+  `buckets_knowledge_key_shape`); `calls.ai_knowledge_key`, `antibiotics` on every call
+  she took, and only on such a call (`calls_ai_key_only_when_started`). **Built
+  differently:** "a call she took has its key" is not required here - the code before
+  037, running while it deploys, starts her calls with a version and no key; B13 fills
+  those in and adds the check.
+- **`startAiCall`** saves the key with the version; `ai_agent.started` keeps both.
+- **Built beyond the ticket:** Seri counts as someone to answer only for a bucket with
+  a pack - the dialler (`callableBucketSql`) and the lock (`no_caller`). Since B53 a
+  bucket with no script was callable with Seri on; without a pack she would have
+  spoken for it with antibiotics' knowledge.
+- **Counts:** jest 2047 to 2055 (`knowledge.test.ts` 18 to 25, the relay's 50 to 51);
+  `ai-agent-live-check` 136 to 138; `auto-dial-live-check` 104 to 105;
+  `auto-calls-live-check` 165 to 166; `packs-upgrade-check` 9, new.
+- **Seen failing first:** thirteen breaks, each failing a test - a key twice, or not
+  written as one, let through; a broken pack let through; every bucket's pack taken as
+  known; an unknown pack answered with antibiotics'; every pack keyed antibiotics; the
+  key not saved; the relay naming antibiotics whatever its pack; Seri calling a bucket
+  with no pack, in the dialler or under the lock; 037 leaving antibiotics with no
+  pack, giving her calls no key, or letting a key on a call she never took.
 
 ---
 

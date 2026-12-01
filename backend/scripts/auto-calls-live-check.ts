@@ -847,8 +847,11 @@ async function main(): Promise<void> {
     check('recorded as refused', (await lastRecord(none)).detail.reason, 'no_caller');
     // Seri taking it (B53): no script needed - what she says outside her words is the bucket's.
     const { conversationId: noneConversation } = (await pool.query(`SELECT id AS "conversationId" FROM conversations WHERE lead_id = $1`, [none])).rows[0];
+    check('Seri on, but no knowledge pack for the bucket: refused - not hers to call (B36)',
+      await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true }), { ok: false, reason: 'no_caller' });
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [noScript.bucketId]);
     const withSeri = await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true });
-    check('Seri on: placed, with no script (B53)', withSeri.ok, true);
+    check('Seri on, with a pack: placed, with no script (B53)', withSeri.ok, true);
     if (withSeri.ok) {
       await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [withSeri.callId]);
       check('her transfer rings as a yes to no step - there is none', (await transferContext(withSeri.callId))?.yesStep, null);

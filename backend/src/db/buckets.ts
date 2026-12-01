@@ -56,6 +56,15 @@ export function conversationCallsOnSql(conversation: string): string {
                     JOIN buckets cb ON cb.id = cf.bucket_id WHERE cv.id = ${conversation}), false)`;
 }
 
+/**
+ * Whether the bucket of the conversation `conversation` (an SQL expression for
+ * its id) has a Seri knowledge pack (B36) - false for no such conversation.
+ */
+export function conversationHasPackSql(conversation: string): string {
+  return `COALESCE((SELECT pb.knowledge_key IS NOT NULL FROM conversations pv JOIN flows pf ON pf.id = pv.flow_id
+                    JOIN buckets pb ON pb.id = pf.bucket_id WHERE pv.id = ${conversation}), false)`;
+}
+
 /** A bucket's id by its key - `antibiotics`. Null when there is no such bucket. */
 export async function bucketByKey(q: Db, key: string): Promise<number | null> {
   const { rows } = await q.query(`SELECT id FROM buckets WHERE key = $1`, [key]);
@@ -148,4 +157,15 @@ export async function switchCalls(
   } finally {
     client.release();
   }
+}
+
+/**
+ * Every bucket that names a Seri pack, and the key it names (B36) - checked at the
+ * API's start against the packs compiled in (`unknownPacks`, ai/knowledge.ts).
+ */
+export async function bucketPackKeys(q: Db): Promise<{ bucketId: number; knowledgeKey: string }[]> {
+  const { rows } = await q.query(
+    `SELECT id AS "bucketId", knowledge_key AS "knowledgeKey" FROM buckets WHERE knowledge_key IS NOT NULL ORDER BY id`
+  );
+  return rows;
 }

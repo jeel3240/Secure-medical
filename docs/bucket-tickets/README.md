@@ -83,7 +83,7 @@ below, is a suggested path through it.
 | B10 | [One seed helper for tests and scripts](B10-seed-helper.md) | B09 | M | Done 2026-11-28 - every live check, the e2e and the speed check, counts unchanged; the seed proved against the poller's rows |
 | B11 | ["Received" and "Source" from arrivals](B11-received-and-source-from-arrivals.md) | B10 | M | Done 2026-11-28 - every reader on the newest arrival; the queue and Admin > Leads within 20% at 50,000 leads |
 | B12 | [Timeline: arrivals and every conversation](B12-timeline-arrivals-and-conversations.md) | B09 | S | Done 2026-11-28 - each arrival and every conversation's markers, proved against a person in two buckets |
-| B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B15, B23, B33, B50, B53 | S | To do - a later deploy than B11 |
+| B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B15, B23, B33, B36, B50, B53 | S | To do - a later deploy than B11 |
 | | **C. Rules per conversation - one bucket still** | | | |
 | B14 | [First-question retry and resend per conversation](B14-opener-retry-per-conversation.md) | B11 | S | Done 2026-11-29 - the retry and the resend read the open conversation, proved against a person back for a second bucket |
 | B15 | [Calls know their conversation](B15-calls-know-their-conversation.md) | B03, B07 | S | Done 2026-11-29 - each robot call names its conversation (030) |
@@ -115,7 +115,7 @@ below, is a suggested path through it.
 | B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Waits on the Phase 8 deploy (B46) - split from B19, 2026-11-30 |
 | | **G. Seri per bucket** | | | |
 | B35 | [Seri's switch per bucket](B35-seri-switch-per-bucket.md) | B15, A22 | M | Waits on A22 |
-| B36 | [Knowledge packs](B36-knowledge-packs.md) | B07 | M | To do |
+| B36 | [Knowledge packs](B36-knowledge-packs.md) | B07 | M | Done 2026-11-30 - a pack per bucket, compiled in, checked at start-up; each call records its pack |
 | B37 | [The campaign in the pack](B37-campaign-in-the-pack.md) | B36 | S | To do |
 | B38 | [Speak and understand read the pack](B38-speak-and-understand-read-the-pack.md) | B37 | M | To do |
 | B39 | [Safety and policy read the pack](B39-safety-and-policy-read-the-pack.md) | B37 | S | To do |

@@ -4,10 +4,10 @@
  * field, before it reaches a call. `api/index.ts` refuses to start on the same
  * check.
  */
-import answersFile from './knowledge/answers.json';
-import productsFile from './knowledge/products.json';
-import playbookFile from './knowledge/sales-playbook.json';
-import { checkKnowledge, KnowledgeError, loadKnowledge, type KnowledgeFiles } from './knowledge';
+import answersFile from './knowledge/antibiotics/answers.json';
+import productsFile from './knowledge/antibiotics/products.json';
+import playbookFile from './knowledge/antibiotics/sales-playbook.json';
+import { checkKnowledge, checkPacks, KnowledgeError, loadKnowledge, loadPacks, pack, packKeys, PACKS, unknownPacks, type KnowledgeFiles } from './knowledge';
 
 /** Fresh copies of the real files, to break one thing in. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -177,10 +177,64 @@ describe('a broken file is refused, by file and field', () => {
     ]);
   });
 
-  it('the error names every problem', () => {
-    const err = new KnowledgeError(['answers.json: answers[id=price].answer is missing', 'products.json: version is missing']);
+  it('the error names the pack and every problem', () => {
+    const err = new KnowledgeError(['answers.json: answers[id=price].answer is missing', 'products.json: version is missing'], 'antibiotics');
     expect(err.message).toBe(
-      "Seri's knowledge files are broken: answers.json: answers[id=price].answer is missing; products.json: version is missing"
+      'Seri\'s knowledge pack "antibiotics" is broken: answers.json: answers[id=price].answer is missing; products.json: version is missing'
     );
+    expect(err.pack).toBe('antibiotics');
+  });
+});
+
+describe('the packs - one per bucket (B36)', () => {
+  const good: KnowledgeFiles = { answers: answersFile, products: productsFile, playbook: playbookFile };
+
+  it('every pack compiled in passes, each with its key', () => {
+    const packs = loadPacks();
+    expect([...packs.keys()]).toEqual(PACKS.map((p) => p.key));
+    for (const [key, knowledge] of packs) expect(knowledge.key).toBe(key);
+    expect(packKeys()).toEqual(['antibiotics']);
+  });
+
+  it('the pack a call uses until B40 is antibiotics\', the same one checked', () => {
+    expect(loadKnowledge()).toBe(pack('antibiotics'));
+    expect(loadKnowledge().key).toBe('antibiotics');
+  });
+
+  it('a pack that is not there: an error naming the ones that are', () => {
+    expect(() => pack('weightloss')).toThrow('no knowledge pack "weightloss" - the packs are antibiotics');
+  });
+
+  it('a broken pack is refused, by name, with every problem - the ones before it passing', () => {
+    const broken = { ...good, products: { ...(productsFile as object), version: '' } };
+    let err: unknown;
+    try {
+      checkPacks([{ key: 'antibiotics', files: good }, { key: 'weightloss', files: broken }]);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(KnowledgeError);
+    expect((err as KnowledgeError).pack).toBe('weightloss');
+    expect((err as KnowledgeError).problems).toEqual(['products.json: version is empty']);
+  });
+
+  it('each pack checked under its own key', () => {
+    const packs = checkPacks([{ key: 'antibiotics', files: good }, { key: 'weightloss', files: good }]);
+    expect([...packs.values()].map((k) => k.key)).toEqual(['antibiotics', 'weightloss']);
+  });
+
+  it('a key twice, or not written as a key: refused - the registry\'s own mistake', () => {
+    expect(() => checkPacks([{ key: 'antibiotics', files: good }, { key: 'antibiotics', files: good }])).toThrow('"antibiotics" is in the registry twice');
+    expect(() => checkPacks([{ key: 'Weight Loss', files: good }])).toThrow('"Weight Loss" is not a pack key');
+  });
+
+  it('a bucket whose pack is not compiled in - the start refused for it alone', () => {
+    const buckets = [
+      { bucketId: 1, knowledgeKey: 'antibiotics' },
+      { bucketId: 2, knowledgeKey: 'weightloss' },
+    ];
+    expect(unknownPacks(buckets, ['antibiotics'])).toEqual([{ bucketId: 2, knowledgeKey: 'weightloss' }]);
+    expect(unknownPacks(buckets, ['antibiotics', 'weightloss'])).toEqual([]);
+    expect(unknownPacks([], ['antibiotics'])).toEqual([]);
   });
 });
