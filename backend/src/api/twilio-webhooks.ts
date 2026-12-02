@@ -827,7 +827,11 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     // relay never could: Twilio's side failing (A12). A17 counts fallbacks.
     if (handoff && status !== 'completed') await ac.endAiCall(call.callId, handoff);
 
-    const next = afterSeri(handoff, hungUp);
+    // Her failing hands the call to the bucket's script - or, with none, to a
+    // goodbye and a call back (B51): the script is read first to know which.
+    const fellBack = handoff?.action === 'fallback' && !hungUp;
+    const fallbackScript = fellBack ? await ac.loadScript(call.callId) : null;
+    const next = afterSeri(handoff, hungUp, !fellBack || fallbackScript !== null);
     log.info('auto_call.ai_after', {
       callId: call.callId,
       status,
@@ -854,17 +858,38 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       return hangupTwiml();
     }
 
-    const [script, lines] = await Promise.all([ac.loadScript(call.callId), ac.loadLines(call.callId)]);
+    if (next.kind === 'goodbye') {
+      // No script to take the call (B51): a person calls them instead. Booked
+      // first, whatever becomes of the goodbye - the lead must not be lost - due
+      // now, open to everyone, so they are first in the queue (A16).
+      const hours = await ac.readCallHours();
+      const kept = await ac.keepCallResult({
+        callId: call.callId,
+        result: 'callback_booked',
+        blockNumber: false,
+        callback: { at: new Date(), note: next.note, timeZone: hours.timeZone },
+      });
+      if (kept.takenByVerdict) {
+        log.info('auto_call.after_takeover', { callId: call.callId, path: req.path });
+        return hangupTwiml();
+      }
+      if (kept.callbackId !== null) log.info('auto_call.callback_booked', { callId: call.callId, callbackId: kept.callbackId, because: 'seri_failed' });
+      const lines = await ac.loadLines(call.callId);
+      if (!lines) {
+        log.error('auto_call.no_lines', { callId: call.callId });
+        return hangupTwiml();
+      }
+      return autoCallTwiml(deps.twilio!, { callId: call.callId, lines, action: { kind: 'end', say: next.say, result: 'callback_booked' } });
+    }
+
+    const [script, lines] = await Promise.all([fellBack ? fallbackScript : ac.loadScript(call.callId), ac.loadLines(call.callId)]);
     if (!lines) {
       log.error('auto_call.no_lines', { callId: call.callId });
       return hangupTwiml();
     }
     if (next.kind === 'script') {
-      // Her backup - none on a bucket with no script: what follows then is B51's.
-      if (!script) {
-        log.error('auto_call.no_script', { callId: call.callId });
-        return hangupTwiml();
-      }
+      // Her backup, the bucket's script - `afterSeri` gives `script` only when there is one.
+      if (!script) return hangupTwiml();
       const ask = fallbackAsk(script);
       if (!ask) log.error('auto_call.broken_script', { callId: call.callId });
       return ask ? autoCallTwiml(deps.twilio!, { callId: call.callId, lines, action: ask }) : hangupTwiml();

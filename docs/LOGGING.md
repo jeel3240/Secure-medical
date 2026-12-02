@@ -154,7 +154,7 @@ The robot's calls are `AUTO-CALLS.md`'s; its script and voicemail `AUTO-CALL-SCR
 | `auto_call.twilio_refusing` | error | Twilio refused a call for our account's reasons, or never confirmed one, in the last 15 minutes, so nothing is placed until then. Once when it starts | `worker/index.ts` |
 | `auto_call.calls_off` | info | The robot stopped placing calls: every bucket's calls are switched off (B34) - someone's decision, not a fault. Once when it starts; `auto_call.dialling_again` when one is switched on | `worker/index.ts` |
 | `auto_call.no_caller` | error | The robot stopped placing calls: nobody to answer in any bucket whose calls are on - no script, and Seri off (B53). Once when it starts. `auto_call.no_script` until B53 | `worker/index.ts` |
-| `auto_call.no_script` | error | A call that needs its bucket's script has none - the script's first question with Seri off, an answer heard, or Seri failing in a bucket with no script (B51's) | `api/twilio-webhooks.ts` |
+| `auto_call.no_script` | error | A call that needs its bucket's script has none - the script's first question with Seri off, or an answer heard. Not Seri failing in a bucket with no script: that is a goodbye and a call back (B51, `auto_call.callback_booked`) | `api/twilio-webhooks.ts` |
 | `auto_call.no_lines` | error | A webhook found no lines for its call - only a row that is not the robot's call has none (B50, B53); the call ends quietly | `api/twilio-webhooks.ts` |
 | `auto_call.dialling_again` | info | Placing calls again: `after`, what had stopped it. With a `bucketId`, that bucket of Seri's held back no more - `after` `openai_down` or `ai_fallbacks` (B41); the others' calls had gone on | `worker/index.ts` |
 | `auto_call.answered` | info | The call was answered: `to` - `seri` when connected to Seri, `script` when the script's first question was asked | `api/twilio-webhooks.ts` |
@@ -187,7 +187,7 @@ The robot's calls are `AUTO-CALLS.md`'s; its script and voicemail `AUTO-CALL-SCR
 | `auto_call.after_takeover` | info | A request about a call the voicemail message had taken over, ignored - not taken as an answer or a transfer: `path`, `dialStatus` for a ring's end. From `/auto/ai-after` too | `api/twilio-webhooks.ts` |
 | `auto_call.ai_after` | info | The end of Seri's part (`AI-AGENT.md`): Twilio's `status` (`ended`, `failed`, `completed`), the `action` carried out (null: she ended with none), `hungUp`, Twilio's `errorCode` on a failure, `why` for a fallback; then the transfer's own lines, as on the script | `api/twilio-webhooks.ts` |
 | `auto_call.ai_after_failed` | error | The call ends quietly | `api/twilio-webhooks.ts` |
-| `auto_call.callback_booked` | info | A call back Seri booked was saved, once: `callbackId` | `api/twilio-webhooks.ts` |
+| `auto_call.callback_booked` | info | A call back Seri booked was saved, once: `callbackId`; `because: 'seri_failed'` when it was booked for her, due now, as her call dropped in a bucket with no script (B51) | `api/twilio-webhooks.ts` |
 | `auto_call.callback_time_refused` | error | Its time fell outside the agents' hours on the second check - `why`: `past`, `too_soon`, `too_far`, `outside_hours`. A bug, since the relay checked it first; booked all the same | `api/twilio-webhooks.ts` |
 
 ### Seri
@@ -328,6 +328,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-02 · `auto_call.callback_booked` with `because: 'seri_failed'`; `auto_call.no_script` no longer for Seri failing in a bucket with no script · B51
 - 2026-12-02 · `ai_agent.openai_down` and `fallbacks_paused` name the bucket held back, `bucketId`, and no longer mean every call stopped; `auto_call.dialling_again` with a `bucketId` when its hold ends; `auto_call.dial`'s `stopped` loses `openai_down` and `ai_fallbacks` for `held` · B41
 - 2026-12-02 · `ai_agent.switched` carries `bucketId`: Seri's switch is per bucket · B35
 - 2026-12-01 · `ai_relay.no_pack`; `pack` on `ai_relay.started`; `api.started`'s `knowledge` each pack and its version · B40

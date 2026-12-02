@@ -5,7 +5,7 @@
  */
 import { ANTIBIOTICS_CALL, OFFER_STEP } from '../core/call-script-fixtures';
 import type { Handoff } from './actions';
-import { afterSeri, FALLBACK_LINE, fallbackAsk, sessionStatus } from './after';
+import { afterSeri, DROPPED_CALLBACK_NOTE, FALLBACK_LINE, fallbackAsk, NO_SCRIPT_GOODBYE, sessionStatus } from './after';
 
 const end = (result: string | null, extra: Record<string, unknown> = {}) => ({
   kind: 'end',
@@ -76,5 +76,33 @@ describe('the script taking over from her', () => {
 
   it('a script with no steps: nothing to ask', () => {
     expect(fallbackAsk({ ...ANTIBIOTICS_CALL, steps: [] })).toBeNull();
+  });
+});
+
+describe('she failed in a bucket with no script to take the call (B51)', () => {
+  const failed: Handoff = { action: 'fallback', why: 'model_failed' };
+
+  it('a goodbye, then the call ends with a call back - its note saying why', () => {
+    expect(afterSeri(failed, false, false)).toEqual({ kind: 'goodbye', say: [NO_SCRIPT_GOODBYE], note: DROPPED_CALLBACK_NOTE });
+  });
+
+  it('the goodbye: the same for every bucket - no brand - and no promise of a time', () => {
+    expect(NO_SCRIPT_GOODBYE).not.toMatch(/eDrugstore|antibiotic|weight/i);
+    expect(NO_SCRIPT_GOODBYE).not.toMatch(/shortly|soon|minute|hour|today|tomorrow|\d/i);
+    expect(DROPPED_CALLBACK_NOTE).toMatch(/Seri's call dropped/);
+  });
+
+  it('with a script: the script\'s first question, as before', () => {
+    expect(afterSeri(failed, false, true)).toEqual({ kind: 'script' });
+    expect(afterSeri(failed, false)).toEqual({ kind: 'script' });
+  });
+
+  it('the lead gone: nothing, script or not - as a lead who hangs up on the script', () => {
+    expect(afterSeri(failed, true, false)).toEqual(end(null));
+  });
+
+  it('only a fallback: every other action is carried out as before, script or not', () => {
+    expect(afterSeri({ action: 'send_link' }, false, false)).toEqual(afterSeri({ action: 'send_link' }, false, true));
+    expect(afterSeri({ action: 'transfer_to_agent' }, false, false)).toEqual({ kind: 'transfer' });
   });
 });
