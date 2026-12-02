@@ -124,7 +124,7 @@ below, is a suggested path through it.
 | B42 | [The evals per pack](B42-evals-per-pack.md) | B37 | S | Done 2026-12-01 - a pack's own cases and the shared ones, run by naming the pack |
 | | **H. Proving it and shipping** | | | |
 | B43 | [A test bucket and the e2e across two buckets](B43-e2e-two-buckets.md) | B18, B28, B33, B34, B50, B51, B53 (the gate), B40 | M | Done 2026-12-02 - the e2e at 193 checks across a test bucket; the real poller for antibiotics, the test bucket's contacts through its step for one contact until B24 |
-| B44 | [How to add a bucket](B44-how-to-add-a-bucket.md) | B43 | S | To do |
+| B44 | [How to add a bucket](B44-how-to-add-a-bucket.md) | B43 | S | Done 2026-12-02 - `BUCKETS.md`, "How to add a bucket", and the migration template, run and walked by `bucket-template-live-check` |
 | B45 | [Every path on the test account](B45-real-test-two-buckets.md) | B43 | M | To do |
 | B46 | [Deploy, the switch-over watched](B46-deploy.md) | B45 | S | To do |
 | B47 | [Second bucket: texts](B47-second-bucket-texts.md) | B46, the client's content | S | Waits on the client |
@@ -136,7 +136,10 @@ below, is a suggested path through it.
 - **No second bucket row on production** until B18 (each call's own script), B28 (held
   people visible), B33 (its own missed-call text) and B34 (calls only where on, and only
   where someone can answer)
-  are deployed - without them a second bucket's leads get antibiotics' words.
+  are deployed - without them a second bucket's leads get antibiotics' words - and
+  until B24 with B25 (the two-group read) and B31 (Admin > Configuration's bucket
+  picker) are: before them a second bucket row stops the poller and Admin >
+  Configuration (`MoreThanOneBucket`), held so by `bucket-template-live-check` (B44).
 - **No calls for a second bucket** - they are Seri's, as it has no robot script - until
   B35 to B41, B50, B51 and B53 are deployed.
 - **B24 and B25 reach production in the same deploy**: the two-group read without the

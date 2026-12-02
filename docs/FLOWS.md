@@ -167,7 +167,9 @@ shows each text as sent, with its segment count (`ADMIN.md`, "Configuration").
 ### How to add one
 
 A flow is added by a **migration that only inserts rows**. No table, no column,
-no code.
+no code. A new bucket's first flow comes in the migration that adds the bucket -
+`BUCKETS.md`, "How to add a bucket", and its template,
+`templates/BUCKET-MIGRATION.sql`; what follows is every flow's.
 
 1. Insert the flow into `flows`, with `is_active = false` and its bucket's
    `bucket_id` - every flow is in one (`SCHEMA.md`, `buckets`).
@@ -369,6 +371,7 @@ path - local only. How to use it is in `TESTING.md`.
 
 ## History
 
+- 2026-12-02 · "How to add one" points a new bucket's first flow to `BUCKETS.md`, "How to add a bucket", and its migration's template · B44
 - 2026-11-28 · A bucket's active flow, not "the active flow": `startConversation` takes the bucket, and `flows_one_active` is gone (027), so each bucket can have its own (rule 1); Not done's "Several flows at once" now says what is left · B08
 - 2026-11-28 · Every flow is in a bucket - both in antibiotics - with one active per bucket beside one overall; a conversation's flow required, so every conversation is in a bucket · B07
 - 2026-11-27 · Rewritten to the area template; the antibiotics flow moved here
