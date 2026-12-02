@@ -9,7 +9,7 @@ script to fall back to.
 script's first question (`backend/src/ai/after.ts`, `AI-AGENT.md`, "Limits and
 backups"). With no script, the lead must not be dropped - a person calls them instead.
 
-**Depends on:** B15, B18, B35, B53 · **Size:** S · **Status:** Done 2026-12-02 - the goodbye's words await Jeel's approval · **Deploy note:**
+**Depends on:** B15, B18, B35, B53 · **Size:** S · **Status:** Done 2026-12-02 - the goodbye's words approved by Jeel the same day · **Deploy note:**
 none - it acts only on a bucket with no script, and antibiotics has one.
 
 ## Build
@@ -57,7 +57,7 @@ OpenAI down before a call - the dialler already waits (A17; per bucket, B41).
   on the line and no script gives `goodbye` - the line to say, and the call back's
   note. With a script, the script as before; the lead gone, nothing either way, as a
   lead who hangs up on the script.
-- **The words, for Jeel's approval:** the goodbye, `NO_SCRIPT_GOODBYE` - "Sorry,
+- **The words, approved by Jeel on 2026-12-02:** the goodbye, `NO_SCRIPT_GOODBYE` - "Sorry,
   we're having trouble on this line. Someone from our team will call you back. Have
   a great day!" - the same for every bucket, no brand, no time promised; and the
   call back's note for the agent, `DROPPED_CALLBACK_NOTE` - "Seri's call dropped -

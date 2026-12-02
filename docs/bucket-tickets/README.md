@@ -111,7 +111,7 @@ below, is a suggested path through it.
 | B34 | [Calls per bucket](B34-calls-per-bucket.md) | B17 | M | Done 2026-11-30 - each bucket's calls switch; called only switched on and with a script |
 | B50 | [The call lines per bucket](B50-call-lines-per-bucket.md) | B07, B18, B34 | M | Done 2026-11-30 - each call's stop line and words, voicemail and link text its bucket's |
 | B53 | [Seri calls a bucket with no robot script](B53-seri-calls-a-bucket-with-no-script.md) | B34, B50 | M | Done 2026-11-30 - a bucket with no script called when Seri is on; every line of her call the bucket's |
-| B51 | [Seri failing on a bucket with no script](B51-seri-fallback-with-no-script.md) | B15, B18, B35, B53 | S | Done 2026-12-02 - a goodbye and a call back due now, the lead first in the queue; the goodbye's words await Jeel's approval |
+| B51 | [Seri failing on a bucket with no script](B51-seri-fallback-with-no-script.md) | B15, B18, B35, B53 | S | Done 2026-12-02 - a goodbye and a call back due now, the lead first in the queue; the goodbye's words approved by Jeel |
 | B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Waits on the Phase 8 deploy (B46) - split from B19, 2026-11-30 |
 | | **G. Seri per bucket** | | | |
 | B35 | [Seri's switch per bucket](B35-seri-switch-per-bucket.md) | B15, A22 | M | Done 2026-12-02 - a Seri switch per bucket, each call its bucket's; migration 039 |
