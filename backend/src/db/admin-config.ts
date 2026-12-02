@@ -15,15 +15,14 @@
  * Read-only: Jeel's decision, 2026-09-23. Changes go through a numbered
  * migration and a PR. There is no writer here and there should not be one.
  * Seri's switch, which the page can change since 2026-11-24, is only read here
- * (`aiAgent`); it is written by `switchAiAgent` (`ai/settings.ts`), the same
- * for the command and the page's button.
+ * (`aiAgent`, the shown bucket's since B35); it is written by `switchAiAgent`
+ * (`ai/settings.ts`), the same for the command and the page's button.
  */
 
 import { expiryDays } from './sql';
 import { onlyBucket } from './buckets';
 import { loadFlow } from './flows';
 import { RECORDING_NOTICE } from '../core/calls';
-import { readAiAgentSwitch } from '../ai/settings';
 import { WEEKDAYS } from '../core/auto-dial';
 import type { CallLines, CallScript } from '../core/call-script';
 import { questionShort } from '../core/questions';
@@ -161,11 +160,14 @@ export interface AdminConfig {
   callScript: { key: string; name: string; voice: string; lines: CallLine[] } | null;
   callSettings: CallSettings;
   /**
-   * Seri's switch, which the Calls tab can change (Jeel, 2026-11-24): `on` as
-   * stored, and whether the key she needs is set. She takes the robot's calls
-   * only with both, and automated calls on.
+   * Seri's switch, which the Calls tab can change (Jeel, 2026-11-24) - the shown
+   * bucket's (B35): which bucket, its switch as stored, whether the key she
+   * needs is set, whether it has a knowledge pack for her (B36), and a robot
+   * script to fall back on - without one, Seri off means none of its leads is
+   * called (B34). She takes its robot calls only with the switch, the key and
+   * the pack, and automated calls on.
    */
-  aiAgent: { on: boolean; keySet: boolean };
+  aiAgent: { bucket: { key: string; name: string }; on: boolean; keySet: boolean; packed: boolean; scripted: boolean };
 }
 
 const segmentsFor = (length: number): number => Math.max(1, Math.ceil(length / SEGMENT_LIMIT));
@@ -292,7 +294,12 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
   // Its call lines - the stop, the voicemail, the link (B50), hold, busy and the voice (B53) - are the bucket's.
   const bucketLines = await loadBucketLines(pool, bucketId);
   const call = await callSettings(calling);
-  const aiSwitch = await readAiAgentSwitch(pool);
+  const seri = (
+    await pool.query<{ key: string; name: string; on: boolean; packed: boolean }>(
+      `SELECT key, name, ai_agent_on AS on, knowledge_key IS NOT NULL AS packed FROM buckets WHERE id = $1`,
+      [bucketId]
+    )
+  ).rows[0];
 
   const settings = new Map<string, string>(settingsRows.rows.map((r) => [r.key, r.value]));
   // The page describes the flow the bucket's new leads get - docs/FLOWS.md.
@@ -416,6 +423,12 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
         ? { key: script.key, name: script.name, voice: bucketLines.voice, lines: callLines(script, bucketLines, calling.recorded) }
         : null,
     callSettings: call,
-    aiAgent: { on: aiSwitch === 'on', keySet: calling.openAiKeySet },
+    aiAgent: {
+      bucket: { key: seri.key, name: seri.name },
+      on: seri.on,
+      keySet: calling.openAiKeySet,
+      packed: seri.packed,
+      scripted: script !== null,
+    },
   };
 }

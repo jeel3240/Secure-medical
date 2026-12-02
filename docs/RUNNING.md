@@ -179,7 +179,7 @@ Calling is off locally until a tunnel is set for a test: the dev number,
 (480) 530-8582, its own TwiML App and `TWILIO_IDENTITY_PREFIX=dev-` -
 `TWILIO-SETUP.md`, "Testing locally, on the dev number". The robot's calls ring
 only `AUTO_CALL_TEST_NUMBERS` (`AUTO-CALLS.md`, "Trying it locally"); Seri's
-switch locally is `docker compose exec api npm run dev:ai-agent -- on`
+switch locally is `docker compose exec api npm run dev:ai-agent -- antibiotics on`
 (`DEPLOY.md`, "Seri, the AI agent").
 
 ## When it goes wrong
@@ -197,6 +197,7 @@ switch locally is `docker compose exec api npm run dev:ai-agent -- on`
 
 ## History
 
+- 2026-12-02 · Seri's switch locally names the bucket · B35
 - 2026-11-28 · The sample `poll.tick` line carries `failed`, as the worker logs it since B06 · review of B01-B06
 - 2026-11-27 · Written from `docs/README.md`'s quick start, "Sending" and troubleshooting, `CLAUDE.md` §7, and the how-to parts of `AUTH.md` (the first superadmin), `WEBHOOKS.md` (the subscription, real replies, posting by hand) and `FRONTEND.md` (the frontend's commands, port 3000) · D06, D13, D15, D29
 - 2026-11-22 · The local postgres, redis and api ports opened on `127.0.0.1` only · review M35

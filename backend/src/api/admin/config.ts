@@ -7,10 +7,10 @@
  * actually using rather than a copy kept in the frontend.
  *
  * Read-only - Jeel's decision of 2026-09-23, ADMIN.md - with one exception,
- * his of 2026-11-24: `POST /api/admin/config/ai-agent`, Seri's switch. It
- * changes nothing she says, only whether the robot's calls go to her, and a
- * button reaches it faster than a command on the server when she must be
- * stopped.
+ * his of 2026-11-24: Seri's switch, a bucket's since B35 -
+ * `POST /api/admin/config/buckets/:key/ai-agent`. It changes nothing she says,
+ * only whether the bucket's robot calls go to her, and a button reaches it
+ * faster than a command on the server when she must be stopped.
  */
 
 import { Router } from 'express';
@@ -44,24 +44,36 @@ export function adminConfigRouter(deps: AppDeps): Router {
     })
   );
 
-  // Seri's switch, as the command sets it (`cli/ai-agent.ts`): on is refused
-  // without the key, the change is one activity-log row - by this superadmin -
-  // and the next robot call follows it, no restart. AI-AGENT.md section 7.
+  // A bucket's Seri switch, as the command sets it (`cli/ai-agent.ts`): on is
+  // refused without the key, or for a bucket with no knowledge pack; the change
+  // is one activity-log row - by this superadmin - and the bucket's next robot
+  // call follows it, no restart. AI-AGENT.md section 7.
   router.post(
-    '/ai-agent',
+    '/buckets/:key/ai-agent',
     asyncHandler(async (req, res) => {
       const on = (req.body ?? {}).on;
       if (typeof on !== 'boolean') throw new HttpError(400, 'invalid_body', 'Send { "on": true } or { "on": false }.');
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const ai = require('../../ai/settings') as typeof import('../../ai/settings');
-      const to = on ? 'on' : 'off';
-      if (ai.switchRefusal(to, deps.openAiKey ?? '') === 'no_key') {
-        throw new HttpError(409, 'no_key', 'OPENAI_API_KEY is not set on the server, so Seri cannot be switched on.');
-      }
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { listBuckets } = require('../../db/buckets') as typeof import('../../db/buckets');
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { pool } = require('../../db/pool') as typeof import('../../db/pool');
-      const result = await ai.switchAiAgent(pool, to, { via: 'website', userId: req.user!.id });
-      log.info('ai_agent.switched', { to, changed: result.changed, via: 'website', userId: req.user!.id });
+
+      const key = req.params.key.toLowerCase();
+      const bucket = (await listBuckets(pool)).find((b) => b.key === key);
+      if (!bucket) throw new HttpError(404, 'not_found', 'No such bucket.');
+      const to = on ? 'on' : 'off';
+      const refusal = ai.switchRefusal(to, deps.openAiKey ?? '', bucket.packed);
+      if (refusal === 'no_key') {
+        throw new HttpError(409, 'no_key', 'OPENAI_API_KEY is not set on the server, so Seri cannot be switched on.');
+      }
+      if (refusal === 'no_pack') {
+        throw new HttpError(409, 'no_pack', `${bucket.name} has no knowledge pack, so Seri cannot take its calls.`);
+      }
+      const result = await ai.switchAiAgent(pool, bucket.id, to, { via: 'website', userId: req.user!.id });
+      if (!result) throw new HttpError(404, 'not_found', 'No such bucket.');
+      log.info('ai_agent.switched', { bucketId: bucket.id, to, changed: result.changed, via: 'website', userId: req.user!.id });
       res.json({ on, changed: result.changed });
     })
   );

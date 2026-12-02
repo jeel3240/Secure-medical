@@ -198,19 +198,23 @@ Added later, recreate both - a `restart` keeps the old environment:
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d api worker
 ```
 
-**Her switch** is `settings.ai_agent`, read on every call - no restart. A
-superadmin switches it from the Seri card on Admin > Configuration's Calls tab, or
-on the server:
+**Her switch** is a bucket's, `buckets.ai_agent_on` (B35), read on every call - no
+restart. A superadmin switches it from the Seri card on Admin > Configuration's
+Calls tab, or on the server, naming the bucket:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run ai-agent -- on
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run ai-agent -- off
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run ai-agent -- antibiotics on
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run ai-agent -- antibiotics off
 ```
 
-Locally it is `docker compose exec api npm run dev:ai-agent -- on`. `on` is
-refused without `OPENAI_API_KEY`. Each change is recorded as `ai_agent.switched`
-(`AUDIT.md`). Switched off, a call already with her finishes and the next one gets
-the script (`AI-AGENT.md`, "Switches and rollout").
+Locally it is `docker compose exec api npm run dev:ai-agent -- antibiotics on`. `on`
+is refused without `OPENAI_API_KEY`, or for a bucket with no knowledge pack; a key no
+bucket has lists the buckets. Each change is recorded as `ai_agent.switched`
+(`AUDIT.md`). Switched off, a call already with her finishes and the bucket's next
+one gets its script (`AI-AGENT.md`, "Switches and rollout"). Until the deploy that
+brings migration 039, the server's code takes the old form, `npm run ai-agent --
+on|off`; **do not switch her during that deploy** - 039 copies the switch when it
+runs, and a change the old code makes after that is not carried over.
 
 **Watching her first calls:** each lead's timeline shows her conversation under
 the call (`TIMELINE.md`, "A call Seri took"); the logs are in CloudWatch -
@@ -337,6 +341,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-02 · Seri's switch per bucket: the command names the bucket, `npm run ai-agent -- antibiotics on`; not to be switched during the deploy that brings 039 · B35
 - 2026-11-30 · The api refuses to start on a bucket naming a knowledge pack not compiled in; a broken pack named · B36
 - 2026-11-30 · A bucket's robot calls switched with `npm run bucket -- calls <key> on|off` · B34
 - 2026-11-28 · "When it goes wrong": a second bucket stopping the poller · B08

@@ -1,54 +1,33 @@
 /**
- * The AI agent's switch - A01, docs/AI-AGENT.md section 7. A stand-in for the
- * database: what is under test is what each stored value means, and when a
- * missing key turns it off. Writing the switch, and its record, are proved
- * against a real Postgres in scripts/activity-live-check.ts.
+ * The AI agent's switch - A01, per bucket since B35, docs/AI-AGENT.md section 7.
+ * A stand-in for the database: what is under test is when a missing key turns
+ * an on switch off, what the command takes and what it refuses. Writing the
+ * switch, and its record, are proved against a real Postgres in
+ * scripts/activity-live-check.ts; each call following its bucket's switch, in
+ * scripts/ai-agent-live-check.ts and scripts/auto-dial-live-check.ts.
  */
 import * as logModule from '../lib/log';
-import {
-  parseAiAgentSwitch,
-  parseSwitchArgs,
-  readAiAgentOn,
-  readAiAgentSwitch,
-  switchRefusal,
-} from './settings';
+import { onWithKey, parseSwitchArgs, readAiAgentOnAnywhere, switchRefusal } from './settings';
 
-const settings = (value?: string) => ({
-  query: async () => ({ rows: value === undefined ? [] : [{ value }], rowCount: 0 }),
+/** A stand-in for the database's answer: whether any bucket has her switched on. */
+const buckets = (anyOn: boolean) => ({
+  query: async () => ({ rows: [{ on: anyOn }], rowCount: 1 }),
 });
 
-describe('the switch as stored', () => {
-  it('is on only when it says exactly "on"', () => {
-    expect(parseAiAgentSwitch('on')).toBe('on');
-    for (const raw of ['off', 'ON', ' on', 'on ', 'true', 'yes', '1', '', null, undefined]) {
-      expect(parseAiAgentSwitch(raw)).toBe('off');
-    }
-  });
-
-  it('is read from settings.ai_agent - missing is off', async () => {
-    expect(await readAiAgentSwitch(settings())).toBe('off');
-    expect(await readAiAgentSwitch(settings('on'))).toBe('on');
-    expect(await readAiAgentSwitch(settings('off'))).toBe('off');
-    expect(await readAiAgentSwitch(settings('ON'))).toBe('off');
-    expect(await readAiAgentSwitch(settings('junk'))).toBe('off');
-  });
-});
-
-describe('whether the next call goes to Seri', () => {
+describe('whether a switch that says on is followed', () => {
   let warn: jest.SpyInstance;
   beforeEach(() => {
     warn = jest.spyOn(logModule.log, 'warn').mockImplementation(() => undefined);
   });
   afterEach(() => warn.mockRestore());
 
-  it('on, with a key: yes', async () => {
-    expect(await readAiAgentOn(settings('on'), 'sk-test')).toBe(true);
+  it('on, with a key: yes', () => {
+    expect(onWithKey(true, 'sk-test')).toBe(true);
   });
 
-  it('off, or never set: no, key or not - and nothing logged', async () => {
-    expect(await readAiAgentOn(settings('off'), 'sk-test')).toBe(false);
-    expect(await readAiAgentOn(settings(), 'sk-test')).toBe(false);
-    expect(await readAiAgentOn(settings('off'), '')).toBe(false);
+  it('off: no, key or not - and nothing logged', () => {
+    expect(onWithKey(false, 'sk-test')).toBe(false);
+    expect(onWithKey(false, '')).toBe(false);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -57,28 +36,46 @@ describe('whether the next call goes to Seri', () => {
       const fresh = await import('./settings');
       const freshLog = await import('../lib/log');
       const freshWarn = jest.spyOn(freshLog.log, 'warn').mockImplementation(() => undefined);
-      expect(await fresh.readAiAgentOn(settings('on'), '')).toBe(false);
-      expect(await fresh.readAiAgentOn(settings('on'), '   ')).toBe(false);
+      expect(fresh.onWithKey(true, '')).toBe(false);
+      expect(fresh.onWithKey(true, '   ')).toBe(false);
       expect(freshWarn.mock.calls).toEqual([['ai_agent.no_key']]);
       freshWarn.mockRestore();
     });
   });
 });
 
+describe('the dialler\'s question - Seri on in any bucket (B35)', () => {
+  it('on in one, with a key: yes', async () => {
+    expect(await readAiAgentOnAnywhere(buckets(true), 'sk-test')).toBe(true);
+  });
+
+  it('off in every bucket, or no key: no', async () => {
+    jest.spyOn(logModule.log, 'warn').mockImplementation(() => undefined);
+    expect(await readAiAgentOnAnywhere(buckets(false), 'sk-test')).toBe(false);
+    expect(await readAiAgentOnAnywhere(buckets(true), '')).toBe(false);
+    jest.restoreAllMocks();
+  });
+});
+
 describe('the command', () => {
-  it('takes exactly one argument, on or off', () => {
-    expect(parseSwitchArgs(['on'])).toBe('on');
-    expect(parseSwitchArgs(['off'])).toBe('off');
-    for (const args of [[], ['ON'], ['yes'], ['on', 'off'], ['--on'], ['']]) {
+  it('takes a bucket and on or off - the key in lower case', () => {
+    expect(parseSwitchArgs(['antibiotics', 'on'])).toEqual({ key: 'antibiotics', to: 'on' });
+    expect(parseSwitchArgs(['WeightLoss', 'off'])).toEqual({ key: 'weightloss', to: 'off' });
+  });
+
+  it('refuses anything else - the old one-word form among them', () => {
+    for (const args of [[], ['on'], ['off'], ['antibiotics'], ['antibiotics', 'ON'], ['antibiotics', 'yes'], ['antibiotics', 'on', 'off'], ['', 'on'], [' ', 'on']]) {
       expect(parseSwitchArgs(args)).toBeNull();
     }
   });
 
-  it('refuses on without a key - off is always allowed', () => {
-    expect(switchRefusal('on', '')).toBe('no_key');
-    expect(switchRefusal('on', '  ')).toBe('no_key');
-    expect(switchRefusal('on', 'sk-test')).toBeNull();
-    expect(switchRefusal('off', '')).toBeNull();
+  it('refuses on without a key, or for a bucket with no knowledge pack - off is always allowed', () => {
+    expect(switchRefusal('on', '', true)).toBe('no_key');
+    expect(switchRefusal('on', '  ', true)).toBe('no_key');
+    expect(switchRefusal('on', '', false)).toBe('no_key');
+    expect(switchRefusal('on', 'sk-test', false)).toBe('no_pack');
+    expect(switchRefusal('on', 'sk-test', true)).toBeNull();
+    expect(switchRefusal('off', '', false)).toBeNull();
   });
 });
 

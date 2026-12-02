@@ -1,5 +1,5 @@
 import { cachedProbe, fallbackStreak, openAiProbe, seriState } from '../ai/health';
-import { readAiAgentOn } from '../ai/settings';
+import { readAiAgentOnAnywhere } from '../ai/settings';
 import { config } from '../config';
 import { readAutoCalls, readAutoCallTestNumbers } from '../auto-calls-settings';
 import {
@@ -35,9 +35,12 @@ async function pollIntervalMs(): Promise<number> {
  * The robot placing its calls (T20, `worker/auto-calls.ts`) - only with
  * `AUTO_CALLS` on and calling set up; null otherwise. Outside production, only
  * the test numbers are ever looked at (`AUTO_CALL_TEST_NUMBERS`). With Seri
- * switched on, she is asked about first (A17, `ai/health.ts`): the switch is
- * read on every look, as the API reads it on every call; OpenAI at most once a
- * minute; the pause after three fallbacks as long as Twilio's (T28).
+ * switched on in any bucket (B35), she is asked about first (A17,
+ * `ai/health.ts`): the switches are read on every look, as the API reads the
+ * call's bucket's on every call; OpenAI at most once a minute; the pause after
+ * three fallbacks as long as Twilio's (T28). Each bucket's own switch is read
+ * with its leads (`callableBucketSql`) and again as each call is placed
+ * (`startAutomatedCall`).
  */
 function autoDialler(): DialDeps | null {
   if (!readAutoCalls(process.env).on || config.twilio.status !== 'on') return null;
@@ -51,13 +54,13 @@ function autoDialler(): DialDeps | null {
     autoCallsSince,
     readCallHours: () => readCallHours(pool),
     dialRoom,
-    seriOn: () => readAiAgentOn(pool, config.openai.apiKey),
+    seriOn: () => readAiAgentOnAnywhere(pool, config.openai.apiKey),
     leadsToCall: (opts) => leadsToCall({ ...opts, only }),
     stillDue: (opts) => stillDue({ ...opts, only }),
     placeAutoCall: (call) => placeAutoCall({ ...call, settings, numbers }),
     withDialLock,
     seriReady: seriState({
-      on: () => readAiAgentOn(pool, config.openai.apiKey),
+      on: () => readAiAgentOnAnywhere(pool, config.openai.apiKey),
       paused: () => fallbackStreak(pool, REFUSED_PAUSE_MINUTES),
       probe: cachedProbe(openAiProbe(config.openai.apiKey)),
     }),

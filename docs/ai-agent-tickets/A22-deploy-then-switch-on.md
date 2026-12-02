@@ -4,7 +4,7 @@
 
 **Why:** The last step.
 
-**Depends on:** A34 · **Size:** S · **Status:** In progress - deployed 2026-11-24 with Seri off (PR #31, migrations 022-024); switching her on is next
+**Depends on:** A34 · **Size:** S · **Status:** In progress - deployed 2026-11-24 with Seri off (PR #31, migrations 022-024); live since (Jeel, 2026-12-02), her first real calls not yet seen - no new leads are arriving for now
 
 ## Build
 
@@ -45,7 +45,8 @@ both `-f` files, as production runs:
 ## Progress
 
 - **Deployed, 2026-11-24, with Seri off.** `dev` into `main` through PR #31 - every fix of the review (`docs/REVIEW-2026-11-22.md`) and her switch on Admin > Configuration with it. On the server: `OPENAI_API_KEY` in `.env`, `up -d --build` - Caddy and the worker recreated, Caddy by itself as its settings changed - and the migrations: 022, 023 and 024 applied at 23:29 UTC (4:29 PM Arizona time), read back from `schema_migrations`.
-- **Next:** her card on Admin > Configuration's Calls tab saying Off with the key set; then, in the calling hours, switched on and the first real calls watched.
+- **Live** (Jeel, 2026-12-02). Her first real calls are not yet seen: no new leads are arriving for now. The bucket tickets that waited on this - B35, B41, B51 - go ahead meanwhile (Jeel, the same day).
+- **Next:** her first real calls watched, once leads arrive again. After the Phase 8 deploy her switch names the bucket: `npm run ai-agent -- antibiotics on` (B35, `DEPLOY.md`).
 
 ## Done when
 

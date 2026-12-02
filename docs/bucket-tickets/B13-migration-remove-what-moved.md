@@ -6,7 +6,7 @@ were never used - are removed, so each fact is stored once.
 **Why:** Jeel, 2026-11-27: the database stays clean, each fact in one place, copied
 then removed (`BUCKETS.md`, "The database").
 
-**Depends on:** B11, B12, B14, B15, B23, B33, B36, B50, B53 · **Size:** S · **Status:** To do · **Deploy
+**Depends on:** B11, B12, B14, B15, B23, B33, B35, B36, B50, B53 · **Size:** S · **Status:** To do · **Deploy
 note:** **a later deploy than B11, B14, B15 and B23** - production must already run code
 that no longer reads or writes these columns before they go, and that writes each robot
 call's conversation before its bridge goes. There is no rollback after this one.
@@ -44,6 +44,12 @@ old code while 033 deployed; nothing reads it since. It stops unless the row sti
 equals antibiotics' `buckets.missed_call_text` - a difference is words that would be
 lost.
 
+**And the settings row B35 left** (039): `settings.ai_agent`, Seri's one switch,
+kept for the old code while 039 deployed; nothing reads it since. Deleted with no
+check against antibiotics' `buckets.ai_agent_on`: the new code switches the
+bucket's and never this row, so the two may rightly differ, and nothing is lost -
+039 copied it, and every switch since is an `ai_agent.switched` row.
+
 **And the script's copy of the call lines B50 and B53 left** (035, 036):
 `call_scripts.opt_out_words`, `opt_out_body`, `voicemail_body`, `link_text`, `voice`,
 `hold_body`, `hold_next_body`, `hold_place_body` and `busy_body`, kept for the old code
@@ -72,7 +78,8 @@ Overview and `received-live-check` - lose those lines.
 - [ ] `grep` for every dropped column in `backend/src` and `backend/scripts` finds only
       migrations.
 - [ ] The same check: `message_missed_call` deleted when it equals antibiotics' text;
-      the migration stops when it differs (B33).
+      the migration stops when it differs (B33). `ai_agent` deleted whatever it says
+      (B35).
 - [ ] `scripts/live-checks.sh`, `npm run e2e`, `npm run speed` pass.
 
 ## Tests
@@ -88,7 +95,7 @@ sample query reads `source` and `ezt_added_at`), `docs/TESTING.md` ("Seeding a l
 
 ## Not in this ticket
 
-The settings rows that move (B33, B35) - each leaves with the ticket that moves it.
+Anything still read by the code production runs.
 
 ## As built
 

@@ -17,7 +17,8 @@
  *    answering, ends the look there: the next call would go the same way
  *    (and the robot then pauses - `dialRoom`, `refused`).
  *
- * Between them, with Seri switched on and room to place calls: is she ready
+ * Between them, with Seri switched on in any bucket (B35) and room to place
+ * calls: is she ready
  * (`seriReady`, A17, `ai/health.ts`)? OpenAI not answering, or her last three
  * calls all falling back, and nothing is placed this look - a lead's one call
  * is never spent on a broken Seri.
@@ -35,18 +36,20 @@ export interface DialDeps {
   closeUnplacedCalls: () => Promise<number>;
   autoCallsSince: () => Promise<Date>;
   readCallHours: () => Promise<CallHours>;
-  /** Room for calls; `seriOn`, a bucket with no script can be answered (B53). */
+  /** Room for calls; `seriOn`, a bucket with no script and her switched on for it can be answered (B53, B35). */
   dialRoom: (opts: { seriOn: boolean }) => Promise<DialRoom>;
   /** Each due call with the conversation it is for (B15). */
   leadsToCall: (opts: { now: Date; since: Date; waitMinutes: number; limit: number; seriOn: boolean }) => Promise<DueCall[]>;
   /** The lead's call as it stands just before it is placed, or null once it is no longer due. */
   stillDue: (opts: { leadId: number; now: Date; since: Date; waitMinutes: number; seriOn: boolean }) => Promise<DueCall | null>;
-  /** Placed - refused under the lead's lock with no script unless Seri takes it (`seriOn`, B53). */
+  /** Placed - refused under the lead's lock with no script unless Seri takes it: reachable (`seriOn`, B53), on for its bucket (B35). */
   placeAutoCall: (call: DueCall & { seriOn: boolean }) => Promise<PlaceAutoCallResult>;
   withDialLock: <T>(look: () => Promise<T>) => Promise<T | null>;
   /**
-   * Seri's switch, with her key (`readAiAgentOn`) - no OpenAI asked. Absent: off.
-   * On, a bucket with no script can be called by her alone (B53).
+   * Seri switched on in any bucket, with her key (`readAiAgentOnAnywhere`, B35) -
+   * no OpenAI asked. Absent: off. On, a bucket with no script and her switched on
+   * for it can be called by her alone (B53); each bucket's own switch is read
+   * with its leads.
    */
   seriOn?: () => Promise<boolean>;
   /** Whether Seri can take the calls (A17). Absent: she is never asked about - the calls get the script. */
@@ -113,7 +116,7 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
   if (!look.inside) return look;
 
   const dialled = await deps.withDialLock(async () => {
-    // Seri's switch, read once a look: on, a bucket with no script can be called (B53).
+    // Seri's switches, read once a look: on in some bucket, one with no script can be called (B53, B35).
     const seriOn = deps.seriOn ? await deps.seriOn() : false;
     const room = await deps.dialRoom({ seriOn });
     look.silent = room.silent;

@@ -91,7 +91,7 @@ import { Brain } from '../src/ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { attachRelay } from '../src/ai/relay';
 import { pgRelayStore } from '../src/ai/relay-store';
-import { readAiAgentOn, switchAiAgent } from '../src/ai/settings';
+import { readAiAgentOnAnywhere, switchAiAgent } from '../src/ai/settings';
 import { openingQuestion } from '../src/db/flows';
 import { sendOpener } from '../src/worker/opener';
 import { pool } from '../src/db/pool';
@@ -805,7 +805,8 @@ async function main(): Promise<void> {
   };
   const { server, relay: seriRelay, port: relayPort } = await startApi();
 
-  check('switched on, as `npm run ai-agent -- on` does, and recorded', (await switchAiAgent(pool, 'on')).changed, true);
+  const antibioticsBucket = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id as number;
+  check('switched on for antibiotics, as `npm run ai-agent -- antibiotics on` does, and recorded', (await switchAiAgent(pool, antibioticsBucket, 'on'))?.changed, true);
   // The worker's look, as worker/index.ts wires it with Seri asked about first
   // (A17) - OpenAI checked on every look here, not once a minute.
   const seriNumbers: AutoCallNumbers = { only: new Set([DANA, ELI, FRAN, GIL, HAL, IVY]), invalid: 0 };
@@ -816,7 +817,7 @@ async function main(): Promise<void> {
     stillDue: (opts) => stillDue({ ...opts, only: seriOnly }),
     placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers: seriNumbers }),
     seriReady: seriState({
-      on: () => readAiAgentOn(pool, OPENAI_KEY),
+      on: () => readAiAgentOnAnywhere(pool, OPENAI_KEY),
       paused: () => fallbackStreak(pool, REFUSED_PAUSE_MINUTES),
       probe: cachedProbe(openAiProbe(OPENAI_KEY), { ttlMs: 0 }),
     }),

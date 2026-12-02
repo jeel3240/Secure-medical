@@ -57,12 +57,24 @@ export function conversationCallsOnSql(conversation: string): string {
 }
 
 /**
- * Whether the bucket of the conversation `conversation` (an SQL expression for
- * its id) has a Seri knowledge pack (B36) - false for no such conversation.
+ * Whether Seri takes the calls of the bucket of the conversation `conversation`
+ * (an SQL expression for its id): her switch on for it (B35) and a knowledge pack
+ * (B36) - without one she knows nothing of its brand or offer. Her key and
+ * readiness are the caller's to add. False for no such conversation.
  */
-export function conversationHasPackSql(conversation: string): string {
-  return `COALESCE((SELECT pb.knowledge_key IS NOT NULL FROM conversations pv JOIN flows pf ON pf.id = pv.flow_id
+export function conversationSeriOnSql(conversation: string): string {
+  return `COALESCE((SELECT pb.ai_agent_on AND pb.knowledge_key IS NOT NULL FROM conversations pv JOIN flows pf ON pf.id = pv.flow_id
                     JOIN buckets pb ON pb.id = pf.bucket_id WHERE pv.id = ${conversation}), false)`;
+}
+
+/**
+ * Whether Seri is switched on for the bucket of the call `call` (an SQL expression
+ * for its id) - its conversation's (B15) - B35. False when the call has no
+ * conversation.
+ */
+export function callAiAgentOnSql(call: string): string {
+  return `COALESCE((SELECT sb.ai_agent_on FROM calls sc JOIN conversations sv ON sv.id = sc.conversation_id
+                    JOIN flows sf ON sf.id = sv.flow_id JOIN buckets sb ON sb.id = sf.bucket_id WHERE sc.id = ${call}), false)`;
 }
 
 /**
@@ -81,7 +93,7 @@ export async function bucketByKey(q: Db, key: string): Promise<number | null> {
   return rows[0]?.id ?? null;
 }
 
-/** A bucket as the `bucket` command shows it. */
+/** A bucket as the `bucket` and `ai-agent` commands show it. */
 export interface BucketSwitches {
   id: number;
   key: string;
@@ -89,13 +101,18 @@ export interface BucketSwitches {
   callsOn: boolean;
   /** It has a call script active - without one its calls go nowhere (`leadsToCall`, B34). */
   scripted: boolean;
+  /** Seri's switch for it (B35). */
+  aiAgentOn: boolean;
+  /** It names a knowledge pack (B36) - without one Seri cannot take its calls. */
+  packed: boolean;
 }
 
 /** Every bucket, oldest first, with its switches. */
 export async function listBuckets(q: Db): Promise<BucketSwitches[]> {
   const { rows } = await q.query(
     `SELECT b.id, b.key, b.name, b.calls_on AS "callsOn",
-            EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active) AS scripted
+            EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active) AS scripted,
+            b.ai_agent_on AS "aiAgentOn", b.knowledge_key IS NOT NULL AS packed
      FROM buckets b ORDER BY b.id`
   );
   return rows;

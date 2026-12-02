@@ -358,8 +358,9 @@ function CallScriptCard({
 }
 
 /**
- * What Seri's card says - pure, for the test. Whether the robot's calls go to
- * her: the switch on, her key set, and automated calls on.
+ * What Seri's card says - pure, for the test. Whether the bucket's robot calls go
+ * to her (B35): its switch on, her key set, a knowledge pack for the bucket, and
+ * automated calls on. With her off, a bucket with no robot script places no calls.
  */
 export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): {
   label: 'On' | 'Off';
@@ -367,6 +368,7 @@ export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): 
   canSwitchOn: boolean;
 } {
   const label = aiAgent.on ? 'On' : 'Off';
+  const name = aiAgent.bucket.name;
   if (!aiAgent.keySet) {
     return {
       label,
@@ -374,10 +376,18 @@ export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): 
       canSwitchOn: false,
     };
   }
+  if (!aiAgent.packed) {
+    return {
+      label,
+      note: aiAgent.on ? `On, but ${name} has no knowledge pack: she takes none of its calls.` : `${name} has no knowledge pack, so Seri cannot take its calls.`,
+      canSwitchOn: false,
+    };
+  }
   if (!autoCalls) return { label, note: 'Automated calls are off: no call goes to her either way.', canSwitchOn: true };
+  if (aiAgent.on) return { label, note: 'Robot calls go to Seri.', canSwitchOn: true };
   return {
     label,
-    note: aiAgent.on ? 'Robot calls go to Seri.' : 'Robot calls use the script.',
+    note: aiAgent.scripted ? 'Robot calls use the script.' : `${name} has no robot script: none of its leads is called while she is off.`,
     canSwitchOn: true,
   };
 }
@@ -386,7 +396,8 @@ export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): 
  * Seri's switch - Jeel, 2026-11-24: the one thing on this page that changes
  * anything, so she can be stopped from a browser rather than a command on the
  * server. A confirm step, and the change is in the activity log by whoever
- * clicked. AI-AGENT.md section 7.
+ * clicked. The shown bucket's since B35 - a bucket picker is B31. AI-AGENT.md
+ * section 7.
  */
 function SeriCard({
   aiAgent,
@@ -424,7 +435,7 @@ function SeriCard({
           title={turningOn ? 'Switch Seri on?' : 'Switch Seri off?'}
           confirmLabel={turningOn ? 'Switch on' : 'Switch off'}
           onConfirm={async () => {
-            await setAiAgent(turningOn);
+            await setAiAgent(aiAgent.bucket.key, turningOn);
             setConfirming(false);
             await onChanged();
           }}
@@ -433,7 +444,9 @@ function SeriCard({
           <p>
             {turningOn
               ? 'The next robot call goes to Seri. A call already under way goes on as it is.'
-              : 'The next robot call uses the script. A call already with Seri finishes with her.'}
+              : aiAgent.scripted
+                ? 'The next robot call uses the script. A call already with Seri finishes with her.'
+                : `${aiAgent.bucket.name} has no robot script, so none of its leads is called until she is on again. A call already with Seri finishes with her.`}
           </p>
         </ConfirmDialog>
       )}

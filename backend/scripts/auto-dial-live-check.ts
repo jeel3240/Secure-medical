@@ -595,7 +595,11 @@ async function main(): Promise<void> {
     // No knowledge pack: she knows nothing of the bucket - not hers to call (B36).
     check('skin care, no script and no pack: not due even with her', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [skin.bucketId]);
-    check('skin care, calls on, no script, a pack: due when she is on', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
+    // Her switch is the bucket's (B35): reachable, but switched on only in antibiotics, she takes none of skin care's.
+    await pool.query(`UPDATE buckets SET ai_agent_on = (id = $1)`, [antibiotics]);
+    check('skin care, a pack, but Seri switched on only in antibiotics: not due', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
+    await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE id = $1`, [skin.bucketId]);
+    check('skin care, calls on, no script, a pack: due when she is on for it', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
     check('asked again just before its call: due with her, not without', [
       (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: skinLead, ...seri }))?.leadId,
       await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: skinLead }),
@@ -605,6 +609,9 @@ async function main(): Promise<void> {
     await switchCalls(pool, skin.bucketId, true);
     for (const b of [antibiotics, weight.bucketId, hair.bucketId]) await switchCalls(pool, b, false);
     check('only skin care on: nobody to answer without her, someone with her', [(await dialRoom()).callable, (await dialRoom(seri)).callable], [false, true]);
+    await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE id = $1`, [skin.bucketId]);
+    check('and her switch off for skin care: nobody, reachable or not', (await dialRoom(seri)).callable, false);
+    await pool.query(`UPDATE buckets SET ai_agent_on = false`);
     for (const b of [antibiotics, weight.bucketId, hair.bucketId]) await switchCalls(pool, b, true);
   }
 

@@ -12,7 +12,8 @@ switch. Admin > Leads has its own doc, `ADMIN-LEADS.md`, and Agents is in
 ## How it works
 
 Every admin route is superadmin only (`requireRole('superadmin')`) and answers
-`GET`, but one: `POST /api/admin/config/ai-agent`, Seri's switch. Each screen
+`GET`, but one: `POST /api/admin/config/buckets/:key/ai-agent`, a bucket's Seri
+switch (B35). Each screen
 polls its route every 5 seconds and says "Live · updated just now" in its header.
 
 ### Configuration
@@ -138,18 +139,25 @@ and its settings change by migration, like the texts - migrations 015 and 018 to
 #### Seri's switch
 
 The Calls tab's right column (`.config__side`) holds a **Seri** card above the
-call settings: her state, On or Off, and a line on what follows - robot calls go to
-her, use the script, get the script for want of the key, or none go at all with
-automated calls off - worked out by `seriState` (pure, in
-`pages/admin/ConfigPage.tsx`). **Switch on** / **Switch off** sit behind a confirm
-step (`components/ConfirmDialog.tsx`); Switch on cannot be pressed without the key,
-and after a switch the page reads the config again. The button posts to `POST /api/admin/config/ai-agent` with `{ "on": true }` or
-`{ "on": false }` - anything else is 400 `invalid_body` - and does what
-`npm run ai-agent -- on|off` does: on is refused without `OPENAI_API_KEY` (409
-`no_key`), off always works, and each change is one activity-log row by whoever
-clicked (`switchAiAgent`, `ai/settings.ts`). The next robot call follows it; no
-restart. It changes nothing she says, only whether the robot's calls go to her
-- `AI-AGENT.md` section 7, "Switches and rollout", owns the switch.
+call settings - the switch of the bucket the page shows, one per bucket since B35,
+the one bucket until B31's picker: her state, On or Off, and a line on what follows
+- robot calls go to her, use the script, get the script for want of the key, none
+for want of a knowledge pack, none of the bucket's while she is off when it has no
+robot script, or none at all with automated calls off - worked out by `seriState`
+(pure, in `pages/admin/ConfigPage.tsx`) from `aiAgent`: the bucket, its switch, the
+key, its pack and its script. **Switch on** / **Switch off** sit behind a confirm
+step (`components/ConfirmDialog.tsx`) - switching off a bucket with no script says
+none of its leads is called until she is on again; Switch on cannot be pressed
+without the key or the pack, and after a switch the page reads the config again.
+The button posts to `POST /api/admin/config/buckets/:key/ai-agent` with
+`{ "on": true }` or `{ "on": false }` - anything else is 400 `invalid_body`, a key no
+bucket has 404 - and does what `npm run ai-agent -- <bucket key> on|off` does: on is
+refused without `OPENAI_API_KEY` (409 `no_key`) or for a bucket with no knowledge
+pack (409 `no_pack`), off always works, and each change is one activity-log row by
+whoever clicked (`switchAiAgent`, `ai/settings.ts`). The bucket's next robot call
+follows it; no restart. It changes nothing she says, only whether the bucket's
+robot calls go to her - `AI-AGENT.md` section 7, "Switches and rollout", owns the
+switch.
 
 Nothing else of hers is here: her knowledge files are in the repo, not the
 database, and the Calls tab's script is the one she falls back to. What she did
@@ -294,8 +302,8 @@ from a lead's timeline returns to the same list.
 
 Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 `tiers`, the longest `leads.first_name`, and `call_scripts`, `call_steps` and
-`call_choices`; its one write is Seri's switch, `settings.ai_agent`, through
-`switchAiAgent`. Overview reads `leads`, `conversations`, `messages`,
+`call_choices`, and `buckets`; its one write is a bucket's Seri switch,
+`buckets.ai_agent_on` (B35), through `switchAiAgent`. Overview reads `leads`, `conversations`, `messages`,
 `dispositions`, `notes`, `callbacks`, `calls` and `users`. The DNC list reads
 `dnc_list` and `leads`. `SCHEMA.md` has the tables.
 
@@ -303,10 +311,10 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 
 | File | What it does |
 |---|---|
-| `backend/src/api/admin/config.ts` | `GET /api/admin/config`, with what only the api knows; `POST /api/admin/config/ai-agent` |
+| `backend/src/api/admin/config.ts` | `GET /api/admin/config`, with what only the api knows; `POST /api/admin/config/buckets/:key/ai-agent` |
 | `backend/src/db/admin-config.ts` | `getAdminConfig`: the messages and their counts, scoring, tiers, settings, `callLines`, `callSettings`, Seri's switch |
 | `backend/src/db/call-script.ts` | The robot's readers the page shows its settings through |
-| `backend/src/ai/settings.ts` | `switchAiAgent`, `switchRefusal`, `readAiAgentSwitch` - shared with the command |
+| `backend/src/ai/settings.ts` | `switchAiAgent`, `switchRefusal` - shared with the command |
 | `backend/src/api/admin/overview.ts` | `GET /api/admin/overview`: `parsePeriod`, `?tz=` |
 | `backend/src/db/admin-overview.ts` | `getOverview`: totals, per-agent rows, the activity feed |
 | `backend/src/api/admin/dnc.ts` | `GET /api/admin/dnc`: `parseState`, the page and search |
@@ -357,6 +365,7 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 
 ## History
 
+- 2026-12-02 · Seri's card switches the shown bucket's Seri - `POST /api/admin/config/buckets/:key/ai-agent` in place of `/ai-agent` - refused for a bucket with no knowledge pack, and says what follows for one with no pack or no script · B35
 - 2026-11-30 · The Call script card's hold, place-in-line and busy lines and its voice are the bucket's · B53
 - 2026-11-30 · The Call script card's stop and voicemail lines and the link text are the bucket's · B50
 - 2026-11-30 · Configuration's missed-call text is the one bucket's (`buckets.missed_call_text`), not the settings row · B33

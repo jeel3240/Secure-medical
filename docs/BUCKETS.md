@@ -227,7 +227,11 @@ of the conversation the call is for (B15) - built by B40 (`AI-AGENT.md`, section
 - A bucket with no pack yet is never hers: a call the script places there goes to the
   script when answered, her switch on or not - built by B40.
 - Each bucket has its own Seri switch; with it off, antibiotics' calls use its robot
-  script, and a bucket with no script places no calls.
+  script, and a bucket with no script places no calls - built by B35
+  (`buckets.ai_agent_on`, 039; `AI-AGENT.md`, section 7): a call goes to her only when
+  its own bucket's switch is on, and it can be switched on only for a bucket with a
+  pack. While OpenAI does not answer, or after three fallbacks, no call is placed in
+  any bucket until B41.
 - A broken pack stops the API, as a broken knowledge file did: packs are compiled in
   and every pack is checked by the tests before any merge, so a broken one never
   reaches the server - built by B36, and a bucket naming a pack not compiled in stops
@@ -293,7 +297,7 @@ first reads it.
 | `ezt_taken_group_id`, `ezt_taken_group_name` | The "- taken" group; unique |
 | `knowledge_key` | Seri's pack, the folder `backend/src/ai/knowledge/<key>/`. Her knowledge stays in the repo, changed by a reviewed PR. Built by B36 (`SCHEMA.md`, `buckets`); empty, no pack, and Seri never calls the bucket |
 | `missed_call_text`, `missed_call_speech` | Copied from `settings.message_missed_call` and the code's line - built by B33 (`SCHEMA.md`, `buckets`); the settings row deleted by B13 |
-| `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent`. `calls_on` built by B34, with `calls_since`, when it was last switched on (`SCHEMA.md`, `buckets`) |
+| `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent`. `calls_on` built by B34, with `calls_since`, when it was last switched on; `ai_agent_on` by B35, antibiotics' copied (039) (`SCHEMA.md`, `buckets`) |
 | `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, read by Seri and by antibiotics' robot script - one place for every bucket. Built by B50 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
 | `hold_body`, `hold_next_body`, `hold_place_body`, `busy_body`, `voice` | Her transfer's lines and the voice, so a bucket with no script can be called by Seri alone. Built by B53 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
 
@@ -327,7 +331,7 @@ arrivals, not from those columns; `group_id` and `group_name` are the bucket's g
 | `conversations` | No new column: the bucket is its flow's, so the two cannot disagree. `flow_id` is required - built by B07 |
 | `calls` | `conversation_id` on an automated call, required, the lead's own (030, B15). One per conversation (`calls_one_automated_per_conversation`, 030), keeping its `not_placed` exception; one per lead dropped (031, B17) |
 | `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. A Closed counts for that conversation only (B19). The route requires the reason from B52, the deploy after |
-| `settings` | `message_missed_call` and `ai_agent` move into `buckets`. The robot's hours stay one setting for all, unless the client answers otherwise |
+| `settings` | `message_missed_call` and `ai_agent` move into `buckets` - built by B33 and B35, each row kept for the old code until B13 deletes it. The robot's hours stay one setting for all, unless the client answers otherwise |
 
 The antibiotics bucket is made by 026 (B07); each column above is filled in for it
 by the migration that adds it.
@@ -350,7 +354,7 @@ by the migration that adds it.
 | Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up - built by B36; antibiotics' the only one. The campaign - brand, offer, introduction - in the pack, word for word (B37), read from there by speak, understand, safety and the policy (B38, B39); every pack has the ids the code names. Each call takes its bucket's pack, and a bucket with none is the script's - built by B40 | A pack for each new bucket, with its Seri (B49) |
 | Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch"); a bucket with no script called by Seri alone - built by B53 | Unchanged; Seri's own switch per bucket with B35 |
 | A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`AUTO-CALL-SCRIPT.md`, "The script") | Unchanged |
-| Seri's switch | One `settings` row, `ai_agent` | One per bucket |
+| Seri's switch | One per bucket, `npm run ai-agent -- <key> on\|off` or Admin > Configuration's Seri card - built by B35 (`AI-AGENT.md`, section 7) | Unchanged; a picker on Admin > Configuration with B31 |
 | Queue, Admin > Leads | A Bucket column and filter on both, shown with more than one bucket (B27, B29); the queue's **Needs review · 2 buckets** tag for a held person (B28), and Admin > Leads' Needs review for them (B29) | Unchanged |
 | The lead page | The person's buckets as badges on the header and the timeline page, a held one marked, and the message box naming the bucket a text would stop - with more than one bucket - built by B30 | Unchanged |
 | Wrap up's Closed | Asks why - Sold, Not interested or Wrong number - and saves it with the outcome (B04) | The reason decides whether a new bucket starts (B22) |
@@ -501,6 +505,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-02 · Seri's switch per bucket, `buckets.ai_agent_on` (039): a call goes to her only when its own bucket's switch is on; the command names the bucket; the Seri card switches the shown bucket's, refused for one with no pack. Built differently: `settings.ai_agent` is kept for the old code while 039 deploys, as 033 kept its row, and B13 deletes it; built before Seri's first production calls were seen - Jeel, 2026-12-02: she is live, no new leads are arriving for now · B35
 - 2026-12-01 · Admin > Leads: a Bucket column and filter with more than one bucket - the newest conversation's, as on the queue - and a person held for a second bucket under Needs review until picked up (`ADMIN-LEADS.md`, "Bucket" and "A person held for a second bucket") - decision 1's Admin > Leads half. Built differently: the held rule comes before Closed and Working, not at a review's place - one an agent held as they arrived and then closed would have read Closed while the queue showed them; the bucket in the page's address is held back from the first request until the page knows the buckets, so one that does not exist never reaches the server. Timed at 50,000 leads: within 2% · B29
 - 2026-12-01 · The queue's **Needs review · 2 buckets**: a person held for a second bucket is in the queue on that alone, never past the DNC bar, tagged above Needs review, until a pick-up after the arrival (`TWO_BUCKETS_SQL`; `QUEUE.md`, "Who is in it") - decision 1's queue half, Admin > Leads' being B29. Built differently: the rule is `TWO_BUCKETS_SQL`, as `HELD_SQL` in `lead-state.ts` already means an agent holding the lead; the tag carries no bucket's name - its words name none, and the lead page shows which (B30); a pick-up from before the arrival - an agent holding them as they arrived - does not clear it. Built beyond the ticket: two partial indexes, migration 038 - without them the queue went from 87 ms to 94 at 50,000 leads, with them 89 · B28
 - 2026-12-01 · Taking a person in: `takeIn`, one transaction - the lead locked or saved, skipped when already arrived and not moved, the facts in one query, `decideArrival`, then the conversation, arrival and block; the poller's insert replaced, its counts `returned` and `noted`. Built differently: `takeIn` is in `db/take-in.ts`, not `db/arrivals.ts` - `lead-state.ts` imports that, and `takeIn` needs `lead-state.ts`; a stale open conversation is expired when the decision says so (`expireOpen`) rather than always - a held person's is left for the sweep; the review that holds is the newest conversation's. With one bucket nothing changes for anyone: every phone we hold is still skipped · B23

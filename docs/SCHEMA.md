@@ -538,6 +538,7 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `hold_body`, `hold_next_body`, `hold_place_body` | A "yes" put on hold, and the lead's place in line: "You are next.", "You are number {place} in line." Antibiotics' copied from its script | not null; `buckets_hold_place_says_place`: says `{place}` | 036 |
 | `busy_body` | A "yes" nobody took, and nobody coming. Antibiotics' copied from its script | not null | 036 |
 | `knowledge_key` | Its Seri knowledge pack - a key in the registry compiled in (`PACKS`, `AI-KNOWLEDGE.md`, "Packs"), checked at the api's start. Antibiotics' `antibiotics`; empty, no pack yet, and Seri never calls the bucket | `buckets_knowledge_key_shape`: small letters, digits and underscores | 037 |
+| `ai_agent_on` | Seri's switch for it (B35, `AI-AGENT.md` section 7): its robot calls go to her only while on - and only with a knowledge pack; off, its script takes them, and with no script none of its leads is called. Changed by `npm run ai-agent -- <key> on\|off` or the Seri card on Admin > Configuration, each change an `ai_agent.switched` row with `bucketId`. Antibiotics' copied from `settings.ai_agent` - on only when it said exactly `on` | not null, default false | 039 |
 
 ## `bucket_arrivals`
 
@@ -611,7 +612,7 @@ its own transaction, and records it; a file is never run twice.
 | `auto_call_min_confidence` | Below this, what Twilio heard is not trusted and the step is asked again | `0.4` (015) | `readMinConfidence` |
 | `auto_call_offer_ring_seconds` | How long a lead on hold rings the person who came free | `20` (020) | `readOfferRingSeconds` |
 | `auto_call_calls_per_person` | Automated calls at once for each person free; a value that is not a whole number from 1 to 10 is read as 5 | `5` (021) | `readCallsPerPerson` |
-| `ai_agent` | Seri's switch, `on` or `off`: `npm run ai-agent -- on\|off`, or the Seri card on Admin > Configuration; each change is an `ai_agent.switched` row (`AI-AGENT.md`) | `off` (022) | `ai/settings.ts` |
+| `ai_agent` | Seri's one switch until B35, `on` or `off`. Since migration 039, unread: `buckets.ai_agent_on` holds each bucket's, antibiotics' copied from this. Kept for the code still running while 039 deploys; B13 deletes it | `off` (022) | nothing since B35 |
 | `auto_calls_on` | Whether the worker last started with automated calls on | no migration: the worker writes it | `db/auto-dial.ts` |
 | `auto_calls_since` | When automated calls were last switched on: leads that arrived after it are called first (`AUTO-CALLS.md`, "Leads already waiting"). Each switch-on overwrites it; `auto_calls.switched_on` keeps the time it replaced | no migration: the worker writes it | `db/auto-dial.ts` |
 
@@ -657,6 +658,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-02 · Migration 039: `buckets.ai_agent_on`, Seri's switch per bucket - antibiotics' copied from `settings.ai_agent`, on only when it said exactly `on`, every other bucket's off; it stops if there is no antibiotics bucket or the copy is not the row's. The settings row kept, unread, for the old code while it deploys; B13 deletes it · B35
 - 2026-12-01 · Migration 038: `bucket_arrivals_held_idx` and `activity_log_picked_up_idx`, partial indexes for the queue's people held for a second bucket - indexes only, nothing written · B28
 - 2026-11-30 · Migration 037: `buckets.knowledge_key`, antibiotics' `antibiotics`; `calls.ai_knowledge_key`, `antibiotics` on every call Seri took, only on such a call - required with it from B13 · B36
 - 2026-11-30 · Migration 036: `buckets.voice`, `hold_body`, `hold_next_body`, `hold_place_body` (saying `{place}`, as on the script) and `busy_body`, each bucket's copied from its active script; it stops if a bucket has none. The script's five kept for the old code, dropped by B13 · B53
