@@ -19,10 +19,11 @@ import { check, failureCount, refusedBy, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { seedBucket, seedLead } from './seed';
 import { seriGreeting } from '../src/ai/answer';
-import { fallbackStreak } from '../src/ai/health';
+import { fallbackStreak, seriReadiness } from '../src/ai/health';
 import { endAiCall, pgRelayStore, recordedHandoff, resumeAiCall, saveTurn, startAiCall, verdictState, whoIsThere } from '../src/ai/relay-store';
-import { switchAiAgent } from '../src/ai/settings';
+import { seriBucketIds, switchAiAgent } from '../src/ai/settings';
 import { actOnVerdict, keepCallResult, transferContext } from '../src/db/auto-calls';
+import { switchCalls } from '../src/db/buckets';
 import { recordAnsweredBy } from '../src/db/calls';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { workedSinceSql } from '../src/db/lead-state';
@@ -640,32 +641,64 @@ async function main(): Promise<void> {
     );
   }
 
-  console.log('\nher fallbacks pause the robot (A17)');
+  console.log('\nher fallbacks pause the robot - per bucket (A17, B41)');
   {
     // Every earlier section's calls are hers no longer: only these count.
     await pool.query(`UPDATE calls SET ai_started_at = NULL, ai_knowledge_version = NULL, ai_knowledge_key = NULL, ai_ended_with = NULL WHERE ai_started_at IS NOT NULL`);
-    const seriCall = async (endedWith: string | null, minutesAgo: number) => {
-      const id = await makeCall(await makeLead(), 'automated');
+    const skin = (await seedBucket(pool, { key: 'skincare', name: 'Skin care' })).bucketId;
+    /** One call of hers that ended `endedWith`, started `minutesAgo` - in antibiotics, or the bucket given. */
+    const seriCall = async (endedWith: string | null, minutesAgo: number, bucket?: number) => {
+      const id = await makeCall(await makeLead(bucket), 'automated');
       await pool.query(
         `UPDATE calls SET ai_started_at = now() - make_interval(mins => $2), ai_knowledge_version = 'v', ai_ended_with = $3 WHERE id = $1`,
         [id, minutesAgo, endedWith]
       );
       return id;
     };
-    check('no calls of hers: not paused', await fallbackStreak(pool, 15), false);
+    const paused = (bucketId = antibiotics) => fallbackStreak(pool, 15, bucketId);
+    check('no calls of hers: not paused', await paused(), false);
     await seriCall('fallback', 40);
     await seriCall('fallback', 30);
-    check('two fallbacks: not paused', await fallbackStreak(pool, 15), false);
+    check('two fallbacks: not paused', await paused(), false);
+    await seriCall('fallback', 20, skin);
+    check('and a third in another bucket: still not paused - a streak is a bucket\'s own (B41)', [await paused(), await paused(skin)], [false, false]);
     const third = await seriCall('fallback', 5);
-    check('three in a row, the latest 5 minutes ago: paused', await fallbackStreak(pool, 15), true);
+    check('three in a row in antibiotics, the latest 5 minutes ago: paused', await paused(), true);
+    check('skin care not - one fallback of its own', await paused(skin), false);
     await seriCall(null, 2);
-    check('a lead who hung up on her before she ended: neither breaks nor adds to it', await fallbackStreak(pool, 15), true);
+    check('a lead who hung up on her before she ended: neither breaks nor adds to it', await paused(), true);
     await pool.query(`UPDATE calls SET ai_started_at = now() - interval '20 minutes' WHERE id = $1`, [third]);
-    check('the latest 20 minutes ago: the pause is over - OpenAI asked again, the next call tells', await fallbackStreak(pool, 15), false);
+    check('the latest 20 minutes ago: the pause is over - OpenAI asked again, the next call tells', await paused(), false);
     await seriCall('fallback', 1);
-    check('one more fallback: paused again', await fallbackStreak(pool, 15), true);
+    check('one more fallback: paused again', await paused(), true);
+
+    // Which buckets are hers, and the robot's readiness for them, with the real streak.
+    await switchAiAgent(pool, antibiotics, 'on');
+    await switchAiAgent(pool, skin, 'on');
+    await switchCalls(pool, skin, true);
+    check('the buckets whose calls go to her: antibiotics - skin care, on, has no pack', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [skin]);
+    check('given a pack: both', await seriBucketIds(pool, 'sk-test'), [antibiotics, skin]);
+    await switchCalls(pool, skin, false);
+    check('its calls off: antibiotics alone again', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
+    await switchCalls(pool, skin, true);
+    check('without her key: none', await seriBucketIds(pool, ''), []);
+    const readiness = seriReadiness({
+      buckets: () => seriBucketIds(pool, 'sk-test'),
+      paused: (bucketId) => fallbackStreak(pool, 15, bucketId),
+      probe: async () => ({ ok: true }),
+    });
+    check('three fallbacks in antibiotics pause antibiotics, not skin care', await readiness(), { held: [{ bucketId: antibiotics, why: 'ai_fallbacks' }], err: null });
+    await seriCall('fallback', 3, skin);
+    await seriCall('fallback', 2, skin);
+    check('and three in skin care pause it too', (await readiness()).held.map((h) => h.bucketId), [antibiotics, skin]);
+    await seriCall('send_link', 1, skin);
+    check('a skin care call she ended herself breaks its streak, not antibiotics\'', [await paused(skin), await paused()], [false, true]);
     await seriCall('send_link', 0);
-    check('a call she ended herself: the streak is broken', await fallbackStreak(pool, 15), false);
+    check('a call she ended herself: the streak is broken', await paused(), false);
+    await switchAiAgent(pool, antibiotics, 'off');
+    await switchAiAgent(pool, skin, 'off');
+    await switchCalls(pool, skin, false);
   }
 
   console.log('\nthe voicemail verdict while she talks (A18)');

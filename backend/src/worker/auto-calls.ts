@@ -17,17 +17,17 @@
  *    answering, ends the look there: the next call would go the same way
  *    (and the robot then pauses - `dialRoom`, `refused`).
  *
- * Between them, with Seri switched on in any bucket (B35) and room to place
- * calls: is she ready
- * (`seriReady`, A17, `ai/health.ts`)? OpenAI not answering, or her last three
- * calls all falling back, and nothing is placed this look - a lead's one call
- * is never spent on a broken Seri.
+ * Between them, with room to place calls: is Seri ready (`seriReady`, A17,
+ * `ai/health.ts`), for each bucket whose calls go to her? OpenAI not answering -
+ * every such bucket - or a bucket's last three calls of hers all falling back -
+ * that bucket - and none of its leads is called this look (B41): a lead's one
+ * call is never spent on a broken Seri. The other buckets' calls go on.
  *
  * Steps 3 and 4 hold the dial lock (`withDialLock`): a second worker looks
  * nothing up while one is dialling.
  */
 
-import type { SeriState } from '../ai/health';
+import type { SeriHold, SeriReadiness } from '../ai/health';
 import { callsToPlace, insideCallHours, type CallHours, type DialRoom, type DueCall } from '../core/auto-dial';
 import type { PlaceAutoCallResult } from './place-auto-call';
 
@@ -38,10 +38,10 @@ export interface DialDeps {
   readCallHours: () => Promise<CallHours>;
   /** Room for calls; `seriOn`, a bucket with no script and her switched on for it can be answered (B53, B35). */
   dialRoom: (opts: { seriOn: boolean }) => Promise<DialRoom>;
-  /** Each due call with the conversation it is for (B15). */
-  leadsToCall: (opts: { now: Date; since: Date; waitMinutes: number; limit: number; seriOn: boolean }) => Promise<DueCall[]>;
+  /** Each due call with the conversation it is for (B15) - none in a bucket `held` back for Seri (B41). */
+  leadsToCall: (opts: { now: Date; since: Date; waitMinutes: number; limit: number; seriOn: boolean; held: number[] }) => Promise<DueCall[]>;
   /** The lead's call as it stands just before it is placed, or null once it is no longer due. */
-  stillDue: (opts: { leadId: number; now: Date; since: Date; waitMinutes: number; seriOn: boolean }) => Promise<DueCall | null>;
+  stillDue: (opts: { leadId: number; now: Date; since: Date; waitMinutes: number; seriOn: boolean; held: number[] }) => Promise<DueCall | null>;
   /** Placed - refused under the lead's lock with no script unless Seri takes it: reachable (`seriOn`, B53), on for its bucket (B35). */
   placeAutoCall: (call: DueCall & { seriOn: boolean }) => Promise<PlaceAutoCallResult>;
   withDialLock: <T>(look: () => Promise<T>) => Promise<T | null>;
@@ -52,8 +52,12 @@ export interface DialDeps {
    * with its leads.
    */
   seriOn?: () => Promise<boolean>;
-  /** Whether Seri can take the calls (A17). Absent: she is never asked about - the calls get the script. */
-  seriReady?: () => Promise<SeriState>;
+  /**
+   * Which buckets whose calls go to Seri are held back - OpenAI down, or the
+   * bucket's calls of hers falling back (A17, per bucket since B41). Absent: she
+   * is never asked about - no bucket is held back.
+   */
+  seriReady?: () => Promise<SeriReadiness>;
 }
 
 /** What a look did - logged when anything happened. */
@@ -67,10 +71,14 @@ export interface DialLook {
    * Why there was none, when it was not only nobody free: a lead on hold,
    * Twilio silent, Twilio refusing our calls a short while ago, every bucket's
    * calls switched off (B34), nobody to answer in those on - no script, and
-   * Seri off (B53); and with Seri on, OpenAI not answering, or her last three
-   * calls falling back (A17).
+   * Seri off (B53). Seri's health no longer stops every call: it holds back her
+   * buckets (`held`, B41).
    */
-  stopped: 'on_hold' | 'silent' | 'refused' | 'calls_off' | 'no_caller' | 'openai_down' | 'ai_fallbacks' | null;
+  stopped: 'on_hold' | 'silent' | 'refused' | 'calls_off' | 'no_caller' | null;
+  /** Whether Seri was asked about this look - only with room to place calls (A17); a look that did not ask says nothing of her. */
+  seriAsked: boolean;
+  /** The buckets held back for Seri this look, by id, and why (B41). */
+  held: SeriHold[];
   /** OpenAI's failure when it was down: its status and code (`plainError`). */
   aiError: string | null;
   /** The robot's calls Twilio has said nothing about since they were placed (`dialRoom`). */
@@ -104,6 +112,8 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
     notPlaced: 0,
     unconfirmed: 0,
     locked: false,
+    seriAsked: false,
+    held: [],
     aiError: null,
   };
   look.closed = await deps.closeUnplacedCalls();
@@ -134,26 +144,24 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
     look.room = callsToPlace(room);
     if (look.room === 0) return;
     // Asked only with room to place calls: OpenAI is not checked to place none.
-    const seri = deps.seriReady ? await deps.seriReady() : null;
-    if (seri?.state === 'openai_down' || seri?.state === 'fallbacks') {
-      look.stopped = seri.state === 'openai_down' ? 'openai_down' : 'ai_fallbacks';
-      look.aiError = seri.state === 'openai_down' ? seri.err : null;
-      look.room = 0;
-      return;
+    if (deps.seriReady) {
+      const seri = await deps.seriReady();
+      look.seriAsked = true;
+      look.held = seri.held;
+      look.aiError = seri.err;
     }
-    // Seri takes calls only when she is ready; switched off since the switch was
-    // read, the buckets with a script alone.
-    const withSeri = seriOn && (seri === null || seri.state === 'ready');
-    const leads = await deps.leadsToCall({ now, since, waitMinutes: hours.waitMinutes, limit: look.room, seriOn: withSeri });
+    // The buckets held back for her are left out; every other bucket's calls go on (B41).
+    const held = look.held.map((h) => h.bucketId);
+    const leads = await deps.leadsToCall({ now, since, waitMinutes: hours.waitMinutes, limit: look.room, seriOn, held });
     look.due = leads.length;
     for (const { leadId } of leads) {
       // Placed for the conversation it is due for now, should that have changed.
-      const due = await deps.stillDue({ leadId, now, since, waitMinutes: hours.waitMinutes, seriOn: withSeri });
+      const due = await deps.stillDue({ leadId, now, since, waitMinutes: hours.waitMinutes, seriOn, held });
       if (!due) {
         look.skipped += 1;
         continue;
       }
-      const result = await deps.placeAutoCall({ ...due, seriOn: withSeri });
+      const result = await deps.placeAutoCall({ ...due, seriOn });
       look[result.kind] += 1;
       if (result.kind === 'notPlaced' || result.kind === 'unconfirmed') break;
     }
@@ -166,19 +174,32 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
  * Why the robot is stopped after this look, when that has changed since the
  * last - `was` - or null when nothing changed: the worker logs each stop once
  * when it starts and once when it ends, not every half minute (T20 review).
- * Waiting on hold is the robot working as it should, not a stop. Seri is
- * asked about only when there is room to place calls (A17): a look with no
- * room says nothing about her, so a stop for her stands until she is asked
- * again, rather than reading as dialling again each time nobody is free.
+ * Waiting on hold is the robot working as it should, not a stop.
  */
-export function stopChange(
-  was: DialLook['stopped'],
-  look: Pick<DialLook, 'stopped' | 'room'>
-): { now: DialLook['stopped'] } | null {
+export function stopChange(was: DialLook['stopped'], look: Pick<DialLook, 'stopped'>): { now: DialLook['stopped'] } | null {
   const now = look.stopped === 'on_hold' ? null : look.stopped;
-  if (now === was) return null;
-  if (now === null && look.room === 0 && (was === 'openai_down' || was === 'ai_fallbacks')) return null;
-  return { now };
+  return now === was ? null : { now };
+}
+
+/**
+ * Which buckets started or stopped being held back for Seri with this look
+ * (B41), against `was`, the holds the worker last logged - or null when none
+ * changed: each logged once when it starts, naming the bucket and why, and once
+ * when it ends. A bucket held for another reason than before has started again.
+ * Seri is asked about only when there is room to place calls (A17): a look that
+ * did not ask says nothing about her, so a hold stands until she is asked again,
+ * rather than ending each time nobody is free.
+ */
+export function holdChanges(
+  was: readonly SeriHold[],
+  look: Pick<DialLook, 'seriAsked' | 'held'>
+): { started: SeriHold[]; ended: SeriHold[] } | null {
+  if (!look.seriAsked) return null;
+  const before = new Map(was.map((h) => [h.bucketId, h.why]));
+  const after = new Set(look.held.map((h) => h.bucketId));
+  const started = look.held.filter((h) => before.get(h.bucketId) !== h.why);
+  const ended = was.filter((h) => !after.has(h.bucketId));
+  return started.length > 0 || ended.length > 0 ? { started, ended } : null;
 }
 
 /** Whether a look is worth a log line: something was closed, due, or another worker held the lock. */

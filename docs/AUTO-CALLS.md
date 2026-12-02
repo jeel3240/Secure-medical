@@ -233,13 +233,20 @@ Nothing at all is placed while:
   is held to its own bucket's switch and script when placed ("How a call is placed");
 - **Twilio refused one of its calls for our account's reasons, or never confirmed
   placing it, in the last 15 minutes** - logged once, as an error,
-  `auto_call.twilio_refusing` ("When Twilio refuses");
-- **with Seri switched on**: OpenAI not answering a one-word check, asked at most
-  once a minute and only when there is room to place calls
-  (`ai_agent.openai_down`), or her last three calls all falling back to the script,
-  the latest within the same 15 minutes (`ai_agent.fallbacks_paused`) - `AI-AGENT.md`.
-  A conversation's one call is never spent on a broken Seri. With her off, neither is
-  asked: the script needs no OpenAI.
+  `auto_call.twilio_refusing` ("When Twilio refuses").
+
+**And nothing is placed in a bucket of Seri's** - its calls on, her switch on for it,
+a pack, her key - while it is **held back** (B41; before, these stopped every call):
+OpenAI not answering a one-word check, asked at most once a minute and only when there
+is room to place calls - every such bucket, OpenAI being the same for all
+(`ai_agent.openai_down`) - or that bucket's last three calls of hers all falling back
+to the script, the latest within the same 15 minutes (`ai_agent.fallbacks_paused`) -
+`AI-AGENT.md`, "The check before calling". Each is logged once when it starts, naming
+the bucket (`bucketId`), and `auto_call.dialling_again` with the `bucketId` when it
+ends. The other buckets' calls go on meanwhile - the look leaves only the held ones
+out (`leadsToCall`'s `held`). A conversation's one call is never spent on a broken
+Seri. With her off for a bucket, neither is asked for it: the script needs no
+OpenAI.
 
 **One look at a time.** The room and the leads are read holding an advisory lock
 (`withDialLock`), so two workers never dial together; a connection whose lock could
@@ -441,8 +448,8 @@ Code comments quote this doc's sections by name. Those that moved are now:
    start of the next, before newer leads.
 3. **Never more calls than the people free can take** - five for each person free,
    less the calls going - and none while a lead is on hold, nobody is free, no script
-   is active, Twilio is silent or refusing, or, with Seri on in any bucket, OpenAI is
-   down or her calls keep falling back.
+   is active, or Twilio is silent or refusing; none in a bucket of Seri's while OpenAI
+   is down or that bucket's calls of hers keep falling back (B41).
 4. **A Twilio refusal for our own account never spends a lead's call**; three such
    refusals do.
 5. **Outside production only `AUTO_CALL_TEST_NUMBERS` are rung**, and only they are
@@ -506,7 +513,7 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 | 030 over calls in 029's shape: each automated call the conversation it was placed in - one, two, two begun at once - agent and incoming calls none, nothing else changed; stopping on a call older than every conversation; the code before 030 placing a call while it deploys; then 031: one per lead gone, a call for a lead's other conversation accepted, a second for one refused | `scripts/calls-upgrade-check.ts` |
 | How long a look takes at 50,000 leads | `npm run speed` (`TESTING.md`, "The speed check") |
 | The hours, the days, malformed settings; the room; whose refusal it is | `src/core/auto-dial.test.ts`, `src/db/call-hours.test.ts`, `src/db/calls-per-person.test.ts` |
-| A look's order and stops - every bucket's calls off its own (B34); the placing path; each call placed for the conversation it is due for when asked again, and the row told it (B15) | `src/worker/auto-calls.test.ts`, `src/worker/place-auto-call.test.ts` |
+| A look's order and stops - every bucket's calls off its own (B34); a bucket of Seri's held back, the others called, each hold logged once (B41); the placing path; each call placed for the conversation it is due for when asked again, and the row told it (B15) | `src/worker/auto-calls.test.ts`, `src/worker/place-auto-call.test.ts` |
 | The `bucket` command's arguments | `src/core/bucket-args.test.ts` |
 | What Twilio is asked for; no retry | `src/integrations/twilio-calls.test.ts` |
 | The webhooks: signed, unsigned, another row's, 404 off | `src/api/__tests__/auto-call-webhooks.test.ts` |
@@ -545,6 +552,7 @@ the hold line in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-02 · OpenAI down, or a bucket's calls of Seri's falling back, holds back only her buckets - or that one - not every call; each hold logged with its bucket · B41
 - 2026-12-02 · Seri's switch per bucket: a bucket with no script is called only with her on for it, and an answered call is hers only when its own bucket's switch is on · B35
 - 2026-11-30 · Seri counts as someone to answer only for a bucket with a knowledge pack - the dialler and the lock (`no_caller`) · B36
 - 2026-11-30 · A bucket with no script is called when Seri is on: callable is calls on, and Seri on or a script (`callableBucketSql`); the room's `callable`, the stop and the refusal `no_caller` in place of `no_script`. Seri's switch read once a look and passed to the room, the leads due, each lead asked again and the lock · B53

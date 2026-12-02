@@ -58,6 +58,17 @@ export async function readAiAgentOnAnywhere(q: Db, apiKey: string): Promise<bool
   return onWithKey(rows[0].on, apiKey);
 }
 
+/**
+ * The buckets whose robot calls go to Seri now, by id, oldest first: their calls
+ * switched on (B34), her switch on for them (B35) and a knowledge pack (B36) - so
+ * an answered call there is hers. None without her key. What her health is asked
+ * for, per bucket, before the robot places calls (`seriReadiness`, B41).
+ */
+export async function seriBucketIds(q: Db, apiKey: string): Promise<number[]> {
+  const { rows } = await q.query(`SELECT id FROM buckets WHERE calls_on AND ai_agent_on AND knowledge_key IS NOT NULL ORDER BY id`);
+  return onWithKey(rows.length > 0, apiKey) ? rows.map((r: { id: number }) => r.id) : [];
+}
+
 /** The command's arguments, `<bucket key> on|off` - the key in lower case. Null for anything else: the usage is printed. */
 export function parseSwitchArgs(args: readonly string[]): { key: string; to: AiAgentSwitch } | null {
   if (args.length !== 2) return null;

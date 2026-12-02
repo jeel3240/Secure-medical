@@ -600,6 +600,16 @@ async function main(): Promise<void> {
     check('skin care, a pack, but Seri switched on only in antibiotics: not due', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
     await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE id = $1`, [skin.bucketId]);
     check('skin care, calls on, no script, a pack: due when she is on for it', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
+    // Held back for Seri (B41): OpenAI down, or its calls of hers falling back - its leads not due; every other bucket's still are.
+    const dueWith = async (held: number[]) => (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri, held })).map((c) => c.leadId);
+    check('skin care held back for Seri: not due (B41)', (await dueWith([skin.bucketId])).includes(skinLead), false);
+    check('the other buckets\' leads still due meanwhile - hair care\'s', (await dueWith([skin.bucketId])).includes(hairLead), true);
+    check('asked again just before its call: not due while held',
+      await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: skinLead, ...seri, held: [skin.bucketId] }), null);
+    check('antibiotics held back as well: hair care still due, skin care\'s lead not', [
+      (await dueWith([antibiotics, skin.bucketId])).includes(hairLead),
+      (await dueWith([antibiotics, skin.bucketId])).includes(skinLead),
+    ], [true, false]);
     check('asked again just before its call: due with her, not without', [
       (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: skinLead, ...seri }))?.leadId,
       await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: skinLead }),

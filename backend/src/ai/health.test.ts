@@ -6,7 +6,7 @@
  */
 import http from 'http';
 import type { AddressInfo } from 'net';
-import { cachedProbe, openAiProbe, seriState, type Probe } from './health';
+import { cachedProbe, openAiProbe, seriReadiness, type Probe } from './health';
 
 /** A stand-in for OpenAI: every request gets `status` and `body`. Returns what it was asked. */
 async function withOpenAi<T>(status: number, body: unknown, run: (asked: unknown[]) => Promise<T>): Promise<T> {
@@ -113,36 +113,69 @@ describe('asked at most once a minute', () => {
   });
 });
 
-describe('Seri\'s state, for the robot', () => {
-  const asked = () => {
+describe('Seri\'s readiness, for the robot - per bucket (B41)', () => {
+  /** Her buckets, those paused for fallbacks, and OpenAI's answer - and what was asked, in order. */
+  const asked = (buckets: number[], paused: number[], probe: Probe) => {
     const calls: string[] = [];
-    return {
-      calls,
-      deps: (on: boolean, paused: boolean, probe: Probe) => ({
-        on: async () => (calls.push('on'), on),
-        paused: async () => (calls.push('paused'), paused),
-        probe: async () => (calls.push('probe'), probe),
-      }),
-    };
+    const ready = seriReadiness({
+      buckets: async () => (calls.push('buckets'), buckets),
+      paused: async (bucketId) => (calls.push(`paused ${bucketId}`), paused.includes(bucketId)),
+      probe: async () => (calls.push('probe'), probe),
+    });
+    return { calls, ready };
   };
+  const UP: Probe = { ok: true };
+  const DOWN: Probe = { ok: false, err: 'OpenAI timed out' };
 
-  it('off: nothing else asked - OpenAI is never reached for the script', async () => {
-    const { calls, deps } = asked();
-    expect(await seriState(deps(false, true, { ok: true }))()).toEqual({ state: 'off' });
-    expect(calls).toEqual(['on']);
+  it('no bucket whose calls go to her: nothing else asked - OpenAI is never reached for the script', async () => {
+    const { calls, ready } = asked([], [], DOWN);
+    expect(await ready()).toEqual({ held: [], err: null });
+    expect(calls).toEqual(['buckets']);
   });
 
-  it('paused after three fallbacks: OpenAI not asked meanwhile', async () => {
-    const { calls, deps } = asked();
-    expect(await seriState(deps(true, true, { ok: true }))()).toEqual({ state: 'fallbacks' });
-    expect(calls).toEqual(['on', 'paused']);
+  it('her buckets ready: none held back', async () => {
+    const { calls, ready } = asked([1, 2], [], UP);
+    expect(await ready()).toEqual({ held: [], err: null });
+    expect(calls).toEqual(['buckets', 'paused 1', 'paused 2', 'probe']);
   });
 
-  it('then OpenAI: ready, or down with why', async () => {
-    const { deps } = asked();
-    expect(await seriState(deps(true, false, { ok: true }))()).toEqual({ state: 'ready' });
-    expect(await seriState(deps(true, false, { ok: false, err: 'OpenAI timed out' }))()).toEqual({
-      state: 'openai_down',
+  it('three fallbacks in bucket 1: it alone held back, bucket 2 called', async () => {
+    const { ready } = asked([1, 2], [1], UP);
+    expect(await ready()).toEqual({ held: [{ bucketId: 1, why: 'ai_fallbacks' }], err: null });
+  });
+
+  it('every bucket of hers paused: OpenAI not asked meanwhile', async () => {
+    const { calls, ready } = asked([1, 2], [1, 2], DOWN);
+    expect(await ready()).toEqual({
+      held: [
+        { bucketId: 1, why: 'ai_fallbacks' },
+        { bucketId: 2, why: 'ai_fallbacks' },
+      ],
+      err: null,
+    });
+    expect(calls).not.toContain('probe');
+  });
+
+  it('OpenAI down: every bucket of hers held back - it is the same for all - with why', async () => {
+    const { calls, ready } = asked([1, 3], [], DOWN);
+    expect(await ready()).toEqual({
+      held: [
+        { bucketId: 1, why: 'openai_down' },
+        { bucketId: 3, why: 'openai_down' },
+      ],
+      err: 'OpenAI timed out',
+    });
+    expect(calls.filter((c) => c === 'probe')).toHaveLength(1);
+  });
+
+  it('one paused, OpenAI down for the rest: each for its own reason, in bucket order', async () => {
+    const { ready } = asked([1, 2, 3], [2], DOWN);
+    expect(await ready()).toEqual({
+      held: [
+        { bucketId: 1, why: 'openai_down' },
+        { bucketId: 2, why: 'ai_fallbacks' },
+        { bucketId: 3, why: 'openai_down' },
+      ],
       err: 'OpenAI timed out',
     });
   });
