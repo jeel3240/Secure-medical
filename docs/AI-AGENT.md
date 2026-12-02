@@ -345,6 +345,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 | Each reply in three steps - understand, decide in code, speak (`AI-BRAIN.md`, "Decisions") | Jeel | 2026-11-17 |
 | The three minutes left to the tests, not heard on a real phone | Jeel | 2026-11-22 |
 | Her switch also a superadmin's button on Admin > Configuration | Jeel | 2026-11-24 |
+| Her failing in a bucket with no script: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!", then a call back due now (B51) | Jeel | 2026-12-02 |
 
 ## History
 
