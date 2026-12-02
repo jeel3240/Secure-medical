@@ -111,7 +111,9 @@ first agent to pick them up takes it. In a bucket with a script, the script take
 call as before, and nothing is booked. "Now" is the api's clock, and the queue reads
 the database's: with the database's a moment behind, it is due that moment later -
 about 15 ms with Postgres in Docker on a laptop (found by the end-to-end script,
-B43), nothing a person would see.
+B43), nothing a person would see. A check that reads it as due waits for it
+(`eventually`, `scripts/check.ts`) - the end-to-end script and the Seri live
+check.
 
 - **On the lead's page**, while it is open: a badge, "Callback booked · Thu, Nov 13
   3:00 PM · Wants to order antibiotics" - in the viewer's own time, then whose it
@@ -277,6 +279,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-12-02 · The Seri live check waits for "due now" too: it failed every run once the database's clock was 14 ms behind · fix after B44
 - 2026-12-02 · "Due now" is the api's clock: with the database's behind, due a moment later - found by the end-to-end script · B43
 - 2026-12-02 · A call back booked due now when Seri's call drops in a bucket with no script, so a person calls the lead instead · B51
 - 2026-11-30 · `WORKED_SQL` renamed: the traces are `workedSinceSql`'s · B19

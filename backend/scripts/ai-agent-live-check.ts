@@ -15,7 +15,7 @@
  *
  *   scripts/live-checks.sh ai-agent
  */
-import { check, failureCount, refusedBy, verdict } from './check';
+import { check, eventually, failureCount, refusedBy, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { seedBucket, seedLead } from './seed';
 import { DROPPED_CALLBACK_NOTE } from '../src/ai/after';
@@ -752,12 +752,18 @@ async function main(): Promise<void> {
       callback: { at: new Date(), note: DROPPED_CALLBACK_NOTE, timeZone: 'America/Phoenix' },
     });
     check('a call back booked', kept.callbackId !== null, true);
-    const booked = (
-      await pool.query(
-        `SELECT agent_id, reason, scheduled_at <= now() AS due, note, booked_by_call_id, done_at FROM callbacks WHERE id = $1`,
-        [kept.callbackId]
-      )
-    ).rows[0];
+    // Due now by the api's clock; the database's may be a moment behind - about 14 ms in
+    // Docker on a laptop - so it is due there that moment later (CALLBACKS.md).
+    const booked = await eventually(
+      async () =>
+        (
+          await pool.query(
+            `SELECT agent_id, reason, scheduled_at <= now() AS due, note, booked_by_call_id, done_at FROM callbacks WHERE id = $1`,
+            [kept.callbackId]
+          )
+        ).rows[0],
+      (row) => row.due === true
+    );
     check('open to everyone, Seri\'s, due now, its note saying why, not done', booked, {
       agent_id: null, reason: 'ai_booked', due: true, note: "Seri's call dropped - call them back.", booked_by_call_id: callId, done_at: null,
     });

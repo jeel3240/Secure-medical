@@ -71,7 +71,11 @@ scripts/live-checks.sh harness-upgrade-check  # an upgrade check, by its whole n
   Beside it, `refusedBy` names the constraint that refused a row, and `rolledBack`
   tries statements - or the app's own functions, on its connection - in a
   transaction that is always rolled back: for a check that must drop an index, or
-  add a second bucket, without the checks after it seeing that. `live-flow.ts`
+  add a second bucket, without the checks after it seeing that. `eventually` reads
+  again until a condition holds, 5 seconds at most: for work done after a response
+  has gone, and for a time set by the api's clock that the database reads - "due
+  now" is the api's, and the database's clock may be a moment behind
+  (`CALLBACKS.md`, "Seri's call backs"). `live-flow.ts`
   gives a check the antibiotics bucket (`antibiotics()`) and, for a conversation
   seeded by hand, its active flow (`ANTIBIOTICS_FLOW`). `backend/scripts/live-flow.ts` puts a check's lead somewhere in a flow through
   the real reply path, so it has the rows a real lead has. Nothing is sent.
@@ -347,6 +351,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-02 · `eventually` in `scripts/check.ts`, shared by the end-to-end script and the live checks; the Seri live check waits with it for a call back due now, which failed every run with the database's clock 14 ms behind · fix after B44
 - 2026-12-02 · The end-to-end script across two buckets, 144 checks to 193: the real poller, a test bucket with its own pack and no script - a person held for it, its words, Seri's call and her failing with no script, closed people arriving in it; "When it goes wrong", a run that never exits · B43
 - 2026-12-01 · The speed check: a log of real size, a second bucket with held people, a vacuumed database, and Admin > Configuration timed while there is one bucket · B28
 - 2026-12-01 · A file's coverage, and `coverage/` ignored - B22's report was committed by mistake and removed

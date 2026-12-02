@@ -52,7 +52,7 @@
  * It sets the calling hours of that database to every hour of every day, so it
  * passes whenever it is run.
  */
-import { check, checkCount, failureCount } from './check';
+import { check, checkCount, eventually, failureCount } from './check';
 import { seedBucket, seedLead } from './seed';
 import axios from 'axios';
 import RequestClient from 'twilio/lib/base/RequestClient';
@@ -417,16 +417,6 @@ function attribute(twiml: string, tag: string, name: string): string {
   const found = new RegExp(`<${tag}\\b[^>]*\\b${name}="([^"]+)"`).exec(twiml);
   if (!found) throw new Error(`No <${tag} ${name}> in: ${twiml}`);
   return found[1];
-}
-
-/** Waits for work done after a response has gone - a text sent, a switch turned off. */
-async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
-  const until = Date.now() + 5000;
-  for (;;) {
-    const value = await read();
-    if (done(value) || Date.now() > until) return value;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
 }
 
 /** The conversation as it stands, for checking what a reply did. */
