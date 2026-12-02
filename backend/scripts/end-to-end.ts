@@ -85,13 +85,13 @@ import type { AddressInfo } from 'net';
 import request from 'supertest';
 import twilio from 'twilio';
 import WebSocket from 'ws';
-import { cachedProbe, fallbackStreak, openAiProbe, seriState } from '../src/ai/health';
+import { cachedProbe, fallbackStreak, openAiProbe, seriReadiness } from '../src/ai/health';
 import { loadPacks } from '../src/ai/knowledge';
 import { Brain } from '../src/ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { attachRelay } from '../src/ai/relay';
 import { pgRelayStore } from '../src/ai/relay-store';
-import { readAiAgentOnAnywhere, switchAiAgent } from '../src/ai/settings';
+import { readAiAgentOnAnywhere, seriBucketIds, switchAiAgent } from '../src/ai/settings';
 import { openingQuestion } from '../src/db/flows';
 import { sendOpener } from '../src/worker/opener';
 import { pool } from '../src/db/pool';
@@ -816,9 +816,10 @@ async function main(): Promise<void> {
     leadsToCall: (opts) => leadsToCall({ ...opts, only: seriOnly }),
     stillDue: (opts) => stillDue({ ...opts, only: seriOnly }),
     placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers: seriNumbers }),
-    seriReady: seriState({
-      on: () => readAiAgentOnAnywhere(pool, OPENAI_KEY),
-      paused: () => fallbackStreak(pool, REFUSED_PAUSE_MINUTES),
+    seriOn: () => readAiAgentOnAnywhere(pool, OPENAI_KEY),
+    seriReady: seriReadiness({
+      buckets: () => seriBucketIds(pool, OPENAI_KEY),
+      paused: (bucketId) => fallbackStreak(pool, REFUSED_PAUSE_MINUTES, bucketId),
       probe: cachedProbe(openAiProbe(OPENAI_KEY), { ttlMs: 0 }),
     }),
   };
@@ -832,8 +833,8 @@ async function main(): Promise<void> {
   const dana = await seriCalls(DANA, 'Dana');
   openAiDown = true;
   const heldBack = await dialDueLeads(seriDialler);
-  check('OpenAI not answering its one-word check: nothing placed, and why', [heldBack.stopped, heldBack.aiError, heldBack.placed], [
-    'openai_down',
+  check('OpenAI not answering its one-word check: antibiotics, the bucket of hers, held back - nothing placed, and why (B41)', [heldBack.held, heldBack.aiError, heldBack.placed], [
+    [{ bucketId: antibioticsBucket, why: 'openai_down' }],
     'OpenAI 503 server_error',
     0,
   ]);

@@ -96,8 +96,8 @@ export const REFUSED_PAUSE_MINUTES = 15;
  * Whether the bucket `b` places robot calls (B34, B53): its calls switched on,
  * and someone to answer them - Seri, switched on for it (`b.ai_agent_on`, B35)
  * with a knowledge pack (B36) while she can be reached (`seriOn`, an SQL boolean:
- * her key, and OpenAI answering - `readAiAgentOnAnywhere`, `seriState`), or a
- * call script active in it. Everything a call of hers says outside her own words
+ * her key - `readAiAgentOnAnywhere`), or a call script active in it. Whether
+ * OpenAI answers, and the bucket's fallbacks, are `leadsToCall`'s `held` (B41). Everything a call of hers says outside her own words
  * is the bucket's (B50, B53), so she needs no script; without a pack she knows
  * nothing of the bucket, so it is not hers to call; with neither, a bucket has
  * nothing to say.
@@ -108,13 +108,14 @@ export function callableBucketSql(seriOn: string): string {
 }
 
 /**
- * The flows whose conversations may be called - their bucket's (B34) - read
- * once per look, as a list: a join to flows and buckets for each conversation
- * cost the dialler more in planning than in running (`AUTO-CALLS.md`, "When a
- * lead is called").
+ * The flows whose conversations may be called - their bucket's (B34), less the
+ * buckets `held` back for Seri (B41: OpenAI down, or that bucket's calls of hers
+ * falling back) - read once per look, as a list: a join to flows and buckets for
+ * each conversation cost the dialler more in planning than in running
+ * (`AUTO-CALLS.md`, "When a lead is called").
  */
-const callableFlowsSql = (seriOn: string) =>
-  `ARRAY(SELECT f.id FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE ${callableBucketSql(seriOn)})`;
+const callableFlowsSql = (seriOn: string, held: string) =>
+  `ARRAY(SELECT f.id FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE ${callableBucketSql(seriOn)} AND NOT (b.id = ANY (${held})))`;
 
 /** When the bucket of the conversation `c` last had its calls switched on (B34) - null for never. */
 const BUCKET_CALLS_SINCE_SQL = `(SELECT b.calls_since FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE f.id = c.flow_id)`;
@@ -203,7 +204,8 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
  *   not had its robot call - a call Twilio never placed (`not_placed`) is not
  *   one, up to `NOT_PLACED_LIMIT` (`automatedCallUsedSql`);
  * - `c`'s bucket - its flow's - places robot calls: switched on, with Seri on
- *   for it (B35) or a script (`callableBucketSql`, B34, B53).
+ *   for it (B35) or a script (`callableBucketSql`, B34, B53) - and is not held
+ *   back for Seri (`held`, B41).
  *
  * So what happened in an earlier conversation - Closed as sold, a reply, a
  * robot call - never stops a later one's call.
@@ -242,8 +244,10 @@ export async function leadsToCall(opts: {
   only: readonly string[] | null;
   limit: number;
   leadId?: number;
-  /** Seri takes calls - her switch and key, and ready (A17): a bucket with no script may be called. Off when not given. */
+  /** Seri can be reached - her switch on somewhere, and her key: a bucket with no script and her on for it may be called. Off when not given. */
   seriOn?: boolean;
+  /** Buckets held back for Seri this look, by id (B41, `seriReadiness`) - none of their leads is due. None when not given. */
+  held?: readonly number[];
 }): Promise<DueCall[]> {
   if (opts.limit <= 0) return [];
   const { rows } = await pool.query<{ id: number; conversation_id: number }>(
@@ -251,7 +255,7 @@ export async function leadsToCall(opts: {
      FROM conversations c
      JOIN leads l ON l.id = c.lead_id
      WHERE c.status = 'open'
-       AND c.flow_id = ANY (${callableFlowsSql('$7::boolean')})
+       AND c.flow_id = ANY (${callableFlowsSql('$7::boolean', '$8::int[]')})
        AND c.created_at > $1::timestamptz - interval '${LOOK_BACK_DAYS} days'
        AND ${isNewestConversationSql('c')}
        AND ($6::int IS NULL OR l.id = $6)
@@ -268,7 +272,7 @@ export async function leadsToCall(opts: {
                  AND nc.script_result = 'not_placed'),
               c.question_sent_at, l.id
      LIMIT $5`,
-    [opts.now, opts.since, String(opts.waitMinutes), opts.only, opts.limit, opts.leadId ?? null, opts.seriOn ?? false]
+    [opts.now, opts.since, String(opts.waitMinutes), opts.only, opts.limit, opts.leadId ?? null, opts.seriOn ?? false, opts.held ?? []]
   );
   return rows.map((r) => ({ leadId: r.id, conversationId: r.conversation_id }));
 }
@@ -291,6 +295,7 @@ export async function stillDue(opts: {
   waitMinutes: number;
   only: readonly string[] | null;
   seriOn?: boolean;
+  held?: readonly number[];
 }): Promise<DueCall | null> {
   return (await leadsToCall({ ...opts, limit: 1 }))[0] ?? null;
 }

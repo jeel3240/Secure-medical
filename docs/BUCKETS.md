@@ -230,8 +230,12 @@ of the conversation the call is for (B15) - built by B40 (`AI-AGENT.md`, section
   script, and a bucket with no script places no calls - built by B35
   (`buckets.ai_agent_on`, 039; `AI-AGENT.md`, section 7): a call goes to her only when
   its own bucket's switch is on, and it can be switched on only for a bucket with a
-  pack. While OpenAI does not answer, or after three fallbacks, no call is placed in
-  any bucket until B41.
+  pack.
+- A problem with one bucket's Seri stops only that bucket's calls - built by B41
+  (`AI-AGENT.md`, "The check before calling"): its last three calls of hers falling
+  back hold back that bucket alone for 15 minutes; OpenAI not answering holds back
+  every bucket whose calls go to her, and no other. Each hold is logged with its
+  bucket; the other buckets' calls go on.
 - A broken pack stops the API, as a broken knowledge file did: packs are compiled in
   and every pack is checked by the tests before any merge, so a broken one never
   reaches the server - built by B36, and a bucket naming a pack not compiled in stops
@@ -505,6 +509,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-02 · Seri's health per bucket: a bucket's three fallbacks hold back that bucket, OpenAI down the buckets whose calls go to her; the other buckets' calls go on, and each hold is logged with its bucket. Built differently: Seri's health no longer stops the whole robot - the look leaves only the held buckets out, so the robot's stop reasons lose `openai_down` and `ai_fallbacks`, which name holds now · B41
 - 2026-12-02 · Seri's switch per bucket, `buckets.ai_agent_on` (039): a call goes to her only when its own bucket's switch is on; the command names the bucket; the Seri card switches the shown bucket's, refused for one with no pack. Built differently: `settings.ai_agent` is kept for the old code while 039 deploys, as 033 kept its row, and B13 deletes it; built before Seri's first production calls were seen - Jeel, 2026-12-02: she is live, no new leads are arriving for now · B35
 - 2026-12-01 · Admin > Leads: a Bucket column and filter with more than one bucket - the newest conversation's, as on the queue - and a person held for a second bucket under Needs review until picked up (`ADMIN-LEADS.md`, "Bucket" and "A person held for a second bucket") - decision 1's Admin > Leads half. Built differently: the held rule comes before Closed and Working, not at a review's place - one an agent held as they arrived and then closed would have read Closed while the queue showed them; the bucket in the page's address is held back from the first request until the page knows the buckets, so one that does not exist never reaches the server. Timed at 50,000 leads: within 2% · B29
 - 2026-12-01 · The queue's **Needs review · 2 buckets**: a person held for a second bucket is in the queue on that alone, never past the DNC bar, tagged above Needs review, until a pick-up after the arrival (`TWO_BUCKETS_SQL`; `QUEUE.md`, "Who is in it") - decision 1's queue half, Admin > Leads' being B29. Built differently: the rule is `TWO_BUCKETS_SQL`, as `HELD_SQL` in `lead-state.ts` already means an agent holding the lead; the tag carries no bucket's name - its words name none, and the lead page shows which (B30); a pick-up from before the arrival - an agent holding them as they arrived - does not clear it. Built beyond the ticket: two partial indexes, migration 038 - without them the queue went from 87 ms to 94 at 50,000 leads, with them 89 · B28
