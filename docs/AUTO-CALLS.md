@@ -174,6 +174,11 @@ bucket is called.
   production's command line is in `DEPLOY.md`), `npm run dev:bucket` locally. A key
   it does not know lists the buckets there are, with their switches; nothing is
   changed. Admin gets a button with B32.
+- **A bucket with no robot script:** switched on, it is called only through Seri
+  (B53), so the command says who takes its calls - hers, with her switch on for it
+  and a pack; with her off, none, naming her command (`noScriptNote`,
+  `core/bucket-args.ts`, B44). Until B44 it said none of its leads was called until
+  it had a script.
 - **Where:** `buckets.calls_on` (`SCHEMA.md`). A new bucket starts off. Antibiotics
   was switched on by migration 034, its start copied from `auto_calls_since`, so
   nothing changed for it.
@@ -552,6 +557,7 @@ the hold line in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-02 · The `bucket` command, switching on a bucket with no robot script, says its calls are Seri's or, with her off, that none is placed until she is on - it said none until it had a script, wrong since B53 · B44
 - 2026-12-02 · OpenAI down, or a bucket's calls of Seri's falling back, holds back only her buckets - or that one - not every call; each hold logged with its bucket · B41
 - 2026-12-02 · Seri's switch per bucket: a bucket with no script is called only with her on for it, and an answered call is hers only when its own bucket's switch is on · B35
 - 2026-11-30 · Seri counts as someone to answer only for a bucket with a knowledge pack - the dialler and the lock (`no_caller`) · B36

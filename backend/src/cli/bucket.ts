@@ -8,7 +8,8 @@
  * The dialler reads the switch at every look, and again as each call is placed,
  * so the next call follows it with no restart; a call already going goes on.
  * Each change is one row in the activity log (`bucket.switched`). Switched on,
- * the bucket's leads already waiting are called after every bucket's new ones.
+ * the bucket's leads already waiting are called after every bucket's new ones;
+ * a bucket with no robot script is called only through Seri (`noScriptNote`).
  * Production's database is never edited by hand (WORKFLOW.md): this command is
  * the way the switch changes until Admin has one (B32).
  *
@@ -16,7 +17,7 @@
  * no such bucket - the buckets there are are listed.
  */
 import '../config';
-import { parseBucketArgs, USAGE } from '../core/bucket-args';
+import { noScriptNote, parseBucketArgs, USAGE } from '../core/bucket-args';
 import { readAutoCalls } from '../auto-calls-settings';
 import { listBuckets, switchCalls, type BucketSwitches } from '../db/buckets';
 import { pool } from '../db/pool';
@@ -46,7 +47,8 @@ async function main(): Promise<number> {
     console.log(`${bucket.name}: robot calls are already ${to}. Nothing was changed.`);
   } else if (command.on) {
     console.log(`${bucket.name}: robot calls are now on (they were off). Its leads already waiting are called after every bucket's new leads.`);
-    if (!bucket.scripted) console.log('It has no robot script, so none of its leads is called until it has one.');
+    const note = noScriptNote(bucket);
+    if (note) console.log(note);
   } else {
     console.log(`${bucket.name}: robot calls are now off (they were on). None of its leads is called; a call already going goes on.`);
   }

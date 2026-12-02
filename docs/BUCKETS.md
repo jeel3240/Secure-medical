@@ -255,13 +255,76 @@ with the ones every pack shares (`npm run ai:eval:speak -- <pack>`, `ai:eval:und
 ### What each new bucket needs from the client
 
 - [ ] The EZ Texting group its leads arrive in
-- [ ] The text questions, the answer choices, the reply to each, and the points - the best answers reaching 100
+- [ ] The text questions, the answer choices, the reply to each, what is sent for a reply that is none of them, and the points - the best answers reaching 100
 - [ ] The voicemail message, the link to text and the stop wording
-- [ ] The missed-call text
+- [ ] The missed-call text, and what a caller hears when nobody answers
 - [ ] For Seri: the brand and offer, approved answers to the questions people ask, and the product list
 
 Waiting for this content usually takes longer than the building, so it is asked for
 early.
+
+### How to add a bucket
+
+Until Part 3's screens, a bucket is added by a reviewed change, as a flow is
+(`FLOWS.md`, "How to add one"): a migration, a knowledge pack, then the switches,
+in this order - B44.
+
+**Not on production yet.** A second bucket row stops the poller today - its one-group
+read refuses (`MoreThanOneBucket`) until the two-group read, B24, deployed with B25 -
+and Admin > Configuration, until its bucket picker, B31. The tracker's gate
+([`bucket-tickets/README.md`](bucket-tickets/README.md), "The gate") lists all it waits
+on. `scripts/bucket-template-live-check.ts` holds both refusals, so the ticket that
+lifts one changes that check and this paragraph. Locally and in the checks, a second
+bucket is fine.
+
+1. **The content, in writing** - every item of "What each new bucket needs from the
+   client", above.
+2. **The migration.** Copy [`templates/BUCKET-MIGRATION.sql`](templates/BUCKET-MIGRATION.sql)
+   to the next numbered migration (`WORKFLOW.md`, "Migrations") and put the client's
+   words in place of its made-up "Example" bucket's. It only inserts rows:
+   - the bucket: its key and name, its missed-call text and line, and its call lines -
+     the voicemail, the link text, the stop words and line; the hold and busy lines
+     and the voice are antibiotics', with no brand in them;
+   - its flow, questions and choices, its best answers reaching exactly 100 - every
+     rule and check in `FLOWS.md`, "How to add one";
+   - everything off, no knowledge pack, no robot script.
+
+   Every live check runs every migration on a new database (`TESTING.md`, "Live
+   checks"), so a migration that does not apply fails them all. Walk a lead down each
+   path of the flow through the real reply code, as `bucket-template-live-check.ts`
+   walks the template's. That check runs the template as it is, so a change to the
+   database the template no longer fits fails there first.
+3. **Its EZ Texting groups** - its main group and its "- taken" group: B21, not built,
+   waiting on the client ("Not done"). This step is written when B21 is built.
+4. **Its Seri pack**, in `backend/src/ai/` (`AI-KNOWLEDGE.md`, "Packs"):
+   - a folder, `knowledge/<key>/`: antibiotics' four files copied, then every brand,
+     offer, answer and product made the client's, with a version of its own -
+     `AI-KNOWLEDGE.md`, "The campaign" and "The rules the files keep", say what each
+     must hold;
+   - its line in `PACKS` (`knowledge.ts`);
+   - its own test cases, `evals/<key>/`, and their line in `OWN_CASES`
+     (`evals/sets.ts`) - a pack without them fails the tests;
+   - then a migration setting the bucket's `knowledge_key`, in the same deploy as the
+     pack or a later one: the api refuses to start while a bucket names a pack it was
+     not built with.
+5. **Tested before each switch.**
+   - Texts: a contact added to its group on the EZ Texting test account gets its first
+     question, and each path scores as written - once B24 reads a second group; B45
+     does it for the test bucket.
+   - Seri: her test sets pass for the pack - `npm run ai:eval:speak -- <key>` and
+     `npm run ai:eval:understand -- <key>` (`AI-BRAIN.md`, "Tests") - then calls on the
+     dev number, (480) 530-8582: she says the bucket's brand and offer, never another's.
+6. **The switches, one at a time** - each a person's, each change in the activity log;
+   on production by the commands in `DEPLOY.md`:
+   - **Texts:** B26, not built.
+   - **Seri, then calls:** `npm run ai-agent -- <key> on`, then
+     `npm run bucket -- calls <key> on`; on Admin > Configuration once B31 and B32 are
+     built. Seri first: with no robot script the bucket is called only through her, so
+     calls switched on first place nothing - the command says so. Switched on last,
+     the calls switch's time is when its calls begin, and its leads already waiting are
+     called after every bucket's new ones (`AUTO-CALLS.md`, "A bucket's switch").
+     Seri's is refused without a knowledge pack or her key.
+   - **To stop its calls**, either goes off; a call already going goes on.
 
 ## Rules
 
@@ -378,6 +441,7 @@ calls per bucket - Seri's for every new bucket - then Seri per bucket.
 | A migration that fills in existing rows, on a copy of today's data | The upgrade check (B03) |
 | Each row of the arrival tables above | Unit tests on `decideArrival`, one per row and per decision, and the order when several hold - built by B22 (`src/core/arrivals.test.ts`, every branch covered) |
 | Two buckets end to end: a held person, each bucket's words, calls only where on, a bucket with no script called only by Seri | `npm run e2e`, across a test bucket - built by B43 (`TESTING.md`, "The end-to-end script"); the real poller for antibiotics, the test bucket's contacts through the poller's step for one contact until B24 |
+| The template a new bucket's migration is copied from: run as it is, everything off, a lead walked to 100 through its flow; the gate's two refusals | `scripts/bucket-template-live-check.ts` - built by B44 ("How to add a bucket") |
 | Every path on the test account | B45 |
 | The antibiotics bucket exactly as today, before each step goes live | The gates in the tracker, "The rules every ticket keeps" |
 
@@ -509,6 +573,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-02 · "How to add a bucket": the gate, then the content, the migration from `templates/BUCKET-MIGRATION.sql`, its groups (B21), its pack, the tests and the switches - Seri, then calls; the template held to the database by `bucket-template-live-check`; the client's checklist adds the text for an unclear reply and what a missed caller hears. Built differently: Seri's switch before the calls switch, not together - with no script, calls switched on first place nothing, and the calls switch's time is when they begin. Found: a second bucket stops Admin > Configuration as well as the poller until B31 - the tracker's gate now says so; the `bucket` command told of a bucket with no script that none of its leads is called until it has one - since B53 it is called through Seri - and now says so · B44
 - 2026-12-02 · The end-to-end script across two buckets, 193 checks: the real poller, then a test bucket with its own flow, lines and pack and no script - a person held for it until picked up, its own question, Seri's call with its pack and its link, its missed-call line and text, her failing with no script, its leads not picked with her off there, and people closed in antibiotics arriving in it. Built differently: the real poller reads one group and refuses with a second bucket until the two-group read (B24, waiting on the client), so the test bucket's contacts go to its step for one contact, `takeInContact`; no groups or moves (B20, B21). B24's e2e step reads them instead · B43
 - 2026-12-02 · Seri failing in a bucket with no script: one goodbye line, shared by every bucket, the call ends, and a call back due now, open to everyone, puts the lead first in the queue. Built differently: the goodbye is in `ai/after.ts` beside the script's "Sorry about that.", not `relay-messages.ts` - Twilio says it once her session has ended, in the bucket's voice; the call's result is `callback_booked`, which books the call back in the same transaction. The goodbye's words approved by Jeel the same day · B51
 - 2026-12-02 · Seri's health per bucket: a bucket's three fallbacks hold back that bucket, OpenAI down the buckets whose calls go to her; the other buckets' calls go on, and each hold is logged with its bucket. Built differently: Seri's health no longer stops the whole robot - the look leaves only the held buckets out, so the robot's stop reasons lose `openai_down` and `ai_fallbacks`, which name holds now · B41
