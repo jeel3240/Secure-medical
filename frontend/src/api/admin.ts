@@ -51,8 +51,12 @@ export interface AdminConfig {
   /** The automated call's active script, every line in order; null when none is active (T24). */
   callScript: { key: string; name: string; voice: string; lines: CallLine[] } | null;
   callSettings: CallSettings;
-  /** Seri's switch as stored, and whether her key is set on the server (Jeel, 2026-11-24). */
-  aiAgent: { on: boolean; keySet: boolean };
+  /**
+   * Seri's switch as stored - the shown bucket's (B35) - whether her key is set
+   * on the server (Jeel, 2026-11-24), whether the bucket has a knowledge pack for
+   * her, and a robot script to fall back on. Mirrors backend/src/db/admin-config.ts.
+   */
+  aiAgent: { bucket: { key: string; name: string }; on: boolean; keySet: boolean; packed: boolean; scripted: boolean };
 }
 
 /** One thing the robot says - mirrors CallLine in backend/src/db/admin-config.ts. */
@@ -92,9 +96,13 @@ export async function getConfig(): Promise<AdminConfig> {
   return data;
 }
 
-/** Switches Seri on or off - the next robot call follows it. Superadmin only; on is refused without her key (`no_key`). */
-export async function setAiAgent(on: boolean): Promise<{ on: boolean; changed: boolean }> {
-  const { data } = await api.post<{ on: boolean; changed: boolean }>('/admin/config/ai-agent', { on });
+/**
+ * Switches Seri on or off for a bucket (B35) - its next robot call follows it.
+ * Superadmin only; on is refused without her key (`no_key`), or for a bucket with
+ * no knowledge pack (`no_pack`).
+ */
+export async function setAiAgent(bucketKey: string, on: boolean): Promise<{ on: boolean; changed: boolean }> {
+  const { data } = await api.post<{ on: boolean; changed: boolean }>(`/admin/config/buckets/${encodeURIComponent(bucketKey)}/ai-agent`, { on });
   return data;
 }
 

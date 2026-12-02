@@ -14,9 +14,9 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/activity-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seedLead } from './seed';
+import { bucketInsertSql, seedLead } from './seed';
 import { pool } from '../src/db/pool';
-import { switchAiAgent } from '../src/ai/settings';
+import { readAiAgentOnAnywhere, switchAiAgent } from '../src/ai/settings';
 import { archiveWebhook, recordActivity } from '../src/db/activity';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
 import { createCallback, updateCallback } from '../src/db/callbacks';
@@ -289,45 +289,46 @@ async function main(): Promise<void> {
     check('the end is Twilio’s report, against the agent who called', [rows[3].actor, rows[3].subject, rows[3].detail.outcome, rows[3].detail.durationSec], [null, maya, 'answered', 42]);
   }
 
-  console.log('\nthe AI agent switched on and off (A01, AI-AGENT.md section 7)');
+  console.log('\nSeri switched on and off, per bucket (A01, B35, AI-AGENT.md section 7)');
   {
+    const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
     // jsonb keeps its own key order, so a record is compared field by field.
     const switches = async () =>
       (
         await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'ai_agent.switched' ORDER BY id`)
-      ).rows.map((r) => [r.actor_id, r.detail.from, r.detail.to, r.detail.via]);
-    const stored = async () => (await pool.query(`SELECT value FROM settings WHERE key = 'ai_agent'`)).rows[0]?.value ?? null;
+      ).rows.map((r) => [r.actor_id, r.detail.bucketId, r.detail.from, r.detail.to, r.detail.via]);
+    const stored = async (bucketId = antibiotics) => (await pool.query(`SELECT ai_agent_on FROM buckets WHERE id = $1`, [bucketId])).rows[0].ai_agent_on;
+    const oldRow = async () => (await pool.query(`SELECT value FROM settings WHERE key = 'ai_agent'`)).rows[0]?.value ?? null;
 
-    check('migration 022 starts it off', await stored(), 'off');
-    check('switched on: on, from off', await switchAiAgent(pool, 'on'), { from: 'off', to: 'on', changed: true });
-    check('the row says on', await stored(), 'on');
-    check('recorded once, in the same transaction, by nobody signed in', await switches(), [[null, 'off', 'on', 'command']]);
-    check('on again changes nothing', await switchAiAgent(pool, 'on'), { from: 'on', to: 'on', changed: false });
+    check('migration 039 starts antibiotics off, as the switch it copies was', await stored(), false);
+    check('switched on: on, from off', await switchAiAgent(pool, antibiotics, 'on'), { from: 'off', to: 'on', changed: true });
+    check('the bucket says on', await stored(), true);
+    check('recorded once, in the same transaction, by nobody signed in, naming the bucket', await switches(), [[null, antibiotics, 'off', 'on', 'command']]);
+    check('the old settings row left as it was - the old code\'s, until B13', await oldRow(), 'off');
+    check('on again changes nothing', await switchAiAgent(pool, antibiotics, 'on'), { from: 'on', to: 'on', changed: false });
     check('and records nothing', (await switches()).length, 1);
-    check('switched off', await switchAiAgent(pool, 'off'), { from: 'on', to: 'off', changed: true });
-    check('the row says off, and the log keeps what it was', [await stored(), (await switches())[1]], [
-      'off',
-      [null, 'on', 'off', 'command'],
+    check('switched off', await switchAiAgent(pool, antibiotics, 'off'), { from: 'on', to: 'off', changed: true });
+    check('the bucket says off, and the log keeps what it was', [await stored(), (await switches())[1]], [
+      false,
+      [null, antibiotics, 'on', 'off', 'command'],
     ]);
-    await pool.query(`UPDATE settings SET value = 'ON' WHERE key = 'ai_agent'`);
-    check('a value it cannot read, switched off: written as off, the old value kept', [
-      await switchAiAgent(pool, 'off'),
-      await stored(),
-      (await switches())[2],
-    ], [{ from: 'ON', to: 'off', changed: true }, 'off', [null, 'ON', 'off', 'command']]);
-    const both = await Promise.all([switchAiAgent(pool, 'on'), switchAiAgent(pool, 'on')]);
-    check('two at once take turns: one switches, the other finds it done', both.map((r) => r.changed).sort(), [false, true]);
+    const weight = (await pool.query(`${bucketInsertSql('weightloss', 'Weight loss')} RETURNING id`)).rows[0].id as number;
+    check('a second bucket starts off', await stored(weight), false);
+    check('switched on in it', (await switchAiAgent(pool, weight, 'on'))?.changed, true);
+    check('only it: antibiotics still off', [await stored(weight), await stored()], [true, false]);
+    check('Seri on in some bucket, as the dialler asks - weight loss\'s', await readAiAgentOnAnywhere(pool, 'sk-test'), true);
+    check('its record names it', (await switches())[2], [null, weight, 'off', 'on', 'command']);
+    const both = await Promise.all([switchAiAgent(pool, antibiotics, 'on'), switchAiAgent(pool, antibiotics, 'on')]);
+    check('two at once take turns: one switches, the other finds it done', both.map((r) => r?.changed).sort(), [false, true]);
     check('and one record between them', (await switches()).length, 4);
-    await pool.query(`DELETE FROM settings WHERE key = 'ai_agent'`);
-    check('never set - a database before 022 - switched off: written, from nothing', [
-      await switchAiAgent(pool, 'off'),
-      await stored(),
-      (await switches())[4],
-    ], [{ from: null, to: 'off', changed: true }, 'off', [null, null, 'off', 'command']]);
+    check('no such bucket: nothing switched', await switchAiAgent(pool, 999999, 'on'), null);
+    check('and nothing recorded', (await switches()).length, 4);
     // From Admin > Configuration (Jeel, 2026-11-24): the superadmin who clicked is the actor.
-    check('switched on from the website', await switchAiAgent(pool, 'on', { via: 'website', userId: boss }), { from: 'off', to: 'on', changed: true });
-    check('recorded as by them, from the website', (await switches())[5], [boss, 'off', 'on', 'website']);
-    check('and off again from it', (await switchAiAgent(pool, 'off', { via: 'website', userId: boss })).changed, true);
+    check('switched off from the website', await switchAiAgent(pool, antibiotics, 'off', { via: 'website', userId: boss }), { from: 'on', to: 'off', changed: true });
+    check('recorded as by them, from the website', (await switches())[4], [boss, antibiotics, 'on', 'off', 'website']);
+    check('and off in weight loss from it', (await switchAiAgent(pool, weight, 'off', { via: 'website', userId: boss }))?.changed, true);
+    check('off in every bucket: Seri on nowhere', await readAiAgentOnAnywhere(pool, 'sk-test'), false);
+    await pool.query(`DELETE FROM buckets WHERE id = $1`, [weight]);
   }
 
   console.log('\na bucket\'s robot calls switched on and off (B34)');

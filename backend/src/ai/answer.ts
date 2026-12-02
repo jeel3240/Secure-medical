@@ -2,8 +2,9 @@
  * Whether an answered automated call goes to Seri, and what she opens with -
  * A13, docs/AI-AGENT.md section 2.
  *
- * `/auto/answer` asks this when the lead picks up. On - the switch on and a
- * key to reach OpenAI with (settings.ts) - the call is connected to her relay
+ * `/auto/answer` asks this when the lead picks up. On - the call's bucket's
+ * switch on (B35) and a key to reach OpenAI with (settings.ts) - the call is
+ * connected to her relay
  * (`seriTwiml`, integrations/twilio.ts), and Twilio says her greeting the
  * moment it connects, with no wait on OpenAI. Off: today's script, as before.
  * Read on every call, so switching her on or off changes the next call and no
@@ -14,11 +15,11 @@
  * dialler calls such a bucket only when it has a script (`callableBucketSql`).
  */
 
-import { callPackKeySql } from '../db/buckets';
+import { callAiAgentOnSql, callPackKeySql } from '../db/buckets';
 import type { Db } from '../db/flows';
 import { welcomeGreeting } from './instructions';
 import { packKeys } from './knowledge';
-import { readAiAgentOn } from './settings';
+import { onWithKey } from './settings';
 
 /**
  * Her greeting for this call - "Hi, is this John?", or "Hi there!" with no
@@ -27,14 +28,15 @@ import { readAiAgentOn } from './settings';
  * holds nothing of a campaign, so it is the same for every pack.
  */
 export async function seriGreeting(q: Db, callId: number, apiKey: string): Promise<string | null> {
-  if (!(await readAiAgentOn(q, apiKey))) return null;
   const { rows } = await q.query(
-    `SELECT l.first_name AS "firstName", ${callPackKeySql('c.id')} AS "packKey"
+    `SELECT l.first_name AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callAiAgentOnSql('c.id')} AS "seriOn"
      FROM calls c JOIN leads l ON l.id = c.lead_id WHERE c.id = $1`,
     [callId]
   );
   const call = rows[0];
+  // Her switch off for the call's bucket, or no key: the script's call.
+  if (!call || !onWithKey(call.seriOn, apiKey)) return null;
   // No pack: the script's call. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
-  if (!call || !packKeys().includes(call.packKey)) return null;
+  if (!packKeys().includes(call.packKey)) return null;
   return welcomeGreeting(call.firstName);
 }

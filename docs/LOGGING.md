@@ -199,7 +199,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
 | `ai_agent.no_key` | warn | Once per process: her switch says on but `OPENAI_API_KEY` is not set, so calls get the script. Never the key | `ai/settings.ts` |
-| `ai_agent.switched` | info | Her switch changed from Admin > Configuration: `to`, `changed`, `via: 'website'`, `userId`. The command prints instead; both are in the activity log | `api/admin/config.ts` |
+| `ai_agent.switched` | info | A bucket's Seri switch changed from Admin > Configuration: `bucketId` (B35), `to`, `changed`, `via: 'website'`, `userId`. The command prints instead; both are in the activity log | `api/admin/config.ts` |
 | `ai_agent.openai_down` | error | The robot stopped placing calls: OpenAI did not answer the one-word check - `err`, its status and code only (`OpenAI 401 invalid_api_key`, `OpenAI timed out`). Once when it starts | `worker/index.ts` |
 | `ai_agent.fallbacks_paused` | error | The robot stopped placing calls: her last three calls all fell back - `minutes`, the pause (15). Once when it starts. She is asked about only when there is room to place calls, so a look with nobody free leaves either stop standing - no `auto_call.dialling_again` until she has been asked again (`stopChange`, `worker/auto-calls.ts`) | `worker/index.ts` |
 | `ai_relay.started` | info | She took the call: `callId`, `leadId`, `callSid`, and `pack` - the knowledge pack she took it with, its bucket's (B40) | `ai/relay.ts` |
@@ -328,6 +328,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-02 · `ai_agent.switched` carries `bucketId`: Seri's switch is per bucket · B35
 - 2026-12-01 · `ai_relay.no_pack`; `pack` on `ai_relay.started`; `api.started`'s `knowledge` each pack and its version · B40
 - 2026-11-30 · `api.refused_start` with `ai_pack_unknown`, and `pack` on `ai_knowledge_invalid`; `api.packs_unchecked` · B36
 - 2026-11-30 · `auto_call.no_caller` in place of the worker's `auto_call.no_script`; `auto_call.no_lines`; `ai_relay.no_lines` in place of `ai_relay.no_script` · B53

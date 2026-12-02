@@ -304,11 +304,10 @@ describe('the lead picks up', () => {
 });
 
 describe('the call goes to Seri (A13)', () => {
-  /** The database's answers to Seri's two reads - her switch; the lead's first name and the call's bucket's pack (B40) - and nothing else. */
-  const seriRows = (switchValue: string | null, firstName: string | null = 'John', packKey: string | null = 'antibiotics') =>
+  /** The database's answer to Seri's one read - the lead's first name, the call's bucket's pack (B40) and its switch (B35) - and nothing else. */
+  const seriRows = (seriOn: boolean, firstName: string | null = 'John', packKey: string | null = 'antibiotics') =>
     poolQuery.mockImplementation(async (sql: string) => {
-      if (/key = 'ai_agent'/.test(sql)) return { rows: switchValue === null ? [] : [{ value: switchValue }], rowCount: 1 };
-      if (/first_name/.test(sql)) return { rows: [{ firstName, packKey }], rowCount: 1 };
+      if (/first_name/.test(sql)) return { rows: [{ firstName, packKey, seriOn }], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     });
   const withKey = () => buildApp({ twilio: SETTINGS, autoCalls: true, openAiKey: 'sk-test' });
@@ -325,7 +324,7 @@ describe('the call goes to Seri (A13)', () => {
   });
 
   it('switched on, with a key: connected to her relay, greeted by name - no question, nothing said by the script', async () => {
-    seriRows('on');
+    seriRows(true);
     const { app } = await withKey();
     const res = await fromTwilio(app, ANSWER, PICKED_UP);
     expect(res.status).toBe(200);
@@ -345,25 +344,25 @@ describe('the call goes to Seri (A13)', () => {
   });
 
   it('no first name for the lead: "Hi there!"', async () => {
-    seriRows('on', null);
+    seriRows(true, null);
     const { app } = await withKey();
     expect((await fromTwilio(app, ANSWER, PICKED_UP)).text).toContain('welcomeGreeting="[friendly] Hi there!"');
   });
 
-  it('switched off, or never set: today\'s first question, exactly as before', async () => {
-    for (const value of ['off', null]) {
-      seriRows(value);
-      const { app } = await withKey();
-      const res = await fromTwilio(app, ANSWER, PICKED_UP);
-      expect(res.text).toContain('<Pause length="1"/><Say voice="Google.en-US-Chirp3-HD-Kore">Hi, this is Seri calling from eDrugstore.');
-      expect(res.text).not.toContain('ConversationRelay');
-      expect(poolQuery.mock.calls.some(([sql]) => /first_name/.test(sql))).toBe(false);
-    }
+  it('switched off for the call\'s bucket: today\'s first question, exactly as before', async () => {
+    seriRows(false);
+    const { app } = await withKey();
+    const res = await fromTwilio(app, ANSWER, PICKED_UP);
+    expect(res.text).toContain('<Pause length="1"/><Say voice="Google.en-US-Chirp3-HD-Kore">Hi, this is Seri calling from eDrugstore.');
+    expect(res.text).not.toContain('ConversationRelay');
+    // Her switch is the bucket of the call the address names (B35), read with it.
+    const read = poolQuery.mock.calls.find(([sql]) => /first_name/.test(sql))!;
+    expect([/ai_agent_on/.test(read[0]), read[1]]).toEqual([true, [42]]);
     expect(info).toHaveBeenCalledWith('auto_call.answered', { callId: 42, callSid: 'CA900', to: 'script' });
   });
 
   it('switched on without OPENAI_API_KEY: today\'s script, and ai_agent.no_key logged once - not on every call', async () => {
-    seriRows('on');
+    seriRows(true);
     const { app } = await on();
     for (let i = 0; i < 2; i++) {
       const res = await fromTwilio(app, ANSWER, PICKED_UP);
@@ -374,7 +373,7 @@ describe('the call goes to Seri (A13)', () => {
   });
 
   it('a bucket with no script: she takes the call all the same - she needs none (B53)', async () => {
-    seriRows('on');
+    seriRows(true);
     loadScriptForCall.mockResolvedValue(null);
     const { app } = await withKey();
     const res = await fromTwilio(app, ANSWER, PICKED_UP);
@@ -383,7 +382,7 @@ describe('the call goes to Seri (A13)', () => {
   });
 
   it('the call\'s bucket has no pack: the script\'s first question, even with her on - she knows nothing of that bucket (B40)', async () => {
-    seriRows('on', 'John', null);
+    seriRows(true, 'John', null);
     const { app } = await withKey();
     const res = await fromTwilio(app, ANSWER, PICKED_UP);
     expect(res.text).toContain('<Pause length="1"/><Say voice="Google.en-US-Chirp3-HD-Kore">Hi, this is Seri calling from eDrugstore.');
@@ -394,13 +393,13 @@ describe('the call goes to Seri (A13)', () => {
   });
 
   it('a pack the build lacks: the script\'s too - never another pack', async () => {
-    seriRows('on', 'John', 'weightloss');
+    seriRows(true, 'John', 'weightloss');
     const { app } = await withKey();
     expect((await fromTwilio(app, ANSWER, PICKED_UP)).text).not.toContain('ConversationRelay');
   });
 
   it('no script, and she is off: the call ends - nothing to say (never placed, B34)', async () => {
-    seriRows('off');
+    seriRows(false);
     loadScriptForCall.mockResolvedValue(null);
     const error = jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
     const { app } = await withKey();
@@ -410,7 +409,7 @@ describe('the call goes to Seri (A13)', () => {
   });
 
   it('no lines for the call: the call ends, Seri or not', async () => {
-    seriRows('on');
+    seriRows(true);
     loadCallLines.mockResolvedValue(null);
     const error = jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
     const { app } = await withKey();
@@ -421,7 +420,7 @@ describe('the call goes to Seri (A13)', () => {
 
   it('the switch cannot be read: the call ends quietly, as for any database failure', async () => {
     poolQuery.mockImplementation(async (sql: string) => {
-      if (/key = 'ai_agent'/.test(sql)) throw new Error('connection refused');
+      if (/first_name/.test(sql)) throw new Error('connection refused');
       return { rows: [], rowCount: 1 };
     });
     const error = jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);

@@ -8,7 +8,7 @@ being down holds back only the buckets that have her on.
 whole app, and the dialler asks `seriReady` once per look and stops everything
 (`worker/auto-calls.ts`).
 
-**Depends on:** B15, B35 · **Size:** S · **Status:** Waits on A22 (via B35) · **Deploy
+**Depends on:** B15, B35 · **Size:** S · **Status:** To do · **Deploy
 note:** none.
 
 ## Build

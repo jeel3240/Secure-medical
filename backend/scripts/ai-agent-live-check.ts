@@ -72,10 +72,13 @@ async function main(): Promise<void> {
   );
   const maya = users[0].id;
 
+  // Antibiotics' Seri switch (B35) - the only bucket until a check makes another.
+  const antibiotics: number = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id;
+
   console.log('\nthe switch');
   {
-    const { rows } = await pool.query(`SELECT value FROM settings WHERE key = 'ai_agent'`);
-    check('starts off: every call gets the script', rows[0]?.value, 'off');
+    const { rows } = await pool.query(`SELECT ai_agent_on FROM buckets WHERE id = $1`, [antibiotics]);
+    check('starts off: every call gets the script', rows[0].ai_agent_on, false);
   }
 
   console.log('\nSeri\'s part of a call');
@@ -419,16 +422,26 @@ async function main(): Promise<void> {
     check('a call in antibiotics: its bucket\'s pack', await packOf(antibioticsCall), 'antibiotics');
     check('a call in a bucket with no pack: none', await packOf(weightCall), null);
     check('an agent\'s call: none - no robot call of a bucket\'s', await packOf(agentCall), null);
-    await switchAiAgent(pool, 'on');
-    check('Seri on: the antibiotics call is hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
-    check('Seri on: the call in the bucket with no pack is the script\'s', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    await switchAiAgent(pool, antibiotics, 'on');
+    await switchAiAgent(pool, weight.bucketId, 'on');
+    check('Seri on in both: the antibiotics call is hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
+    check('Seri on in both: the call in the bucket with no pack is the script\'s', await seriGreeting(pool, weightCall, 'sk-test'), null);
 
     await pool.query(`UPDATE buckets SET knowledge_key = 'acme' WHERE id = $1`, [weight.bucketId]);
     check('its bucket names a pack: that one', await packOf(weightCall), 'acme');
     check('a pack this build lacks: still the script\'s - never another pack', await seriGreeting(pool, weightCall, 'sk-test'), null);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [weight.bucketId]);
     check('a pack the build has: hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
-    await switchAiAgent(pool, 'off');
+
+    // Two buckets, Seri on in one (B35): each call follows its own bucket's switch.
+    await switchAiAgent(pool, weight.bucketId, 'off');
+    check('Seri off in weight loss, on in antibiotics: the weight-loss call is the script\'s, pack or not', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    check('and the antibiotics call still hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
+    await switchAiAgent(pool, antibiotics, 'off');
+    await switchAiAgent(pool, weight.bucketId, 'on');
+    check('the other way round: the weight-loss call hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
+    check('and the antibiotics call the script\'s', await seriGreeting(pool, antibioticsCall, 'sk-test'), null);
+    await switchAiAgent(pool, weight.bucketId, 'off');
 
     // Each call saves the pack and version it was taken with - what the relay passes from the pack it chose.
     await startAiCall(pool, { callId: antibioticsCall, callSid: `CA-check-${antibioticsLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-a' });
@@ -460,13 +473,13 @@ async function main(): Promise<void> {
     const call = await makeCall(named, 'automated');
     const nameless = await makeCall(await makeLead(), 'automated');
 
-    await switchAiAgent(pool, 'off');
+    await switchAiAgent(pool, antibiotics, 'off');
     check('switched off: the script', await seriGreeting(pool, call, 'sk-test'), null);
-    await switchAiAgent(pool, 'on');
+    await switchAiAgent(pool, antibiotics, 'on');
     check('switched on, with a key: her, greeting the lead by name', await seriGreeting(pool, call, 'sk-test'), 'Hi, is this Dana?');
     check('a lead with no first name: "Hi there!"', await seriGreeting(pool, nameless, 'sk-test'), 'Hi there!');
     check('switched on, no key: the script', await seriGreeting(pool, call, ''), null);
-    await switchAiAgent(pool, 'off');
+    await switchAiAgent(pool, antibiotics, 'off');
     check('switched off again: the script, at once', await seriGreeting(pool, call, 'sk-test'), null);
   }
 

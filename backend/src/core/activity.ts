@@ -74,11 +74,12 @@ export const ACTIVITY_ACTIONS = [
    */
   'auto_calls.switched_on',
   /**
-   * Seri, the AI agent, switched on or off - `detail.from`, what
-   * `settings.ai_agent` said before (null when it was never set), `to`, and
-   * `via`: `command` - run on the server, so no actor - or `website`, the
-   * superadmin who clicked on Admin > Configuration (2026-11-24). AI-AGENT.md
-   * section 7.
+   * Seri, the AI agent, switched on or off for a bucket - `detail.bucketId`
+   * (B35), `from`, what its switch said before, `to`, and `via`: `command` - run
+   * on the server, so no actor - or `website`, the superadmin who clicked on
+   * Admin > Configuration (2026-11-24). Before B35 there was one switch,
+   * `settings.ai_agent`: no `bucketId`, and `from` null when it was never set.
+   * AI-AGENT.md section 7.
    */
   'ai_agent.switched',
   /**

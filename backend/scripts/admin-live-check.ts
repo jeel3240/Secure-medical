@@ -205,10 +205,15 @@ async function main(): Promise<void> {
 
     const live = await getAdminConfig({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true });
     check('on, with the number the voicemail gives', [live.callSettings.on, live.callSettings.callbackNumber], [true, '+14805308582']);
-    // Seri's switch, as stored, and whether her key is set (Jeel, 2026-11-24).
-    check("Seri's switch: off as migration 022 seeds it, the key set", live.aiAgent, { on: false, keySet: true });
+    // Seri's switch, as stored - the shown bucket's (B35) - whether her key is set (Jeel, 2026-11-24), its pack and script.
+    check("Seri's switch: antibiotics', off as 039 copies it, the key set, its pack and script there", live.aiAgent, {
+      bucket: { key: 'antibiotics', name: 'Antibiotics' }, on: false, keySet: true, packed: true, scripted: true,
+    });
+    await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE key = 'antibiotics'`);
+    check('switched on: shown on, at once', (await getAdminConfig()).aiAgent.on, true);
     await pool.query(`UPDATE settings SET value = 'on' WHERE key = 'ai_agent'`);
-    check('switched on: shown on, at once', (await getAdminConfig()).aiAgent, { on: true, keySet: false });
+    await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE key = 'antibiotics'`);
+    check('the old settings row is not read - the bucket\'s switch is', (await getAdminConfig()).aiAgent.on, false);
     await pool.query(`UPDATE settings SET value = 'off' WHERE key = 'ai_agent'`);
     check('recorded: the notice, after a yes and before anyone joins', live.callScript?.lines.map((l) => l.key).slice(9, 12), ['stop', 'notice', 'hold']);
 
@@ -225,7 +230,11 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE call_scripts SET is_active = false`);
     const none = await getAdminConfig();
     check('no active script: no call script, and no link text', [none.callScript, none.messages.some((m) => m.key === 'call_link')], [null, false]);
+    check('and Seri\'s card knows it has none to fall back on (B35)', none.aiAgent.scripted, false);
     await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
+    await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE key = 'antibiotics'`);
+    check('no knowledge pack: Seri\'s card knows it (B35)', (await getAdminConfig()).aiAgent.packed, false);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE key = 'antibiotics'`);
   }
 
   console.log('\nOverview counts leads in the period');

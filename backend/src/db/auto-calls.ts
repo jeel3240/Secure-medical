@@ -23,7 +23,7 @@ import {
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
-import { conversationCallsOnSql, conversationHasPackSql } from './buckets';
+import { conversationCallsOnSql, conversationSeriOnSql } from './buckets';
 import { conversationScriptIdSql } from './call-script';
 import { bookAiCallback } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
@@ -44,8 +44,9 @@ import { pool } from './pool';
  * - `bucket_off` - the conversation's bucket has its robot calls switched off
  *   (B34): switched off since the dialler looked;
  * - `no_caller` - the conversation's bucket has no active call script (B18) and
- *   Seri is not taking the call (`seriOn`, B53) - or it has no knowledge pack
- *   for her (B36) - so there is nothing to say; `no_script` until B53;
+ *   Seri is not taking the call: not reachable (`seriOn`, B53), not switched on
+ *   for the bucket (B35), or no knowledge pack for her (B36) - so there is
+ *   nothing to say; `no_script` until B53;
  * - `not_test_number` - outside production, the number is not one of ours
  *   (`AUTO_CALL_TEST_NUMBERS`).
  */
@@ -97,7 +98,11 @@ export async function startAutomatedCall(opts: {
   leadId: number;
   conversationId: number;
   mayRing: (phone: string) => boolean;
-  /** Seri takes the call - her switch, key and readiness, as the dialler read them: no script needed (B53). Off when not given. */
+  /**
+   * Seri can be reached - her key and readiness, as the dialler read them: a
+   * bucket with her switched on (B35) and a pack needs no script (B53). Off when
+   * not given.
+   */
   seriOn?: boolean;
 }): Promise<StartAutoCallResult> {
   const client = await pool.connect();
@@ -110,14 +115,14 @@ export async function startAutomatedCall(opts: {
       called: boolean;
       calls_on: boolean;
       scripted: boolean;
-      has_pack: boolean;
+      seri_on: boolean;
     }>(
       `SELECT l.phone,
               EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL) AS blocked,
               ${automatedCallUsedSql('$2::int')} AS called,
               ${conversationCallsOnSql('$2::int')} AS calls_on,
               ${conversationScriptIdSql('$2::int')} IS NOT NULL AS scripted,
-              ${conversationHasPackSql('$2::int')} AS has_pack
+              ${conversationSeriOnSql('$2::int')} AS seri_on
        FROM leads l
        WHERE l.id = $1
        FOR UPDATE OF l`,
@@ -133,7 +138,7 @@ export async function startAutomatedCall(opts: {
           ? 'already_called'
           : !lead.calls_on
             ? 'bucket_off'
-            : !lead.scripted && !(opts.seriOn && lead.has_pack)
+            : !lead.scripted && !(opts.seriOn && lead.seri_on)
               ? 'no_caller'
               : !opts.mayRing(lead.phone)
                 ? 'not_test_number'
