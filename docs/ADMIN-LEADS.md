@@ -2,7 +2,8 @@
 
 Every lead the poller has pulled in, whether or not they replied, each with a
 status worked out from its conversation and from what agents have done - and the
-robot's call beside it. Superadmin only, read-only. This doc owns the statuses,
+robot's call beside it, and with more than one bucket, its bucket. Superadmin
+only, read-only. This doc owns the statuses,
 Closed and Working among them, and the rule for what reopens a closed lead. The
 route is `backend/src/api/admin/leads.ts`, the query `backend/src/db/leads.ts`
 over `backend/src/db/lead-state.ts`; the screen is
@@ -39,6 +40,7 @@ ways the SMS part can end.
 | Status | Tab | Condition |
 |---|---|---|
 | `opted_out` | Opted out | A live `dnc_list` row for the phone, or newest conversation `suppressed` |
+| `needs_review` | Needs review | Held for a second bucket, nobody has picked them up since, and nobody holds them now ("A person held for a second bucket", below) |
 | `closed` | Closed | An agent pressed Closed, and nothing has reopened it since ("Closed", below) |
 | `working` | Working | An agent holds it, or has left a trace on it ("Working", below) |
 | `needs_review` | Needs review | Conversation `review` |
@@ -60,6 +62,28 @@ questions a phone call stopped (`STATE-MACHINE.md` rule 2d) keeps the status and
 Step it had - Awaiting reply or Answering, at its question - until it expires,
 unless an agent's trace makes it Working; its card says "Stopped at Q1 by a
 call".
+
+### A person held for a second bucket
+
+They arrived in a new bucket while active in another - its questions open, an agent
+holding them, a callback, or a review (`BUCKETS.md`, "Active in one bucket at a
+time") - so nothing was sent for it. They read **Needs review** until an agent
+picks them up (B29; `BUCKETS.md`, decision 1): the queue holds them on that alone,
+tagged **Needs review · 2 buckets** (`QUEUE.md`, "The tag"), and this page counts
+them under its Needs review tab. One rule for both, `TWO_BUCKETS_SQL`
+(`db/lead-state.ts`, B28): a `held` arrival with no pick-up (`lead.picked_up`)
+after it.
+
+**Above Closed and Working, below Opted out.** The arrival is newer than any Closed
+or work: those were the first bucket's, and nobody has taken the second on. So an
+agent who held them as they arrived and then closed the first bucket leaves them
+Needs review, not Closed, and one who noted them and let go leaves them Needs
+review, not Working - where the queue has them too. **Someone holding them now
+reads Working**, as the queue says Working – name (`HELD_SQL`, an active agent).
+After a pick-up they read what they would have read anyway - picked up and let go
+untouched, Answering again. A number on the DNC list reads Opted out, held or not.
+Their bucket is still their newest conversation's: held, they have no conversation
+in the new one ("Bucket", below).
 
 **A lead who sent STOP and later START still reads Opted out.** The block itself
 is lifted - `dnc_list` has it released, and the lead can be texted and called -
@@ -208,22 +232,44 @@ chosen the tabs say how many of those leads are Awaiting reply, Working and so
 on. Where automated calls are off, every row reads "-" and the filter finds
 nothing but "Not called".
 
+### Bucket
+
+**The lead's bucket is its newest conversation's**, by its flow (B29) - the queue's
+rule (B27), so the two screens put a person in the same bucket. A person back for a
+second bucket reads the second; one held for it reads the first - held, they have
+no conversation in the new one - and their lead page shows both, the held one
+marked (B30). A lead with no conversation has none: "-", and under no bucket's
+filter.
+
+**The column and the filter appear only with more than one bucket**
+(`namesBuckets`, `frontend/src/lib/buckets.ts`, the queue's and the lead page's
+rule): with one, every row would say the same, and the page stays as it was. The
+column is after Lead, the bucket's name; the filter is after Source - "All buckets",
+then every bucket in the order made, by name. `?bucket=` takes keys, in any case,
+several separated by commas, each checked against the `buckets` table - buckets are
+rows, not a list in the code - and an unknown one is refused with 400
+`invalid_bucket` (`parseBuckets`, `api/filters.ts`, shared with the queue). Like
+every filter but the status, it narrows the tab counts.
+
 ### Filters
 
-`GET /api/admin/leads?status=&source=&since=&call=&q=&page=`
+`GET /api/admin/leads?status=&source=&bucket=&since=&call=&q=&page=`
 
 | Parameter | Takes | Refused with |
 |---|---|---|
 | `status` | One of the ten statuses; absent, empty or `all` is every status | 400 `invalid_status` |
 | `source` | A comma-separated list of any values, each matched exactly - `all` included | 400 `invalid_list` only for a value that is not text |
+| `bucket` | A comma-separated list of bucket keys, in any case ("Bucket", above); absent or empty is every lead | 400 `invalid_bucket`, naming the buckets there are |
 | `since` | `1h`, `24h`, `7d`, `30d`; absent, empty or `all` is no limit | 400 `invalid_since` |
 | `call` | `none` or a Call value ("Call", above); absent or empty is every lead. `call=all` is refused | 400 `invalid_call` |
 | `q` | Name, or phone in any punctuation | 400 `invalid_q` when given twice |
 | `page` | A whole number from 1 to 100,000 (`parsePage`); absent is 1 | 400 `invalid_page` |
 
 An unknown value is refused and the query never runs, so a typo in a filter
-shows as an error, not as the wrong list. `since`, `source` and `q` go through
-the same parsers as the queue (`api/filters.ts`).
+shows as an error, not as the wrong list. Every filter but the bucket is checked
+before anything is read; the bucket, against the buckets the route reads. `since`,
+`source`, `bucket` and `q` go through the same parsers as the queue
+(`api/filters.ts`).
 
 Search matches name, or phone with punctuation stripped, so `(602) 555-0147`
 finds `+16025550147`. What is typed is escaped before it reaches `LIKE`
@@ -232,16 +278,17 @@ wildcard.
 
 ### The response
 
-The types are `AdminLeadPage` and `AdminLeadRow` in `db/leads.ts`, copied in
-`frontend/src/api/admin.ts`.
+The types are `AdminLeadPage`, `AdminLeadRow` and `AdminLeadBucket` in
+`db/leads.ts`, copied in `frontend/src/api/leads.ts`.
 
 | Field | |
 |---|---|
-| `leads` | The page's rows, newest arrival first. Each: `id`, `phone` (E.164), `firstName`, `lastName`, `source`, `receivedAt` - "Received" and its arrival's source, as the queue has them (`QUEUE.md`, "When a lead was received"); `status` (one of the tabs - null when none applies, a lead with no conversation yet); `step` ("Q2", "Q1-a", `done`, or null when opted out); `score`, `tier`; `lastActivityAt` and `lastActivityDirection` (`inbound`, `outbound`) - the newest text either way, a send EZ Texting refused left out; `call`, the robot's call, null when it has not called |
+| `leads` | The page's rows, newest arrival first. Each: `id`, `phone` (E.164), `firstName`, `lastName`, `source`, `receivedAt` - "Received" and its arrival's source, as the queue has them (`QUEUE.md`, "When a lead was received"); `status` (one of the tabs - null when none applies, a lead with no conversation yet); `step` ("Q2", "Q1-a", `done`, or null when opted out); `score`, `tier`; `lastActivityAt` and `lastActivityDirection` (`inbound`, `outbound`) - the newest text either way, a send EZ Texting refused left out; `call`, the robot's call, null when it has not called; `bucket`, `{ key, name }` of its newest conversation's bucket, null when it has none |
 | `counts` | One number per status tab, and `all`. They ignore `status` and honour every other filter, so each tab shows what it would hold |
 | `total` | The rows the current tab holds - `counts[status]`, or `counts.all` |
 | `page`, `pageSize` | The page shown and its size: 50 rows, which the route does not let the request change |
 | `sources` | Every source a lead shows, for the Source filter - not only this page's: each lead's "Received" arrival's (`listLeadSources`), so every choice finds the leads it names |
+| `buckets` | Every bucket, `{ key, name }`, in the order made (`listLeadBuckets`, B29) - not only those a lead is in, so the column does not come and go as the list changes. The screen names buckets only when there is more than one |
 | `poll` | `at`, when the worker last read EZ Texting, and `intervalSeconds`, its interval - the "Synced with EZ Texting" line ("The page", below) |
 
 **Score and tier are the running values**, returned at every stage. Scoring
@@ -261,8 +308,11 @@ reply yet, and printing it reads as a judgement rather than an absence.
 - **`grouped`** - `s` counted by status: the tabs, which ignore the status filter
   so switching tabs does not change the numbers beside them, and the total.
 - **`page`** - the rows taken from `s` - the status, the order, the limit - and only
-  then each of its fifty rows' name, conversation, last message, question and the
-  robot's call.
+  then each of its fifty rows' name, conversation, last message, question, the
+  robot's call and its bucket.
+
+The bucket filter, in `s`, is the newest conversation's flow among the buckets'
+flows - a handful, looked up once - not each lead's bucket looked up.
 
 The newest conversation and the last message are lateral joins, so the result
 stays one row per lead however much history accumulates. `grouped` is one row and
@@ -274,8 +324,10 @@ A lead's status is worked out, not stored, so the page's cost grows with every
 lead ever received - as the queue's does (`QUEUE.md`, "How fast it is", where the
 index and the `jit` setting are). With 50,000 leads (`npm run speed`) the first
 page reads in about 92 ms, one status tab about 91 ms and a late page about
-96 ms; filtering on one call result about 17 ms, and Not called about 100.
-History has each measurement. What keeps it there, besides the queue's fixes:
+96 ms; filtering on one call result about 17 ms, and Not called about 100; one
+bucket as long as the first page when every lead is in it, and a third of that
+when none is. History has each measurement. What keeps it there, besides the
+queue's fixes:
 
 - one statement - the counts and the page from one pass over the leads, so a
   filter is worked out once, and the total is read from the tab counts;
@@ -306,6 +358,15 @@ lead whose conversation began with its row brought every reading to within 3%.
   newest - a few thousand rows - and the leads among them. Not called has no call
   to look through, so it is one look-up per lead.
 
+**What held people and the bucket cost** (B29). Nothing measurable. Whether a
+person is held is worked out once per statement - the held arrivals and their
+pick-ups read through migration 038's two small indexes (`QUEUE.md`, "How fast it
+is"), not looked up for each lead - and the row's bucket is one of the page's fifty
+look-ups. Timed at 50,000 leads with one person in a hundred held, dev and the
+branch in turn on one database, four rounds each, on a busy machine: the first page
+97.1 and 98.1 ms, one status 95.5 and 96.4, a late page 101.2 and 102.9, a name
+search 12.0 and 12.3, one call result 19.5 and 20.2, Needs review 96.2 and 95.8.
+
 **What the Call column per conversation cost** (B16). Held to the newest
 conversation, the look-up per lead took one call result from 35 ms to 60 when it
 read the conversation joined beside the lead - every lead's newest conversation
@@ -322,7 +383,8 @@ a late page and a search got faster - the filter is no longer worked out twice.
 ### The page
 
 One card holds the status switcher (with each tab's count), then the search and
-filters - Source, Call, Received - then the table, under the same grey header
+filters - Source, Bucket (with more than one bucket), Call, Received - then the
+table, under the same grey header
 band as the queue, and built from the queue's own parts - `StatusIcon`,
 `LiveStatus`, `LeadStatus`, `TierSignal` - so the two cannot drift
 (`FRONTEND-STYLE.md`):
@@ -332,8 +394,9 @@ band as the queue, and built from the queue's own parts - `StatusIcon`,
   the thousands - scrolls sideways inside the card, never the page
   (`FRONTEND-STYLE.md`, "The segmented control").
 
-- **Columns:** Tier, Lead (the phone under the name), Status, Step, Call, Score,
-  Source, Received, Last activity.
+- **Columns:** Tier, Lead (the phone under the name), Bucket (with more than one
+  bucket, "Bucket", above), Status, Step, Call, Score, Source, Received, Last
+  activity.
 - **Tier** as signal bars and the word (`TierSignal`); **Score** a plain bold
   number, right-aligned; **Status** an icon and the words (`LeadStatus`, on the
   queue's `StatusIcon` set). An opted-out row has its status in red; the row
@@ -368,8 +431,9 @@ turns amber and reads "Last synced with EZ Texting 2h ago - check the worker"
 poll). Hovering shows the exact time. `components/SyncStatus.tsx`.
 
 **The view is in the address** (`frontend/src/lib/leads-view.ts`): the tab, the
-source, the call, the time window, the search and the page number are read from
-the page's address and written back to it - `/admin/leads?status=answering&page=2`.
+source, the bucket, the call, the time window, the search and the page number are
+read from the page's address and written back to it -
+`/admin/leads?status=answering&page=2`.
 
 - Back from a lead's timeline returns to the same tab, filters, search and page.
 - A default is left out, so the plain page is `/admin/leads`.
@@ -377,6 +441,12 @@ the page's address and written back to it - `/admin/leads?status=answering&page=
   Back from the list leaves it instead of stepping through every tab clicked.
 - Anything unrecognised in the address reads as its default and never reaches the
   server - except the source, which is passed as it is.
+- **The bucket is checked against the buckets the server lists** (B29), which the
+  page learns only from its answer. So a bucket in the address is held back from
+  the first request; that answer is used only to learn the buckets and is not
+  shown - the spinner stays - and the bucket's own list follows. An address
+  without one costs nothing extra; one with a bucket that does not exist reads as
+  every bucket.
 - The Leads link in the side menu opens the plain page, on All.
 
 The DNC list keeps its view in the address the same way (`ADMIN.md`, "DNC
@@ -388,44 +458,51 @@ list"); the queue and My Callbacks keep theirs in memory and start over.
    1. `opted_out` - a blocked number wins over everything, checked against
       `dnc_list` as well as the conversation, because a phone can reach that list
       without ever holding one. A lead closed and then blocked reads Opted out.
-   2. `closed` - before Working, because a closed lead has always been worked.
-   3. `working` - before every SMS status: once a person is on a lead, that
+   2. `needs_review` for a person held for a second bucket nobody has picked up
+      since, unless someone holds them now - before Closed and Working, which were
+      the first bucket's: the arrival is newer (B29).
+   3. `closed` - before Working, because a closed lead has always been worked.
+   4. `working` - before every SMS status: once a person is on a lead, that
       someone is handling it matters more than what the conversation says.
-   4. The conversation: `needs_review`, `offers`, `declined`, `ready`,
+   5. The conversation: `needs_review`, `offers`, `declined`, `ready`,
       `expired`, then an open one split on whether any question has been
       answered - `answering`, else `awaiting_reply`.
 2. **Nothing is stored.** The status, the Step and the Call column are worked
    out on every request.
-3. **Closed and Worked are defined once**, `CLOSED_SQL` and
-   `WORKED_IN_NEWEST_CONVERSATION_SQL` in `db/lead-state.ts`, and the queue uses the
-   same Closed - so a lead Closed here is never in the queue for a scored reason,
-   and the two screens cannot disagree. The traces are `workedSinceSql`'s, which the
+3. **Closed, Worked and held are defined once**, `CLOSED_SQL`,
+   `WORKED_IN_NEWEST_CONVERSATION_SQL` and `TWO_BUCKETS_SQL` in
+   `db/lead-state.ts`, and the queue uses the same Closed and held - so a lead
+   Closed here is never in the queue for a scored reason, a held one is in it
+   while it reads Needs review here, and the two screens cannot disagree. The traces are `workedSinceSql`'s, which the
    robot counts from when the conversation began too (`AUTO-CALLS.md`, "When a lead
    is called").
 4. **A lead someone holds is never closed.** `CLOSED_SQL` excludes a lead with an
    active holder; saving an outcome releases it, and it reads Closed again.
 5. **A closed lead is reopened only by the four things in "Closed"** - a text, a
    pick-up, an unreturned missed call, or a callback booked after closing.
-6. **Only the newest conversation counts**, as on the queue.
+6. **Only the newest conversation counts**, as on the queue - for the status and
+   the bucket. A held arrival is not a conversation: it is read beside it.
 7. **A bad filter is refused with a 400**, never read as no filter.
 
 ## Data
 
 Reads `leads`, the newest row of `conversations`, `conversation_answers`,
-`bucket_arrivals`, `flow_questions`, `dnc_list`, `dispositions`, `notes`, `callbacks`, `calls`,
-`messages`, `users`, and the `ezt_last_read_at`, `ezt_poll_checkpoint` and
+`bucket_arrivals`, `flows`, `buckets`, `flow_questions`, `dnc_list`, `dispositions`, `notes`, `callbacks`, `calls`,
+`messages`, `users`, the `lead.picked_up` records of `activity_log`, and the `ezt_last_read_at`, `ezt_poll_checkpoint` and
 `poll_interval_seconds` rows of `settings`; writes nothing - `SCHEMA.md`.
 
 ## Code
 
 | File | What it does |
 |---|---|
-| `backend/src/api/admin/leads.ts` | `GET /api/admin/leads`, superadmin only: `parseStatus`, `parseCall`, and the shared parsers; adds `sources` and `poll` |
-| `backend/src/db/leads.ts` | `STATUS_SQL`, `robotCallSql`, `CALL_COLUMN_CALLS`, `CALL_WORD`, `callFilterSql`, `listAdminLeads`, `stepLabel`, `listLeadSources`, `lastPollAt` |
-| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `WORKED_IN_NEWEST_CONVERSATION_SQL` (`workedSinceSql`'s traces), `MISSED_CALL_SQL`, `isNewestConversationSql` - shared with the queue and the lead card; "Received" - `RECEIVED_JOIN` with `JOINED_RECEIVED_SQL` and `JOINED_SOURCE_SQL`, and `receivedSinceSql` (`QUEUE.md`, "When a lead was received") |
+| `backend/src/api/admin/leads.ts` | `GET /api/admin/leads`, superadmin only: `parseStatus`, `parseCall`, and the shared parsers; adds `sources`, `buckets` and `poll` |
+| `backend/src/api/filters.ts` | The parsers shared with the queue - `parseBuckets` among them (B29) |
+| `backend/src/db/leads.ts` | `STATUS_SQL`, `robotCallSql`, `CALL_COLUMN_CALLS`, `CALL_WORD`, `callFilterSql`, `listAdminLeads`, `stepLabel`, `listLeadSources`, `listLeadBuckets`, `lastPollAt` |
+| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `WORKED_IN_NEWEST_CONVERSATION_SQL` (`workedSinceSql`'s traces), `HELD_SQL`, `TWO_BUCKETS_SQL`, `MISSED_CALL_SQL`, `isNewestConversationSql` - shared with the queue and the lead card; "Received" - `RECEIVED_JOIN` with `JOINED_RECEIVED_SQL` and `JOINED_SOURCE_SQL`, and `receivedSinceSql` (`QUEUE.md`, "When a lead was received") |
 | `backend/src/core/questions.ts` | `questionShort`: "Q2", "Q1-a" |
 | `frontend/src/pages/admin/LeadsPage.tsx` | The page |
 | `frontend/src/lib/leads-view.ts` | The view in the address: `readLeadsView`, `writeLeadsView` |
+| `frontend/src/lib/buckets.ts` | `namesBuckets`: buckets named only with more than one |
 | `frontend/src/lib/call-results.ts` | The Call column's words, shared with the timeline |
 | `frontend/src/components/LeadStatus.tsx`, `frontend/src/components/SyncStatus.tsx` | A status's icon and words; the EZ Texting sync line |
 
@@ -435,10 +512,13 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 |---|---|
 | Every SMS status, each kind of agent trace on its own, Closed and a lead closed under a retired value, reopening by a later callback or a text, the tab counts; the Call column - each result, two tracks at once, a "yes" taken reading Working, Calling now and No result by the call's age, a lead never called and an agent's own call reading nothing, the filter alone, with a tab and with the counts, and Not called; a call back Seri booked - Callback booked, not Working, and its filter; the newest conversation's call - a second conversation not called yet reading Not called and under its filter, not the first's voicemail; one called in its newest, its result (B16); one called in both, the second call's result and under its filter, under neither Not called nor the first's (B17); closed, then back for a new conversation - Awaiting reply, off the Closed tab, Working once worked in it, Closed once closed in it; the old code's outcome with no conversation, closed until a conversation begins after it; a lead with no conversation closed, and worked (B19); each row of the Step table; "Synced" - the last-read row, and the checkpoint's time without it | `scripts/admin-leads-live-check.ts` |
 | "Received" and "Source": someone back for a new arrival listed as new, with its new source; a mid-flow re-delivery not; no arrival, when its row was made; blocked when it arrived, that arrival's; the list newest first; the source filter and the dropdown by the newest arrival, nothing left over from an older one or a re-delivery; the window, and the tab counts under it | `scripts/admin-leads-live-check.ts`, "\"Received\" and \"Source\" from the newest arrival (B11)" |
+| Buckets and held people: each lead's bucket with its name - a person back for a second, that one; in one alone, it; none for no conversation; the filter, the tab counts under it, with a status, both buckets at once, the list in the order made; held, each taken in by the poller's own `takeIn` - partway, Needs review under its current bucket, on the tab and counted there, under that bucket's filter, Working once picked up, Answering once let go; held while an agent held them - Working, then Needs review once that agent closed the first bucket, as the queue tags them, Closed once picked up and closed again; noted and let go, then held - Needs review over Working, Working again after a pick-up; a deactivated agent's claim - still Needs review; then on the DNC list - Opted out | `scripts/admin-leads-live-check.ts`, "buckets, and a person held for a second bucket (B29)" |
 | A missed call reopening a closed lead, and an outcome settling it | `scripts/calls-live-check.ts` |
 | A lead someone holds is never closed | `scripts/dispositions-live-check.ts` |
-| The route: superadmin only, each filter refused with its 400 | `api/__tests__/admin-leads.test.ts` |
-| The view read from and written to the address: the round trip, defaults left out, anything unrecognised read as the default - the Call filter included | `lib/leads-view.test.ts` |
+| The route: superadmin only, each filter refused with its 400; the bucket - none when absent or empty, several in any case, an unknown one refused naming the buckets there are, every bucket returned, and nothing read before the other filters are checked | `api/__tests__/admin-leads.test.ts` |
+| The view read from and written to the address: the round trip, defaults left out, anything unrecognised read as the default - the Call filter and the bucket included; a bucket kept as written while the buckets are not known | `lib/leads-view.test.ts` |
+| The page with buckets: none named with one bucket; with two, the column after Lead - a hyphen for none - and the filter; choosing one asks for it and keeps it in the address; one in the address held back until the buckets are known, then asked for, the first answer never shown; one that is not a bucket never sent | `pages/admin/LeadsPage.test.tsx` |
+| The request: buckets as one comma-separated list, none sent when none asked for | `api/leads.test.ts` |
 | The robot's call in words: the Call column's, the timeline's capitalised, and the Call filter's choices | `lib/call-results.test.ts` |
 | The EZ Texting sync line, quiet and amber | `components/SyncStatus.test.tsx` |
 | Speed with 50,000 leads | `npm run speed` - `backend/scripts/speed-check.ts` |
@@ -446,7 +526,11 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 ## Not done
 
 - **The Source filter is single-select.** The brief asks for multi-select; the
-  API already takes a comma-separated list.
+  API already takes a comma-separated list. The Bucket filter likewise (B29), as on
+  the queue.
+- **A held person is listed under their first bucket.** The row and the filter
+  read the newest conversation, and held they have none in the new one; which
+  bucket they are held for is on their lead page (B30), not in the list.
 - **Source reads `API` for every production lead.** It is how the contact was
   added to EZ Texting (`SCHEMA.md`, `bucket_arrivals`), not which partner sent it,
   so on production it tells leads apart not at all - the queue's Source filter
@@ -469,9 +553,11 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 | A lead who sent STOP, then START, keeps reading Opted out - seen on the real-phone walk, left as it is | Jeel | 2026-10-06 |
 | The page redesigned to match the queue: one card, the queue's switcher and parts | Jeel | 2026-09-28 |
 | The EZ Texting sync line, "Synced with EZ Texting 1m ago", in place of the yellow "No new leads pulled since ... - check the worker" box | Jeel | 2026-09-28 |
+| A person held for a second bucket counts under Needs review, until an agent picks them up (`BUCKETS.md`, decision 1) | Jeel | 2026-11-27 |
 
 ## History
 
+- 2026-12-01 · Buckets: a Bucket column and filter with more than one bucket - the newest conversation's, as on the queue - `?bucket=` checked against the table, and a bucket in the address held back until the page knows the buckets; a person held for a second bucket reads Needs review until picked up, above Closed and Working - the ticket put it at a review's place, which would have read Closed for one the queue shows. Timed at 50,000 leads, dev and the branch in turn on one database: within 2% throughout ("How fast it is"). The response's types were said to be copied in `frontend/src/api/admin.ts`; they are in `api/leads.ts` · decision 1 · B29
 - 2026-11-30 · Closed and Working read the lead's newest conversation: a Closed counts while the conversation it was saved against is the newest, one saved without it by when it was saved; Working counts work since the newest conversation began. Timed at 50,000 leads, dev and the branch on the same database: the first page 90.3 and 91.5 ms, one status 90.3 and 91.0, a late page 93.7 and 96.0, a name search 11.2 and 11.4, one call result 16.8 and 17.1, the queue 83.2 and 83.1. The first version took the first page to 140 and the queue to 99 (`ADMIN-LEADS.md`, "How fast it is") · a person sold in one bucket read Closed in the next · B19
 - 2026-11-30 · A person called in both conversations reads the second call's result - possible once one call per lead went (B17); the newest-conversation rule shared with the dialler (`isNewestConversationSql`). Timed at 50,000 leads, dev and the branch on the same database: one call result 17.5 and 17.0 ms, Seri's call backs 9.6 and 9.6 · B17
 - 2026-11-29 · The Call column and its filter read the newest conversation's robot call, not the lead's newest whatever its conversation; a call result filtered from the calls, not each lead. Timed at 50,000 leads, dev and the branch on the same laptop: one call result 34.6 ms before, 16.7 and 16.9 after; Seri's call backs 30.8, 9.1 and 9.2; Not called 100.9, 102.8 and 103.2; the first page 90.4, 90.5 and 89.7. The first version took one call result to 60 ms · a second bucket's row would have shown the first bucket's call · B16

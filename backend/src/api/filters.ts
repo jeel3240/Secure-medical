@@ -63,6 +63,22 @@ export function parseList(raw: unknown): string[] | undefined {
 }
 
 /**
+ * `?bucket=`, bucket keys - a list as above, in any case: `antibiotics,weightloss`.
+ * Checked against the buckets there are, which are rows, not a list in the code,
+ * so `known` reads them - only when a bucket is asked for. Absent when empty.
+ * The queue (B27) and Admin > Leads (B29).
+ */
+export async function parseBuckets(raw: unknown, known: () => Promise<string[]>): Promise<string[] | undefined> {
+  const asked = parseList(raw)?.map((key) => key.toLowerCase());
+  if (!asked) return undefined;
+  const keys = await known();
+  if (asked.some((key) => !keys.includes(key))) {
+    throw new HttpError(400, 'invalid_bucket', `Bucket must be one of: ${keys.join(', ')}.`);
+  }
+  return asked;
+}
+
+/**
  * `?q=`, a search: trimmed, absent when empty. Given twice it is refused -
  * which search was meant cannot be told, and it was dropped without a word
  * (review M19).

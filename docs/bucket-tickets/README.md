@@ -102,7 +102,7 @@ below, is a suggested path through it.
 | | **E. Screens** | | | |
 | B27 | [Queue: Bucket column and filter](B27-queue-bucket-column.md) | B07 | M | Done 2026-11-30 - each lead's bucket, the filter and counts, shown with more than one bucket |
 | B28 | [Queue: Needs review · 2 buckets](B28-queue-two-buckets-tag.md) | B09, B23 | S | Done 2026-12-01 - held people in the queue, tagged until picked up; migration 038 |
-| B29 | [Admin > Leads: Bucket column and filter](B29-admin-leads-bucket.md) | B07, B28 | S | To do |
+| B29 | [Admin > Leads: Bucket column and filter](B29-admin-leads-bucket.md) | B07, B28 | S | Done 2026-12-01 - each lead's bucket and the filter with more than one bucket; held people under Needs review until picked up |
 | B30 | [Lead page: the person's buckets](B30-lead-page-bucket-badges.md) | B09, B12 | S | Done 2026-12-01 - the person's buckets as badges, the SMS note naming the bucket, with more than one bucket |
 | B31 | [Admin > Configuration: a bucket picker](B31-config-bucket-picker.md) | B08, B18, B33, B35 | M | To do |
 | B32 | [Admin > Configuration: switches per bucket](B32-config-bucket-switches.md) | B26, B34 | M | Waits on the client |
@@ -150,7 +150,7 @@ The suggested path, each group's tickets in number order:
 2. B (B07-B12), then C (B14-B19) - the database and the rules, still one bucket.
 3. E's B27, F (B33, B34, B50, B53), G (B36-B40, B42) - in any order once their dependencies are in.
 4. B35, B41 and B51 once A22 is done.
-5. D (B20-B26) once the client says yes to two groups; B28 and B29 with it.
+5. D (B20-B26) once the client says yes to two groups. B28 and B29, planned with it, were built ahead of it, on B22 and B23's held people (2026-12-01).
 6. B13 and B52 in the deploy after B11, B14, B15, B23 and B04 are live - Phase 8 ships in one deploy at the end (Jeel, 2026-11-30), so after B46.
 7. H (B43-B46), then the second bucket (B47-B49) when its content arrives.
 

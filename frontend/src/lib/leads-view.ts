@@ -17,6 +17,13 @@ export interface LeadsView {
   since: string;
   /** '' is every source. */
   source: string;
+  /**
+   * The Bucket filter (B29): a bucket's key, '' for every bucket. Checked
+   * against the buckets there are, which the page learns only from the server's
+   * answer: until then (`allowed.buckets` null) it is kept as the address has
+   * it, and the page holds it back rather than send it unchecked (`LeadsPage`).
+   */
+  bucket: string;
   /** The Call filter (T23): '' is every lead. */
   call: string;
   /** The search as sent to the server - trimmed. */
@@ -24,11 +31,17 @@ export interface LeadsView {
   page: number;
 }
 
-export const DEFAULT_LEADS_VIEW: LeadsView = { status: 'all', since: 'all', source: '', call: '', q: '', page: 1 };
+export const DEFAULT_LEADS_VIEW: LeadsView = { status: 'all', since: 'all', source: '', bucket: '', call: '', q: '', page: 1 };
 
 export function readLeadsView(
   params: URLSearchParams,
-  allowed: { statuses: readonly string[]; sinces: readonly string[]; calls: readonly string[] }
+  allowed: {
+    statuses: readonly string[];
+    sinces: readonly string[];
+    calls: readonly string[];
+    /** Every bucket's key, or null while the page does not know them yet. */
+    buckets: readonly string[] | null;
+  }
 ): LeadsView {
   const pick = (name: string, options: readonly string[], fallback: string): string => {
     const value = params.get(name);
@@ -40,6 +53,7 @@ export function readLeadsView(
     status: pick('status', allowed.statuses, DEFAULT_LEADS_VIEW.status),
     since: pick('since', allowed.sinces, DEFAULT_LEADS_VIEW.since),
     source: params.get('source') ?? '',
+    bucket: allowed.buckets === null ? (params.get('bucket') ?? '') : pick('bucket', allowed.buckets, DEFAULT_LEADS_VIEW.bucket),
     call: pick('call', allowed.calls, DEFAULT_LEADS_VIEW.call),
     q: (params.get('q') ?? '').trim(),
     // The server refuses a page past 100,000; so does this.
@@ -52,6 +66,7 @@ export function writeLeadsView(view: LeadsView): URLSearchParams {
   if (view.status !== DEFAULT_LEADS_VIEW.status) params.set('status', view.status);
   if (view.since !== DEFAULT_LEADS_VIEW.since) params.set('since', view.since);
   if (view.source) params.set('source', view.source);
+  if (view.bucket) params.set('bucket', view.bucket);
   if (view.call) params.set('call', view.call);
   if (view.q) params.set('q', view.q);
   if (view.page > 1) params.set('page', String(view.page));

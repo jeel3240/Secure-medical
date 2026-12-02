@@ -13,7 +13,7 @@ import { Router } from 'express';
 import { requireAuth, requirePasswordChanged } from './auth/middleware';
 import type { AppDeps } from './deps';
 import { asyncHandler, HttpError } from './http';
-import { parseLeadId, parseList, parseSearch, parseSince } from './filters';
+import { parseBuckets, parseLeadId, parseList, parseSearch, parseSince } from './filters';
 import { leadWorkspaceRoutes } from './lead-workspace';
 
 const TIERS = ['HOT', 'WARM', 'LOW'];
@@ -54,20 +54,13 @@ export function queueRouter(deps: AppDeps): Router {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const db = require('../db/queue') as typeof import('../db/queue');
 
-      // A bucket filter names buckets that exist - checked against the table,
-      // since buckets are rows, not a list in the code (B27).
-      const bucket = parseList(req.query.bucket)?.map((k) => k.toLowerCase());
-      if (bucket?.length) {
-        const known = await db.bucketKeys();
-        if (bucket.some((k) => !known.includes(k))) {
-          throw new HttpError(400, 'invalid_bucket', `Bucket must be one of: ${known.join(', ')}.`);
-        }
-      }
+      // A bucket filter names buckets that exist - checked against the table (B27).
+      const bucket = await parseBuckets(req.query.bucket, db.bucketKeys);
 
       const result = await db.listQueue({
         tier: parseTiers(req.query.tier),
         source: parseList(req.query.source),
-        bucket: bucket?.length ? bucket : undefined,
+        bucket,
         since: parseSince(req.query.since),
         q: parseSearch(req.query.q),
         limit: parseLimit(req.query.limit),

@@ -12,11 +12,15 @@
  */
 import { check, failureCount, verdict } from './check';
 import { startRobotCall } from './robot-call';
-import { seedArrival, seedLead } from './seed';
+import { seedArrival, seedBucket, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { startFlow } from './live-flow';
-import { lastPollAt, listAdminLeads, listLeadSources } from '../src/db/leads';
+import { lastPollAt, listAdminLeads, listLeadBuckets, listLeadSources } from '../src/db/leads';
 import { bookAiCallback } from '../src/db/callbacks';
+import { claimLead, releaseLead } from '../src/db/claims';
+import { setDisposition } from '../src/db/dispositions';
+import { listQueue } from '../src/db/queue';
+import { takeIn } from '../src/db/take-in';
 
 
 let nextPhone = 600;
@@ -426,6 +430,105 @@ async function main(): Promise<void> {
     const workedNoConversation = (await seedLead(pool, { phone: '+15550000798', firstName: 'NotedNoConversation', conversation: null })).leadId;
     await pool.query(`INSERT INTO notes (lead_id, agent_id, body) VALUES ($1, $2, 'x')`, [workedNoConversation, maya]);
     check('and one worked: Working - any work counts', await statusOf(workedNoConversation), 'working');
+  }
+
+  // Buckets on Admin > Leads (B29): each lead's bucket - its newest
+  // conversation's - the filter and the list; and a person held for a second
+  // bucket under Needs review until someone picks them up (decision 1), each
+  // taken in by the poller's own `takeIn`.
+  console.log('\nbuckets, and a person held for a second bucket (B29)');
+  {
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+    const done = { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 90, tier: 'HOT' } as const;
+    const WEIGHT_LOSS = { key: 'weightloss', name: 'Weight loss' };
+    const ANTIBIOTICS = { key: 'antibiotics', name: 'Antibiotics' };
+    const { leadId: wendy } = await seedLead(pool, { phone: '+15550000801', firstName: 'Wendy', source: 'API', bucket: 'weightloss', conversation: done });
+    // Antibiotics first, back for weight loss: the newest conversation's bucket.
+    const switched = (await seedLead(pool, { phone: '+15550000802', firstName: 'Switched', source: 'API', received: { ago: '9 days' }, conversation: done })).leadId;
+    await seedArrival(pool, switched, { result: 'started', at: 'now', source: 'API', bucket: 'weightloss', conversation: done });
+    const bare = (await seedLead(pool, { phone: '+15550000803', firstName: 'NoBucket', conversation: null })).leadId;
+    const ready = (await seedLead(pool, { phone: '+15550000804', firstName: 'StillAntibiotics', source: 'API', conversation: done })).leadId;
+
+    const page = async (query: Parameters<typeof listAdminLeads>[0] = {}) => listAdminLeads({ pageSize: 200, ...query });
+    const all = await page();
+    const bucketOf = (id: number) => all.leads.find((l) => l.id === id)?.bucket;
+    check('each lead\'s bucket, its name too: weight loss', bucketOf(wendy), WEIGHT_LOSS);
+    check('back for weight loss after antibiotics: weight loss - the newest conversation\'s', bucketOf(switched), WEIGHT_LOSS);
+    check('in antibiotics alone: antibiotics', bucketOf(ready), ANTIBIOTICS);
+    check('a lead with no conversation: none', bucketOf(bare), null);
+
+    const inWeightloss = await page({ bucket: ['weightloss'] });
+    check('the filter: weight loss\'s leads alone', inWeightloss.leads.map((l) => l.id).sort((a, b) => a - b), [wendy, switched]);
+    check('the tab counts count the same leads - both Ready', inWeightloss.counts, { all: 2, ready: 2 });
+    check('with a status: weight loss\'s Ready', (await page({ bucket: ['weightloss'], status: 'ready' })).total, 2);
+    const inAntibiotics = (await page({ bucket: ['antibiotics'] })).leads.map((l) => l.id);
+    check('antibiotics\': neither of them, and the lead still there', [inAntibiotics.includes(wendy), inAntibiotics.includes(switched), inAntibiotics.includes(ready)], [false, false, true]);
+    const conversationless: number = (await pool.query(`SELECT count(*)::int AS n FROM leads l WHERE NOT EXISTS (SELECT 1 FROM conversations c WHERE c.lead_id = l.id)`)).rows[0].n;
+    check('both at once: every lead with a conversation - one with none is in no bucket',
+      (await page({ bucket: ['antibiotics', 'weightloss'] })).total, all.total - conversationless);
+    check('the list for the filter: every bucket, in the order made', await listLeadBuckets(), [ANTIBIOTICS, WEIGHT_LOSS]);
+
+    const contact = (phone: string) => ({
+      phone, firstName: null, lastName: null, email: null, source: 'API', createdAt: new Date().toISOString(), optOut: false, group: null,
+    });
+    const phoneOf = async (id: number): Promise<string> => (await pool.query(`SELECT phone FROM leads WHERE id = $1`, [id])).rows[0].phone;
+    const sendToWeightloss = async (id: number) => {
+      const taken = await takeIn(contact(await phoneOf(id)), weightloss.bucketId);
+      return taken.taken ? taken.result : 'not taken';
+    };
+    const rowOf = async (id: number) => (await page()).leads.find((l) => l.id === id);
+    const statusOf = async (id: number) => (await rowOf(id))?.status;
+    const queueTag = async (id: number) => (await listQueue({ limit: 500 })).leads.find((l) => l.id === id)?.tag ?? 'not in the queue';
+
+    // Partway through antibiotics' questions, then sent to weight loss.
+    const twin = await lead('TwoBuckets', { status: 'open', q1: '1', score: 20 });
+    check('partway through the questions: Answering', await statusOf(twin), 'answering');
+    check('sent to a second bucket meanwhile: held', await sendToWeightloss(twin), 'held');
+    check('held: Needs review, under its current bucket', [await statusOf(twin), (await rowOf(twin))?.bucket], ['needs_review', ANTIBIOTICS]);
+    const reviewTab = await page({ status: 'needs_review' });
+    check('listed on the Needs review tab, and counted there', [reviewTab.leads.some((l) => l.id === twin), reviewTab.total === reviewTab.counts.needs_review], [true, true]);
+    check('under antibiotics\' filter, not weight loss\'s - its bucket is its newest conversation\'s',
+      [(await page({ bucket: ['antibiotics'] })).leads.some((l) => l.id === twin), (await page({ bucket: ['weightloss'] })).leads.some((l) => l.id === twin)], [true, false]);
+    await claimLead(twin, maya);
+    check('picked up: Working', await statusOf(twin), 'working');
+    await releaseLead(twin, maya, false);
+    check('let go untouched: Answering again - picked up since it arrived', await statusOf(twin), 'answering');
+
+    // An agent held them as they arrived, then closed their first bucket.
+    const busy = await lead('BusyTwo', COMPLETED);
+    await claimLead(busy, maya);
+    check('picked up, then sent to a second bucket: held', await sendToWeightloss(busy), 'held');
+    check('while the agent holds them: Working', await statusOf(busy), 'working');
+    await setDisposition(busy, maya, 'closed', 'sold');
+    check('then closed by that agent: Needs review, not Closed - the arrival came after their pick-up', await statusOf(busy), 'needs_review');
+    check('as the queue has them: tagged Needs review · 2 buckets', await queueTag(busy), { kind: 'two_buckets' });
+    await claimLead(busy, maya);
+    check('picked up again: Working', await statusOf(busy), 'working');
+    await setDisposition(busy, maya, 'closed', 'sold');
+    check('and closed: Closed - picked up since it arrived', await statusOf(busy), 'closed');
+
+    // Worked and let go, then held: the work was the first bucket's.
+    const worked = await lead('WorkedTwo', { status: 'open', q1: '1', score: 20 });
+    await pool.query(`INSERT INTO notes (lead_id, agent_id, body) VALUES ($1, $2, 'asked about antibiotics')`, [worked, maya]);
+    check('noted: Working', await statusOf(worked), 'working');
+    check('sent to a second bucket: held', await sendToWeightloss(worked), 'held');
+    check('held: Needs review, over Working', await statusOf(worked), 'needs_review');
+    await claimLead(worked, maya);
+    await releaseLead(worked, maya, false);
+    check('picked up and let go: Working again - the note, and nobody waiting on the second bucket', await statusOf(worked), 'working');
+
+    // Held, then a deactivated agent's claim: nobody holds them.
+    const stale = await lead('StaleTwo', { status: 'open', q1: '1', score: 20 });
+    await sendToWeightloss(stale);
+    await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [stale, gone]);
+    check('held and claimed by a deactivated agent: still Needs review - nobody has them', await statusOf(stale), 'needs_review');
+
+    // Held, then STOP: an opt-out is absolute.
+    const stopped = await lead('StoppedTwo', { status: 'open', q1: '1', score: 20 });
+    await sendToWeightloss(stopped);
+    check('held: Needs review', await statusOf(stopped), 'needs_review');
+    await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ($1, 'sms_stop')`, [await phoneOf(stopped)]);
+    check('then on the DNC list: Opted out, held or not', await statusOf(stopped), 'opted_out');
   }
 
   console.log(verdict());

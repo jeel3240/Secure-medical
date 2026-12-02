@@ -299,6 +299,7 @@ its doc's Tests table; these are the shared parts':
 | Queue: tier counters as pills, several at once; filters and table apart | One segmented switcher - All, Hot, Warm, Low with counts - one at a time; filters and table in one card | `QUEUE.md` |
 | Source as a multi-select | A single choice, on the queue and Admin > Leads; the APIs take several | `QUEUE.md`, `ADMIN-LEADS.md` |
 | No buckets on the queue | A Bucket column and select, shown only with more than one bucket (B27) - the mockup has one campaign | `QUEUE.md`, "The screen" |
+| No buckets on Admin > Leads | The same Bucket column and select, with more than one bucket; the bucket kept in the address, and held back from the first request until the page knows the buckets (B29) | `ADMIN-LEADS.md`, "Bucket" and "The page" |
 | No buckets on the lead page | With more than one bucket, the person's buckets as badges under the header's phone line and as the timeline page's Buckets row, a held one marked; the message box's warning names the bucket (B30). One rule for every screen, `namesBuckets` (`lib/buckets.ts`) | `AGENT-WORKSPACE.md`, "The lead card" |
 | Queue sorted by score, then freshness | The promised calls first, then by tier - Hot, Warm, Low - newest first in each | `QUEUE.md` |
 | Queue columns STATE, INTEREST, TIMING, PREFERENCE, AGE | No STATE; one Answers column; WAITING, with no amber or red | `QUEUE.md` |
@@ -345,6 +346,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-01 · Admin > Leads' Bucket column and select, only with more than one bucket, the bucket in the address checked against the buckets the server lists - held back from the first request, whose answer is not shown (`ADMIN-LEADS.md`, "The page") · B29
 - 2026-12-01 · The queue's **Needs review · 2 buckets** status, with Needs review's triangle, not bold (`QUEUE.md`, "The tag"; `FRONTEND-STYLE.md`, "Status icons") · B28
 - 2026-12-01 · The lead page's bucket badges, the timeline page's Buckets row and the message box naming the bucket, only with more than one bucket; `namesBuckets`, the queue's rule made one for every screen · B30
 - 2026-11-30 · The queue's Bucket column and select, only with more than one bucket (`QUEUE.md`, "The screen") · B27
