@@ -7,6 +7,15 @@
  * back while OpenAI is down, and her calls ending each way - a call back, a
  * transfer, the link, a stop, and OpenAI failing mid-call, the script taking
  * over - and the api restarting mid-call, the call picked back up where it was.
+ * Then two buckets (B43, docs/BUCKETS.md): a lead taken in by the real poller,
+ * EZ Texting's group read at its HTTP edge; a test bucket added - its own flow,
+ * lines and knowledge pack, and no robot script - and the poller refusing to
+ * read with two; a person held for it while antibiotics' questions are open, and
+ * picked up; its own question, Seri's call with its pack and its link; its
+ * missed-call line and text; Seri failing with no script to take over, the lead
+ * first in the queue; its leads not called with her off there; and people closed
+ * in antibiotics arriving in it - Sold starts, Wrong number does not. Until the
+ * two-group read (B24) its contacts go to the poller's step for one contact.
  *
  * Phase 3 task 28. This is the script the original plan asks for (ORIGINAL-PLAN.md), and the closest
  * thing to a rehearsal of a real day before UAT.
@@ -44,9 +53,10 @@
  * passes whenever it is run.
  */
 import { check, checkCount, failureCount } from './check';
-import { seedLead } from './seed';
+import { seedBucket, seedLead } from './seed';
 import axios from 'axios';
 import RequestClient from 'twilio/lib/base/RequestClient';
+import type { EztContact } from '../src/integrations/ezt-client';
 
 /** Every text the system tried to send, in order. */
 const sent: { to: string; body: string }[] = [];
@@ -58,6 +68,19 @@ let stubId = 0;
 ) => {
   sent.push({ to: payload.toNumbers[0], body: payload.message });
   return { data: { id: `e2e-${++stubId}` } };
+};
+
+/**
+ * The poller's group, as EZ Texting lists it - newest first - and every read of
+ * it, by its parameters (B43). Reading the contacts is the one GET answered:
+ * anything else the system asks EZ Texting for fails the run.
+ */
+const eztGroup: EztContact[] = [];
+const eztRead: Record<string, unknown>[] = [];
+(axios as { get: unknown }).get = async (url: string, opts: { params?: Record<string, unknown> }) => {
+  if (!url.endsWith('/contacts')) throw new Error(`EZ Texting was asked for something this script does not answer: GET ${url}`);
+  eztRead.push(opts.params ?? {});
+  return { data: { content: eztGroup, last: true, totalElements: eztGroup.length, totalPages: 1 } };
 };
 
 /** Every request made of Twilio's REST API, in order. */
@@ -85,8 +108,10 @@ import type { AddressInfo } from 'net';
 import request from 'supertest';
 import twilio from 'twilio';
 import WebSocket from 'ws';
+import { DROPPED_CALLBACK_NOTE, NO_SCRIPT_GOODBYE } from '../src/ai/after';
 import { cachedProbe, fallbackStreak, openAiProbe, seriReadiness } from '../src/ai/health';
-import { loadPacks } from '../src/ai/knowledge';
+import { loadPacks, PACKS, type PackFiles } from '../src/ai/knowledge';
+import { pollOnce, takeInContact, type PollStats } from '../src/worker/poller';
 import { Brain } from '../src/ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { attachRelay } from '../src/ai/relay';
@@ -148,6 +173,38 @@ const TWILIO: TwilioSettings = {
 
 /** Not a real key: OpenAI here is the local stand-in below. */
 const OPENAI_KEY = 'sk-e2e-not-a-real-key';
+
+/**
+ * The test bucket's knowledge pack (B43), under a key no production bucket uses:
+ * antibiotics' files with a campaign of its own - another brand and offer, so a
+ * call shows whose pack it was given - and a version of its own. Put in the
+ * registry by this script, before anything loads it (`loadPacks` keeps what it
+ * first reads), as the change adding a bucket's Seri adds its pack there (B49):
+ * so no test pack is compiled into production.
+ */
+const TEST_PACK = 'e2e_test';
+const TEST_PACK_VERSION = 'e2e-test-1';
+const TEST_INTRO = 'This is Seri from Example Clinic, calling about our offer of up to 15% off your first visit.';
+{
+  const antibiotics = PACKS.find((p) => p.key === 'antibiotics')!.files;
+  const versioned = (file: unknown) => ({ ...(file as Record<string, unknown>), version: TEST_PACK_VERSION });
+  (PACKS as PackFiles[]).push({
+    key: TEST_PACK,
+    files: {
+      answers: versioned(antibiotics.answers),
+      products: versioned(antibiotics.products),
+      playbook: versioned(antibiotics.playbook),
+      campaign: {
+        ...versioned(antibiotics.campaign),
+        brand: 'Example Clinic',
+        offer_line: 'up to 15% off your first visit',
+        offer_brief: 'up to 15% off their first visit',
+        offer_percentage: 15,
+        opening_line: `[friendly, upbeat] ${TEST_INTRO} [curious] Would you like to hear more about it?`,
+      },
+    },
+  });
+}
 
 /**
  * OpenAI, at its HTTP edge (A20, A30): a local server `OPENAI_BASE_URL` points
@@ -402,6 +459,33 @@ const FRAN = '+15557000007';
 const GIL = '+15557000008';
 const HAL = '+15557000009';
 const IVY = '+15557000010';
+// Two buckets (B43).
+const KIT = '+15557000011';
+const SOL = '+15557000012';
+const MAX = '+15557000013';
+const LOU = '+15557000014';
+const NIA = '+15557000015';
+const PAT = '+15557000016';
+const QUINN = '+15557000017';
+
+/** The test bucket's EZ Texting group (B43): its own, as each bucket has (BUCKETS.md). */
+const TEST_GROUP = { id: 'e2e-test-group', name: 'E2E test leads' };
+
+/** A contact as EZ Texting lists it: no "+", in `group`, added `minutesAgo`. */
+function contactOf(phone: string, first: string, group: { id: string; name: string }, minutesAgo: number): EztContact {
+  return {
+    phoneNumber: phone.slice(1),
+    firstName: first,
+    lastName: 'Test',
+    source: 'CORE-G-27',
+    createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    optOut: false,
+    groups: [group],
+  };
+}
+
+/** A poll's counts, all zero - what `takeInContact` adds to. */
+const noStats = (): PollStats => ({ fetched: 0, inserted: 0, returned: 0, noted: 0, skipped: 0, suppressed: 0, openersSent: 0, failed: 0, durationMs: 0 });
 
 /**
  * A lead that came in 70 minutes ago and never answered the first question,
@@ -427,7 +511,7 @@ async function silentLead(phone: string, first: string, textedMinutesAgo: number
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
 
-  console.log('End-to-end: one lead, start to finish; then the robot calls three more, and Seri six.');
+  console.log('End-to-end: one lead, start to finish; then the robot calls three more, and Seri six; then a second bucket.');
   console.log('EZ Texting, Twilio and OpenAI are stubbed - nothing is texted, nothing rings, no AI is asked.\n');
 
   // ---------------------------------------------------------------- the agent
@@ -804,6 +888,8 @@ async function main(): Promise<void> {
     return { server, relay, port: (server.address() as AddressInfo).port };
   };
   const { server, relay: seriRelay, port: relayPort } = await startApi();
+  /** Where her relay listens now: the api's, then the restarted api's (step 20). */
+  let seriPort = relayPort;
 
   const antibioticsBucket = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id as number;
   check('switched on for antibiotics, as `npm run ai-agent -- antibiotics on` does, and recorded', (await switchAiAgent(pool, antibioticsBucket, 'on'))?.changed, true);
@@ -847,7 +933,7 @@ async function main(): Promise<void> {
     const at = (path: string) => `/api/webhooks/twilio/auto/${path}?call=${call.id}`;
     const answered = await twilioAsks(at('answer'), { CallSid: call.sid, CallStatus: 'in-progress' });
     await twilioAsks(at('amd'), { CallSid: call.sid, AnsweredBy: 'human' });
-    const relay = await Relay.open(relayPort, answered.twiml, call.sid);
+    const relay = await Relay.open(seriPort, answered.twiml, call.sid);
     /** Twilio, once the session has ended: the action URL, then - when the call is over - its end. */
     const after = (params: Record<string, string>) =>
       twilioAsks(attribute(answered.twiml, 'Connect', 'action'), { CallSid: call.sid, CallStatus: 'in-progress', SessionId: `VX${call.id}`, ...params });
@@ -1019,6 +1105,7 @@ async function main(): Promise<void> {
   check('the api stopping closes her line with 1012 - Twilio keeps the call and reconnects', await v.relay.closed, 1012);
   server.close();
   const restarted = await startApi();
+  seriPort = restarted.port;
   // Twilio reconnects to the api that started, then replays what Ivy said meanwhile.
   const v2 = await Relay.open(restarted.port, v.answered.twiml, v.call.sid, 1);
   understood.push({ acts: ['agrees', 'wants_callback'], time: { day: 'tomorrow', hour: 3, minute: null, ampm: 'pm' } });
@@ -1060,23 +1147,265 @@ async function main(): Promise<void> {
   const ivySeri = ((await getTimeline(ivy)) ?? []).find((e) => e.kind === 'call')?.detail.seri as { turns: unknown[]; ended: { action: string } };
   check('on the timeline: one conversation, as if nothing happened', [ivySeri?.turns.length, ivySeri?.ended.action], [7, 'book_callback']);
 
+  // ------------------------------------------- 21. the real poller (B43)
+  step('21. Kit arrives through the real poller - one bucket, antibiotics');
+  // The poller has never run here, and the endpoint says so rather than
+  // pretending everything is fine.
+  check('before it: the poller honestly reported as never run', (await getHealth()).checks.find((c) => c.name === 'poller')?.status, 'degraded');
+  check('the test pack is in the registry beside antibiotics\' - put there before anything loaded it', [...loadPacks().keys()], ['antibiotics', TEST_PACK]);
+  eztGroup.push(contactOf(KIT, 'Kit', { id: 'e2e-antibiotics-group', name: config.ezt.group }, 2));
+  const firstPoll = await pollOnce();
+  check('one poll: Kit read, taken in, texted - nothing failed', [firstPoll.fetched, firstPoll.inserted, firstPoll.openersSent, firstPoll.failed], [1, 1, 1, 0]);
+  check('EZ Texting read as the poller reads it: its group, newest first', [eztRead[0]?.['filters[groupName][like]'], eztRead[0]?.sort], [config.ezt.group, 'createdAt,desc']);
+  const leadOf = async (phone: string): Promise<number> => (await pool.query(`SELECT id FROM leads WHERE phone = $1`, [phone])).rows[0].id;
+  const arrivalsOf = async (leadId: number) =>
+    (await pool.query(`SELECT b.key, a.result FROM bucket_arrivals a JOIN buckets b ON b.id = a.bucket_id WHERE a.lead_id = $1 ORDER BY a.id`, [leadId])).rows;
+  const kit = await leadOf(KIT);
+  check('her arrival: antibiotics, started, with her source', (await pool.query(`SELECT source FROM bucket_arrivals WHERE lead_id = $1`, [kit])).rows, [{ source: 'CORE-G-27' }]);
+  check('in antibiotics', await arrivalsOf(kit), [{ key: 'antibiotics', result: 'started' }]);
+  check('texted antibiotics\' question 1 - the one Jordan got in step 1, with her name', sent.at(-1), { to: KIT.slice(1), body: sent[0].body.replace('Jordan', 'Kit') });
+  check('after it: the poller reported fine', (await getHealth()).checks.find((c) => c.name === 'poller')?.status, 'ok');
+
+  // ------------------------------------------- 22. a second bucket (B43)
+  step('22. A second bucket - the test bucket, no robot script: the poller refuses to read');
+  // Made as a migration adding a bucket would: its own lines - each starting
+  // "E2E test: " - its flow, its calls on, its knowledge pack, then her switch.
+  const test = await seedBucket(pool, { key: 'e2e_test', name: 'E2E test', calls: true });
+  const testQ1: number = (
+    await pool.query(
+      `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
+       VALUES ($1, 'q1', 10, 'E2E test: Hi {first_name}, want to hear about our test offer? Reply 1 for Yes or 2 for No',
+               'E2E test: Reply 1 for Yes or 2 for No', 'Interest')
+       RETURNING id`,
+      [test.flowId]
+    )
+  ).rows[0].id;
+  await pool.query(
+    `INSERT INTO flow_choices (flow_id, question_id, choice, label, words, points, reply_body, ending)
+     VALUES ($1, $2, '1', 'Yes', '{yes}', 10, 'E2E test: Thanks!', 'completed'),
+            ($1, $2, '2', 'No', '{no}', 0, 'E2E test: Okay.', 'declined')`,
+    [test.flowId, testQ1]
+  );
+  await pool.query(`UPDATE buckets SET knowledge_key = $2 WHERE id = $1`, [test.bucketId, TEST_PACK]);
+  check('Seri switched on for it, and recorded', (await switchAiAgent(pool, test.bucketId, 'on'))?.changed, true);
+  const readsBefore = eztRead.length;
+  const refusedPoll = await pollOnce().then(
+    () => 'read',
+    (err: Error) => err.name
+  );
+  // Until the two-group read (B24) knows which bucket each contact is for.
+  check('the real poller refuses before reading anything: no lead of the test bucket gets antibiotics\' questions', [refusedPoll, eztRead.length], ['MoreThanOneBucket', readsBefore]);
+
+  // Each test-bucket contact goes to the poller's own step for one contact, as
+  // the two-group read will hand it (B24).
+  const arrives = async (phone: string, first: string, minutesAgo: number): Promise<PollStats> => {
+    const stats = noStats();
+    await takeInContact(contactOf(phone, first, TEST_GROUP, minutesAgo), TEST_GROUP.name, test.bucketId, stats);
+    return stats;
+  };
+  /** Its open conversation's first question sent 61 minutes ago - due for the robot's call. */
+  const textedAnHourAgo = (leadId: number) =>
+    pool.query(`UPDATE conversations SET question_sent_at = now() - interval '61 minutes' WHERE lead_id = $1 AND status = 'open'`, [leadId]);
+  /** The worker's look as Seri's, ringing only `phones`; Maya's browser saying first it can take a call. */
+  const lookFor = async (phones: string[]) => {
+    await browser.post('/api/calls/ringable').send({ available: true });
+    const numbers: AutoCallNumbers = { only: new Set(phones), invalid: 0 };
+    return dialDueLeads({
+      ...seriDialler,
+      leadsToCall: (opts) => leadsToCall({ ...opts, only: phones }),
+      stillDue: (opts) => stillDue({ ...opts, only: phones }),
+      placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers }),
+    });
+  };
+
+  // ------------------------------------------------ 23. held (B23, B28)
+  step('23. Kit added to the test bucket while antibiotics\' questions are open: held');
+  const textsBeforeKit = sent.length;
+  const kitAgain = await arrives(KIT, 'Kit', 1);
+  check('an arrival and nothing else', [kitAgain.noted, kitAgain.inserted, kitAgain.returned, kitAgain.openersSent], [1, 0, 0, 0]);
+  check('her arrivals: antibiotics started, the test bucket held', await arrivalsOf(kit), [
+    { key: 'antibiotics', result: 'started' },
+    { key: 'e2e_test', result: 'held' },
+  ]);
+  check('nothing texted for the test bucket, and no conversation started in it', [
+    sent.length,
+    (await pool.query(`SELECT count(*)::int AS n FROM conversations WHERE lead_id = $1`, [kit])).rows[0].n,
+  ], [textsBeforeKit, 1]);
+  check('the queue: Needs review · 2 buckets', (await listQueue({})).leads.find((r) => r.id === kit)?.tag, { kind: 'two_buckets' });
+  check('Admin > Leads: Needs review', (await listAdminLeads({})).leads.find((r) => r.id === kit)?.status, 'needs_review');
+  check('Maya picks her up', (await browser.post(`/api/leads/${kit}/claim`)).status, 200);
+  check('the queue: Working, Maya\'s - the tag cleared', (await listQueue({})).leads.find((r) => r.id === kit)?.tag, {
+    kind: 'working', agentId: maya, agentName: 'Maya Chen',
+  });
+  check('Admin > Leads: Working', (await listAdminLeads({})).leads.find((r) => r.id === kit)?.status, 'working');
+  await browser.post(`/api/leads/${kit}/release`);
+  check('let go, the tag does not come back: she was picked up', (await listQueue({})).leads.find((r) => r.id === kit)?.tag?.kind === 'two_buckets', false);
+
+  // ------------------------------------- 24. the test bucket's own (B53, B40)
+  step('24. Sol arrives in the test bucket: its question 1; no reply - Seri calls with the test pack');
+  check('a new person, started, texted', (({ inserted, openersSent }) => [inserted, openersSent])(await arrives(SOL, 'Sol', 70)), [1, 1]);
+  const sol = await leadOf(SOL);
+  check('the test bucket\'s question 1, with Sol\'s name', sent.at(-1), {
+    to: SOL.slice(1),
+    body: 'E2E test: Hi Sol, want to hear about our test offer? Reply 1 for Yes or 2 for No',
+  });
+  await textedAnHourAgo(sol);
+  check('an hour on, no reply: the next look calls Sol - the bucket has no script, and Seri is on for it', (await lookFor([SOL])).placed, 1);
+  const so = await answerSeri(sol);
+  check('Twilio connects Sol to Seri', [
+    so.answered.twiml.includes('<ConversationRelay'),
+    attribute(so.answered.twiml, 'ConversationRelay', 'welcomeGreeting'),
+  ], [true, '[friendly] Hi, is this Sol?']);
+  await so.relay.says('Yes.');
+  check('her introduction the test pack\'s: its brand and offer', so.relay.said().includes(TEST_INTRO), true);
+  check('the call saves the test pack\'s key and version', (await pool.query(`SELECT ai_knowledge_key AS key, ai_knowledge_version AS version FROM calls WHERE id = $1`, [so.call.id])).rows[0], {
+    key: TEST_PACK, version: TEST_PACK_VERSION,
+  });
+  understood.push({ acts: ['not_interested'] });
+  spoken.push('Okay. May I ask why not?');
+  // Not a bare "no", which is read without OpenAI: her brain asks it.
+  await so.relay.says("I'm not really interested right now.");
+  check('a no: her brain asked with the test pack\'s brand - then she asks why', [
+    JSON.stringify(asked('understand').at(-1)?.messages).includes('Example Clinic'),
+    so.relay.said().includes('May I ask why not?'),
+  ], [true, true]);
+  understood.push({ acts: ['wants_link'] });
+  spoken.push("Sure, I'll text you the link now. Have a great day!");
+  await so.relay.says('Just text me the link.');
+  const solHandoff = await so.relay.ended();
+  check('then the link: her action', JSON.parse(solHandoff).action, 'send_link');
+  so.relay.close();
+  await so.after({ SessionStatus: 'ended', HandoffData: solHandoff });
+  const linkToSol = (t: { to: string; body: string }) => t.to === SOL.slice(1) && t.body.startsWith('E2E test: ') && t.body.includes('anti-ez');
+  await eventually(async () => sent.filter(linkToSol), (found) => found.length > 0);
+  check('the test bucket\'s link text is texted, once', sent.filter(linkToSol).length, 1);
+  await so.over(40);
+  check('saved: link_sent', await seriRecord(sol), { script_result: 'link_sent', ai_ended_with: 'send_link' });
+
+  check('Seri switched off for antibiotics', (await switchAiAgent(pool, antibioticsBucket, 'off'))?.changed, true);
+  const max = await silentLead(MAX, 'Max', 61);
+  check('the next look calls Max, in antibiotics', (await lookFor([MAX])).placed, 1);
+  const maxCall = await robotCall(max);
+  const maxAnswered = await twilioAsks(`/api/webhooks/twilio/auto/answer?call=${maxCall.id}`, { CallSid: maxCall.sid, CallStatus: 'in-progress' });
+  check('his call the script\'s - its offer, not Seri: her switch is off there', [
+    maxAnswered.twiml.includes('Are you interested in ordering?'),
+    maxAnswered.twiml.includes('<ConversationRelay'),
+  ], [true, false]);
+  await twilioAsks(`/api/webhooks/twilio/auto/status?call=${maxCall.id}`, { CallSid: maxCall.sid, CallStatus: 'completed', CallDuration: '10' });
+
+  // --------------------------------------------------- 25. missed (B33)
+  step('25. Sol calls back, and nobody answers: the test bucket\'s missed-call line and text');
+  await browser.post('/api/calls/ringable').send({ available: true });
+  const solRings = `CA${'d'.repeat(32)}`;
+  const incoming = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: solRings, From: SOL, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('Sol\'s call rings everyone free - Maya', incoming.twiml.includes(`<Identity>agent-${maya}</Identity>`), true);
+  const textsBeforeMissed = sent.length;
+  const missed = await twilioAsks(attribute(incoming.twiml, 'Dial', 'action'), { CallSid: solRings, DialCallStatus: 'no-answer' });
+  check('nobody takes it: Sol hears the test bucket\'s missed-call line', [missed.status, missed.twiml.includes('E2E test: ')], [200, true]);
+  const missedText = await eventually(async () => sent.slice(textsBeforeMissed), (after) => after.length > 0);
+  check('and is texted the test bucket\'s missed-call text, once', missedText.map((t) => [t.to, t.body.startsWith('E2E test: ')]), [[SOL.slice(1), true]]);
+
+  // ----------------------------------------------- 26. Seri fails (B51, B34)
+  step('26. OpenAI fails on Lou\'s call in the test bucket: a goodbye, and Lou first in the queue');
+  await arrives(LOU, 'Lou', 70);
+  const lou = await leadOf(LOU);
+  await textedAnHourAgo(lou);
+  check('the next look calls Lou', (await lookFor([LOU])).placed, 1);
+  const lo = await answerSeri(lou);
+  await lo.relay.says('Yes.');
+  understood.push('fail');
+  await lo.relay.says('What is this about?');
+  const louHandoff = await lo.relay.ended();
+  check('her part ends with the fallback, and why', JSON.parse(louHandoff), { action: 'fallback', why: 'model_failed' });
+  lo.relay.close();
+  const louAfter = await lo.after({ SessionStatus: 'ended', HandoffData: louHandoff });
+  check('no script to take over: the goodbye, and the call ends', [
+    louAfter.twiml.includes(NO_SCRIPT_GOODBYE),
+    louAfter.twiml.includes('<Hangup/>'),
+    louAfter.twiml.includes('Are you interested in ordering?'),
+  ], [true, true, false]);
+  await lo.over(30);
+  check('saved: callback_booked, her part a fallback', await seriRecord(lou), { script_result: 'callback_booked', ai_ended_with: 'fallback' });
+  // Due now by the api's clock, which may run a moment ahead of the database's -
+  // about 15 ms with Postgres in Docker on a laptop: due that moment later.
+  const louBooking = await eventually(
+    async () => (await pool.query(`SELECT agent_id, note, scheduled_at <= now() AS due FROM callbacks WHERE lead_id = $1`, [lou])).rows,
+    (rows) => rows[0]?.due === true
+  );
+  check('a call back, due now, nobody\'s, with its note', louBooking, [
+    { agent_id: null, note: DROPPED_CALLBACK_NOTE, due: true },
+  ]);
+  const queueNow = (await listQueue({})).leads;
+  const louAt = queueNow.findIndex((r) => r.id === lou);
+  check('first in the queue - behind only call backs due before it - a call back nobody has, due', [
+    louAt >= 0,
+    queueNow.slice(0, louAt).every((r) => r.tag?.kind === 'callback' && r.tag.due === true),
+    queueNow[louAt]?.tag?.kind,
+    queueNow[louAt]?.tag?.due,
+    queueNow[louAt]?.tag?.agentName,
+  ], [true, true, 'callback', true, undefined]);
+
+  check('Seri off for the test bucket, on for antibiotics', [
+    (await switchAiAgent(pool, test.bucketId, 'off'))?.changed,
+    (await switchAiAgent(pool, antibioticsBucket, 'on'))?.changed,
+  ], [true, true]);
+  await arrives(NIA, 'Nia', 70);
+  const nia = await leadOf(NIA);
+  await textedAnHourAgo(nia);
+  const niaLook = await lookFor([NIA]);
+  // Not even picked: the look's own rule, before the lock that would refuse her too (`startAutomatedCall`).
+  check('Nia, waiting in the test bucket, is not due - not picked, not called: it has no script, and Seri is off for it - on for antibiotics', [
+    niaLook.due,
+    niaLook.placed,
+    (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE lead_id = $1`, [nia])).rows[0].n,
+  ], [0, 0, 0]);
+
   restarted.server.close();
   openAi.close();
 
-  // ---------------------------------------------------------- 21. health
-  step('21. The system reports on itself');
+  // ------------------------------------------ 27. closed, then back (B22)
+  step('27. Closed in antibiotics, then added to the test bucket: Sold starts its questions, Wrong number nothing');
+  const closedAs = async (phone: string, first: string, reason: 'sold' | 'wrong_number'): Promise<number> => {
+    const { leadId: id } = await seedLead(pool, {
+      phone,
+      firstName: first,
+      lastName: 'Test',
+      source: 'CORE-G-27',
+      received: { ago: '3 days' },
+      conversation: { status: 'completed', score: 90, tier: 'HOT', completedAt: { ago: '3 days' } },
+    });
+    const done = await setDisposition(id, agent, 'closed', reason);
+    check(`${first}: Closed, ${reason}`, done.ok && done.disposition.reason, reason);
+    return id;
+  };
+  const pat = await closedAs(PAT, 'Pat', 'sold');
+  const quinn = await closedAs(QUINN, 'Quinn', 'wrong_number');
+  const patIn = await arrives(PAT, 'Pat', 1);
+  check('Pat, sold: started again, the test bucket\'s question 1 texted', [patIn.returned, patIn.openersSent, sent.at(-1)?.to, sent.at(-1)?.body.startsWith('E2E test: Hi Pat,')], [
+    1, 1, PAT.slice(1), true,
+  ]);
+  const textsBeforeQuinn = sent.length;
+  const quinnIn = await arrives(QUINN, 'Quinn', 1);
+  check('Quinn, a wrong number: the arrival recorded, nothing started or texted', [quinnIn.noted, quinnIn.openersSent, sent.length], [1, 0, textsBeforeQuinn]);
+  check('their arrivals', [await arrivalsOf(pat), await arrivalsOf(quinn)], [
+    [{ key: 'antibiotics', result: 'started' }, { key: 'e2e_test', result: 'started' }],
+    [{ key: 'antibiotics', result: 'started' }, { key: 'e2e_test', result: 'wrong_number' }],
+  ]);
+  check('Quinn has one conversation, antibiotics\'', (await pool.query(`SELECT count(*)::int AS n FROM conversations WHERE lead_id = $1`, [quinn])).rows[0].n, 1);
+
+  // ---------------------------------------------------------- 28. health
+  step('28. The system reports on itself');
   const health = await getHealth();
   check('the database check passes', health.checks.find((c) => c.name === 'database')?.status, 'ok');
   // `info`, not `ok`: a webhook check is a number for a human, never an alarm,
   // so it has its own status rather than passing or failing.
   check('the webhook check reports the replies', health.checks.find((c) => c.name === 'webhook')?.status, 'info');
-  // The poller has never run here, and the endpoint says so rather than
-  // pretending everything is fine.
-  check('the poller is honestly reported', health.checks.find((c) => c.name === 'poller')?.status, 'degraded');
+  // The refused poll is not a read: the last is step 21's, a moment ago.
+  check('the poller reported fine - its last read step 21\'s', health.checks.find((c) => c.name === 'poller')?.status, 'ok');
 
   console.log(
     failureCount() === 0
-      ? `\nAll ${checkCount()} checks passed.\n\nNot proved: that a real text arrives, a real phone rings, or the real model answers as scripted. EZ Texting, Twilio and OpenAI were stubbed.`
+      ? `\nAll ${checkCount()} checks passed.\n\nNot proved: that a real text arrives, a real phone rings, or the real model answers as scripted - EZ Texting, Twilio and OpenAI were stubbed. Nor the two-group read (B24): the test bucket's contacts went to the poller's step for one contact, not read from its group, and nobody was moved to a "- taken" group.`
       : `\n${failureCount()} of ${checkCount()} checks FAILED.`
   );
 

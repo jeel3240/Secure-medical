@@ -123,7 +123,7 @@ below, is a suggested path through it.
 | B41 | [Seri's health per bucket](B41-seri-health-per-bucket.md) | B15, B35 | S | Done 2026-12-02 - a bucket's fallbacks hold back that bucket, OpenAI down only Seri's buckets; the rest keep calling |
 | B42 | [The evals per pack](B42-evals-per-pack.md) | B37 | S | Done 2026-12-01 - a pack's own cases and the shared ones, run by naming the pack |
 | | **H. Proving it and shipping** | | | |
-| B43 | [A test bucket and the e2e across two buckets](B43-e2e-two-buckets.md) | B18, B28, B33, B34, B50, B51, B53 (the gate), B40 | M | To do |
+| B43 | [A test bucket and the e2e across two buckets](B43-e2e-two-buckets.md) | B18, B28, B33, B34, B50, B51, B53 (the gate), B40 | M | Done 2026-12-02 - the e2e at 193 checks across a test bucket; the real poller for antibiotics, the test bucket's contacts through its step for one contact until B24 |
 | B44 | [How to add a bucket](B44-how-to-add-a-bucket.md) | B43 | S | To do |
 | B45 | [Every path on the test account](B45-real-test-two-buckets.md) | B43 | M | To do |
 | B46 | [Deploy, the switch-over watched](B46-deploy.md) | B45 | S | To do |

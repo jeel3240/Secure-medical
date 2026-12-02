@@ -108,7 +108,10 @@ same way - `callback_booked` and the booking in one transaction - **due now**, i
 note "Seri's call dropped - call them back.", in the calling hours' zone. It is due
 the moment it is booked, so the lead goes straight to the top of the queue, and the
 first agent to pick them up takes it. In a bucket with a script, the script takes the
-call as before, and nothing is booked.
+call as before, and nothing is booked. "Now" is the api's clock, and the queue reads
+the database's: with the database's a moment behind, it is due that moment later -
+about 15 ms with Postgres in Docker on a laptop (found by the end-to-end script,
+B43), nothing a person would see.
 
 - **On the lead's page**, while it is open: a badge, "Callback booked · Thu, Nov 13
   3:00 PM · Wants to order antibiotics" - in the viewer's own time, then whose it
@@ -274,6 +277,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-12-02 · "Due now" is the api's clock: with the database's behind, due a moment later - found by the end-to-end script · B43
 - 2026-12-02 · A call back booked due now when Seri's call drops in a bucket with no script, so a person calls the lead instead · B51
 - 2026-11-30 · `WORKED_SQL` renamed: the traces are `workedSinceSql`'s · B19
 - 2026-11-27 · Written, from `AGENT-WORKSPACE.md`'s "Callbacks" and `QUEUE.md`'s Seri's call backs and deactivated agents' call backs; the pick-up rule owned here; merged in: My Callbacks on screen from `FRONTEND.md`, and that a missed call's callback is first under Today from the old `TWILIO.md` · docs standard · D21, D26, D38

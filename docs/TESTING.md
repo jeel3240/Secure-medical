@@ -210,6 +210,31 @@ through her real relay - a call back booked, a transfer taken, the link, a stop
 blocked without OpenAI being asked, and OpenAI failing mid-call with the script
 taking over - and the api restarting mid-call, the call picked back up.
 
+Then two buckets (B43, `BUCKETS.md`). A lead arrives through the **real poller**,
+`pollOnce`, reading the group as EZ Texting lists it, and is texted antibiotics'
+first question; the health check says the poller never ran before it, and is fine
+after. A test bucket is added as a migration adding one would - its own flow and
+lines, each starting "E2E test: ", its calls on, a knowledge pack of its own and
+no robot script - and the poller then refuses to read at all. That person, added to
+the test bucket while antibiotics' questions are open, is held: tagged **Needs
+review · 2 buckets** in the queue and Needs review on Admin > Leads, until an agent
+picks them up. A new person in the test bucket gets its first question; with no
+reply, Seri calls them with its pack - its brand and offer in her introduction and
+her brain's prompt, its key and version saved on the call - and the link she texts
+is its link text, while an antibiotics call with her switched off there is the
+script's. They ring back and nobody answers: its missed-call line and text. OpenAI
+fails on another call there: the goodbye, the call ends, and a call back due now
+puts that lead first in the queue, behind only call backs due before it; with her
+switched off for the test bucket, its lead waiting is not even picked. Last,
+people closed in antibiotics arrive in it: Sold starts its questions, Wrong number
+records the arrival and nothing more. Until the two-group read (B24), the test
+bucket's contacts go to the poller's step for one contact, `takeInContact`, not
+through a read of its group.
+
+The test bucket's pack is put in the registry by the script itself, under a key no
+production bucket uses, before anything loads it - so no test pack is compiled into
+production.
+
 ```bash
 docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE e2e'
 docker compose cp backend/scripts/end-to-end.ts api:/app/scripts/
@@ -224,7 +249,8 @@ hour of every day, so it passes whenever it is run. Its header gives the same ru
 from the laptop's shell.
 
 **What it proves, and what not.** EZ Texting and Twilio are stubbed at their HTTP
-boundaries - `axios.post`, and the Twilio library's one request method, which
+boundaries - `axios.post`, and `axios.get` for reading the group's contacts, the one
+read answered; the Twilio library's one request method, which
 answers only "place this call" and fails the run on anything else - and OpenAI is
 a local server that `OPENAI_BASE_URL` points at, answering Seri's brain with the
 acts and words each step scripts while the brain itself decides. Twilio's side of
@@ -316,10 +342,12 @@ What it checks is `DOCS.md`, "Checking a doc".
 | An upgrade check prints `Refusing to run: this database has been migrated already` | It was given a migrated database; it migrates its own | Run it through `scripts/live-checks.sh`, or give it a new, empty one |
 | `npm run e2e` fails on a missing package | The api container runs an older image | `docker compose build api`, then `docker compose up -d --no-deps api` |
 | `ts-node: not found` | A dev script run in the server's production image | Dev scripts run only locally |
+| `npm run e2e` stops printing and never exits | Something it waits on never came. Seen once in about 100 runs (B43), after step 16's "saved: transferred", and not caught again | Run it again. To see what it waits on, run it with `NODE_OPTIONS="--report-on-signal --report-signal=SIGUSR2 --report-directory=<a folder>"`, and when it stops, `kill -USR2 <its pid>`: the report lists its open handles |
 | A test set or replay throws `OPENAI_API_KEY is not set` | The key is not in the shell | `OPENAI_API_KEY=... npm run ...` |
 
 ## History
 
+- 2026-12-02 · The end-to-end script across two buckets, 144 checks to 193: the real poller, a test bucket with its own pack and no script - a person held for it, its words, Seri's call and her failing with no script, closed people arriving in it; "When it goes wrong", a run that never exits · B43
 - 2026-12-01 · The speed check: a log of real size, a second bucket with held people, a vacuumed database, and Admin > Configuration timed while there is one bucket · B28
 - 2026-12-01 · A file's coverage, and `coverage/` ignored - B22's report was committed by mistake and removed
 - 2026-12-01 · Seri's test sets name their pack, `-- antibiotics`; a pack with no cases refused · B42

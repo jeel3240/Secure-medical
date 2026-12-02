@@ -39,7 +39,11 @@ contact in the antibiotics group.
       taken in, texted and moved; a returning person held or started by B22's rules;
       an unmoved arrival moved on the next cycle without a text; two buckets in one
       read.
-- [ ] `npm run e2e` passes (B43 adds a step that drives this poller).
+- [ ] `npm run e2e` passes, driving this poller for both buckets: its steps 21-27
+      (B43) read the test bucket's group through `pollOnce` - the script's
+      `eztGroup` stub answering per group - in place of handing each contact to
+      `takeInContact`; step 22's check that the poller refuses with two buckets
+      becomes a read of both, each contact moved.
 
 ## Tests
 
@@ -49,7 +53,7 @@ The unit tests and the new live check.
 
 `docs/POLLER.md` (rewritten: a cycle, why each piece is there, what it never does),
 `docs/LOGGING.md`, `docs/EZTEXTING-API.md` (the poller's calls), `docs/LEAD-FLOW.md`,
-`docs/BUCKETS.md`.
+`docs/TESTING.md` (the end-to-end script's intake), `docs/BUCKETS.md`.
 
 ## Not in this ticket
 

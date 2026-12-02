@@ -132,8 +132,12 @@ async function openLead(leadId: number, phone: string, firstName: string | null)
  * one already arrived here, not yet moved, skipped, as the overlap re-reads it.
  * Its first question, when owed, is sent once that is committed.
  * Throws when the database does - the caller counts it and goes on.
+ *
+ * Exported for the end-to-end script (B43), which hands it a second bucket's
+ * contacts: `pollOnce` reads one group, and refuses with a second bucket, until
+ * the two-group read (B24) hands this each bucket's contacts.
  */
-async function takeInContact(contact: EztContact, groupName: string, bucketId: number, stats: PollStats): Promise<void> {
+export async function takeInContact(contact: EztContact, groupName: string, bucketId: number, stats: PollStats): Promise<void> {
   // `like` also matches "weightloss - sent", so confirm real membership.
   if (!isInGroup(contact, groupName)) {
     stats.skipped += 1;
