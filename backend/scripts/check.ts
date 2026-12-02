@@ -92,3 +92,20 @@ export async function rolledBack<T>(
 export function verdict(): string {
   return failures === 0 ? '\nall checks passed' : `\n${failures} check(s) FAILED`;
 }
+
+/**
+ * Reads `read` until `done` holds, 5 seconds at most, and returns the last
+ * value read - whether or not it held, so the check that follows says what was
+ * wrong. For work done after a response has gone - a text sent, a switch turned
+ * off - and for a time the api's clock set that the database reads: "due now"
+ * is the api's now, and the database's clock may be a moment behind
+ * (`CALLBACKS.md`, "Seri's call backs").
+ */
+export async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
+  const until = Date.now() + 5000;
+  for (;;) {
+    const value = await read();
+    if (done(value) || Date.now() > until) return value;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
