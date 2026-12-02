@@ -18,6 +18,7 @@
 import { check, failureCount, refusedBy, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { seedBucket, seedLead } from './seed';
+import { DROPPED_CALLBACK_NOTE } from '../src/ai/after';
 import { seriGreeting } from '../src/ai/answer';
 import { fallbackStreak, seriReadiness } from '../src/ai/health';
 import { endAiCall, pgRelayStore, recordedHandoff, resumeAiCall, saveTurn, startAiCall, verdictState, whoIsThere } from '../src/ai/relay-store';
@@ -27,6 +28,7 @@ import { switchCalls } from '../src/db/buckets';
 import { recordAnsweredBy } from '../src/db/calls';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { workedSinceSql } from '../src/db/lead-state';
+import { listQueue } from '../src/db/queue';
 import { getTimeline } from '../src/db/timeline';
 import { pool } from '../src/db/pool';
 
@@ -732,6 +734,42 @@ async function main(): Promise<void> {
     check('a verdict come', await verdictState(pool, greeted), 'in');
     check('the message took the call', await verdictState(pool, beeped), 'taken');
     check('no such call: not held', await verdictState(pool, 999999), 'in');
+  }
+
+  // Seri failing in a bucket with no script (B51): what /auto/ai-after keeps -
+  // her fallback recorded, then the result and a call back, in one transaction.
+  console.log('\nshe failed in a bucket with no script: a call back, due now, open to everyone (B51)');
+  {
+    const bare = (await seedBucket(pool, { key: 'haircare', name: 'Hair care' })).bucketId;
+    const lead = await makeLead(bare);
+    const callId = await makeCall(lead, 'automated');
+    await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [callId]);
+    await endAiCall(pool, callId, { action: 'fallback', why: 'model_failed' });
+    const kept = await keepCallResult({
+      callId,
+      result: 'callback_booked',
+      blockNumber: false,
+      callback: { at: new Date(), note: DROPPED_CALLBACK_NOTE, timeZone: 'America/Phoenix' },
+    });
+    check('a call back booked', kept.callbackId !== null, true);
+    const booked = (
+      await pool.query(
+        `SELECT agent_id, reason, scheduled_at <= now() AS due, note, booked_by_call_id, done_at FROM callbacks WHERE id = $1`,
+        [kept.callbackId]
+      )
+    ).rows[0];
+    check('open to everyone, Seri\'s, due now, its note saying why, not done', booked, {
+      agent_id: null, reason: 'ai_booked', due: true, note: "Seri's call dropped - call them back.", booked_by_call_id: callId, done_at: null,
+    });
+    check('the call: callback_booked, her part a fallback with why',
+      (await pool.query(`SELECT script_result, ai_ended_with FROM calls WHERE id = $1`, [callId])).rows[0], { script_result: 'callback_booked', ai_ended_with: 'fallback' });
+    check('recorded: callback.booked, the system\'s, via Seri',
+      (await pool.query(`SELECT actor_id, detail->>'via' AS via FROM activity_log WHERE action = 'callback.booked' AND (detail->>'callbackId')::int = $1`, [kept.callbackId])).rows,
+      [{ actor_id: null, via: 'seri' }]);
+    const row = (await listQueue({ limit: 500 })).leads.find((l) => l.id === lead);
+    check('in the queue as a call back due - bold, first (A16)', [row?.tag?.kind, row?.tag?.kind === 'callback' && row.tag.due], ['callback', true]);
+    const again = await keepCallResult({ callId, result: 'callback_booked', blockNumber: false, callback: { at: new Date(), note: DROPPED_CALLBACK_NOTE, timeZone: 'America/Phoenix' } });
+    check('Twilio asking again: nothing booked twice', [again.saved, again.callbackId, (await pool.query(`SELECT count(*)::int AS n FROM callbacks WHERE lead_id = $1`, [lead])).rows[0].n], [false, null, 1]);
   }
 
   console.log(verdict());

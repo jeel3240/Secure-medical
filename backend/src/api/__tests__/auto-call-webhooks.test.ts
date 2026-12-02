@@ -634,11 +634,65 @@ describe('after Seri (A14)', () => {
       expect(keepCallResult).toHaveBeenCalledWith({ callId: 42, result: 'transfer_missed', blockNumber: false });
     });
 
-    it('she failed: no script to hand to - the call ends, and it is logged (B51 takes it further)', async () => {
-      const { app } = await on();
-      const res = await fromTwilio(app, AFTER, ended({ action: 'fallback', why: 'model_slow' }));
-      expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
-      expect(error).toHaveBeenCalledWith('auto_call.no_script', { callId: 42 });
+    describe('she failed: no script to hand the call to (B51)', () => {
+      const GOODBYE = `<Say voice="Polly.Joanna">Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!</Say><Hangup/>`;
+
+      it('a goodbye in the bucket\'s voice, the call ends - and a call back, due now, open to everyone, saved with the result', async () => {
+        keepCallResult.mockResolvedValue({ saved: true, leadId: 7, takenByVerdict: false, callbackId: 9 });
+        const { app } = await on();
+        const before = Date.now();
+        const res = await fromTwilio(app, AFTER, ended({ action: 'fallback', why: 'model_slow' }));
+        expect(res.text.endsWith(`<Response>${GOODBYE}</Response>`)).toBe(true);
+        expect(keepCallResult).toHaveBeenCalledTimes(1);
+        const [kept] = keepCallResult.mock.calls[0];
+        expect(kept).toMatchObject({
+          callId: 42,
+          result: 'callback_booked',
+          blockNumber: false,
+          callback: { note: "Seri's call dropped - call them back.", timeZone: 'America/Phoenix' },
+        });
+        expect(kept.callback!.at.getTime()).toBeGreaterThanOrEqual(before);
+        expect(kept.callback!.at.getTime()).toBeLessThanOrEqual(Date.now());
+        expect(info).toHaveBeenCalledWith('auto_call.callback_booked', { callId: 42, callbackId: 9, because: 'seri_failed' });
+        expect(error).not.toHaveBeenCalledWith('auto_call.no_script', expect.anything());
+        neverSaid(res.text);
+      });
+
+      it('Twilio\'s side failed with nothing recorded: the same - and recorded as a fallback, so the robot counts it (A17)', async () => {
+        const { app } = await on();
+        const res = await fromTwilio(app, AFTER, failed);
+        expect(res.text).toContain(GOODBYE);
+        expect(endAiCall).toHaveBeenCalledWith(expect.anything(), 42, { action: 'fallback', why: 'twilio_failed' });
+        expect(keepCallResult.mock.calls[0][0]).toMatchObject({ result: 'callback_booked' });
+      });
+
+      it('Twilio asking again: said again, booked once - the database books one call back per call', async () => {
+        keepCallResult.mockResolvedValue({ saved: false, leadId: 7, takenByVerdict: false, callbackId: null });
+        const { app } = await on();
+        expect((await fromTwilio(app, AFTER, ended({ action: 'fallback', why: 'model_slow' }))).text).toContain(GOODBYE);
+        expect(info).not.toHaveBeenCalledWith('auto_call.callback_booked', expect.anything());
+      });
+
+      it('the voicemail message has the call: nothing said, nothing kept', async () => {
+        keepCallResult.mockResolvedValue({ saved: false, leadId: 7, takenByVerdict: true, callbackId: null });
+        const { app } = await on();
+        expect((await fromTwilio(app, AFTER, ended({ action: 'fallback', why: 'model_slow' }))).text).toMatch(/<Response><Hangup\/><\/Response>$/);
+      });
+
+      it('no lines for the call: booked all the same, then the call ends quietly', async () => {
+        loadCallLines.mockResolvedValue(null);
+        const { app } = await on();
+        expect((await fromTwilio(app, AFTER, ended({ action: 'fallback', why: 'model_slow' }))).text).toMatch(/<Response><Hangup\/><\/Response>$/);
+        expect(keepCallResult.mock.calls[0][0]).toMatchObject({ result: 'callback_booked' });
+        expect(error).toHaveBeenCalledWith('auto_call.no_lines', { callId: 42 });
+      });
+
+      it('the lead hung up as she failed: nothing booked, nothing said - as a lead who hangs up on the script', async () => {
+        recordedHandoff.mockResolvedValue({ action: 'fallback', why: 'model_failed' });
+        const { app } = await on();
+        expect((await fromTwilio(app, AFTER, hungUp)).text).toMatch(/<Response><Hangup\/><\/Response>$/);
+        expect(keepCallResult).toHaveBeenCalledWith({ callId: 42, result: null, blockNumber: false, callback: null });
+      });
     });
   });
 
@@ -686,10 +740,13 @@ describe('after Seri (A14)', () => {
       expectScript((await fromTwilio(app, AFTER, { ...ended({ action: 'opt_out' }), HandoffData: '{not json' })).text);
     });
 
-    it('no script active: the call ends quietly', async () => {
+    it('no script active: a goodbye and a call back, not the script (B51)', async () => {
       loadScriptForCall.mockResolvedValue(null);
       const { app } = await on();
-      expect((await fromTwilio(app, AFTER, failed)).text).toMatch(/<Response><Hangup\/><\/Response>$/);
+      const res = await fromTwilio(app, AFTER, failed);
+      expect(res.text).toContain('Someone from our team will call you back.');
+      expect(res.text).not.toContain('<Gather');
+      expect(keepCallResult.mock.calls[0][0]).toMatchObject({ result: 'callback_booked' });
     });
   });
 

@@ -29,7 +29,7 @@ belong to the agent.
 |---|---|---|---|
 | `booked` | A person, from Wrap up | The booker, or the agent a superadmin booked it for | A person marking it done, or an outcome |
 | `missed_call` | The system, when a lead rings and the agent it rang does not pick up (`finishCall`, `db/calls.ts`; `INCOMING-CALLS.md`, "A missed call") | The agent it rang | Anyone getting back to the lead - calling or texting them, or answering when they ring again - or an outcome |
-| `ai_booked` | Seri, at a time the lead picked on the automated call ("Seri's call backs") | The lead's own agent, or nobody until someone takes it | Being marked done, or an outcome |
+| `ai_booked` | Seri, at a time the lead picked on the automated call - or due at once when her call dropped in a bucket with no script (B51) ("Seri's call backs") | The lead's own agent, or nobody until someone takes it | Being marked done, or an outcome |
 
 Several callbacks on one lead are allowed - an agent who rings and misses may book
 another, and the timeline shows the sequence. An outcome - Closed or DNC - marks
@@ -101,6 +101,14 @@ since the lead was told someone would call then. It is recorded as
 `callback.booked`, the system's doing, `via: 'seri'`, with the call and the lead's
 zone; the note stays on the callback, never in the log. How she agrees the time
 with the lead is `AI-AGENT.md` section 4.
+
+**Booked for her when her call drops** (B51). In a bucket with no robot script to take
+the call when she fails, `/auto/ai-after` says a goodbye and books a call back the
+same way - `callback_booked` and the booking in one transaction - **due now**, its
+note "Seri's call dropped - call them back.", in the calling hours' zone. It is due
+the moment it is booked, so the lead goes straight to the top of the queue, and the
+first agent to pick them up takes it. In a bucket with a script, the script takes the
+call as before, and nothing is booked.
 
 - **On the lead's page**, while it is open: a badge, "Callback booked · Thu, Nov 13
   3:00 PM · Wants to order antibiotics" - in the viewer's own time, then whose it
@@ -266,6 +274,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-12-02 · A call back booked due now when Seri's call drops in a bucket with no script, so a person calls the lead instead · B51
 - 2026-11-30 · `WORKED_SQL` renamed: the traces are `workedSinceSql`'s · B19
 - 2026-11-27 · Written, from `AGENT-WORKSPACE.md`'s "Callbacks" and `QUEUE.md`'s Seri's call backs and deactivated agents' call backs; the pick-up rule owned here; merged in: My Callbacks on screen from `FRONTEND.md`, and that a missed call's callback is first under Today from the old `TWILIO.md` · docs standard · D21, D26, D38
 - 2026-11-23 · A deactivated agent's open call backs are nobody's: no name in the queue, a due one at the top, taken on a pick-up with `from`, on the taker's My Callbacks. Before, one stayed in the deactivated agent's name - on nobody's My Callbacks and not on Overview, a promised call nobody would make unless a superadmin moved it by hand · review D2

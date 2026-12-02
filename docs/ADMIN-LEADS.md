@@ -191,7 +191,7 @@ at the same time, and both are true.
 | Calling now | Its call is going: ringing, asking, putting a "yes" through, or on hold |
 | Said yes · taken | Said yes, and a person took the transfer - the lead reads Working |
 | Said yes · nobody took it | Said yes, and nobody took it - first in the agents' queue as Wants a call until someone gets back to them |
-| Callback booked | On a call Seri took, the lead picked a time for a person to call them - the callback is on the lead's page (`CALLBACKS.md`). Her booking alone does not make the lead Working |
+| Callback booked | On a call Seri took, the lead picked a time for a person to call them - or her call dropped in a bucket with no script, and one was booked for now (B51) - the callback is on the lead's page (`CALLBACKS.md`). Her booking alone does not make the lead Working |
 | Link sent | Said no, then yes to the link, which was texted |
 | Not interested | Said no twice |
 | Voicemail left | A machine answered; the message was left after its beep |
@@ -557,6 +557,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-02 · Callback booked also when Seri's call dropped in a bucket with no script and a call back was booked for now · B51
 - 2026-12-01 · Buckets: a Bucket column and filter with more than one bucket - the newest conversation's, as on the queue - `?bucket=` checked against the table, and a bucket in the address held back until the page knows the buckets; a person held for a second bucket reads Needs review until picked up, above Closed and Working - the ticket put it at a review's place, which would have read Closed for one the queue shows. Timed at 50,000 leads, dev and the branch in turn on one database: within 2% throughout ("How fast it is"). The response's types were said to be copied in `frontend/src/api/admin.ts`; they are in `api/leads.ts` · decision 1 · B29
 - 2026-11-30 · Closed and Working read the lead's newest conversation: a Closed counts while the conversation it was saved against is the newest, one saved without it by when it was saved; Working counts work since the newest conversation began. Timed at 50,000 leads, dev and the branch on the same database: the first page 90.3 and 91.5 ms, one status 90.3 and 91.0, a late page 93.7 and 96.0, a name search 11.2 and 11.4, one call result 16.8 and 17.1, the queue 83.2 and 83.1. The first version took the first page to 140 and the queue to 99 (`ADMIN-LEADS.md`, "How fast it is") · a person sold in one bucket read Closed in the next · B19
 - 2026-11-30 · A person called in both conversations reads the second call's result - possible once one call per lead went (B17); the newest-conversation rule shared with the dialler (`isNewestConversationSql`). Timed at 50,000 leads, dev and the branch on the same database: one call result 17.5 and 17.0 ms, Seri's call backs 9.6 and 9.6 · B17
