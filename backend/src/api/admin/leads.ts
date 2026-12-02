@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requirePasswordChanged, requireRole } from '../auth/middleware';
 import type { AppDeps } from '../deps';
 import { asyncHandler, HttpError } from '../http';
-import { parseList, parsePage, parseSearch, parseSince } from '../filters';
+import { parseBuckets, parseList, parsePage, parseSearch, parseSince } from '../filters';
 import type { LeadCallFilter, LeadStatus } from '../../db/leads';
 
 const STATUSES: LeadStatus[] = [
@@ -72,17 +72,24 @@ export function adminLeadsRouter(deps: AppDeps): Router {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const db = require('../../db/leads') as typeof import('../../db/leads');
 
-      const result = await db.listAdminLeads({
+      // Every filter the request alone can check, before anything is read.
+      const query = {
         status: parseStatus(req.query.status),
         source: parseList(req.query.source),
         since: parseSince(req.query.since),
         call: parseCall(req.query.call),
         q: parseSearch(req.query.q),
         page: parsePage(req.query.page),
-      });
+      };
+      // The buckets there are: the Bucket filter's choices, and what a bucket
+      // asked for is checked against (B29).
+      const buckets = await db.listLeadBuckets();
+      const bucket = await parseBuckets(req.query.bucket, async () => buckets.map((b) => b.key));
+
+      const result = await db.listAdminLeads({ ...query, bucket });
 
       const [sources, poll] = await Promise.all([db.listLeadSources(), db.lastPollAt()]);
-      res.json({ ...result, sources, poll });
+      res.json({ ...result, sources, buckets, poll });
     })
   );
 

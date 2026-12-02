@@ -475,8 +475,12 @@ export function workedSinceSql(since: string | null): string {
 )`;
 }
 
-/** Someone holds the lead now - an active user. */
-const HELD_SQL = `EXISTS (SELECT 1 FROM users wu WHERE wu.id = l.assigned_to AND wu.is_active)`;
+/**
+ * Someone holds the lead now - an active user. A trace of work, and on Admin >
+ * Leads what keeps a person held for a second bucket Working, not Needs review,
+ * while someone has them (B29).
+ */
+export const HELD_SQL = `EXISTS (SELECT 1 FROM users wu WHERE wu.id = l.assigned_to AND wu.is_active)`;
 
 /** A kind of trace an agent leaves: its table, alias, and which of its rows count. */
 interface Trace {

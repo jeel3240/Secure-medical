@@ -250,6 +250,8 @@ async function main(): Promise<void> {
   await time('a name search', () => listAdminLeads({ q: 'Lead4999' }));
   await time('one call result (T23)', () => listAdminLeads({ call: 'voicemail_left' }));
   await time('Seri\'s call backs (A15)', () => listAdminLeads({ call: 'callback_booked' }));
+  await time('one bucket (B29)', () => listAdminLeads({ bucket: ['antibiotics'] }));
+  await time('Needs review, held people with it (B29)', () => listAdminLeads({ status: 'needs_review' }));
 
   console.log('\none lead');
   await time('the lead card', () => getLeadDetail(finished));

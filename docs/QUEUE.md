@@ -232,7 +232,8 @@ A bad filter is refused rather than quietly ignored, so a typo in a link shows u
 as an error instead of the wrong queue. A list given twice - `?source=A&source=B`
 - is both (`parseList`), and a search given twice is refused (`parseSearch`),
 both in `api/filters.ts`, which Admin > Leads and the DNC list read theirs
-through too.
+through too - and the bucket (`parseBuckets`), shared with Admin > Leads since
+B29.
 
 `q` matches first and last name, or the phone with punctuation stripped, so
 `(602) 555-0147` finds `+16025550147`. What is typed is escaped before it reaches
@@ -400,7 +401,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | File | What it does |
 |---|---|
 | `backend/src/api/leads.ts` | `GET /api/leads`: parses the filters, calls `listQueue`. Also claim and release |
-| `backend/src/api/filters.ts` | `parseList`, `parseSearch`, `parseSince` - shared with Admin > Leads and the DNC list |
+| `backend/src/api/filters.ts` | `parseList`, `parseSearch`, `parseSince`, `parseBuckets` - shared with Admin > Leads and the DNC list |
 | `backend/src/db/queue.ts` | `INCLUDED`, the order (`queueOrder`), `listQueue` - the page, the counts, the sources and the buckets in one statement; `bucketKeys`, what the bucket filter takes |
 | `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `TWO_BUCKETS_SQL`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
 | `backend/src/db/arrivals.ts` | `MAKES_NEW`, the arrivals that make a person new |
@@ -465,6 +466,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-01 · The bucket filter read through `parseBuckets` (`api/filters.ts`), shared with Admin > Leads - what it takes and refuses unchanged · B29
 - 2026-12-01 · **Needs review · 2 buckets**: a person held for a second bucket is in the queue on that alone, never past the DNC bar, tagged above Needs review, until an agent picks them up - a pick-up after the arrival (`TWO_BUCKETS_SQL`). The speed check now holds one person in a hundred held for a second bucket, every pick-up and a dozen log records a lead, and is vacuumed. Timed at 50,000 leads, dev and the branch run in turn on one database, the machine busy: as it opens 87.4 and 87.2 ms before, 89.6 and 89.3 after. Without two partial indexes (038) it was 93.8 and 93.6: Postgres read every arrival to find the held ones and split the log's look-ups over parallel workers · `BUCKETS.md` decision 1 · B28
 - 2026-11-30 · A Bucket column and filter, the bucket of each lead's newest conversation, shown only with more than one bucket; `buckets` in the response, each counted without its own filter; `bucket` in the query, refused when no bucket has the key. Timed at 50,000 leads, dev and the branch on the same database, two rounds: as it opens 90.9 and 89.0 ms before, 89.4 and 90.2 after; one tier 92.1 and 91.2, 90.2 and 88.5; a name search 9.9 and 10.2, 11.8 and 10.0; one bucket, new, 89 to 98 · `BUCKETS.md`, one queue with a Bucket column · B27
 - 2026-11-30 · A Closed counts only for the conversation it closed: a person back for a new bucket is in the queue by the new one's rules. Compared with the newest conversation the queue already joins, so it reads as fast as before - 83.2 ms and 83.1 at 50,000 leads, dev and the branch on the same database · B19

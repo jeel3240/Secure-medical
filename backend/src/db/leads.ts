@@ -2,12 +2,14 @@ import type { CallResult } from '../core/call-script';
 import { questionShort } from '../core/questions';
 import {
   CLOSED_SQL,
+  HELD_SQL,
   isNewestConversationSql,
   JOINED_RECEIVED_SQL,
   JOINED_SOURCE_SQL,
   newestConversation,
   RECEIVED_JOIN,
   receivedSinceSql,
+  TWO_BUCKETS_SQL,
   WORKED_IN_NEWEST_CONVERSATION_SQL,
 } from './lead-state';
 import { leadSearchSql, pollIntervalSeconds } from './sql';
@@ -56,6 +58,12 @@ export type LeadCall = CallResult | 'calling' | 'unknown';
 /** What `?call=` may ask for: a value of the column, or `none` - not called. */
 export type LeadCallFilter = LeadCall | 'none';
 
+/** A bucket as the page names it (B29): its key, what the filter takes, and its name. */
+export interface AdminLeadBucket {
+  key: string;
+  name: string;
+}
+
 export interface AdminLeadRow {
   id: number;
   phone: string;
@@ -77,6 +85,12 @@ export interface AdminLeadRow {
   lastActivityDirection: 'inbound' | 'outbound' | null;
   /** The robot's call, or null when it has not called the lead. */
   call: LeadCall | null;
+  /**
+   * The bucket of the lead's newest conversation, by its flow (B29) - the
+   * queue's rule (B27), so the two screens put a person in the same bucket. Null
+   * for a lead with no conversation.
+   */
+  bucket: AdminLeadBucket | null;
 }
 
 export interface AdminLeadQuery {
@@ -84,6 +98,8 @@ export interface AdminLeadQuery {
   source?: string[];
   /** Absent: every lead, called or not. */
   call?: LeadCallFilter;
+  /** Bucket keys (B29): leads whose newest conversation is in one of them. Absent: every lead. */
+  bucket?: string[];
   since?: Date;
   q?: string;
   page?: number;
@@ -119,22 +135,30 @@ const BASE = `
  * The first match wins, so the order is the rule:
  *
  * 1. opted_out - a blocked number overrides everything.
- * 2. closed - an agent pressed Closed.
- * 3. working - an agent has done something with it since its newest
+ * 2. needs_review for a person held for a second bucket (B29, decision 1;
+ *    `TWO_BUCKETS_SQL`, B28) - they arrived in a new bucket while active in
+ *    another, nothing was sent for it, and nobody has picked them up since -
+ *    unless someone holds them now, when they read Working, below. Before
+ *    Closed and Working because the arrival is newer than both: the queue lets
+ *    them in, closed or worked, tagged Needs review · 2 buckets, and this page
+ *    agrees with it. The Closed or the work was their first bucket's.
+ * 3. closed - an agent pressed Closed.
+ * 4. working - an agent has done something with it since its newest
  *    conversation began (B19): a person back for a new bucket reads by that
  *    bucket's conversation, as a new lead. This outranks every SMS status: once
  *    a person is on a lead, what the conversation says matters less than that
  *    someone is handling it - a needs-review or expired lead an agent is
  *    working reads Working. A lead with no conversation: worked ever.
- * 4. the conversation: needs_review, offers (asked for offers only, so not
+ * 5. the conversation: needs_review, offers (asked for offers only, so not
  *    Ready for an agent), ready, expired, then an open one
  *    split on whether any question has been answered.
  *
- * `db/lead-state.ts` defines closed and working, shared with the queue.
+ * `db/lead-state.ts` defines held, closed and working, shared with the queue.
  */
 const STATUS_SQL = `
   CASE
     WHEN d.id IS NOT NULL OR c.status = 'suppressed' THEN 'opted_out'
+    WHEN ${TWO_BUCKETS_SQL} AND NOT ${HELD_SQL} THEN 'needs_review'
     WHEN ${CLOSED_SQL} THEN 'closed'
     WHEN ${WORKED_IN_NEWEST_CONVERSATION_SQL} THEN 'working'
     WHEN c.status = 'review' THEN 'needs_review'
@@ -221,6 +245,13 @@ function buildFilters(query: AdminLeadQuery, values: unknown[]): string {
 
   if (query.call) clauses.push(callFilterSql(values, query.call));
 
+  // The newest conversation's bucket (B29): its flow among the buckets' flows -
+  // a handful, looked up once - not each lead's bucket looked up.
+  if (query.bucket?.length) {
+    values.push(query.bucket);
+    clauses.push(`c.flow_id IN (SELECT bf.id FROM flows bf JOIN buckets bb ON bb.id = bf.bucket_id WHERE bb.key = ANY($${values.length}::text[]))`);
+  }
+
   if (query.q) clauses.push(leadSearchSql(values, query.q));
 
   return clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
@@ -243,8 +274,8 @@ interface StatusGroup {
  *   chosen tab's count or all of them.
  * - `page` takes its rows from `s` - the status, the order, the limit - and
  *   only then reads what each row shows: its name and source, its
- *   conversation, last message, question and the robot's call (T23). Fifty
- *   look-ups, not one per lead.
+ *   conversation, last message, question, the robot's call (T23) and its
+ *   bucket (B29). Fifty look-ups, not one per lead.
  *
  * `grouped` is one row, so the page hangs off it with a left join: an empty
  * page still returns the counts, on a row with no lead.
@@ -291,7 +322,10 @@ export async function listAdminLeads(query: AdminLeadQuery): Promise<AdminLeadPa
               COALESCE(m.received_at, m.created_at) AS last_activity_at,
               m.direction AS last_activity_direction,
               fq.key AS question_key, fq.heading AS question_heading,
-              ${robotCallSql('p.id')} AS robot_call
+              ${robotCallSql('p.id')} AS robot_call,
+              -- Its newest conversation's bucket, by its flow (B29): fifty look-ups.
+              (SELECT jsonb_build_object('key', pb.key, 'name', pb.name)
+               FROM flows pf JOIN buckets pb ON pb.id = pf.bucket_id WHERE pf.id = c.flow_id) AS bucket
        FROM (
          SELECT s.id, s.status, s.received_at, s.source FROM s
          ${onPage}
@@ -350,6 +384,7 @@ export async function listAdminLeads(query: AdminLeadQuery): Promise<AdminLeadPa
       lastActivityAt: r.last_activity_at?.toISOString() ?? null,
       lastActivityDirection: r.last_activity_direction,
       call: r.robot_call ?? null,
+      bucket: r.bucket ?? null,
     })),
     total,
     counts,
@@ -391,6 +426,17 @@ export async function listLeadSources(): Promise<string[]> {
      WHERE ${JOINED_SOURCE_SQL} IS NOT NULL ORDER BY 1`
   );
   return rows.map((r) => r.source);
+}
+
+/**
+ * Every bucket, in the order they were made - the Bucket filter's choices, and
+ * what the route checks a bucket asked for against (B29). Every bucket, not only
+ * those a lead is in now: the screen names buckets only with more than one, and a
+ * list of those in view would make the column come and go.
+ */
+export async function listLeadBuckets(): Promise<AdminLeadBucket[]> {
+  const { rows } = await pool.query<AdminLeadBucket>(`SELECT key, name FROM buckets ORDER BY id`);
+  return rows;
 }
 
 /**

@@ -8,17 +8,25 @@
 import { buildApp, seedUser, signIn } from './helpers';
 
 const listAdminLeads = jest.fn();
+const listLeadBuckets = jest.fn();
 
 jest.mock('../../db/leads', () => ({
   listAdminLeads: (opts: unknown) => listAdminLeads(opts),
   listLeadSources: async () => [],
+  listLeadBuckets: () => listLeadBuckets(),
   lastPollAt: async () => null,
 }));
+
+const BUCKETS = [
+  { key: 'antibiotics', name: 'Antibiotics' },
+  { key: 'weightloss', name: 'Weight loss' },
+];
 
 const PASSWORD = 'correct-horse-battery';
 
 beforeEach(() => {
   listAdminLeads.mockReset().mockResolvedValue({ rows: [], total: 0, page: 1, counts: {} });
+  listLeadBuckets.mockReset().mockResolvedValue(BUCKETS);
 });
 
 async function setup() {
@@ -67,6 +75,9 @@ it.each([
   ['call=voicemail', 'invalid_call'],
   ['call=VOICEMAIL_LEFT', 'invalid_call'],
   ['call=all', 'invalid_call'],
+  // The Bucket filter - B29. Buckets there are only, checked against the table.
+  ['bucket=skincare', 'invalid_bucket'],
+  ['bucket=antibiotics,skincare', 'invalid_bucket'],
 ])('rejects ?%s with 400 %s and never runs the query', async (qs, code) => {
   const { boss } = await setup();
   const res = await boss.get(`/api/admin/leads?${qs}`);
@@ -91,5 +102,41 @@ describe('the Call filter - T23', () => {
     const { boss } = await setup();
     expect((await boss.get(`/api/admin/leads?call=${call}&status=working`)).status).toBe(200);
     expect(listAdminLeads.mock.calls[0][0]).toMatchObject({ call, status: 'working' });
+  });
+});
+
+describe('the Bucket filter - B29', () => {
+  it('is no filter when absent or empty', async () => {
+    const { boss } = await setup();
+    for (const qs of ['', 'bucket=', 'bucket=,']) {
+      expect((await boss.get(`/api/admin/leads?${qs}`)).status).toBe(200);
+    }
+    for (const [opts] of listAdminLeads.mock.calls) {
+      expect(opts.bucket).toBeUndefined();
+    }
+  });
+
+  it('takes several buckets at once, however they are typed, with the other filters', async () => {
+    const { boss } = await setup();
+    expect((await boss.get('/api/admin/leads?bucket=Antibiotics,weightloss&status=needs_review')).status).toBe(200);
+    expect(listAdminLeads.mock.calls[0][0]).toMatchObject({ bucket: ['antibiotics', 'weightloss'], status: 'needs_review' });
+  });
+
+  it('names the buckets there are when refusing one', async () => {
+    const { boss } = await setup();
+    const res = await boss.get('/api/admin/leads?bucket=skincare');
+    expect(res.body.message).toBe('Bucket must be one of: antibiotics, weightloss.');
+  });
+
+  it('returns every bucket, for the filter - in the order the database lists them', async () => {
+    const { boss } = await setup();
+    const res = await boss.get('/api/admin/leads');
+    expect(res.body.buckets).toEqual(BUCKETS);
+  });
+
+  it('refuses a bad filter of another kind before reading anything', async () => {
+    const { boss } = await setup();
+    expect((await boss.get('/api/admin/leads?status=nonsense&bucket=antibiotics')).status).toBe(400);
+    expect(listLeadBuckets).not.toHaveBeenCalled();
   });
 });
