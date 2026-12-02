@@ -377,7 +377,7 @@ calls per bucket - Seri's for every new bucket - then Seri per bucket.
 | Every constraint of each new migration, against a real Postgres | A live check, as for every migration since 012 |
 | A migration that fills in existing rows, on a copy of today's data | The upgrade check (B03) |
 | Each row of the arrival tables above | Unit tests on `decideArrival`, one per row and per decision, and the order when several hold - built by B22 (`src/core/arrivals.test.ts`, every branch covered) |
-| Two buckets end to end: a held person, each bucket's words, calls only where on, a bucket with no script called only by Seri | `npm run e2e`, across a test bucket (B43) |
+| Two buckets end to end: a held person, each bucket's words, calls only where on, a bucket with no script called only by Seri | `npm run e2e`, across a test bucket - built by B43 (`TESTING.md`, "The end-to-end script"); the real poller for antibiotics, the test bucket's contacts through the poller's step for one contact until B24 |
 | Every path on the test account | B45 |
 | The antibiotics bucket exactly as today, before each step goes live | The gates in the tracker, "The rules every ticket keeps" |
 
@@ -509,6 +509,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-02 · The end-to-end script across two buckets, 193 checks: the real poller, then a test bucket with its own flow, lines and pack and no script - a person held for it until picked up, its own question, Seri's call with its pack and its link, its missed-call line and text, her failing with no script, its leads not picked with her off there, and people closed in antibiotics arriving in it. Built differently: the real poller reads one group and refuses with a second bucket until the two-group read (B24, waiting on the client), so the test bucket's contacts go to its step for one contact, `takeInContact`; no groups or moves (B20, B21). B24's e2e step reads them instead · B43
 - 2026-12-02 · Seri failing in a bucket with no script: one goodbye line, shared by every bucket, the call ends, and a call back due now, open to everyone, puts the lead first in the queue. Built differently: the goodbye is in `ai/after.ts` beside the script's "Sorry about that.", not `relay-messages.ts` - Twilio says it once her session has ended, in the bucket's voice; the call's result is `callback_booked`, which books the call back in the same transaction. The goodbye's words approved by Jeel the same day · B51
 - 2026-12-02 · Seri's health per bucket: a bucket's three fallbacks hold back that bucket, OpenAI down the buckets whose calls go to her; the other buckets' calls go on, and each hold is logged with its bucket. Built differently: Seri's health no longer stops the whole robot - the look leaves only the held buckets out, so the robot's stop reasons lose `openai_down` and `ai_fallbacks`, which name holds now · B41
 - 2026-12-02 · Seri's switch per bucket, `buckets.ai_agent_on` (039): a call goes to her only when its own bucket's switch is on; the command names the bucket; the Seri card switches the shown bucket's, refused for one with no pack. Built differently: `settings.ai_agent` is kept for the old code while 039 deploys, as 033 kept its row, and B13 deletes it; built before Seri's first production calls were seen - Jeel, 2026-12-02: she is live, no new leads are arriving for now · B35

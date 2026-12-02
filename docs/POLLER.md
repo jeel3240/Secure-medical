@@ -393,7 +393,7 @@ in `ENVIRONMENT.md`.
 | File | What it does |
 |---|---|
 | `backend/src/worker/index.ts` | The loop: the cycle's five tasks under `withTryLock`, then the wait |
-| `backend/src/worker/poller.ts` | `pollOnce`, `takeInContact` - one contact, `openLead`, `overlapMinutes`, `assertNewestFirst` |
+| `backend/src/worker/poller.ts` | `pollOnce`, `takeInContact` - one contact, exported for the end-to-end script's second bucket until the two-group read (B43, B24), `openLead`, `overlapMinutes`, `assertNewestFirst` |
 | `backend/src/db/take-in.ts` | `takeIn` - taking a person into a bucket, one transaction; `arrivalFacts` (B23) |
 | `backend/src/core/arrivals.ts` | `decideArrival` - what happens to a person arriving, pure (B22) |
 | `backend/src/db/poll-state.ts` | `markEztRead`, `LAST_READ_AT_SQL`, the two keys - when EZ Texting was last read |
@@ -463,6 +463,7 @@ in `ENVIRONMENT.md`.
 
 ## History
 
+- 2026-12-02 · Run by the end-to-end script: the real `pollOnce`, EZ Texting's group read at its HTTP edge, and its refusal with a second bucket; `takeInContact` exported for that bucket's contacts until B24 · B43
 - 2026-12-01 · Each contact taken in by `takeIn` (`db/take-in.ts`), one transaction - the lead locked or saved, skipped when already arrived in the bucket and not moved, what happens `decideArrival`'s, a stale conversation expired first; `insertLead` and the do-not-call check gone from the poller; `returned` and `noted` on `poll.tick`. With one bucket every phone we hold is still skipped · B23
 - 2026-11-29 · The retry and the resend look at the open conversation, not the lead's whole past: replies, texts, failed attempts and a person's work since it began, the day and the window from the person's arrival for it. Until then a person back for a second bucket, who had replied to the first, would never have had a failed first question retried; and a held arrival for another bucket would have restarted the day of a question already late. Timed at 50,000 leads with 183 waiting, the code before and after on the same laptop: the retry's read 1.9 ms before, 2.0 after; the resend's 1.8 and 2.1 · B14
 - 2026-11-28 · The retry's 24 hours and the resend's window count from "Received", the newest arrival that made the person new; the resend's own copy of the old rule, `ARRIVED_AT`, is gone · B11
