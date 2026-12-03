@@ -48,6 +48,8 @@ const CHECK_LABEL: Record<string, string> = {
   expiry: 'Expiry sweep',
   sending: 'Sending',
   calling: 'Calling',
+  // Each bucket's main and in-app groups found on the account (B21).
+  groups: 'EZ Texting groups',
 };
 
 /**

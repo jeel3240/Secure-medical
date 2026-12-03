@@ -1,6 +1,6 @@
 import { parseBucketArgs, seriNote } from './bucket-args';
 
-describe('parseBucketArgs - the bucket command (B34)', () => {
+describe('parseBucketArgs - the bucket command (B34, B21)', () => {
   it('reads calls on and off for a bucket', () => {
     expect(parseBucketArgs(['calls', 'antibiotics', 'on'])).toEqual({ which: 'calls', key: 'antibiotics', on: true });
     expect(parseBucketArgs(['calls', 'antibiotics', 'off'])).toEqual({ which: 'calls', key: 'antibiotics', on: false });
@@ -8,6 +8,11 @@ describe('parseBucketArgs - the bucket command (B34)', () => {
 
   it('takes the key in lower case, as keys are written', () => {
     expect(parseBucketArgs(['calls', 'Antibiotics', 'on'])).toEqual({ which: 'calls', key: 'antibiotics', on: true });
+  });
+
+  it('reads a main group for a bucket (B21): the name as given, its ends trimmed, the key in lower case', () => {
+    expect(parseBucketArgs(['group', 'Antibiotics', 'Antibiotics'])).toEqual({ which: 'group', key: 'antibiotics', groupName: 'Antibiotics' });
+    expect(parseBucketArgs(['group', 'weightloss', ' Weight loss '])).toEqual({ which: 'group', key: 'weightloss', groupName: 'Weight loss' });
   });
 
   it('refuses anything else, so the usage is printed rather than a guess acted on', () => {
@@ -20,6 +25,10 @@ describe('parseBucketArgs - the bucket command (B34)', () => {
       ['calls', ' ', 'on'],
       ['texts', 'antibiotics', 'on'],
       ['calls', 'antibiotics', 'on', 'now'],
+      ['group', 'antibiotics'],
+      ['group', 'antibiotics', '  '],
+      ['group', ' ', 'Antibiotics'],
+      ['group', 'antibiotics', 'Bucket', 'test'],
     ]) {
       expect(parseBucketArgs(args)).toBeNull();
     }

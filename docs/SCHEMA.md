@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `040`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `041`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -542,6 +542,14 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `busy_body` | A "yes" nobody took, and nobody coming. Antibiotics' copied from its script | not null | 036 |
 | `knowledge_key` | Its Seri knowledge pack - a key in the registry compiled in (`PACKS`, `AI-KNOWLEDGE.md`, "Packs"), checked at the api's start. Antibiotics' `antibiotics`; empty, no pack yet, and Seri never calls the bucket | `buckets_knowledge_key_shape`: small letters, digits and underscores | 037 |
 | `ai_agent_on` | Seri's switch for it (B35, `AI-AGENT.md` section 7): its calls go to her only while on - and only with a knowledge pack; off, none of its leads is called (B54). Changed by `npm run ai-agent -- <key> on\|off` or the Seri card on Admin > Configuration, each change an `ai_agent.switched` row with `bucketId`. Antibiotics' copied from `settings.ai_agent` - on only when it said exactly `on` | not null, default false | 039 |
+| `ezt_group_id`, `ezt_group_name` | Its main EZ Texting group, where the partner adds its leads (`BUCKETS.md`, "Finding people"), by the account's id and name as last seen. Antibiotics' filled from `EZT_GROUP` by the worker, by itself, once; any bucket's set by `npm run bucket -- group <key> "<name>"`, only with 16 characters at most so its in-app group's name fits - the code's rule. A rename on the account is followed by id. Each change in `activity_log` (`bucket.group_set`, `bucket.group_renamed`). Empty until set | `buckets_ezt_group_id_unique`; `buckets_ezt_group_whole`: both or neither; `buckets_ezt_group_name_length`: 1 to 25 | 041 |
+| `ezt_in_app_group_id`, `ezt_in_app_group_name` | Its in-app group, "<main group> - In app", where the app moves each person it has taken in (B24) - found on the account by that name, or created with a note, once (`ensureInAppGroup`, first by the switch-over, B25): `bucket.group_set` or `bucket.in_app_group_created`. Empty until then | `buckets_ezt_in_app_group_id_unique`; `buckets_ezt_in_app_group_whole`; `buckets_ezt_in_app_group_name_length`; `buckets_ezt_groups_differ`: never the main group | 041 |
+| `ezt_group_missing_since`, `ezt_in_app_group_missing_since` | When the worker's look last found that group's id gone from the account - null while it is there. Set and cleared by the look, each an `activity_log` row (`bucket.group_missing`, `bucket.group_found`); health is degraded while set | `buckets_ezt_group_missing_held`, `buckets_ezt_in_app_group_missing_held`: only for a group held | 041 |
+
+The group ids are unique and the names are not: EZ Texting keeps its own names
+unique, and a gone group keeps here the name it had, which a new group on the
+account may then take. No bucket's main group is another's in-app group - the
+code's rule, the rows locked (`heldElsewhere`, `core/bucket-groups.ts`).
 
 ## `bucket_arrivals`
 
@@ -566,7 +574,7 @@ Add-only (`AUDIT.md`): `bucket_arrivals_never_deleted` refuses every delete, and
 | `ezt_added_at`, `source` | The contact's `createdAt` and `source` at EZ Texting, as they were then | | 028 |
 | `result` | `started`, `blocked` - the two written today - `held`, `wrong_number`, `mid_flow` | not null, `bucket_arrivals_result_known` | 028 |
 | `conversation_id` | The conversation it started: a `started` arrival's, and a new blocked lead's suppressed one. Its lead's, in its bucket - the trigger `bucket_arrivals_conversation_matches` refuses another's. The opener retry's day counts from it (`conversationArrivedSql`, B14) | references `conversations` (`bucket_arrivals_conversation_fk`); `bucket_arrivals_started_has_conversation` | 028 |
-| `moved_at` | When the person was moved to the bucket's "- taken" group; empty until then (B24) | | 028 |
+| `moved_at` | When the person was moved to the bucket's in-app group, "<main group> - In app"; empty until then (B24) | | 028 |
 
 Indexes: `bucket_arrivals_one_unmoved`, unique on `(lead_id, bucket_id)` while
 `moved_at` is NULL - one arrival not yet moved per person and bucket (028);
@@ -661,6 +669,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-03 · Migration 041: each bucket's two EZ Texting groups by id and name, and when each was found gone - all empty until set; additive · B21
 - 2026-12-02 · Migration 040: every `call_scripts` row switched off - no call reads a script; the script tables and `call_answers` kept as the record of past robot calls; `settings.auto_call_min_confidence` unread. Untrue since: `is_active` "the script its bucket's robot calls use", `calls_on` "only with a call script active", `ai_agent_on` "off, its script takes them", `ai_ended_with`'s fallback "the script took over"; and the lead said the migrations ran `001` to `029` · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Migration 039: `buckets.ai_agent_on`, Seri's switch per bucket - antibiotics' copied from `settings.ai_agent`, on only when it said exactly `on`, every other bucket's off; it stops if there is no antibiotics bucket or the copy is not the row's. The settings row kept, unread, for the old code while it deploys; B13 deletes it · B35
 - 2026-12-01 · Migration 038: `bucket_arrivals_held_idx` and `activity_log_picked_up_idx`, partial indexes for the queue's people held for a second bucket - indexes only, nothing written · B28

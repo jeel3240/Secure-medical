@@ -1527,7 +1527,7 @@ async function main(): Promise<void> {
 
   console.log(
     failureCount() === 0
-      ? `\nAll ${checkCount()} checks passed.\n\nNot proved: that a real text arrives, a real phone rings, or the real model answers as scripted - EZ Texting, Twilio and OpenAI were stubbed. Nor the two-group read (B24): the test bucket's contacts went to the poller's step for one contact, not read from its group, and nobody was moved to a "- taken" group.`
+      ? `\nAll ${checkCount()} checks passed.\n\nNot proved: that a real text arrives, a real phone rings, or the real model answers as scripted - EZ Texting, Twilio and OpenAI were stubbed. Nor the two-group read (B24): the test bucket's contacts went to the poller's step for one contact, not read from its group, and nobody was moved to a "- In app" group.`
       : `\n${failureCount()} of ${checkCount()} checks FAILED.`
   );
 

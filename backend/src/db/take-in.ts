@@ -6,7 +6,7 @@
  *   1. the lead, by phone, locked - or saved, a new person - so two takes of one
  *      phone wait for each other and never both start a conversation;
  *   2. skipped when they already have an arrival in this bucket not yet moved:
- *      until people are moved to a bucket's "- taken" group (B24), a contact read
+ *      until people are moved to a bucket's "- In app" group (B24), a contact read
  *      again - today's poller re-reads its 5-minute overlap - must not arrive
  *      twice, as `bucket_arrivals_one_unmoved` would refuse;
  *   3. every fact `decideArrival` needs, in one query (`arrivalFacts`);

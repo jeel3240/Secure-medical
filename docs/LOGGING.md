@@ -68,6 +68,12 @@ database, never here.
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
+| `bucket.group_set` | info | The worker's look filled antibiotics' main group from `EZT_GROUP`, once: `bucketId`, `groupId`, `which: 'main'`, `via: 'environment'` (B21, `BUCKETS.md`, "Finding people") | `worker/index.ts` |
+| `bucket.group_not_filled` | error | Antibiotics' main group, still empty, could not be filled from `EZT_GROUP`: `bucketId`, `why` - `not_found` (no group of exactly that name on the account), `too_long` (over 16 characters, no room for " - In app") or `held` (another bucket's). Once, and again only when `why` changes; the look tries every cycle | `worker/index.ts` |
+| `bucket.group_renamed` | warn | One of a bucket's groups carries a new name on the account; the bucket follows it: `bucketId`, `which` (`main` or `in_app`), `groupId`. The names are in the activity log | `worker/index.ts` |
+| `bucket.group_missing` | error | One of a bucket's groups is gone from the account: `bucketId`, `which`, `groupId`. Health is degraded until it is back or another is set | `worker/index.ts` |
+| `bucket.group_found` | info | A group recorded gone is listed again: `bucketId`, `which`, `groupId` | `worker/index.ts` |
+| `bucket.groups_check_failed` | error | The look at the groups failed - EZ Texting not read, or the database: `err`. Nothing changed; the next cycle looks again, and the poll goes on meanwhile | `worker/index.ts` |
 | `poll.tick` | info | Each poll that read EZ Texting: `fetched`, `inserted` (new people, started), `returned` (people we hold, started again - B23), `noted` (an arrival and nothing more: held, a wrong number, mid-flow - B23), `skipped`, `suppressed` (blocked), `openers` (first questions sent), `failed` (contacts the database refused), `ms` - `POLLER.md`, "Reading the log" | `worker/index.ts` |
 | `poll.contact_failed` | error | One contact could not be taken in; the rest of the poll goes on, and it is read again next poll (`POLLER.md`, "Why each piece is there"): `createdAt` - when EZ Texting listed it - and `err`. Never its phone or name | `worker/poller.ts` |
 | `poll.failed` | error | A poll failed, in place of its `poll.tick` - there is more than one bucket (`MoreThanOneBucket`, before anything is read; `POLLER.md` rule 8), EZ Texting could not be read, it listed a page oldest first, or the database would not read or write the poll's own `settings` rows: `err`. Failing before the checkpoint is written, it leaves the checkpoint where it was; failing after, on the last-read row, the checkpoint has moved and only the last-read time has not | `worker/index.ts` |
@@ -256,7 +262,7 @@ the worker: it proves the api process is alive, for a Caddy or container check
 the whole difference between the two.
 
 `GET /api/admin/health` is the deep check, superadmin only, for Admin > Overview's
-System card (`db/health.ts`, `api/admin/health.ts`). Six checks - five from
+System card (`db/health.ts`, `api/admin/health.ts`). Seven checks - six from
 `db/health.ts`, and `calling`, added by the route - each with its own `status`, a
 `message` when degraded, and a `detail` object. The top-level `status` is
 `degraded` if any check is; `info` never makes it so. It answers 200 even when
@@ -269,6 +275,7 @@ see a hard failure for a slightly late poll.
 | `poller` | EZ Texting was last read over 6 minutes ago, or never has been |
 | `webhook` | Never - its status is `info`: a quiet night is not a broken webhook. It reports the last inbound reply we stored, for a person to read - not every webhook: a request we ignored, and Twilio's, do not move it |
 | `expiry` | An open conversation is more than 10 minutes past its `expires_at`. The worker sweeps every cycle, every 30 seconds by default, so that is many missed sweeps, not one slow one. It also reports how many are due but not yet swept |
+| `groups` | A bucket has no main EZ Texting group set, or one of its groups is gone from the account (`*_missing_since`, set by the worker's look - B21). Read from the bucket rows, never from EZ Texting: the api spends none of the account's requests on it. An in-app group not made yet is no fault - the switch-over makes it (B25). The message names each bucket and group; `detail.buckets`, every bucket's two groups. Right after a deploy, until the worker's first cycle fills antibiotics' group, it is degraded |
 | `sending` | `EZT_SEND_GROUP` is unset, so `sendMessage` refuses every send - or the newest send attempt of the last day was refused by EZ Texting. It reports the day's failures and the last successful send; a refused send is kept, marked failed (`db/failed-sends.ts`) |
 | `calling` | The phone number or the TwiML App does not point at this server, the number is not on the account, or Twilio could not be asked. With calling not set up it is `info` |
 
@@ -326,6 +333,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-03 · `bucket.group_set`, `bucket.group_not_filled`, `bucket.group_renamed`, `bucket.group_missing`, `bucket.group_found`, `bucket.groups_check_failed`; the `groups` health check · B21
 - 2026-12-02 · Gone with the robot's script: `auto_call.answer` (info, one per answer: `step`, `attempt`, `meaning`, `confidence`, `hungUp`, `result`, `kept`, never what was heard), `auto_call.gather_failed`, `auto_call.broken_script`, and `auto_call.no_script` ("a call that needs its bucket's script has none"); `auto_call.answered`'s `to` only `seri`. New: `auto_call.seri_unavailable`, and `auto_call.callback_booked`'s `because: 'seri_unavailable'`; `auto_call.no_caller` means Seri off, not "no script"; `ai_agent.no_key` means nobody is called, not the script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · `auto_call.callback_booked` with `because: 'seri_failed'`; `auto_call.no_script` no longer for Seri failing in a bucket with no script · B51
 - 2026-12-02 · `ai_agent.openai_down` and `fallbacks_paused` name the bucket held back, `bucketId`, and no longer mean every call stopped; `auto_call.dialling_again` with a `bucketId` when its hold ends; `auto_call.dial`'s `stopped` loses `openai_down` and `ai_fallbacks` for `held` · B41

@@ -14,7 +14,8 @@ A checklist in this ticket, each line ticked with its date and what was seen, on
 test account (groups `weightloss` and a second test group) and the dev number,
 (480) 530-8582 - **never production's** (CLAUDE.md):
 
-- a new contact texted and moved to "- taken";
+- a new contact texted and moved to "weightloss - In app", which the app made;
+- a group renamed on the account - followed; one deleted - health degraded, naming it;
 - the same phone added to the second group while the first is open - held, the tag,
   picked up;
 - after the first finishes, the second starts; closed as Sold - starts; as Wrong

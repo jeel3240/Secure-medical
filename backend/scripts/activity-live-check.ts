@@ -19,6 +19,7 @@ import { pool } from '../src/db/pool';
 import { readAiAgentOnAnywhere, switchAiAgent } from '../src/ai/settings';
 import { archiveWebhook, recordActivity } from '../src/db/activity';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
+import { checkBucketGroups, ensureInAppGroup, setMainGroup } from '../src/db/bucket-groups';
 import { createCallback, updateCallback } from '../src/db/callbacks';
 import { finishCall, startCall } from '../src/db/calls';
 import { claimLead, releaseLead } from '../src/db/claims';
@@ -378,6 +379,50 @@ async function main(): Promise<void> {
     check('from the website: the superadmin who clicked', (await switchCalls(pool, antibiotics, true, { via: 'website', userId: boss }))?.changed, true);
     check('recorded as by them', [(await records())[3].actor_id, (await records())[3].detail.via], [boss, 'website']);
     check('no such bucket: nothing switched, nothing recorded', [await switchCalls(pool, 999999, true), (await records()).length], [null, 4]);
+  }
+
+  // Each action's detail in depth is bucket-groups-live-check's; here, that each
+  // is recorded by the system, and goes with its change or not at all.
+  console.log('\na bucket\'s EZ Texting groups (B21)');
+  {
+    const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
+    let account = [{ id: '8', name: 'weightloss' }];
+    const list = async () => account.map((g) => ({ ...g }));
+    const create = async (name: string) => {
+      account.push({ id: '20', name });
+      return '20';
+    };
+    const actions = async () =>
+      (await pool.query(`SELECT action, actor_id FROM activity_log WHERE action LIKE 'bucket.group%' OR action = 'bucket.in_app_group_created' ORDER BY id`))
+        .rows.map((r) => [r.action, r.actor_id]);
+
+    await checkBucketGroups(pool, { envGroup: 'weightloss', list });
+    await ensureInAppGroup(pool, antibiotics, { list, create });
+    account = [{ id: '8', name: 'Antibiotics' }];
+    await checkBucketGroups(pool, { envGroup: 'weightloss', list });
+    account = [{ id: '8', name: 'Antibiotics' }, { id: '20', name: 'weightloss - In app' }];
+    await checkBucketGroups(pool, { envGroup: 'weightloss', list });
+    check('each recorded, by the system - filled, created, renamed, gone, found', await actions(), [
+      ['bucket.group_set', null],
+      ['bucket.in_app_group_created', null],
+      ['bucket.group_renamed', null],
+      ['bucket.group_missing', null],
+      ['bucket.group_found', null],
+    ]);
+    const command = await setMainGroup(pool, antibiotics, 'Antibiotics', { list: async () => [{ id: '9', name: 'Antibiotics' }] });
+    check('the command\'s: set, no actor - run on the server', [command.result, (await actions()).at(-1)], ['set', ['bucket.group_set', null]]);
+
+    // Two changes in one look - the main group gone, written first, then the
+    // in-app group renamed, its write refused (a name EZ Texting would never
+    // give, over 25): neither written, neither recorded.
+    const before = (await actions()).length;
+    const failed = await checkBucketGroups(pool, {
+      envGroup: 'weightloss',
+      list: async () => [{ id: '20', name: 'x'.repeat(26) }],
+    }).catch((err) => err.constraint);
+    check('a look whose write fails is thrown', failed, 'buckets_ezt_in_app_group_name_length');
+    check('...and the change before it in the same look is not recorded either', (await actions()).length, before);
+    check('...nor written', (await pool.query(`SELECT ezt_group_missing_since FROM buckets WHERE id = $1`, [antibiotics])).rows[0].ezt_group_missing_since, null);
   }
 
   console.log('\nthe log cannot be altered');

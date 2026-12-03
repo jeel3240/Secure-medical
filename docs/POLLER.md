@@ -11,18 +11,26 @@ retry. The EZ Texting behaviour it depends on is in `EZTEXTING-API.md`.
 
 ### The worker cycle
 
-One cycle does up to five things, in this order, each in its own try/catch so
+One cycle does up to six things, in this order, each in its own try/catch so
 that a failure in one never stops the others:
 
-1. **This poll** - "A cycle", below.
-2. **The expiry sweep** (`worker/expiry.ts`). Expiring is local work that must
+1. **A look at the buckets' EZ Texting groups** (`checkBucketGroups`,
+   `db/bucket-groups.ts`, B21; `BUCKETS.md`, "Finding people"). One `listGroups`
+   - none when no bucket holds a group and none is to be filled: antibiotics' main
+   group filled from `EZT_GROUP` while it is empty - the group of exactly that
+   name, once - and every group a bucket holds matched by id, a rename followed,
+   a gone group marked missing, which health shows. Each change is in the
+   activity log (`AUDIT.md`). **The poll does not read these groups yet**: it
+   reads `EZT_GROUP`, as below, until the two-group read (B24).
+2. **This poll** - "A cycle", below.
+3. **The expiry sweep** (`worker/expiry.ts`). Expiring is local work that must
    keep happening while EZ Texting is unreachable; its rules are
    `STATE-MACHINE.md`, "Expiry".
-3. **The retry of first questions that never went out**
+4. **The retry of first questions that never went out**
    (`worker/retry-openers.ts`) - "Retrying a failed opener", below.
-4. **Fetching call transcripts** (`worker/transcripts.ts`, `TWILIO.md`,
+5. **Fetching call transcripts** (`worker/transcripts.ts`, `TWILIO.md`,
    "Recordings and transcripts").
-5. **The robot's calls** (`worker/auto-calls.ts`), only with automated calls on
+6. **The robot's calls** (`worker/auto-calls.ts`), only with automated calls on
    (`AUTO_CALLS`) and calling set up - `AUTO-CALLS.md`, "When a lead is called".
    It runs last, so a slow poll delays it in the same cycle. With Seri, the AI
    agent, switched on, it first asks whether she can take calls - OpenAI
@@ -80,7 +88,7 @@ shows up within the overlap**, 5 minutes after its `createdAt` (Not done).
      1. the lead, by phone, locked - or saved, a new person;
      2. **skipped** when they already have an arrival in this bucket not yet moved:
         the overlap reads a contact again, and until people are moved to a
-        bucket's "- taken" group (B24) nothing is moved - so with one bucket every
+        bucket's "- In app" group (B24) nothing is moved - so with one bucket every
         phone we hold is skipped here, as it always was;
      3. what happens is `decideArrival`'s (`core/arrivals.ts`, B22; `BUCKETS.md`,
         "Active in one bucket at a time"), from every fact in one query
@@ -386,13 +394,17 @@ one past its deadline set `expired`, as the sweep would - a `bucket_arrivals` ro
 Texting), `poll_interval_seconds` (read every cycle), and
 `poll_overlap_minutes` - their seeds and fallbacks are in `SCHEMA.md`, "`settings`
 rows". The variables it reads - `EZT_GROUP`, `EZT_SOURCE`, `EZT_SEND_GROUP` - are
-in `ENVIRONMENT.md`.
+in `ENVIRONMENT.md`. The look at the groups writes the buckets' group columns
+(`SCHEMA.md`, `buckets`, 041) and their `activity_log` rows.
 
 ## Code
 
 | File | What it does |
 |---|---|
-| `backend/src/worker/index.ts` | The loop: the cycle's five tasks under `withTryLock`, then the wait |
+| `backend/src/worker/index.ts` | The loop: the cycle's six tasks under `withTryLock`, then the wait |
+| `backend/src/db/bucket-groups.ts` | `checkBucketGroups` - the look at the buckets' groups; `setMainGroup`, `ensureInAppGroup` (B21) |
+| `backend/src/core/bucket-groups.ts` | The groups' rules, pure: `inAppGroupName`, `mainGroupNameRefusal`, `groupChanges`, `groupNamed`, `heldElsewhere` |
+| `backend/src/worker/groups.ts` | `groupsLogLines` - what the look logs, each change once |
 | `backend/src/worker/poller.ts` | `pollOnce`, `takeInContact` - one contact, exported for the end-to-end script's second bucket until the two-group read (B43, B24), `openLead`, `overlapMinutes`, `assertNewestFirst` |
 | `backend/src/db/take-in.ts` | `takeIn` - taking a person into a bucket, one transaction; `arrivalFacts` (B23) |
 | `backend/src/core/arrivals.ts` | `decideArrival` - what happens to a person arriving, pure (B22) |
@@ -406,7 +418,7 @@ in `ENVIRONMENT.md`.
 | `backend/src/worker/send-waiting-openers.ts` | The resend after an outage |
 | `backend/src/core/resend-args.ts` | Its arguments, pure |
 | `backend/src/cli/send-waiting-openers.ts` | Its command |
-| `backend/src/integrations/ezt-client.ts` | `listContacts`, `isInGroup`, `toE164`, `sendMessage` - 30-second timeouts; a 429 thrown as `EztRateLimitError`. `listGroups`, `createGroup` and `moveContact` are the two-group read's, not called yet (B21, B24; `EZTEXTING-API.md`, "Groups") |
+| `backend/src/integrations/ezt-client.ts` | `listContacts`, `isInGroup`, `toE164`, `sendMessage` - 30-second timeouts; a 429 thrown as `EztRateLimitError`. `listGroups` - the look at the groups, every cycle (B21); `createGroup` - `ensureInAppGroup`, first called by the switch-over (B25); `moveContact` - the two-group read's, not called yet (B24; `EZTEXTING-API.md`, "Groups") |
 | `backend/src/db/sql.ts` | `pollIntervalSeconds`, `DEFAULT_POLL_INTERVAL_SECONDS`; `pastExpirySql`, the deadline the sweep and `takeIn` share |
 | `backend/src/db/locks.ts` | `withTryLock` |
 
@@ -417,6 +429,7 @@ in `ENVIRONMENT.md`.
 | What the poller hands `takeIn` - the contact as listed, in the one bucket; who it texts - a person started, new or returning, never one blocked, held, a wrong number or mid-flow; what it counts; a known phone or one outside the group skipped; a failed, refused, timed-out or blocked first question; the checkpoint - not advanced on a failure, written on a quiet poll | `backend/src/worker/poller.test.ts` |
 | The real poll's arrivals on a real database, and what the table refuses; taking a person in (B23) - every decision of B22's end to end, the rows written and nothing else: a new person started, on the DNC list, released, opted out; someone we hold opted out, suppressed before, closed as each reason, a wrong number since followed by another conversation, finished, expired, answering this bucket's or another's, held by an agent - one since deactivated not - a callback open or done, in review, a review since followed, this bucket in hand; a stale conversation expired then started, or left for the sweep when they are held; the skip; two buckets in one read; two takes of one phone racing, new or known - one lead, one conversation, one arrival | `backend/scripts/arrivals-live-check.ts` |
 | One contact failing - taking it in refused: the others taken in and texted, `failed` 1, the log line without phone or name, the checkpoint just before it, the next poll taking it in and skipping the rest; two failing, the checkpoint before the older; one inside the overlap, the checkpoint moved back; the read recorded on a quiet poll and on one with a failure, not when the fetch failed | `backend/src/worker/poller.test.ts`, "one contact never stops the rest" |
+| The look at the buckets' groups: antibiotics' filled from `EZT_GROUP` once, by exact name, and not again - not for a name not on the account, too long or another bucket's; a rename followed, a gone group marked and found, two swapping names; nothing written when it fails; the command's group and the in-app group | `backend/scripts/bucket-groups-live-check.ts`; the rules `backend/src/core/bucket-groups.test.ts`; which calls reach EZ Texting `backend/src/db/bucket-groups.test.ts`; its log lines `backend/src/worker/groups.test.ts` |
 | The last read as the health check and "Synced" see it: the row, else the checkpoint's time | `backend/scripts/health-live-check.ts`, `backend/scripts/admin-leads-live-check.ts` |
 | The real poll for an opted-out contact, one released by START, one already blocked - the block and its record | `backend/scripts/activity-live-check.ts` |
 | The backoff and the three must-nots; a person back for a second bucket - retried with its own first question, the first bucket's reply, sent text and five refused attempts not counted, an attempt at the instant it began counted; a reply since it began still stopping it; its day from its own arrival, not a later held one's; with no arrival, from when the conversation began (B14) | `backend/scripts/retry-openers-live-check.ts` |
@@ -463,6 +476,7 @@ in `ENVIRONMENT.md`.
 
 ## History
 
+- 2026-12-03 · The cycle's first task: a look at the buckets' EZ Texting groups - antibiotics' filled from `EZT_GROUP` once, renames followed, gone groups marked; the poll still reads `EZT_GROUP` until B24 · B21
 - 2026-12-02 · The EZ Texting client's group calls and its 429, for the two-group read; the poller unchanged · B20
 - 2026-12-02 · Run by the end-to-end script: the real `pollOnce`, EZ Texting's group read at its HTTP edge, and its refusal with a second bucket; `takeInContact` exported for that bucket's contacts until B24 · B43
 - 2026-12-01 · Each contact taken in by `takeIn` (`db/take-in.ts`), one transaction - the lead locked or saved, skipped when already arrived in the bucket and not moved, what happens `decideArrival`'s, a stale conversation expired first; `insertLead` and the do-not-call check gone from the poller; `returned` and `noted` on `poll.tick`. With one bucket every phone we hold is still skipped · B23

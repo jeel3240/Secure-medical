@@ -189,6 +189,23 @@ A key it does not know lists the buckets there are. Each change is recorded as
 whether the bucket's calls are Seri's: with her off for it, none is placed. Its texts' switch comes
 with B26 (`BUCKETS.md`, "Switching a bucket on").
 
+**Each bucket's EZ Texting group** (B21; `BUCKETS.md`, "Finding people").
+Antibiotics' fills itself: the worker's first cycle after the deploy that brings
+041 takes the group named exactly as `EZT_GROUP` and keeps it by id
+(`bucket.group_set`). Until then, and if `EZT_GROUP` names no such group
+(`bucket.group_not_filled` in the worker's log), Admin > Overview's EZ Texting
+groups is Degraded. A new bucket's main group - made on the account by the client,
+16 characters at most - is set by name:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- group <key> "<group name>"
+```
+
+Locally it is `docker compose exec api npm run dev:bucket -- group <key> "<group name>"`.
+It refuses a name over 16, one not on the account, or a group another bucket holds,
+and says the group it replaced. A group renamed on the account is followed by
+itself; one deleted makes the check Degraded, naming it, until another is set.
+
 ## Seri, the AI agent
 
 **Her key.** `OPENAI_API_KEY` goes in the server's `.env` before the deploy that
@@ -345,6 +362,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-03 · A bucket's EZ Texting group: antibiotics' filled by the worker after the deploy; `npm run bucket -- group <key> "<name>"` for a new bucket's · B21
 - 2026-12-02 · Seri switched off for a bucket means none of its leads is called - it said the next call "gets its script"; what the old code does while 040 runs; Seri off as a reason nothing is called · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Seri's switch per bucket: the command names the bucket, `npm run ai-agent -- antibiotics on`; not to be switched during the deploy that brings 039 · B35
 - 2026-11-30 · The api refuses to start on a bucket naming a knowledge pack not compiled in; a broken pack named · B36

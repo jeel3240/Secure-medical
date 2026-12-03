@@ -22,7 +22,7 @@ data survives if the server dies.
 |---|---|---|---|
 | `caddy` | The front door: HTTPS on ports 80 and 443, with automatic Let's Encrypt certificates. Forwards `/api/*` to the api - holding a request up to 10 seconds while the api restarts, so a webhook or Seri's reconnect lands - and serves the React build for every other path; a missing file under `/assets/` answers 404, never the page. Runs with `--watch` and its folder mounted, so a pull that changes the Caddyfile is reloaded by itself | The server only. Its image is `frontend/Dockerfile`: the React app built, then copied into `caddy:2` | `caddy/Caddyfile`, `frontend/Dockerfile` |
 | `api` | Express 4. Every route is under `/api`: the screens' endpoints, sign-in, the EZ Texting and Twilio webhooks, call tokens, and Seri's relay, a WebSocket at `/api/ai/relay`. Two watchers run in it on a timer: leads on hold, every 30 seconds (`api/hold-watch.ts`), and calls whose end never reached us (`api/left-open.ts`). On Docker's stop it hands Seri's calls back to Twilio to reconnect | Locally and on the server | `backend/src/api/index.ts` starts it; `api/app.ts` builds the Express app |
-| `worker` | The same codebase, another start command (`npm run worker`): one serialised loop - poll EZ Texting, expire quiet conversations, retry first questions, fetch transcripts, place the robot's calls - each cycle under a Postgres advisory lock (`db/locks.ts`), so two workers never do the same work | Locally and on the server | `backend/src/worker/index.ts` (`POLLER.md`) |
+| `worker` | The same codebase, another start command (`npm run worker`): one serialised loop - look at the buckets' EZ Texting groups, poll EZ Texting, expire quiet conversations, retry first questions, fetch transcripts, place the robot's calls - each cycle under a Postgres advisory lock (`db/locks.ts`), so two workers never do the same work | Locally and on the server | `backend/src/worker/index.ts` (`POLLER.md`) |
 | `redis` | Redis 7. Both compose files start it and set `REDIS_URL`; no code reads or writes it | Locally and on the server | - |
 | Postgres | Postgres 16. Locally the `postgres` container on host port 5433; on the server RDS. Changed only by numbered SQL migrations (`WORKFLOW.md`, "Migrations"; `SCHEMA.md`) | Container / RDS | `backend/src/db/`, `backend/scripts/migrate.js` |
 | The frontend | React 18, built by Vite. Locally the Vite dev server on :5173, forwarding `/api` to the api; on the server, files in the `caddy` image | Dev server / `caddy` | `frontend/src/` (`FRONTEND.md`) |
@@ -182,6 +182,7 @@ opposite:
 
 ## History
 
+- 2026-12-03 · The worker's loop looks at the buckets' EZ Texting groups first · B21
 - 2026-12-02 · Every automated call is Seri's: the robot's script, which Deepgram listened to and which spoke in Chirp3-HD, removed; `core/` holds the call's lines, transfer and voicemail rules, not a call script · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · `cli/bucket.ts`, a bucket's robot calls switched on the server · B34
 - 2026-11-27 · Written from `CLAUDE.md` §1-§4 and `docs/README.md`'s "Architecture", checked against the code and the compose files: no BullMQ, no Prisma, the Caddyfile in `caddy/`, Redis running unused, Seri's relay WebSocket, the two watchers in the api · D02

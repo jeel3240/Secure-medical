@@ -4,7 +4,7 @@
  *
  * Add-only, like the activity log (docs/AUDIT.md): written once, never changed,
  * but for `moved_at`, filled in once when the person is moved to the bucket's
- * "- taken" group (B24). The database refuses anything else.
+ * "- In app" group (B24). The database refuses anything else.
  */
 import type { ArrivalResult } from '../core/arrivals';
 import type { Db } from './flows';

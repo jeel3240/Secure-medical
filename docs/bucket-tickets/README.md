@@ -93,7 +93,7 @@ below, is a suggested path through it.
 | B19 | [Closed and "worked" per conversation](B19-closed-and-worked-per-conversation.md) | B04 | S | Done 2026-11-30 - a Closed counts for its conversation, Working since the newest began; the reason required split off to B52 |
 | | **D. Several buckets in intake - the client said yes to two groups, 2026-12-02** | | | |
 | B20 | [EZ Texting: groups and moving a contact](B20-ezt-client-groups-and-moves.md) | - | S | Done 2026-12-02 - `listGroups`, `createGroup`, `moveContact` (add, then remove), a 429 its own error; proved on the test account, 20 checks; a group name is at most 25 characters |
-| B21 | [Bucket groups](B21-bucket-groups.md) | B07, B20 | M | To do - the second group's name with Jeel first: "Antibiotics - Added to app" is 26 characters |
+| B21 | [Bucket groups](B21-bucket-groups.md) | B07, B20 | M | Done 2026-12-03 - each bucket's two groups by id and name (041); antibiotics' filled from `EZT_GROUP` once; `npm run bucket -- group`; "<main group> - In app" found or created once; renames followed, gone groups in health; run once on the test account |
 | B22 | [Who an arrival is](B22-decide-arrival.md) | B04, B19 | S | Done 2026-12-01 - `decideArrival`, every row and decision a unit test |
 | B23 | [Taking a person in](B23-taking-a-person-in.md) | B08, B09, B22 | M | Done 2026-12-01 - `takeIn`, one transaction, the poller's insert replaced |
 | B24 | [The two-group read](B24-two-group-read.md) | B06, B14, B17, B20, B21, B23, B28, B33, B34 | M | To do - deploys with B25 |
@@ -155,7 +155,7 @@ The suggested path, each group's tickets in number order:
 2. B (B07-B12), then C (B14-B19) - the database and the rules, still one bucket.
 3. E's B27, F (B33, B34, B50, B53), G (B36-B40, B42) - in any order once their dependencies are in.
 4. B35, B41 and B51 once A22 is done - started 2026-12-02 without waiting for Seri's first production calls (Jeel: she is live, and no new leads are arriving for now).
-5. D (B20-B26) - the client said yes to two groups on 2026-12-02. B28 and B29, planned with it, were built ahead of it, on B22 and B23's held people (2026-12-01).
+5. D (B20-B26) - the client said yes to two groups on 2026-12-02, and Jeel named the second "<main group> - In app" on 2026-12-03. B28 and B29, planned with it, were built ahead of it, on B22 and B23's held people (2026-12-01).
 6. B13 and B52 in the deploy after B11, B14, B15, B23 and B04 are live - Phase 8 ships in one deploy at the end (Jeel, 2026-11-30), so after B46.
 7. B54 before B45 (Jeel, 2026-12-02): B45 walks the calls as they will ship, Seri's only.
 8. H (B43-B46), then the second bucket (B47-B49) when its content arrives.
@@ -164,7 +164,6 @@ The suggested path, each group's tickets in number order:
 
 | What | Blocks |
 |---|---|
-| Jeel: the second group's name - "<Bucket> - Added to app" was chosen (2026-12-02), and EZ Texting takes 25 characters at most; "Antibiotics - Added to app" is 26 (B20) | B21 |
 | The client: the same staff for every bucket? The calling hours are the same for every bucket (Jeel, 2026-12-02) | Built for one team; a team per bucket is new tickets |
 | The client: one calling number, or one per bucket? | Built for one number; a number per bucket is new tickets |
 | The client: is every bucket eDrugstore? | B37's fields hold the brand per bucket either way |
@@ -178,5 +177,5 @@ means text questions open, an agent holding the person, an open callback, or a r
 conversation; "Received" is the newest arrival; "worked" means since this bucket's
 conversation began; an old Closed with no reason starts a new bucket, the retired
 `wrong_number` does not; two buckets in one read go to the lower bucket id; a broken
-knowledge pack stops the API, as today; the "- taken" group is created once per
-bucket by the app.
+knowledge pack stops the API, as today; the second group is created once per
+bucket by the app - named "<main group> - In app" (Jeel, 2026-12-03).

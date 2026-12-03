@@ -91,6 +91,39 @@ export const ACTIVITY_ACTIONS = [
    */
   'bucket.switched',
   /**
+   * A bucket's EZ Texting group was set - `detail.bucketId`, `which` (`main` or
+   * `in_app`), `groupId` and `groupName`, `from` - the `{ id, name }` it
+   * replaced, null when it had none - and `via`: `environment` (the worker
+   * filling antibiotics' main group from `EZT_GROUP`, once), `command` (`npm run
+   * bucket -- group`, run on the server, so no actor) or `found` (the in-app
+   * group already on the account under its name). B21, BUCKETS.md.
+   */
+  'bucket.group_set',
+  /**
+   * The app created a bucket's in-app group on the EZ Texting account -
+   * `detail.bucketId`, `groupId`, `groupName`, and `from`, the `{ id, name }`
+   * of a gone one it replaced, else null. The system's doing (B21; first done by
+   * the switch-over, B25).
+   */
+  'bucket.in_app_group_created',
+  /**
+   * One of a bucket's groups carries a new name on the account, and the bucket
+   * follows it - `detail.bucketId`, `which`, `groupId`, `from` and `to`. Found by
+   * the worker's check, by id. The system's doing (B21).
+   */
+  'bucket.group_renamed',
+  /**
+   * One of a bucket's groups is gone from the account - its id no longer listed:
+   * `detail.bucketId`, `which`, `groupId`, `groupName`. Its intake waits until a
+   * group is set again (B24); health says so. The system's doing (B21).
+   */
+  'bucket.group_missing',
+  /**
+   * A group recorded gone is listed again - `detail.bucketId`, `which`,
+   * `groupId`, `groupName`, `missingSince`. The system's doing (B21).
+   */
+  'bucket.group_found',
+  /**
    * Seri took an automated call: the relay's `setup` - `detail.callId` and
    * `knowledgeVersion`, the version of her knowledge files (A10, AI-AGENT.md
    * section 9). The system's doing. Once per call.
