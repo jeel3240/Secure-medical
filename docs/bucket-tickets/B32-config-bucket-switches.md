@@ -6,7 +6,7 @@
 **Why:** a new bucket starts with everything off (`BUCKETS.md`); B26 and B34 add the
 switches with a command. The page gets the button, like Seri's (2026-11-24).
 
-**Depends on:** B26, B34 · **Size:** M · **Status:** Waits on the client (via B26) ·
+**Depends on:** B26, B34 · **Size:** M · **Status:** To do, after B26 ·
 **Deploy note:** none.
 
 ## Build

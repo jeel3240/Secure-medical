@@ -8,8 +8,8 @@ group is moved to "- taken" **without a text**, and the old date-based settings 
 contacts it never took in. B24 alone would text all of them. `BUCKETS.md`, "The
 switch-over".
 
-**Depends on:** B24 · **Size:** S · **Status:** Waits on the client's OK for two groups
-· **Deploy note:** **deploys with B24.**
+**Depends on:** B24 · **Size:** S · **Status:** To do - the client said yes to two groups
+(2026-12-02) · **Deploy note:** **deploys with B24.**
 
 ## Build
 

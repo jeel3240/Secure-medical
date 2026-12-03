@@ -8,7 +8,7 @@ group (tested 2026-11-27, `EZTEXTING-API.md`), so the date-based poller can neve
 a returning person. `BUCKETS.md`, "Finding people: two groups per bucket".
 
 **Depends on:** B06, B14, B17, B20, B21, B23, B28, B33, B34 · **Size:** M ·
-**Status:** Waits on the client's OK for two groups · **Deploy note:** **deploys with
+**Status:** To do - the client said yes to two groups (2026-12-02) · **Deploy note:** **deploys with
 B25, never alone** - without the switch-over, the first read would text every old
 contact in the antibiotics group.
 

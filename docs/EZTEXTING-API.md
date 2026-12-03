@@ -1,8 +1,8 @@
 # EZ Texting API
 
 How EZ Texting's REST API behaves, as this app uses it: the endpoints, the contact
-filters, the field mapping, the inbound webhook, and every finding behind them with
-its evidence and date. Use these exact endpoints and field names; a filter that
+filters, the field mapping, groups and moving a contact, the rate limit, the inbound
+webhook, and every finding behind them with its evidence and date. Use these exact endpoints and field names; a filter that
 seems to work may be doing nothing ("Filters that are silently ignored"). The
 client is `backend/src/integrations/ezt-client.ts`; what the poller and the webhook
 do with the answers is `POLLER.md` and `WEBHOOKS.md`. EZ Texting's own reference,
@@ -31,9 +31,13 @@ and password - no API key - from `EZT_USERNAME` and `EZT_PASSWORD`. The legacy A
 | `GET /v1/contacts` | A page of contacts, filtered and sorted | The poller - `listContacts` |
 | `POST /v1/messages` | Send a text: `{ "toNumbers": ["15551234567"], "message": "..." }` | Every send - `sendMessage` |
 | `GET`, `POST /v1/webhooks/subscriptions`; `DELETE /v1/webhooks/subscriptions/{id}` | List, register and remove inbound-webhook subscriptions. API-only: there is no settings page | By hand - `RUNNING.md`, "Registering the subscription" |
-| `GET /v1/contacts/{phoneNumber}` | One contact | Not by the app - the 2026-11-27 test |
-| `POST /v1/contacts` | Create a contact - or, for a number already there, update it; `groupIdsAdd` adds groups | Not by the app - the 2026-11-27 test |
-| `POST /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Add contacts to a group | Not by the app - the 2026-11-27 test |
+| `GET /v1/contacts/{phoneNumber}` | One contact | Not by the app - the tests |
+| `POST /v1/contacts` | Create a contact - or, for a number already there, update it; `groupIdsAdd` adds groups | Not by the app - the tests |
+| `GET /v1/contact-groups` | A page of the account's groups | `listGroups` - not called yet (B21) |
+| `POST /v1/contact-groups` | Create a group: `{ "name": "...", "note": "..." }` | `createGroup` - not called yet (B21) |
+| `POST /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Add contacts to a group | `moveContact`, its first step - not called yet (B24) |
+| `DELETE /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Remove contacts from a group | `moveContact`, its second step - not called yet (B24) |
+| `DELETE /v1/contacts/{phoneNumber}`, `DELETE /v1/contact-groups/{id}` | Delete a contact, a group | Never by the app - the tests' clean-up of what they made |
 
 ## Listing contacts
 
@@ -134,6 +138,10 @@ A drip texting the leads' group would text them twice, so it is paused at go-liv
 the client's job, not our code's; the poller tolerates a contact moving between the
 two groups.
 
+The account holds about forty groups in all (2026-12-02), the client's own among
+them. The app reads only the group it is given, and from B21 creates each bucket's
+second group ("Groups") - never touching the rest.
+
 ## Sending
 
 `POST /v1/messages` with `toNumbers` without the `+`, as contacts come back
@@ -225,6 +233,67 @@ The keys returned, by either read: `phoneNumber`, `firstName`, `lastName`, `sour
 `values`, `createdAt`, `optOut`, `groups`. `sort=updatedAt,desc` is accepted, which
 proves nothing.
 
+## Groups
+
+The two-group read (`BUCKETS.md`, "Finding people: two groups per bucket") lists the
+account's groups, creates a bucket's second group, and moves each person taken in
+from the main group to it. The client - `listGroups`, `createGroup`, `moveContact` -
+is B20's; nothing calls it yet (B21, B24).
+
+| Call | Behaviour |
+|---|---|
+| `GET /v1/contact-groups?page=0&size=200` | Paged as contacts are: `size` one of 10, 20, 50, 100, 200 - anything else a 400 - default 20; `content`, `last`, `totalElements`. Each group has `id`, `name`, `note`, `contactsCount` - **`contactsCount` is not a count to trust**: one of the account's groups shows -173. `listGroups` reads every page and keeps `id` and `name` |
+| `POST /v1/contact-groups` | 201, `{ "id": "47658723003" }` - the id a string. **A name is 1 to 25 characters**: 26 is a 400, "size must be between 1 and 25" - so "Antibiotics - Added to app", 26, cannot be a group's name (`BUCKETS.md`, "Not done"). **Names are unique**: a name already on the account is a 400, `Contact list with name "..." already exists`. `note` is kept with the group, read back by the list. `createGroup` refuses a name over `GROUP_NAME_MAX` before calling |
+| `POST /v1/contact-groups/{id}/contacts?phoneNumbers=14805550144` | 200, the numbers added: `["14805550144"]`. The same for a contact already in the group. **For a number the account does not hold, it creates a contact** - source `API`, no name, `createdAt` that moment - and adds it |
+| `DELETE /v1/contact-groups/{id}/contacts?phoneNumbers=14805550144` | 200, `["14805550144"]` - the same for a contact not in the group; `[]` for a number that is no contact |
+| Either, with a group id that is not there | **400**, not 404: "Contact group not found" |
+| Either, with the number as `+14805550144` | Accepted as without the `+`; the client sends it without, as for a send (`fromE164`) |
+
+### Moving a contact
+
+`moveContact(phone, fromGroupId, toGroupId)` adds the contact to the new group, then
+removes it from the old one - through the group endpoints, never `POST
+/v1/contacts`, which writes the whole contact. **The add comes first**, and the
+remove only once EZ Texting names the number as added: a failure in between leaves
+the person in both groups, where the next read finds them and moves them again -
+never in neither. Both steps can be repeated safely, and a move is **two requests**
+("Rate limit").
+
+The test, on the test account, 2026-12-02 - `backend/scripts/dev-ezt-groups.ts`
+(`npm run dev:ezt-groups`): a made-up contact, +1 480 555 0144, created the partner's
+way in a new group, moved to another, and read back after each step; nothing texted,
+everything deleted at the end, as the script always does.
+
+| Step | Groups | Name, email, note, source, `createdAt`, opt-out |
+|---|---|---|
+| `POST /v1/contacts`, `groupIdsAdd: [from]` | from | As sent |
+| `moveContact` - add, then remove | to | Unchanged |
+| The poller's own query on each group | Listed in "to", not in "from" | - |
+| `moveContact` again, as a retry would | to - no error | Unchanged |
+| `moveContact` to a group id that is not there | to - the add's 400, nothing removed | Unchanged |
+
+## Rate limit
+
+**200 requests a minute for the whole account**, in a fixed window that refills at
+once (EZ Texting's guide: https://developers.eztexting.com/docs/rate-limits). Every
+reply carries `X-Rate-Limit-Remaining` - seen falling by one a request on the test
+account, so a move costs two. Over the limit, by EZ Texting's guide, a 429 with no
+body, `X-Rate-Limit-Retry-After-Milliseconds` and `Retry-After` in seconds; the
+client throws `EztRateLimitError` with that wait, for every call - a read, a send, a
+group call - so a caller can stop for the cycle and go on next time. Every other
+failure is thrown as it came, so a send that timed out is still told from a refused
+one (`db/outbound.ts`, `isUnconfirmed`).
+
+**A 429 has not been seen**, on purpose: the limit is the whole account's, and the
+account also holds a group named Antibiotics and production's webhook subscription
+("Subscriptions") - so a test never spends the minute's requests to see one, and
+runs no loop against the account. B20's script makes about twenty-five.
+
+What it means for the poller: each cycle's reads are one request per 200 contacts,
+each person taken in two more for the move, each text one. At 50 to 100 leads a day
+that is a few requests a cycle, far inside the limit; a backlog - a bucket switched
+on with hundreds waiting - is where B24 has to stop on a 429 and go on next cycle.
+
 ## STOP handling
 
 A lead texting STOP to the account's number gets EZ Texting's own reply at once,
@@ -270,6 +339,11 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 | A text over 160 characters arrives as one message on the handset | The 243-character reply to No on `q2` joined with `q3`, in the same walk | 2026-10-06 |
 | Two texts sent 1.2 seconds apart reached our webhook 33 milliseconds apart - EZ Texting delivered them together | The same walk; why a reply before our text is not an answer (`STATE-MACHINE.md`, rule 2c) | 2026-10-06 |
 | A number delivered again updates the contact; `createdAt` never moves; there is no `updatedAt`; only `groups[]` changes | "One contact per phone number" - the three-step test | 2026-11-27 |
+| Groups list paged as contacts are; `contactsCount` can be below zero | `GET /v1/contact-groups` at sizes 10, 20 and 200: 41 groups; size 7 a 400; one group's count -173 | 2026-12-02 |
+| A group name is 1 to 25 characters; names are unique | 25 characters created; 26, 40 and "Antibiotics - Added to app" each a 400, "size must be between 1 and 25"; a name already there a 400, "already exists" | 2026-12-02 |
+| A contact moves between groups by the group endpoints, the remove `DELETE /v1/contact-groups/{id}/contacts`; nothing else on it changes | "Moving a contact" - `dev-ezt-groups.ts`, 20 checks | 2026-12-02 |
+| Adding to a group a number the account does not hold creates a contact; removing one returns `[]`; a group id not there is a 400 | The probe before the script, a second made-up number, deleted | 2026-12-02 |
+| `X-Rate-Limit-Remaining` on every reply, falling by one a request from 200 | Every call of the day's tests | 2026-12-02 |
 
 ## Decisions
 
@@ -287,6 +361,7 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 
 ## History
 
+- 2026-12-02 · Groups and moving a contact, tested and built into the client: `listGroups`, `createGroup`, `moveContact` (add, then remove) - names 1 to 25 characters and unique, the remove endpoint, a number the account lacks created by an add; the rate limit, 200 a minute for the account, and `EztRateLimitError` for a 429 on every call; `dev-ezt-groups.ts`, the test · B20
 - 2026-11-27 · Rewritten as a reference: endpoints, filters, field map, webhook fields, and findings with evidence and date; the account's rules kept here, as the one owner; the poller sketch (every 45 s, an enqueued opener job) handed to `POLLER.md`, which has the real cycle; STOP's effects and the dedupe left to `STATE-MACHINE.md` and `WEBHOOKS.md`; the "unchecked" `createdAt` question closed by the day's test · D12
 - 2026-11-27 · Four findings from the real-phone walks of the antibiotics flow (2026-10-05, 2026-10-06), until then told only in `FLOWS.md` and `STATE-MACHINE.md`: HELP and INFO answered by EZ Texting, "Learn more" passed through, a long text arriving as one, two texts delivered together; the subscription and tunnel links pointed at `RUNNING.md` · D14, D23
 - 2026-11-27 · The test of a number delivered again: updated, `createdAt` unmoved, no `updatedAt` · `BUCKETS.md`

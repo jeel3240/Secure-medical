@@ -7,8 +7,8 @@ alone; switching on texts everyone who waited.
 has"); decision of 2026-11-27: switching on texts everyone waiting, however long ago
 they arrived ("Switching a bucket on").
 
-**Depends on:** B24 · **Size:** S · **Status:** Waits on the client's OK for two
-groups · **Deploy note:** additive; outside the robot's hours until B02 is in.
+**Depends on:** B24 · **Size:** S · **Status:** To do - the client said yes to two
+groups (2026-12-02) · **Deploy note:** additive; outside the robot's hours until B02 is in.
 
 ## Build
 

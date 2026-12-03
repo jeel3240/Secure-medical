@@ -1036,7 +1036,7 @@ describe('limits and failures (A12)', () => {
       expect(ends()).toEqual([]);
     });
 
-    it('still nothing 4 seconds later: the fallback - the script takes the call', async () => {
+    it('still nothing 4 seconds later: the fallback - a goodbye and a call back', async () => {
       const g = gate();
       model.replies.push({ events: [text('Sure.')], waitBefore: () => g.wait() });
       conversation.heard('Hello?');

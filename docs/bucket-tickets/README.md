@@ -91,21 +91,21 @@ below, is a suggested path through it.
 | B17 | [The dialler per conversation](B17-dialler-per-conversation.md) | B15 | M | Done 2026-11-30 - each conversation gets its own robot call; 031 drops one per lead |
 | B18 | [The script per call](B18-script-per-call.md) | B08, B15 | M | Done 2026-11-30 - each robot call speaks its own bucket's script; 032 drops one active in all |
 | B19 | [Closed and "worked" per conversation](B19-closed-and-worked-per-conversation.md) | B04 | S | Done 2026-11-30 - a Closed counts for its conversation, Working since the newest began; the reason required split off to B52 |
-| | **D. Several buckets in intake - waits on the client's OK for two groups** | | | |
-| B20 | [EZ Texting: groups and moving a contact](B20-ezt-client-groups-and-moves.md) | - | S | Waits on the client |
-| B21 | [Bucket groups](B21-bucket-groups.md) | B07, B20 | M | Waits on the client |
+| | **D. Several buckets in intake - the client said yes to two groups, 2026-12-02** | | | |
+| B20 | [EZ Texting: groups and moving a contact](B20-ezt-client-groups-and-moves.md) | - | S | Done 2026-12-02 - `listGroups`, `createGroup`, `moveContact` (add, then remove), a 429 its own error; proved on the test account, 20 checks; a group name is at most 25 characters |
+| B21 | [Bucket groups](B21-bucket-groups.md) | B07, B20 | M | To do - the second group's name with Jeel first: "Antibiotics - Added to app" is 26 characters |
 | B22 | [Who an arrival is](B22-decide-arrival.md) | B04, B19 | S | Done 2026-12-01 - `decideArrival`, every row and decision a unit test |
 | B23 | [Taking a person in](B23-taking-a-person-in.md) | B08, B09, B22 | M | Done 2026-12-01 - `takeIn`, one transaction, the poller's insert replaced |
-| B24 | [The two-group read](B24-two-group-read.md) | B06, B14, B17, B20, B21, B23, B28, B33, B34 | M | Waits on the client - deploys with B25 |
-| B25 | [The switch-over, and `EZT_GROUP` retired](B25-switch-over.md) | B24 | S | Waits on the client - deploys with B24 |
-| B26 | [Texts switch per bucket](B26-texts-switch-per-bucket.md) | B24 | S | Waits on the client |
+| B24 | [The two-group read](B24-two-group-read.md) | B06, B14, B17, B20, B21, B23, B28, B33, B34 | M | To do - deploys with B25 |
+| B25 | [The switch-over, and `EZT_GROUP` retired](B25-switch-over.md) | B24 | S | To do - deploys with B24 |
+| B26 | [Texts switch per bucket](B26-texts-switch-per-bucket.md) | B24 | S | To do |
 | | **E. Screens** | | | |
 | B27 | [Queue: Bucket column and filter](B27-queue-bucket-column.md) | B07 | M | Done 2026-11-30 - each lead's bucket, the filter and counts, shown with more than one bucket |
 | B28 | [Queue: Needs review · 2 buckets](B28-queue-two-buckets-tag.md) | B09, B23 | S | Done 2026-12-01 - held people in the queue, tagged until picked up; migration 038 |
 | B29 | [Admin > Leads: Bucket column and filter](B29-admin-leads-bucket.md) | B07, B28 | S | Done 2026-12-01 - each lead's bucket and the filter with more than one bucket; held people under Needs review until picked up |
 | B30 | [Lead page: the person's buckets](B30-lead-page-bucket-badges.md) | B09, B12 | S | Done 2026-12-01 - the person's buckets as badges, the SMS note naming the bucket, with more than one bucket |
 | B31 | [Admin > Configuration: a bucket picker](B31-config-bucket-picker.md) | B08, B18, B33, B35 | M | Done 2026-12-02 - one bucket at a time, the picker with more than one; each bucket's cards named; a bucket with no script its own call lines |
-| B32 | [Admin > Configuration: switches per bucket](B32-config-bucket-switches.md) | B26, B34 | M | Waits on the client |
+| B32 | [Admin > Configuration: switches per bucket](B32-config-bucket-switches.md) | B26, B34 | M | To do |
 | | **F. Calls per bucket - every call Seri's** | | | |
 | B33 | [Missed-call text and line per bucket](B33-missed-call-per-bucket.md) | B07 | S | Done 2026-11-30 - each bucket's missed-call text and line; a neutral line for a number with no lead |
 | B34 | [Calls per bucket](B34-calls-per-bucket.md) | B17 | M | Done 2026-11-30 - each bucket's calls switch; called only switched on and with a script |
@@ -155,7 +155,7 @@ The suggested path, each group's tickets in number order:
 2. B (B07-B12), then C (B14-B19) - the database and the rules, still one bucket.
 3. E's B27, F (B33, B34, B50, B53), G (B36-B40, B42) - in any order once their dependencies are in.
 4. B35, B41 and B51 once A22 is done - started 2026-12-02 without waiting for Seri's first production calls (Jeel: she is live, and no new leads are arriving for now).
-5. D (B20-B26) once the client says yes to two groups. B28 and B29, planned with it, were built ahead of it, on B22 and B23's held people (2026-12-01).
+5. D (B20-B26) - the client said yes to two groups on 2026-12-02. B28 and B29, planned with it, were built ahead of it, on B22 and B23's held people (2026-12-01).
 6. B13 and B52 in the deploy after B11, B14, B15, B23 and B04 are live - Phase 8 ships in one deploy at the end (Jeel, 2026-11-30), so after B46.
 7. B54 before B45 (Jeel, 2026-12-02): B45 walks the calls as they will ship, Seri's only.
 8. H (B43-B46), then the second bucket (B47-B49) when its content arrives.
@@ -164,8 +164,8 @@ The suggested path, each group's tickets in number order:
 
 | What | Blocks |
 |---|---|
-| The client: may the app move leads into a "- taken" group? Is the main group used for anything else? May the antibiotics group's members be moved at the switch-over? | B20, B21, B24, B25, B26, B32 |
-| The client: the same staff and calling hours for every bucket? | Built for one team and one set of hours; a team per bucket is new tickets |
+| Jeel: the second group's name - "<Bucket> - Added to app" was chosen (2026-12-02), and EZ Texting takes 25 characters at most; "Antibiotics - Added to app" is 26 (B20) | B21 |
+| The client: the same staff for every bucket? The calling hours are the same for every bucket (Jeel, 2026-12-02) | Built for one team; a team per bucket is new tickets |
 | The client: one calling number, or one per bucket? | Built for one number; a number per bucket is new tickets |
 | The client: is every bucket eDrugstore? | B37's fields hold the brand per bucket either way |
 | The client: the next bucket's content | B47, B49 (B48 dropped) |
