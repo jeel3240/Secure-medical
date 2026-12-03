@@ -16,7 +16,7 @@
  * Run it with the others: scripts/live-checks.sh hold-offers
  */
 import { check, failureCount, verdict } from './check';
-import { newestConversationOf, startRobotCall } from './robot-call';
+import { newestConversationOf, seriOnFor, startRobotCall } from './robot-call';
 import { seedLead } from './seed';
 import { holdCall, linkAutomatedCall, missTransfer, takeTransfer } from '../src/db/auto-calls';
 import {
@@ -78,6 +78,8 @@ async function onHold(phone: string, callSid: string, minutesAgo: number): Promi
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
+  // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
+  await seriOnFor(pool);
 
   console.log('\nthe table (020)');
   {
@@ -174,17 +176,14 @@ async function main(): Promise<void> {
     const other = (
       await seedLead(pool, { phone: '+15550000799', firstName: 'Pat', conversation: { start: 'open' } })
     ).leadId;
+    // Seri's part ended with a transfer - the "yes", every call hers since B54.
     const ringing = (
       await pool.query(
-        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-9', 'automated', now()) RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version, ai_ended_with)
+         VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-9', 'automated', now(), now(), 'v', 'transfer_to_agent') RETURNING id`,
         [other]
       )
     ).rows[0].id as number;
-    await pool.query(
-      `INSERT INTO call_answers (call_id, lead_id, step_id, step_key, attempt, heard, result, choice_key, choice_label)
-       SELECT $1, $2, id, key, 1, 'Yes', 'choice', '1', 'Yes' FROM call_steps WHERE key = 'q1'`,
-      [ringing, other]
-    );
     check('another call\'s transfer ringing: coming', await someoneComing(first), true);
     await pool.query(`UPDATE calls SET script_result = 'transfer_missed' WHERE id = $1`, [ringing]);
     check('that ring over, nobody took it: not coming', await someoneComing(first), false);

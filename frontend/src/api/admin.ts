@@ -52,17 +52,15 @@ export interface AdminConfig {
   longestFirstName: string;
   /** No name on file is longer than "there", the word used when a lead has none. */
   longestNameIsFallback: boolean;
-  /** The automated call's active script, every line in order; null when none is active (T24). */
-  callScript: { key: string; name: string; voice: string; lines: CallLine[] } | null;
   /** The bucket's own call lines - stop, the notice, hold, busy, the voicemail - said on any of its calls (B31). */
   callLines: { voice: string; lines: CallLine[] };
   callSettings: CallSettings;
   /**
    * Seri's switch as stored - the shown bucket's (B35) - whether her key is set
-   * on the server (Jeel, 2026-11-24), whether the bucket has a knowledge pack for
-   * her, and a robot script to fall back on. Mirrors backend/src/db/admin-config.ts.
+   * on the server (Jeel, 2026-11-24), and whether the bucket has a knowledge pack
+   * for her. Mirrors backend/src/db/admin-config.ts.
    */
-  aiAgent: { bucket: { key: string; name: string }; on: boolean; keySet: boolean; packed: boolean; scripted: boolean };
+  aiAgent: { bucket: { key: string; name: string }; on: boolean; keySet: boolean; packed: boolean };
 }
 
 /** One thing the robot says - mirrors CallLine in backend/src/db/admin-config.ts. */
@@ -92,7 +90,6 @@ export interface CallSettings {
   ringSeconds: number;
   offerRingSeconds: number;
   holdMaxMinutes: number;
-  minConfidence: number;
   callsPerPerson: number;
   callbackNumber: string | null;
 }

@@ -2,8 +2,8 @@
  * Buckets in the database - docs/BUCKETS.md; the table is migration 026 (B07).
  *
  * A bucket is one campaign: its leads' EZ Texting group, its text questions, its
- * call script, what Seri knows for it. The app runs one, antibiotics. Every flow
- * and call script is in one, and a conversation is in its flow's.
+ * call lines, what Seri knows for it. The app runs one, antibiotics. Every flow
+ * is in one, and a conversation is in its flow's.
  */
 import type { Pool } from 'pg';
 import type { SwitchedBy } from '../core/activity';
@@ -99,8 +99,6 @@ export interface BucketSwitches {
   key: string;
   name: string;
   callsOn: boolean;
-  /** It has a call script active - without one its calls go nowhere (`leadsToCall`, B34). */
-  scripted: boolean;
   /** Seri's switch for it (B35). */
   aiAgentOn: boolean;
   /** It names a knowledge pack (B36) - without one Seri cannot take its calls. */
@@ -111,7 +109,6 @@ export interface BucketSwitches {
 export async function listBuckets(q: Db): Promise<BucketSwitches[]> {
   const { rows } = await q.query(
     `SELECT b.id, b.key, b.name, b.calls_on AS "callsOn",
-            EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active) AS scripted,
             b.ai_agent_on AS "aiAgentOn", b.knowledge_key IS NOT NULL AS packed
      FROM buckets b ORDER BY b.id`
   );

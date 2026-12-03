@@ -1,14 +1,18 @@
 /**
  * Proves migrations 015, 018 and 019 and db/call-script.ts against a real
- * Postgres - T6, docs/AUTO-CALLS.md - and what 026 (B07) added: the script in
- * the antibiotics bucket, at most one active per bucket; and since B18, one per
- * bucket only (032) - a call reads its own bucket's (`loadScriptForCall`).
+ * Postgres - T6, docs/AUTO-CALLS.md - what 026 (B07) added, a script in a
+ * bucket, at most one active per bucket, and 040 (B54): every call Seri's, the
+ * robot's script switched off and kept.
  *
- * What a mock cannot show: that the script in the database is the one agreed,
- * word for word, as 015 seeds it and 018 changes it; that the guards on the tables hold - one active script per bucket, a choice that
- * either leads on or ends, never into another script, never on 9; and that
- * what a lead said can be added and never changed. Getting those wrong is a
- * call that says the wrong thing, loops, or loses the record of an answer.
+ * What a mock cannot show: that antibiotics' call lines in the database are the
+ * ones agreed, word for word, and the tests' copy of them (`ANTIBIOTICS_LINES`);
+ * that no script is active after 040, while antibiotics' script, its steps and
+ * its choices are still there - past robot calls' answers point at them, and
+ * the timeline shows them by those rows; that the guards on those tables hold -
+ * one active script per bucket, a choice that either leads on or ends, never
+ * into another script, never on 9; and that what a lead said can be added and
+ * never changed. Getting those wrong is a call that says the wrong thing, or
+ * loses the record of a past call or of an answer.
  *
  * It writes rows, so it refuses to run against a database that holds leads.
  * Run it with the others: scripts/live-checks.sh call-script
@@ -16,24 +20,9 @@
 import { check, failureCount, rolledBack, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { bucketInsertSql, seedLead } from './seed';
-import type { CallScript } from '../src/core/call-script';
-import { ANTIBIOTICS_CALL, ANTIBIOTICS_LINES } from '../src/core/call-script-fixtures';
-import { loadBucketLines, loadBucketScript } from '../src/db/call-script';
+import { ANTIBIOTICS_LINES } from '../src/core/call-script-fixtures';
+import { loadBucketLines } from '../src/db/call-script';
 import { pool } from '../src/db/pool';
-
-
-/** A script with its database ids replaced by step keys, so two copies compare by content. */
-function shape(script: CallScript) {
-  const keyOf = new Map(script.steps.map((st) => [st.id, st.key]));
-  const { id: _id, ...rest } = script;
-  return {
-    ...rest,
-    steps: script.steps.map(({ id: _stepId, choices, ...step }) => ({
-      ...step,
-      choices: choices.map((c) => ({ ...c, nextStepId: c.nextStepId === null ? null : keyOf.get(c.nextStepId) })),
-    })),
-  };
-}
 
 /** The constraint or trigger a statement broke, or 'accepted'. */
 async function refusedBy(sql: string, params: unknown[] = []): Promise<string> {
@@ -53,42 +42,14 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  console.log('\nthe script, as agreed');
+  console.log('\nthe bucket\'s call lines, as agreed (B50, B53)');
   const antibiotics: number = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id;
-  const script = await loadBucketScript(pool, antibiotics);
-  // Its stop, voicemail and link: the bucket's since 035 (B50).
+  // Its stop, voicemail and link: the bucket's since 035 (B50); its voice, hold and busy lines since 036 (B53).
   const lines = (await loadBucketLines(pool, antibiotics))!;
   {
-    check('there is one, and it is active', script?.key, 'antibiotics');
     check('spoken in its voice - Kore, chosen by ear (018)', lines.voice, 'Google.en-US-Chirp3-HD-Kore');
-    check('two steps, in order', script?.steps.map((s) => [s.key, s.position, s.heading]), [
-      ['q1', 10, 'Offer'],
-      ['q2', 20, 'Link'],
-    ]);
-    const [q1, q2] = script!.steps;
-    check(
-      'it opens as decided: who is calling, the offer, then the question - no "automated call" line (018)',
-      q1.body,
-      "Hi, this is Seri calling from eDrugstore. Today we're offering 25% off antibiotics. Are you interested in ordering?"
-    );
-    check(
-      'asking again asks for keys, and offers 9 to stop - "did not" written out (018)',
-      q1.repeatBody,
-      'Sorry, I did not catch that. Press 1 for yes, 2 for no, or 9 to stop these calls.'
-    );
     check('stop is said plainly - "will not", never a "won\'t" heard as "will" (018)', lines.optOutBody, 'Okay, we will not call you again. Goodbye.');
-    check('q1: yes transfers, no leads to q2', q1.choices.map((c) => [c.key, c.label, c.ending, c.nextStepId]), [
-      ['1', 'Yes', 'transfer', null],
-      ['2', 'No', null, q2.id],
-    ]);
-    check('q1 yes says', q1.choices[0].reply, 'Great, connecting you with a live agent now. Please hold.');
-    check('q2: yes texts the link, no ends', q2.choices.map((c) => [c.key, c.label, c.ending, c.nextStepId]), [
-      ['1', 'Yes', 'send_link', null],
-      ['2', 'No', 'declined', null],
-    ]);
-    check('"not interested" is a No, so the longer phrase can win over "interested"', q1.choices[1].words.includes('not interested'), true);
-    check('"don\'t text" is a No on the link', q2.choices[1].words.includes("don't text"), true);
-    check('stop words, on every step', lines.optOutWords.includes('stop calling'), true);
+    check('stop words, heard anywhere on the call', lines.optOutWords.includes('stop calling'), true);
     check('no email anywhere - the voicemail ends at calling back', lines.voicemailBody.endsWith('Please call us back at {callback_number}. Thanks, and have a great day!'), true);
     check('the link is the one the SMS script sends', lines.linkText.includes('https://www.edrugstore.com/anti-ez'), true);
     check('on hold, the place in its own words (019)', [lines.holdBody, lines.holdNextBody, lines.holdPlaceBody], [
@@ -96,15 +57,45 @@ async function main(): Promise<void> {
       'You are next.',
       'You are number {place} in line.',
     ]);
-    // The unit tests (core/answers.spoken.test.ts, and T8's) use a copy of the
-    // script; it must be the script the database holds, word for word.
-    check('the tests\' copy of the script is this one, word for word', shape(script!), shape(ANTIBIOTICS_CALL));
-    check('and of its bucket\'s lines (B50)', lines, ANTIBIOTICS_LINES);
+    // The unit tests use a copy of the lines; it must be the one the database holds, word for word.
+    check('the tests\' copy of its bucket\'s lines is this one, word for word (B50)', lines, ANTIBIOTICS_LINES);
     // The bucket's are the ones read: the script's own four, kept for the code
-    // from before 035 while it deploys (B13 drops them), are not.
+    // from before 035 while it deployed (B13 drops them), are not.
     await pool.query(`UPDATE call_scripts SET opt_out_body = 'old', voicemail_body = 'old', link_text = 'old', opt_out_words = '{old}' WHERE key = 'antibiotics'`);
     check('the script\'s own four changed: the lines read are still the bucket\'s', await loadBucketLines(pool, antibiotics), ANTIBIOTICS_LINES);
     check('a bucket that does not exist: no lines', await loadBucketLines(pool, 999999), null);
+  }
+
+  console.log('\nthe robot\'s script, switched off and kept (040, B54)');
+  const script = (await pool.query(`SELECT id FROM call_scripts WHERE key = 'antibiotics'`)).rows[0] as { id: number } | undefined;
+  const steps = (
+    await pool.query(`SELECT id, key, position, heading FROM call_steps WHERE script_id = $1 ORDER BY position`, [script?.id ?? 0])
+  ).rows as { id: number; key: string; position: number; heading: string }[];
+  {
+    check('no script active in any bucket - every call is Seri\'s', (await pool.query(`SELECT count(*)::int AS n FROM call_scripts WHERE is_active`)).rows[0].n, 0);
+    check(
+      'antibiotics\' script still there, in its bucket, switched off - past calls point at it',
+      (await pool.query(`SELECT s.key, b.key AS bucket, s.is_active FROM call_scripts s JOIN buckets b ON b.id = s.bucket_id ORDER BY s.id`)).rows,
+      [{ key: 'antibiotics', bucket: 'antibiotics', is_active: false }]
+    );
+    check('its two steps, in order', steps.map((st) => [st.key, st.position, st.heading]), [
+      ['q1', 10, 'Offer'],
+      ['q2', 20, 'Link'],
+    ]);
+    const choices = (
+      await pool.query(
+        `SELECT st.key AS step, c.key, c.label, c.ending, nx.key AS next
+         FROM call_choices c JOIN call_steps st ON st.id = c.step_id LEFT JOIN call_steps nx ON nx.id = c.next_step_id
+         WHERE c.script_id = $1 ORDER BY st.position, c.key`,
+        [script?.id ?? 0]
+      )
+    ).rows;
+    check('its four choices, each where it led', choices.map((c) => [c.step, c.key, c.label, c.ending, c.next]), [
+      ['q1', '1', 'Yes', 'transfer', null],
+      ['q1', '2', 'No', null, 'q2'],
+      ['q2', '1', 'Yes', 'send_link', null],
+      ['q2', '2', 'No', 'declined', null],
+    ]);
   }
 
   console.log('\nwhen it calls - the settings');
@@ -117,6 +108,7 @@ async function main(): Promise<void> {
       auto_call_hold_max_minutes: '10',
       auto_call_hours_end: '17:00',
       auto_call_hours_start: '11:00',
+      // Read by the robot's script alone, to trust a spoken answer: nothing reads it since B54. Kept, unchanged.
       auto_call_min_confidence: '0.4',
       // 020 (T17): how long a lead on hold rings the person who came free.
       auto_call_offer_ring_seconds: '20',
@@ -128,12 +120,6 @@ async function main(): Promise<void> {
 
   console.log('\nevery script in a bucket, one active per bucket (026)');
   {
-    check(
-      'the one script is in the antibiotics bucket',
-      (await pool.query(`SELECT s.key, b.key AS bucket FROM call_scripts s JOIN buckets b ON b.id = s.bucket_id ORDER BY s.id`)).rows,
-      [{ key: 'antibiotics', bucket: 'antibiotics' }]
-    );
-
     // A script as a migration adding one would write it, in the bucket named.
     const script = (key: string, bucket: string, active: boolean) =>
       `INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body, hold_body, hold_next_body, hold_place_body, link_text, is_active, bucket_id)
@@ -146,7 +132,10 @@ async function main(): Promise<void> {
     );
     check(
       'a second active script in the same bucket is refused, by the bucket\'s index',
-      await rolledBack(pool, (tried) => tried(script('again', 'antibiotics', true))),
+      await rolledBack(pool, async (tried) => {
+        await tried(script('again', 'antibiotics', true));
+        return tried(script('twice', 'antibiotics', true));
+      }),
       'call_scripts_one_active_per_bucket'
     );
     check(
@@ -181,9 +170,9 @@ async function main(): Promise<void> {
     );
   }
 
-  console.log('\nthe guards on the script');
+  console.log('\nthe guards on the script\'s rows - kept, so still guarded');
   {
-    const [q1, q2] = script!.steps;
+    const [q1, q2] = steps;
     const choice = (stepId: number, key: string, next: number | null, ending: string | null) =>
       refusedBy(
         `INSERT INTO call_choices (script_id, step_id, key, label, reply_body, next_step_id, ending)
@@ -191,14 +180,6 @@ async function main(): Promise<void> {
         [script!.id, stepId, key, next, ending]
       );
 
-    check(
-      'a second active script in the bucket is refused',
-      await refusedBy(
-        `INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body, hold_body, hold_next_body, hold_place_body, link_text, is_active, bucket_id)
-         VALUES ('other', 'Other', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x', true, (SELECT id FROM buckets WHERE key = 'antibiotics'))`
-      ),
-      'call_scripts_one_active_per_bucket'
-    );
     check(
       'a place line that does not say the place is refused (019)',
       await refusedBy(`UPDATE call_scripts SET hold_place_body = 'You are in line.' WHERE key = 'antibiotics'`),
@@ -228,7 +209,8 @@ async function main(): Promise<void> {
       `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, ${newestConversationOf('$1::int')}, 'AUTO-801', 'automated', now()) RETURNING id`,
       [lead[0].id]
     );
-    const q1 = script!.steps[0];
+    // A past robot call's answer, written as the robot wrote it before B54.
+    const q1 = steps[0];
     const answer = (attempt: number, result: string, key: string | null, label: string | null, confidence: number | null = 0.91) =>
       refusedBy(
         `INSERT INTO call_answers (call_id, lead_id, step_id, step_key, attempt, heard, confidence, digits, result, choice_key, choice_label)

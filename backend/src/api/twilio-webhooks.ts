@@ -13,15 +13,14 @@
  * And the automated call's, T12 on (AUTO-CALLS.md) - each naming the call's
  * row, `?call=<id>`, in the address Twilio signs:
  *
- *   POST /api/webhooks/twilio/auto/answer     the lead picked up: the first question - or Seri (A13)
- *   POST /api/webhooks/twilio/auto/gather     the lead answered a question, or said nothing (T13)
+ *   POST /api/webhooks/twilio/auto/answer     the lead picked up: Seri (A13)
  *   POST /api/webhooks/twilio/auto/status     how the call ended
  *   POST /api/webhooks/twilio/auto/amd        who picked up: a person or a machine - a machine's voicemail (T18)
  *   POST /api/webhooks/twilio/auto/claim      a person accepted the transfer (T15a)
  *   POST /api/webhooks/twilio/auto/after      the transfer's ringing is over (T15a)
  *   POST /api/webhooks/twilio/auto/hold       a lead waiting on hold: their place, the music (T16)
  *   POST /api/webhooks/twilio/auto/offer      a lead on hold ringing the person who came free (T17)
- *   POST /api/webhooks/twilio/auto/ai-after   Seri's part is over: her action carried out, or the script (A14)
+ *   POST /api/webhooks/twilio/auto/ai-after   Seri's part is over: her action carried out (A14)
  *
  * Unauthenticated, like the EZ Texting webhook, but unlike it Twilio signs
  * every request (X-Twilio-Signature), so anything unsigned or mis-signed is
@@ -35,21 +34,16 @@
 
 import express, { type NextFunction, type Request, type Response, Router } from 'express';
 import { fallbackHandoff, fromHandoff, type Handoff } from '../ai/actions';
-import { afterSeri, fallbackAsk, sessionStatus } from '../ai/after';
+import { afterSeri, DROPPED_CALLBACK_NOTE, NO_SCRIPT_GOODBYE, sessionStatus } from '../ai/after';
 import { checkCallbackTime } from '../ai/callback-time';
-import { matchSpokenChoice, type SpokenAnswer } from '../core/answers';
 import {
-  firstAsk,
-  handleAnswer,
   holdGoesOn,
   machineVerdict,
-  OPT_OUT_KEY,
   placeLine,
   planAfterHolder,
   planNobodyTook,
   planTransfer,
   rangOut,
-  type CallResult,
   type CallLines,
   type TransferAction,
   type TransferPlan,
@@ -63,7 +57,6 @@ import {
   talkSeconds,
 } from '../core/calls';
 import {
-  autoCallTwiml,
   dialTwiml,
   emptyTwiml,
   endTwiml,
@@ -116,12 +109,12 @@ function leadTexts() {
   return require('../db/lead-texts') as typeof import('../db/lead-texts');
 }
 
-/** The automated call's row, the script it says, and whether Seri takes it - loaded lazily, as above. */
+/** The automated call's row, its lines and settings, and Seri - loaded lazily, as above. */
 function autoCalls() {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const rows = require('../db/auto-calls') as typeof import('../db/auto-calls');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const script = require('../db/call-script') as typeof import('../db/call-script');
+  const callDb = require('../db/call-script') as typeof import('../db/call-script');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const presence = require('../db/presence') as typeof import('../db/presence');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -139,7 +132,6 @@ function autoCalls() {
     recordedHandoff: (callId: number) => relayStore.recordedHandoff(pool, callId),
     endAiCall: (callId: number, handoff: Handoff) => relayStore.endAiCall(pool, callId, handoff),
     linkAutomatedCall: rows.linkAutomatedCall,
-    keepAnswer: rows.keepAnswer,
     keepCallResult: rows.keepCallResult,
     actOnVerdict: rows.actOnVerdict,
     takenByVerdict: rows.takenByVerdict,
@@ -155,25 +147,17 @@ function autoCalls() {
     someoneOnOrJustOffCall: (exceptCallId: number) => presence.someoneOnOrJustOffCall(pool, exceptCallId),
     holdCall: rows.holdCall,
     holdState: rows.holdState,
-    readHoldMaxSeconds: () => script.readHoldMaxSeconds(pool),
+    readHoldMaxSeconds: () => callDb.readHoldMaxSeconds(pool),
     someoneComing: offers.someoneComing,
     liveOffer: offers.liveOffer,
     endOffer: offers.endOffer,
-    readOfferRingSeconds: () => script.readOfferRingSeconds(pool),
+    readOfferRingSeconds: () => callDb.readOfferRingSeconds(pool),
     transferRings: twilioCalls.transferRings,
-    loadScript: (callId: number) => script.loadScriptForCall(pool, callId),
-    loadLines: (callId: number) => script.loadCallLines(pool, callId),
-    readMinConfidence: () => script.readMinConfidence(pool),
-    readRingSeconds: () => script.readRingSeconds(pool),
-    readCallHours: () => script.readCallHours(pool),
+    loadLines: (callId: number) => callDb.loadCallLines(pool, callId),
+    readRingSeconds: () => callDb.readRingSeconds(pool),
+    readCallHours: () => callDb.readCallHours(pool),
   };
 }
-
-/** What a transfer's ring shows the lead said yes to - a step of the script, or none (`NO_STEP`). */
-type RungStep = { id: number | null; heading: string };
-
-/** No step: Seri's call in a bucket with no script (B53) - the ring says only that the lead said yes. */
-const NO_STEP: RungStep = { id: null, heading: '' };
 
 /** A "yes" planned against who is free (`planYes`), with the lead the ring shows. */
 interface PlannedYes {
@@ -184,7 +168,7 @@ interface PlannedYes {
 const field = (body: Record<string, unknown>, key: string): string =>
   typeof body[key] === 'string' ? (body[key] as string) : '';
 
-/** A positive whole number from a webhook's address - the call's row, a step - or null. */
+/** A positive whole number from a webhook's address - the call's row - or null. */
 function autoCallId(raw: unknown): number | null {
   return typeof raw === 'string' && /^[1-9]\d{0,9}$/.test(raw) ? Number(raw) : null;
 }
@@ -210,16 +194,6 @@ function latestRingByAgent(
     if (agentId !== null && (latest.get(agentId)?.at ?? -1) < at) latest.set(agentId, { status: ring.status, at });
   }
   return new Map([...latest].map(([agentId, ring]) => [agentId, ring.status]));
-}
-
-/** What the lead said or pressed, as Twilio's `<Gather>` reports it. */
-function spokenAnswer(body: Record<string, unknown>): SpokenAnswer {
-  const confidence = Number(field(body, 'Confidence'));
-  return {
-    heard: field(body, 'SpeechResult') || null,
-    digits: field(body, 'Digits') || null,
-    confidence: field(body, 'Confidence') !== '' && confidence >= 0 && confidence <= 1 ? confidence : null,
-  };
 }
 
 export function twilioWebhooksRouter(deps: AppDeps): Router {
@@ -550,7 +524,6 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       holderFirst: false,
       offerId: offer.offerId,
       lead: context.lead,
-      step: context.yesStep ?? NO_STEP,
       ringSeconds,
     });
   };
@@ -562,9 +535,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   /**
    * A "yes" to put through, planned against who is free right now - the
    * lead's own agent alone first, if they are (T15a, T15b); nobody free, on
-   * hold for someone on a call (T16), or the busy line. Shared by an answer on
-   * the script (`/auto/gather`) and Seri's transfer (`/auto/ai-after`, A14).
-   * Its result, if it ends now, is kept by the caller before `yesTwiml`.
+   * hold for someone on a call (T16), or the busy line - Seri's transfer
+   * (`/auto/ai-after`, A14). Its result, if it ends now, is kept by the caller
+   * before `yesTwiml`.
    */
   const planYes = async (callId: number, lines: CallLines, transfer: TransferAction): Promise<PlannedYes> => {
     const ac = autoCalls();
@@ -581,16 +554,11 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    * What Twilio is told for a planned "yes", once its result is kept: the
    * people rung, after the recording notice; on hold - marked so now, with the
    * notice too, since whoever takes them from hold is recorded (T17); or the
-   * busy line. `step` is what the ring shows the lead said yes to.
+   * busy line.
    */
-  const yesTwiml = async (
-    call: { callId: number; callSid: string },
-    lines: CallLines,
-    yes: PlannedYes,
-    step: RungStep
-  ): Promise<string> => {
+  const yesTwiml = async (call: { callId: number; callSid: string }, lines: CallLines, yes: PlannedYes): Promise<string> => {
     const { plan } = yes;
-    if (plan.kind === 'ring') return ringTwiml(call, lines, plan, { lead: yes.lead, step, notice: true });
+    if (plan.kind === 'ring') return ringTwiml(call, lines, plan, { lead: yes.lead, notice: true });
     if (plan.kind === 'hold') return holdNowTwiml(call.callId, lines, plan, true);
     log.info('auto_call.transfer_missed', { callId: call.callId, reason: 'nobody_free' });
     return endTwiml(lines, plan);
@@ -606,7 +574,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     call: { callId: number; callSid: string },
     lines: CallLines,
     plan: Extract<TransferPlan, { kind: 'ring' }>,
-    opts: { lead: TransferContext['lead']; step: RungStep; notice: boolean }
+    opts: { lead: TransferContext['lead']; notice: boolean }
   ): Promise<string> => {
     log.info('auto_call.transfer', { callId: call.callId, rung: plan.agentIds.length, holderFirst: plan.holderFirst });
     return transferTwiml(deps.twilio!, {
@@ -618,7 +586,6 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       agentIds: plan.agentIds,
       holderFirst: plan.holderFirst,
       lead: opts.lead,
-      step: opts.step,
       ringSeconds: await autoCalls().readRingSeconds(),
     });
   };
@@ -635,10 +602,45 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     return holdTwiml(deps.twilio!, { callId, lines, say: plan.say, track: null, notice });
   };
 
-  // The lead picked up: connected to Seri when she is switched on (A13,
-  // AI-AGENT.md section 2); otherwise a second's quiet, then the first
-  // question, listening for the answer. Anything wrong and the call simply
-  // ends - the lead is never left listening to Twilio's "application error".
+  /**
+   * Seri cannot take the call, or failed during it (B51, B54): a person calls
+   * them instead. Booked first, whatever becomes of the goodbye - the lead must
+   * not be lost - due now, open to everyone, so they are first in the queue
+   * (A16); then the goodbye, in the bucket's voice, and the call ends.
+   */
+  const goodbyeTwiml = async (
+    callId: number,
+    path: string,
+    goodbye: { say: string[]; note: string },
+    because: 'seri_failed' | 'seri_unavailable'
+  ): Promise<string> => {
+    const ac = autoCalls();
+    const hours = await ac.readCallHours();
+    const kept = await ac.keepCallResult({
+      callId,
+      result: 'callback_booked',
+      blockNumber: false,
+      callback: { at: new Date(), note: goodbye.note, timeZone: hours.timeZone },
+    });
+    if (kept.takenByVerdict) {
+      log.info('auto_call.after_takeover', { callId, path });
+      return hangupTwiml();
+    }
+    if (kept.callbackId !== null) log.info('auto_call.callback_booked', { callId, callbackId: kept.callbackId, because });
+    const lines = await ac.loadLines(callId);
+    if (!lines) {
+      log.error('auto_call.no_lines', { callId });
+      return hangupTwiml();
+    }
+    return endTwiml(lines, { kind: 'end', say: goodbye.say, result: 'callback_booked' });
+  };
+
+  // The lead picked up: connected to Seri (A13, AI-AGENT.md section 2) - every
+  // call is hers (B54). She cannot take it - her switch turned off since the
+  // call was placed, her key gone, the bucket's pack unknown: the goodbye, and
+  // a person calls them back, as when she fails (B51). Anything wrong and the
+  // call simply ends - the lead is never left listening to Twilio's
+  // "application error".
   router.post(
     '/auto/answer',
     asyncHandler(async (req, res) => {
@@ -650,132 +652,20 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           res.send(hangupTwiml());
           return;
         }
-        // Her call needs no script (B53): what it says outside her words is the
-        // bucket's. With her off, the script's first question - a bucket with none
-        // is never called then (B34), so none here is a fault.
-        const [script, lines] = await Promise.all([autoCalls().loadScript(call.callId), autoCalls().loadLines(call.callId)]);
-        if (!lines) {
-          log.error('auto_call.no_lines', { callId: call.callId });
-          res.send(hangupTwiml());
-          return;
-        }
         const greeting = await autoCalls().seriGreeting(call.callId, deps.openAiKey ?? '');
         if (greeting !== null) {
           log.info('auto_call.answered', { callId: call.callId, callSid: call.callSid, to: 'seri' });
           res.send(seriTwiml(deps.twilio!, { callId: call.callId, greeting }));
           return;
         }
-        if (!script) {
-          log.error('auto_call.no_script', { callId: call.callId });
-          res.send(hangupTwiml());
-          return;
-        }
-        const action = firstAsk(script);
-        if (action.kind === 'end' && action.brokenScript) log.error('auto_call.broken_script', { callId: call.callId });
-        log.info('auto_call.answered', { callId: call.callId, callSid: call.callSid, to: 'script' });
-        res.send(autoCallTwiml(deps.twilio!, { callId: call.callId, lines, action, pauseFirst: true }));
+        log.warn('auto_call.seri_unavailable', { callId: call.callId, callSid: call.callSid });
+        res.send(
+          await goodbyeTwiml(call.callId, req.path, { say: [NO_SCRIPT_GOODBYE], note: DROPPED_CALLBACK_NOTE }, 'seri_unavailable')
+        );
       } catch (err) {
         log.error('auto_call.answer_failed', { callId: req.query.call, err: errText(err) });
         res.send(hangupTwiml());
       }
-    })
-  );
-
-  // The lead answered a question, or said nothing - T13. What it means is
-  // `matchSpokenChoice` (T7), what follows `handleAnswer` (T8, T13); this
-  // keeps the answer, its result and any block (`keepAnswer`), and says what
-  // comes next. The address names the step and which asking it was.
-  router.post(
-    '/auto/gather',
-    asyncHandler(async (req, res) => {
-      res.type('text/xml');
-      /** The lead to text the link to, once Twilio has its answer. */
-      let linkFor: { leadId: number; callId: number } | null = null;
-      try {
-        const call = await automatedCall(req);
-        const stepId = autoCallId(req.query.step);
-        const attempt = req.query.try === '1' ? 1 : req.query.try === '2' ? 2 : null;
-        if (!call || stepId === null || attempt === null) {
-          log.warn('auto_call.unknown_call', { path: req.path, callId: req.query.call });
-          res.send(hangupTwiml());
-          return;
-        }
-        const ac = autoCalls();
-        const [script, lines, minConfidence] = await Promise.all([
-          ac.loadScript(call.callId),
-          ac.loadLines(call.callId),
-          ac.readMinConfidence(),
-        ]);
-        if (!script || !lines) {
-          log.error(lines ? 'auto_call.no_script' : 'auto_call.no_lines', { callId: call.callId });
-          res.send(hangupTwiml());
-          return;
-        }
-
-        const body = (req.body ?? {}) as Record<string, unknown>;
-        const spoken = spokenAnswer(body);
-        const step = script.steps.find((s) => s.id === stepId) ?? null;
-        const match = matchSpokenChoice(spoken, step?.choices ?? [], {
-          optOutWords: lines.optOutWords,
-          optOutKey: OPT_OUT_KEY,
-          minConfidence,
-        });
-        // Twilio asks here even after the lead hung up - `handleAnswer`.
-        const hungUp = field(body, 'CallStatus') === 'completed';
-        const outcome = handleAnswer(script, lines, stepId, attempt, match, hungUp);
-
-        // A "yes" to a transfer is put through to whoever is free right now -
-        // `planYes`; nobody, and its result is the busy line's.
-        const yes = outcome.next?.kind === 'transfer' ? await planYes(call.callId, lines, outcome.next) : null;
-        const next = outcome.next?.kind === 'transfer' ? null : outcome.next;
-        const result: CallResult | null = yes?.plan.kind === 'end' ? yes.plan.result : outcome.result;
-
-        const { kept, leadId, takenByVerdict } = await ac.keepAnswer({
-          callId: call.callId,
-          step: step && { id: step.id, key: step.key },
-          attempt,
-          spoken,
-          record: outcome.answer,
-          result,
-          blockNumber: outcome.blockNumber,
-        });
-        // The voicemail message has the call (T18): this is the greeting, or
-        // the page the message replaced - nothing follows from it, and nothing
-        // is logged as if it had.
-        if (takenByVerdict) {
-          log.info('auto_call.after_takeover', { callId: call.callId, path: req.path });
-          res.send(hangupTwiml());
-          return;
-        }
-        // What was heard stays in the database, never in the logs.
-        log.info('auto_call.answer', {
-          callId: call.callId,
-          step: step?.key ?? stepId,
-          attempt,
-          meaning: match.result === 'choice' ? match.choice.label : match.result,
-          confidence: spoken.confidence,
-          hungUp,
-          result,
-          kept,
-        });
-        if (outcome.brokenScript) log.error('auto_call.broken_script', { callId: call.callId, step: stepId });
-        // Texted once - only for the first copy of this request, `kept` - and
-        // after Twilio has its answer, so the lead hears "check your SMS"
-        // without waiting on EZ Texting (T14).
-        if (outcome.sendLink && kept && leadId !== null) linkFor = { leadId, callId: call.callId };
-
-        if (yes) {
-          res.send(await yesTwiml(call, lines, yes, { id: stepId, heading: step?.heading ?? '' }));
-        } else {
-          res.send(next ? autoCallTwiml(deps.twilio!, { callId: call.callId, lines, action: next }) : hangupTwiml());
-        }
-      } catch (err) {
-        log.error('auto_call.gather_failed', { callId: req.query.call, err: errText(err) });
-        res.send(hangupTwiml());
-      }
-      // Never throws: a text that could not be sent is logged, and the call's
-      // answer is already saved as `link_sent`.
-      if (linkFor !== null) await leadTexts().sendCallLinkText(linkFor.leadId, linkFor.callId);
     })
   );
 
@@ -794,7 +684,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   /**
    * `/auto/ai-after`'s answer to Twilio. `textLink` is told the lead to text
    * the link to - once, for the request that saved `link_sent` - so it goes
-   * after Twilio has its answer, as on the script (T14).
+   * after Twilio has its answer (T14).
    */
   const afterSeriTwiml = async (req: Request, textLink: (link: { leadId: number; callId: number }) => void): Promise<string> => {
     const call = await automatedCall(req);
@@ -815,7 +705,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     const hungUp = status === 'completed' || field(body, 'CallStatus') === 'completed';
     // Ended by us: the action in `HandoffData`. Otherwise Twilio sends none,
     // and the relay's own record says what she had ended with, if anything;
-    // failed with nothing recorded, the script takes the call.
+    // failed with nothing recorded, a fallback: the goodbye.
     const recorded = status === 'ended' ? null : await ac.recordedHandoff(call.callId);
     const handoff: Handoff | null =
       status === 'ended'
@@ -827,11 +717,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     // relay never could: Twilio's side failing (A12). A17 counts fallbacks.
     if (handoff && status !== 'completed') await ac.endAiCall(call.callId, handoff);
 
-    // Her failing hands the call to the bucket's script - or, with none, to a
-    // goodbye and a call back (B51): the script is read first to know which.
-    const fellBack = handoff?.action === 'fallback' && !hungUp;
-    const fallbackScript = fellBack ? await ac.loadScript(call.callId) : null;
-    const next = afterSeri(handoff, hungUp, !fellBack || fallbackScript !== null);
+    const next = afterSeri(handoff, hungUp);
     log.info('auto_call.ai_after', {
       callId: call.callId,
       status,
@@ -858,47 +744,15 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       return hangupTwiml();
     }
 
-    if (next.kind === 'goodbye') {
-      // No script to take the call (B51): a person calls them instead. Booked
-      // first, whatever becomes of the goodbye - the lead must not be lost - due
-      // now, open to everyone, so they are first in the queue (A16).
-      const hours = await ac.readCallHours();
-      const kept = await ac.keepCallResult({
-        callId: call.callId,
-        result: 'callback_booked',
-        blockNumber: false,
-        callback: { at: new Date(), note: next.note, timeZone: hours.timeZone },
-      });
-      if (kept.takenByVerdict) {
-        log.info('auto_call.after_takeover', { callId: call.callId, path: req.path });
-        return hangupTwiml();
-      }
-      if (kept.callbackId !== null) log.info('auto_call.callback_booked', { callId: call.callId, callbackId: kept.callbackId, because: 'seri_failed' });
-      const lines = await ac.loadLines(call.callId);
-      if (!lines) {
-        log.error('auto_call.no_lines', { callId: call.callId });
-        return hangupTwiml();
-      }
-      return autoCallTwiml(deps.twilio!, { callId: call.callId, lines, action: { kind: 'end', say: next.say, result: 'callback_booked' } });
-    }
+    if (next.kind === 'goodbye') return goodbyeTwiml(call.callId, req.path, next, 'seri_failed');
 
-    const [script, lines] = await Promise.all([fellBack ? fallbackScript : ac.loadScript(call.callId), ac.loadLines(call.callId)]);
+    // Her "Great, connecting you now." is said: the recording notice, then the
+    // transfer, in the bucket's lines (B53).
+    const lines = await ac.loadLines(call.callId);
     if (!lines) {
       log.error('auto_call.no_lines', { callId: call.callId });
       return hangupTwiml();
     }
-    if (next.kind === 'script') {
-      // Her backup, the bucket's script - `afterSeri` gives `script` only when there is one.
-      if (!script) return hangupTwiml();
-      const ask = fallbackAsk(script);
-      if (!ask) log.error('auto_call.broken_script', { callId: call.callId });
-      return ask ? autoCallTwiml(deps.twilio!, { callId: call.callId, lines, action: ask }) : hangupTwiml();
-    }
-
-    // Her "Great, connecting you now." is said: the recording notice, then the
-    // transfer, in the bucket's lines (B53). What the ring shows the lead said
-    // yes to is the offer, the script's first step - her call is that offer; with
-    // no script, only that they said yes.
     const yes = await planYes(call.callId, lines, { kind: 'transfer', say: [] });
     const kept = await ac.keepCallResult({
       callId: call.callId,
@@ -909,15 +763,13 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       log.info('auto_call.after_takeover', { callId: call.callId, path: req.path });
       return hangupTwiml();
     }
-    const offer = script?.steps[0];
-    return yesTwiml(call, lines, yes, offer ? { id: offer.id, heading: offer.heading } : NO_STEP);
+    return yesTwiml(call, lines, yes);
   };
 
   // Seri's part of the call is over - A14, AI-AGENT.md section 3. Her action
-  // carried out with today's code: a transfer as the script's "yes" is put
-  // through, the link texted, a stop blocked, a goodbye's result saved - and
-  // nothing said that she has said; or, when she failed, the script from its
-  // first question (`afterSeri`). The lead hung up: what she had already
+  // carried out: a transfer put through, the link texted, a stop blocked, a
+  // goodbye's result saved - and nothing said that she has said; or, when she
+  // failed, a goodbye and a call back (`afterSeri`, B51). The lead hung up: what she had already
   // ended with is still carried out where it needs no one on the line.
   router.post(
     '/auto/ai-after',
@@ -941,8 +793,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   );
 
   // How the call ended: saved as every call's end is (`finishCall`), on the
-  // row this address names - and a script that never reached its own end is
-  // given one: unanswered, or hung up (T13).
+  // row this address names - and a call with no result yet is given one:
+  // unanswered, or hung up (T13).
   router.post(
     '/auto/status',
     asyncHandler(async (req, res) => {
@@ -977,7 +829,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         const verdict = machineVerdict(raw);
         if (!recorded || !verdict || verdict === 'person') return;
         const ac = autoCalls();
-        // The bucket's message, in its voice (B50, B53) - no script needed.
+        // The bucket's message, in its voice (B50, B53).
         const lines = await ac.loadLines(call.callId);
         if (!lines) {
           log.error('auto_call.no_lines', { callId: call.callId });
@@ -1114,9 +966,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           }
 
           // The notice was said before the first ring; a ring here is never the holder first (`planAfterHolder`).
-          // It shows the step the lead said yes to, as the first ring did - none on Seri's call with no script (B53).
           if (plan?.kind === 'ring' && lines && context) {
-            reply = await ringTwiml(call, lines, plan, { lead: context.lead, step: context.yesStep ?? NO_STEP, notice: false });
+            reply = await ringTwiml(call, lines, plan, { lead: context.lead, notice: false });
           } else if (plan?.kind === 'hold' && lines) {
             reply = await holdNowTwiml(call.callId, lines, plan, false);
           } else {

@@ -5,7 +5,8 @@ import { formatDay, formatTime } from '../lib/format';
  * section 9. For the agent who takes the transfer or the call back, so the
  * lead does not repeat themselves: each line, Lead or Seri, in the order said,
  * then how her part ended - "Booked a call back: Mon, Nov 16 3:00 PM", or
- * "Seri stopped - the call went on with the script" when she failed.
+ * "Seri stopped - the call did not finish with her" when she failed - the
+ * robot's script took it on before B54, a goodbye and a call back since.
  *
  * Closed by default, like the answers and the transcript beside it, whose
  * look it shares. Shared by the workspace conversation and the Lead Timeline.
@@ -52,7 +53,7 @@ export function seriEndedText(ended: SeriEnded | null): string | null {
     case 'end_call':
       return END_CALL[ended.reason ?? ''] ?? 'Ended';
     case 'fallback':
-      return 'Seri stopped - the call went on with the script';
+      return 'Seri stopped - the call did not finish with her';
     default:
       return null;
   }

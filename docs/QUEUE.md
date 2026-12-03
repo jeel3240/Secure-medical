@@ -34,7 +34,7 @@ closed lead in:
 | An unread text | Texted something the questions cannot handle - after the conversation ended, to an agent who took it over, or after a phone call took it over. `STATE-MACHINE.md`, "Which replies need a person", rules 2b and 2d | `has_unread_inbound` |
 | An unreturned missed call | Rang our number and nobody answered. A lead who has never texted is in the queue for it. `INCOMING-CALLS.md`, "A missed call" | `MISSED_CALL_SQL` |
 | An unreturned missed "yes" | Said yes on the automated call, nobody took the transfer, and heard "An agent will call you back shortly" (`script_result = 'transfer_missed'`) | `MISSED_YES_SQL` |
-| A promised call back, due | A call back Seri booked whose time has come - one booked when her call dropped in a bucket with no script is due at once (B51) - or any open call back whose agent has been deactivated - `CALLBACKS.md`, "A call back nobody has". Before its time it puts nothing in | `PROMISED_CALLBACK_DUE_SQL` |
+| A promised call back, due | A call back Seri booked whose time has come - one booked when her call dropped, or she could not take it, is due at once (B51, B54) - or any open call back whose agent has been deactivated - `CALLBACKS.md`, "A call back nobody has". Before its time it puts nothing in | `PROMISED_CALLBACK_DUE_SQL` |
 | Held for a second bucket, not picked up since | Arrived in a new bucket while active in another, so nothing was sent for it and only a person can take it on - `BUCKETS.md`, "Active in one bucket at a time". Often partway through the first bucket's questions | `TWO_BUCKETS_SQL` |
 
 The robot calls only leads who never replied, so a missed "yes" and most of
@@ -466,6 +466,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-02 · A call back booked for now when Seri's call drops, or she cannot take it, in every bucket - it said only in a bucket with no script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · A lead whose call with Seri dropped in a bucket with no script is first in the queue, a call back due now · B51
 - 2026-12-01 · The bucket filter read through `parseBuckets` (`api/filters.ts`), shared with Admin > Leads - what it takes and refuses unchanged · B29
 - 2026-12-01 · **Needs review · 2 buckets**: a person held for a second bucket is in the queue on that alone, never past the DNC bar, tagged above Needs review, until an agent picks them up - a pick-up after the arrival (`TWO_BUCKETS_SQL`). The speed check now holds one person in a hundred held for a second bucket, every pick-up and a dozen log records a lead, and is vacuumed. Timed at 50,000 leads, dev and the branch run in turn on one database, the machine busy: as it opens 87.4 and 87.2 ms before, 89.6 and 89.3 after. Without two partial indexes (038) it was 93.8 and 93.6: Postgres read every arrival to find the held ones and split the log's look-ups over parallel workers · `BUCKETS.md` decision 1 · B28

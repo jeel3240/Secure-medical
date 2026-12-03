@@ -25,8 +25,8 @@
  *               silence count (A12); not kept
  *
  * When Seri cannot go on - OpenAI failing or too slow, the socket or the relay
- * failing - the session ends with `fallback` and the script takes the call
- * (A12, A14). A session that closes with no end of ours - the lead hung up, or
+ * failing - the session ends with `fallback`: a goodbye, and a person calls
+ * them back (A12, A14, B51). A session that closes with no end of ours - the lead hung up, or
  * Twilio's side failed - is the action URL's to record (A14, A18).
  *
  * Stopping the api (`stop`, a deploy): each call's turns are written, then its
@@ -390,7 +390,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       const lines = settings.lines;
       if (!lines) {
         // Nothing to take her stop line and words from - only a row that is not
-        // the robot's call has none (B50). She needs no script (B53). The action
+        // an automated call has none (B50). The action
         // URL is asked next, and the call goes on there.
         log.error('ai_relay.no_lines', { callId: msg.callId });
         close(FAILED, 'no_lines');

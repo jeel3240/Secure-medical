@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `029`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `040`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -34,8 +34,8 @@ written.
 | `call_transcripts` | A recording's text | `TWILIO.md`, "Recordings and transcripts" |
 | `flows`, `flow_questions`, `flow_choices` | The SMS scripts, as rows | `FLOWS.md` |
 | `conversation_answers` | Each answer a lead gave by text - add-only | `FLOWS.md` |
-| `call_scripts`, `call_steps`, `call_choices` | The automated call's script, as rows | `AUTO-CALL-SCRIPT.md`, "The script" |
-| `call_answers` | Each answer on an automated call - add-only | `AUTO-CALL-SCRIPT.md`, "Understanding an answer" |
+| `call_scripts`, `call_steps`, `call_choices` | The robot's script, as rows - every one switched off (040), read by no call, kept as the record behind past calls' answers | `AUTO-CALL-SCRIPT.md`, "The script" |
+| `call_answers` | Each answer on a past robot call - add-only; nothing writes it since B54 | `AUTO-CALL-SCRIPT.md`, "Understanding an answer" |
 | `call_offers` | Each ring of a lead on hold to someone who came free | `AUTO-CALL-TRANSFER.md`, "The hold line" |
 | `call_ai_turns` | Each turn of Seri's conversation - add-only | `AI-AGENT.md` |
 | `buckets` | One per campaign: antibiotics, so far. Every flow and call script is in one | `BUCKETS.md` |
@@ -144,12 +144,12 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `created_at` | | not null, default now() | 001 |
 | `direction` | `outbound` - an agent's, from the browser; `inbound` - a lead calling us; `automated` - placed by the server | not null, default `outbound`; check | 007, 014 |
 | `answered_by` | Twilio's verdict on who picked up a call we placed: `human`, `machine`, `fax`, `unknown`. NULL for an incoming call, one nobody picked up, or one with no verdict (`TWILIO.md`, "Voicemail") | check | 010 |
-| `script_result` | How an automated call's script ended: `transferred`, `transfer_missed`, `link_sent`, `not_interested`, `opted_out`, `no_response`, `voicemail_left`, `hung_up`, `unanswered`, `not_placed`, `callback_booked`. Written once (`AUTO-CALLS.md`) | check; `calls_script_result_automated`: automated calls only | 014, 022 |
+| `script_result` | How an automated call ended - named for the robot's script, which wrote it until B54; Seri's calls write it now: `transferred`, `transfer_missed`, `link_sent`, `not_interested`, `opted_out`, `no_response`, `voicemail_left`, `hung_up`, `unanswered`, `not_placed`, `callback_booked`. Written once (`AUTO-CALLS.md`) | check; `calls_script_result_automated`: automated calls only | 014, 022 |
 | `held_at` | When an automated call's lead went on hold. A call is waiting while it has one, no result and no end (`AUTO-CALL-TRANSFER.md`, "The hold line") | `calls_held_is_automated` | 019 |
 | `ai_started_at` | When Seri took the call - the relay's `setup` | | 022 |
 | `ai_knowledge_version` | The version of her knowledge files on that call (`ai/knowledge.ts`) | `calls_ai_started_with_version`: written with `ai_started_at` | 022 |
 | `ai_knowledge_key` | The pack she used on that call (`AI-KNOWLEDGE.md`, "Packs") - antibiotics' on every call before 037, filled in by it. Written with the version since B36; required with `ai_started_at` from B13 - the code before 037 starts her calls without it while 037 deploys | `calls_ai_key_only_when_started`: only on a call she took | 037 |
-| `ai_ended_with` | How her part ended: one of her five actions - `transfer_to_agent`, `book_callback`, `send_link`, `opt_out`, `end_call` - or `fallback`, when she failed and the script took over. The only record of a fallback, since the call then gets the script's result. NULL while she talks, or when the lead hung up first (`AI-AGENT.md`) | check; `calls_ai_ended_after_start` | 022 |
+| `ai_ended_with` | How her part ended: one of her five actions - `transfer_to_agent`, `book_callback`, `send_link`, `opt_out`, `end_call` - or `fallback`, when she failed: a goodbye, and a call back due now. The only record of a fallback, since the call is then saved `callback_booked`, as one she booked. NULL while she talks, or when the lead hung up first (`AI-AGENT.md`) | check; `calls_ai_ended_after_start` | 022 |
 | `conversation_id` | The conversation an automated call was placed for - the lead's newest when it was placed, written by `startAutomatedCall` (B15). Filled in by 030 for every older one with its lead's newest conversation started at or before the call; 030 stops if one gets none. NULL on an agent's or an incoming call: a call to or from a person is about the person, not one bucket | `calls_automated_has_conversation`: not null on an automated call; with `lead_id`, references `conversations (id, lead_id)` - the lead's own (`calls_conversation_fk`) | 030 |
 
 All three `ai_*` columns are only on an automated call (`calls_ai_is_automated`).
@@ -408,8 +408,11 @@ question_id)`. Index: `conversation_answers_lead` (012).
 
 ## `call_scripts`, `call_steps`, `call_choices`
 
-The automated call's script, as rows - its own tables, not the SMS flow's
-(`AUTO-CALL-SCRIPT.md`, "The script", which also has the script's words).
+The robot's script, as rows - its own tables, not the SMS flow's
+(`AUTO-CALL-SCRIPT.md`, "The script", which also has the script's words). **Kept as a
+record, read by no call** (B54): migration 040 switched every script off, and the rows
+stay, since past robot calls' answers point at their steps and choices
+(`call_answers`) and the timeline shows them by those rows.
 
 **`call_scripts`** (015, 019, 026)
 
@@ -425,9 +428,9 @@ The automated call's script, as rows - its own tables, not the SMS flow's
 | `hold_body` | Before the music, when someone is on a call. Read from `buckets` since 036; kept as `voice` | not null |
 | `hold_next_body`, `hold_place_body` | The lead's place in line: "You are next.", "You are number {place} in line." Read from `buckets` since 036; kept as `voice` | not null (019); `call_scripts_hold_place_says_place`: says `{place}` |
 | `link_text` | The text sent on a "yes" to the link. Read from `buckets` since 035; kept as `opt_out_body` | not null |
-| `is_active` | The script its bucket's robot calls use - each call reads its own bucket's (`AUTO-CALL-SCRIPT.md`, "The script") | not null, default false; `call_scripts_one_active_per_bucket`: at most one per bucket (026) |
+| `is_active` | The script its bucket's robot calls used until B54 - false on every row since 040, and read by no call | not null, default false; `call_scripts_one_active_per_bucket`: at most one per bucket (026) |
 | `created_at` | | not null, default now() |
-| `bucket_id` | The bucket it is the script of. A bucket may have none: a new bucket's calls are Seri's (`BUCKETS.md`) | not null, references `buckets` (`call_scripts_bucket_fk`) (026) |
+| `bucket_id` | The bucket it is the script of. A bucket may have none; every bucket's calls are Seri's (B54) | not null, references `buckets` (`call_scripts_bucket_fk`) (026) |
 
 **`call_steps`** (015)
 
@@ -457,7 +460,7 @@ The automated call's script, as rows - its own tables, not the SMS flow's
 
 ## `call_answers`
 
-One row per answer on an automated call. Add-only: `call_answers_add_only`.
+One row per answer on a robot call of the script's - written until B54, kept as their record. Add-only: `call_answers_add_only`.
 
 | Column | What | Constraint | Migration |
 |---|---|---|---|
@@ -516,7 +519,7 @@ Index: `call_ai_turns_call` on `(call_id, id)` (022).
 ## `buckets`
 
 One row per campaign - the EZ Texting group its leads arrive in, its text
-questions, its call script, what Seri knows for it. What a bucket is, and the
+questions, its call lines, what Seri knows for it. What a bucket is, and the
 columns each later ticket adds, are `BUCKETS.md`'s; the app runs one,
 antibiotics. Every flow (`flows.bucket_id`) and call script
 (`call_scripts.bucket_id`) is in one, and a conversation is in its flow's.
@@ -529,16 +532,16 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `created_at` | | not null, default now() | 026 |
 | `missed_call_text` | The text a lead whose call nobody answered is sent (`INCOMING-CALLS.md`, "A missed call"); `{first_name}` filled in. Antibiotics' copied from `settings.message_missed_call` | not null | 033 |
 | `missed_call_speech` | The line that lead hears before the call ends. Antibiotics' the words the code spoke before 033 | not null | 033 |
-| `calls_on` | Its robot calls switched on: the dialler calls its leads only then, and only with a call script active in it (`AUTO-CALLS.md`, "A bucket's switch"). Changed by `npm run bucket -- calls <key> on\|off`, each change in `activity_log` (`bucket.switched`). Antibiotics' on | not null, default false | 034 |
+| `calls_on` | Its robot calls switched on: the dialler calls its leads only then, and only with Seri on for it, with a pack (`callableBucketSql`; `AUTO-CALLS.md`, "A bucket's switch"). Changed by `npm run bucket -- calls <key> on\|off`, each change in `activity_log` (`bucket.switched`). Antibiotics' on | not null, default false | 034 |
 | `calls_since` | When its calls were last switched on: its leads whose conversation began before it are called after every bucket's new ones - the later of it and `settings.auto_calls_since` counts. Antibiotics' copied from `auto_calls_since`, or null when that was missing or not a time as the worker writes it; overwritten at each switch-on, the time it replaced kept in `bucket.switched` | | 034 |
-| `opt_out_words`, `opt_out_body` | Its call lines (B50): the words that stop a robot call or Seri's on any step - or the key 9 - and the line said then. Antibiotics' copied from its active script | not null | 035 |
+| `opt_out_words`, `opt_out_body` | Its call lines (B50): the words that stop a call - or the key 9 - and the line said then. Antibiotics' copied from its active script | not null | 035 |
 | `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit. Antibiotics' copied from its script | not null | 035 |
 | `link_text` | Texted on a "yes" to the link on a call. Antibiotics' copied from its script | not null | 035 |
-| `voice` | The voice Twilio says every line of a call in - its questions too (B53). Antibiotics' copied from its active script | not null | 036 |
+| `voice` | The voice Twilio says a call's own lines in - not Seri's, which is hers (B53). Antibiotics' copied from its active script | not null | 036 |
 | `hold_body`, `hold_next_body`, `hold_place_body` | A "yes" put on hold, and the lead's place in line: "You are next.", "You are number {place} in line." Antibiotics' copied from its script | not null; `buckets_hold_place_says_place`: says `{place}` | 036 |
 | `busy_body` | A "yes" nobody took, and nobody coming. Antibiotics' copied from its script | not null | 036 |
 | `knowledge_key` | Its Seri knowledge pack - a key in the registry compiled in (`PACKS`, `AI-KNOWLEDGE.md`, "Packs"), checked at the api's start. Antibiotics' `antibiotics`; empty, no pack yet, and Seri never calls the bucket | `buckets_knowledge_key_shape`: small letters, digits and underscores | 037 |
-| `ai_agent_on` | Seri's switch for it (B35, `AI-AGENT.md` section 7): its robot calls go to her only while on - and only with a knowledge pack; off, its script takes them, and with no script none of its leads is called. Changed by `npm run ai-agent -- <key> on\|off` or the Seri card on Admin > Configuration, each change an `ai_agent.switched` row with `bucketId`. Antibiotics' copied from `settings.ai_agent` - on only when it said exactly `on` | not null, default false | 039 |
+| `ai_agent_on` | Seri's switch for it (B35, `AI-AGENT.md` section 7): its calls go to her only while on - and only with a knowledge pack; off, none of its leads is called (B54). Changed by `npm run ai-agent -- <key> on\|off` or the Seri card on Admin > Configuration, each change an `ai_agent.switched` row with `bucketId`. Antibiotics' copied from `settings.ai_agent` - on only when it said exactly `on` | not null, default false | 039 |
 
 ## `bucket_arrivals`
 
@@ -609,7 +612,7 @@ its own transaction, and records it; a file is never run twice.
 | `auto_call_wait_minutes` | How long after the first text, with no reply, a lead is called | `60` (015) | `db/call-script.ts` |
 | `auto_call_ring_seconds` | How long people free ring for a "yes" | `25` (015) | `readRingSeconds` |
 | `auto_call_hold_max_minutes` | The hold line's safety stop, for a call Twilio never reported as ended | `10` (015) | `readHoldMaxSeconds` |
-| `auto_call_min_confidence` | Below this, what Twilio heard is not trusted and the step is asked again | `0.4` (015) | `readMinConfidence` |
+| `auto_call_min_confidence` | The confidence the robot's script needed to trust a spoken answer. Unread since B54, which removed the script; kept | `0.4` (015) | nothing since B54 |
 | `auto_call_offer_ring_seconds` | How long a lead on hold rings the person who came free | `20` (020) | `readOfferRingSeconds` |
 | `auto_call_calls_per_person` | Automated calls at once for each person free; a value that is not a whole number from 1 to 10 is read as 5 | `5` (021) | `readCallsPerPerson` |
 | `ai_agent` | Seri's one switch until B35, `on` or `off`. Since migration 039, unread: `buckets.ai_agent_on` holds each bucket's, antibiotics' copied from this. Kept for the code still running while 039 deploys; B13 deletes it | `off` (022) | nothing since B35 |
@@ -623,7 +626,7 @@ its own transaction, and records it; a file is never run twice.
 | `tiers` | HOT 75-100, WARM 45-74, LOW 1-44 (001) | `STATE-MACHINE.md`, "Scoring" |
 | `scoring_rules` | The first flow's points: Responded +10, Completed +10, Q1 5/10/15, Q2 30/20/5, Q3 35/25/10 (001) | not read |
 | `flows`, `flow_questions`, `flow_choices` | `wellness`, the first flow, inactive, built from the rows above; `antibiotics`, active - the flow new leads get (012) | `FLOWS.md`, "The antibiotics flow" |
-| `call_scripts`, `call_steps`, `call_choices` | `antibiotics`, active (015, 018, 019) | `AUTO-CALL-SCRIPT.md`, "The script" |
+| `call_scripts`, `call_steps`, `call_choices` | `antibiotics` (015, 018, 019), switched off by 040 | `AUTO-CALL-SCRIPT.md`, "The script" |
 | `buckets` | `antibiotics`, "Antibiotics" - every flow and call script in it (026) | `BUCKETS.md` |
 | `settings` | The rows above | "`settings` rows" |
 
@@ -658,6 +661,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-02 · Migration 040: every `call_scripts` row switched off - no call reads a script; the script tables and `call_answers` kept as the record of past robot calls; `settings.auto_call_min_confidence` unread. Untrue since: `is_active` "the script its bucket's robot calls use", `calls_on` "only with a call script active", `ai_agent_on` "off, its script takes them", `ai_ended_with`'s fallback "the script took over"; and the lead said the migrations ran `001` to `029` · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Migration 039: `buckets.ai_agent_on`, Seri's switch per bucket - antibiotics' copied from `settings.ai_agent`, on only when it said exactly `on`, every other bucket's off; it stops if there is no antibiotics bucket or the copy is not the row's. The settings row kept, unread, for the old code while it deploys; B13 deletes it · B35
 - 2026-12-01 · Migration 038: `bucket_arrivals_held_idx` and `activity_log_picked_up_idx`, partial indexes for the queue's people held for a second bucket - indexes only, nothing written · B28
 - 2026-11-30 · Migration 037: `buckets.knowledge_key`, antibiotics' `antibiotics`; `calls.ai_knowledge_key`, `antibiotics` on every call Seri took, only on such a call - required with it from B13 · B36

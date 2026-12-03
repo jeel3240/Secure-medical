@@ -260,7 +260,8 @@ export function lastLine(
 /**
  * The relay's own ending, when Seri failed (A12) - `why`: `model_failed`
  * (OpenAI errored), `model_slow` (no first word in 8 seconds), `socket_error`,
- * `relay_failed`. `/auto/ai-after` then goes on with the script (A14).
+ * `relay_failed`. `/auto/ai-after` then says a goodbye, and a person calls them
+ * back (A14, B51).
  */
 export function fallbackHandoff(why: string): Handoff {
   return { action: 'fallback', why };

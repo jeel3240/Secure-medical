@@ -12,19 +12,11 @@
  */
 
 import type { PoolClient } from 'pg';
-import type { SpokenAnswer } from '../core/answers';
-import {
-  onVerdict,
-  type AnswerRecord,
-  type CallResult,
-  type MachineVerdict,
-  type VerdictAction,
-} from '../core/call-script';
+import { onVerdict, type CallResult, type MachineVerdict, type VerdictAction } from '../core/call-script';
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
 import { conversationCallsOnSql, conversationSeriOnSql } from './buckets';
-import { conversationScriptIdSql } from './call-script';
 import { bookAiCallback } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
 import { takeCallWithLead, type TakeCallResult } from './claims';
@@ -43,10 +35,10 @@ import { pool } from './pool';
  *   (`automatedCallUsedSql`);
  * - `bucket_off` - the conversation's bucket has its robot calls switched off
  *   (B34): switched off since the dialler looked;
- * - `no_caller` - the conversation's bucket has no active call script (B18) and
- *   Seri is not taking the call: not reachable (`seriOn`, B53), not switched on
- *   for the bucket (B35), or no knowledge pack for her (B36) - so there is
- *   nothing to say; `no_script` until B53;
+ * - `no_caller` - Seri is not taking the call: not reachable (`seriOn`, B53),
+ *   not switched on for the bucket (B35), or no knowledge pack for her (B36) -
+ *   so nobody would answer; every call is hers since B54, which removed the
+ *   robot's script; `no_script` until B53;
  * - `not_test_number` - outside production, the number is not one of ours
  *   (`AUTO_CALL_TEST_NUMBERS`).
  */
@@ -87,9 +79,9 @@ export function automatedCallUsedSql(conversation: string): string {
  * lead's own - the database refuses another's (`calls_conversation_fk`) - and
  * one automated call each (`calls_one_automated_per_conversation`). Whether it
  * has had its call is asked of that conversation (B17): a call in an earlier
- * one does not stop it. Its bucket's switch and script are read here too, under
- * the lock (B18, B34): the dialler looked a moment before, and either may have
- * changed since.
+ * one does not stop it. Its bucket's calls switch and Seri's are read here too,
+ * under the lock (B34, B35): the dialler looked a moment before, and either may
+ * have changed since.
  *
  * A refusal writes no row; its `call.refused` record is the only trace, as
  * for an agent's refused call.
@@ -99,9 +91,9 @@ export async function startAutomatedCall(opts: {
   conversationId: number;
   mayRing: (phone: string) => boolean;
   /**
-   * Seri can be reached - her key and readiness, as the dialler read them: a
-   * bucket with her switched on (B35) and a pack needs no script (B53). Off when
-   * not given.
+   * Seri can be reached - her key and readiness, as the dialler read them; with
+   * her switched on for the bucket (B35) and a pack, she takes the call (B53).
+   * Off when not given.
    */
   seriOn?: boolean;
 }): Promise<StartAutoCallResult> {
@@ -114,14 +106,12 @@ export async function startAutomatedCall(opts: {
       blocked: boolean;
       called: boolean;
       calls_on: boolean;
-      scripted: boolean;
       seri_on: boolean;
     }>(
       `SELECT l.phone,
               EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL) AS blocked,
               ${automatedCallUsedSql('$2::int')} AS called,
               ${conversationCallsOnSql('$2::int')} AS calls_on,
-              ${conversationScriptIdSql('$2::int')} IS NOT NULL AS scripted,
               ${conversationSeriOnSql('$2::int')} AS seri_on
        FROM leads l
        WHERE l.id = $1
@@ -138,7 +128,7 @@ export async function startAutomatedCall(opts: {
           ? 'already_called'
           : !lead.calls_on
             ? 'bucket_off'
-            : !lead.scripted && !(opts.seriOn && lead.seri_on)
+            : !(opts.seriOn && lead.seri_on)
               ? 'no_caller'
               : !opts.mayRing(lead.phone)
                 ? 'not_test_number'
@@ -231,77 +221,14 @@ export async function failAutomatedCall(
   );
 }
 
-/** Kept as heard, up to this long - Twilio's own are a sentence at most. */
-const MAX_HEARD = 500;
-
-/**
- * Keeps one answer on the automated call `callId` - T13, in one transaction.
- * Each part is safe to repeat, since Twilio may send the same request twice:
- *
- * - the `call_answers` row, once per asking (`UNIQUE (call_id, step_id,
- *   attempt)`);
- * - how the script ended, `result`, only if the call has none yet - never
- *   overwritten;
- * - when the lead said stop, the number blocked (`call_opt_out`, with its
- *   `dnc.blocked` record) - only if it is not blocked already - and the
- *   lead's open text conversation ended (`suppressed`): the same end state as
- *   a STOP text or an agent's DNC (`db/dispositions.ts`), so a later START is
- *   never read as an answer to a question nobody is asking.
- *
- * `kept` is whether an answer row was written: false for a repeated request,
- * and for an answer with no step to keep it under - so what an answer leads
- * to outside the database, the link's text (T14), happens once. `leadId` is
- * the call's lead; null when the row is not an automated call.
- * `takenByVerdict`: Twilio's verdict has handed the call to the voicemail
- * message, or hung up on a fax (T18) - nothing is kept, and nothing should
- * follow from it.
- */
-export async function keepAnswer(opts: {
-  callId: number;
-  step: { id: number; key: string } | null;
-  attempt: 1 | 2;
-  spoken: SpokenAnswer;
-  record: AnswerRecord | null;
-  result: CallResult | null;
-  blockNumber: boolean;
-}): Promise<{ kept: boolean; leadId: number | null; takenByVerdict: boolean }> {
-  return inCallLock(opts.callId, async (client, call) => {
-    let kept = false;
-    if (opts.record && opts.step) {
-      const inserted = await client.query(
-        `INSERT INTO call_answers (call_id, lead_id, step_id, step_key, attempt, heard, confidence, digits,
-                                   result, choice_key, choice_label)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         ON CONFLICT (call_id, step_id, attempt) DO NOTHING
-         RETURNING id`,
-        [
-          opts.callId,
-          call.lead_id,
-          opts.step.id,
-          opts.step.key,
-          opts.attempt,
-          opts.spoken.heard?.trim().slice(0, MAX_HEARD) || null,
-          opts.spoken.confidence ?? null,
-          opts.spoken.digits?.trim() || null,
-          opts.record.result,
-          opts.record.choiceKey,
-          opts.record.choiceLabel,
-        ]
-      );
-      kept = inserted.rowCount === 1;
-    }
-    await saveOutcome(client, call, opts);
-    return { kept };
-  }).then((r) => ({ kept: r.done?.kept ?? false, leadId: r.leadId, takenByVerdict: r.takenByVerdict }));
-}
-
 /**
  * How Seri's part of the call ended, carried out - A14, docs/AI-AGENT.md
- * section 3: the result saved once, and a stop's block, as `keepAnswer` saves
- * them, with no answer row - she keeps her turns in `call_ai_turns`. `saved`
- * is whether this request saved the result: false for Twilio sending the same
- * request again, so the link is texted once. `takenByVerdict` as for an
- * answer: the voicemail message has the call, and nothing is kept.
+ * section 3: the result saved once, and a stop's block (`saveOutcome`) - she
+ * keeps her turns in `call_ai_turns`. `saved` is whether this request saved
+ * the result: false for Twilio sending the same request again, so the link is
+ * texted once. `takenByVerdict`: Twilio's verdict has handed the call to the
+ * voicemail message, or hung up on a fax (T18) - nothing is kept, and nothing
+ * should follow from it.
  *
  * `callback`: the call back she booked (A15), saved in the same transaction
  * as `callback_booked` - only by the request that saved it, so the result and
@@ -378,9 +305,13 @@ async function inCallLock<T>(
 }
 
 /**
- * The script's end, saved only if the call has none yet - never overwritten -
- * and on a stop, the number blocked and the lead's open text conversation
- * ended, as `keepAnswer` describes. True when the result was saved now.
+ * The call's result, saved only if it has none yet - never overwritten, and
+ * safe for Twilio sending the same request twice - and on a stop, the number
+ * blocked (`call_opt_out`, with its `dnc.blocked` record) if it is not blocked
+ * already, and the lead's open text conversation ended (`suppressed`): the same
+ * end state as a STOP text or an agent's DNC (`db/dispositions.ts`), so a later
+ * START is never read as an answer to a question nobody is asking. True when
+ * the result was saved now.
  *
  * **A stop is the person's, whatever the conversation** (B16): the call was
  * placed for one conversation (`calls.conversation_id`), but "stop calling me"
@@ -412,10 +343,9 @@ async function saveOutcome(
 }
 
 /**
- * The call has ended (`/auto/status`): a script that never reached its own
- * end is given one - `unanswered` if the lead never picked up, `hung_up` if
- * they did and left before the script finished. A result already saved is
- * never changed.
+ * The call has ended (`/auto/status`): a call with no result yet is given
+ * one - `unanswered` if the lead never picked up, `hung_up` if they did and
+ * left before anything was decided. A result already saved is never changed.
  */
 export async function settleAutomatedCall(callId: number): Promise<void> {
   // A lead who hung up on hold had said yes and reached nobody: an agent
@@ -434,11 +364,10 @@ export async function settleAutomatedCall(callId: number): Promise<void> {
 
 /**
  * Acts on Twilio's verdict on who answered the automated call `callId` - T18,
- * AUTO-CALL-SCRIPT.md "Voicemail". On a call Seri took (A18), anything the lead said
- * to her counts as an answer, and a key pressed as a key: the same rule - the
- * beep decides. The call is locked while it decides
- * (`onVerdict`), so an answer kept at the same moment (`keepAnswer`) is either
- * seen or waits. A takeover - the message, or hanging up on a fax - saves its
+ * AUTO-CALLS.md "Voicemail". Anything the lead said to Seri counts as an
+ * answer, and a key pressed as a key (A18) - the beep decides. The call is
+ * locked while it decides (`onVerdict`), so a result kept at the same moment
+ * (`keepCallResult`) is either seen or waits. A takeover - the message, or hanging up on a fax - saves its
  * result first, `voicemail_left` or `unanswered`, and ends a ring from hold it
  * cuts short (`call_offers`, `failed`); all of it is kept only once `takeOver`
  * says Twilio has taken the call: refused - the call already over - nothing
@@ -463,14 +392,11 @@ export async function actOnVerdict(
       `SELECT c.twilio_call_sid,
               c.script_result IS NOT NULL OR c.ended_at IS NOT NULL AS ended,
               c.agent_id IS NOT NULL AS agent_took,
-              EXISTS (SELECT 1 FROM call_answers a WHERE a.call_id = c.id AND a.digits IS NOT NULL)
-                -- A key pressed while Seri talked (A18).
-                OR EXISTS (SELECT 1 FROM call_ai_turns k WHERE k.call_id = c.id AND k.who = 'lead' AND k.text LIKE ($2 || '%'))
+              -- A key pressed while Seri talked (A18).
+              EXISTS (SELECT 1 FROM call_ai_turns k WHERE k.call_id = c.id AND k.who = 'lead' AND k.text LIKE ($2 || '%'))
                 AS key_pressed,
-              EXISTS (SELECT 1 FROM call_answers a WHERE a.call_id = c.id AND a.result = 'choice')
-                -- Anything the lead said to Seri counts as an answer (A18): the beep decides.
-                OR EXISTS (SELECT 1 FROM call_ai_turns t WHERE t.call_id = c.id AND t.who = 'lead')
-                AS answered
+              -- Anything the lead said to Seri counts as an answer (A18): the beep decides.
+              EXISTS (SELECT 1 FROM call_ai_turns t WHERE t.call_id = c.id AND t.who = 'lead') AS answered
        FROM calls c
        WHERE c.id = $1 AND c.direction = 'automated'
        FOR UPDATE`,
@@ -593,14 +519,6 @@ export interface TransferContext {
   lead: { id: number; name: string; phone: string };
   /** The agent holding the lead now, rung first if free (T15b) - or null. */
   heldBy: number | null;
-  /**
-   * The step of the lead's last chosen answer - the "yes" being put through; a
-   * ring shows its heading. A call Seri took, with no answer on the script:
-   * the call's script's first step, the offer her call is about (A14) - its
-   * bucket's (B18). None on a call of hers whose bucket has no script (B53):
-   * the ring says only that the lead said yes.
-   */
-  yesStep: { id: number; heading: string } | null;
 }
 
 /**
@@ -615,23 +533,10 @@ export async function transferContext(callId: number): Promise<TransferContext |
     last_name: string | null;
     phone: string;
     assigned_to: number | null;
-    yes_step_id: number | null;
-    yes_step_heading: string | null;
   }>(
-    `SELECT y.id, y.first_name, y.last_name, y.phone, y.assigned_to, y.yes_step_id, ys.heading AS yes_step_heading
-     FROM (
-       SELECT l.id, l.first_name, l.last_name, l.phone, l.assigned_to,
-              COALESCE(
-                (SELECT a.step_id FROM call_answers a
-                 WHERE a.call_id = c.id AND a.result = 'choice' ORDER BY a.id DESC LIMIT 1),
-                (SELECT s.id FROM call_steps s
-                 WHERE c.ai_started_at IS NOT NULL AND s.script_id = ${conversationScriptIdSql('c.conversation_id')}
-                 ORDER BY s.position LIMIT 1)
-              ) AS yes_step_id
-       FROM calls c JOIN leads l ON l.id = c.lead_id
-       WHERE c.id = $1 AND c.direction = 'automated'
-     ) y
-     LEFT JOIN call_steps ys ON ys.id = y.yes_step_id`,
+    `SELECT l.id, l.first_name, l.last_name, l.phone, l.assigned_to
+     FROM calls c JOIN leads l ON l.id = c.lead_id
+     WHERE c.id = $1 AND c.direction = 'automated'`,
     [callId]
   );
   const row = rows[0];
@@ -639,7 +544,6 @@ export async function transferContext(callId: number): Promise<TransferContext |
   return {
     lead: { id: row.id, name: [row.first_name, row.last_name].filter(Boolean).join(' '), phone: row.phone },
     heldBy: row.assigned_to,
-    yesStep: row.yes_step_id === null ? null : { id: row.yes_step_id, heading: row.yes_step_heading ?? '' },
   };
 }
 

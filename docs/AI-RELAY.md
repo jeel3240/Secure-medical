@@ -36,7 +36,7 @@ applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
 
 ## The TwiML
 
-`seriTwiml`, which `/auto/answer` sends in place of the script's first question when the call goes to her (`AI-AGENT.md`, section 2):
+`seriTwiml`, which `/auto/answer` sends when the call goes to her - every call it can (`AI-AGENT.md`, section 2):
 
 ```xml
 <Response>
@@ -66,7 +66,7 @@ The WebSocket request carries `X-Twilio-Signature`, signed for the `wss://` addr
 | 404 | Another path |
 | 503 | The api is stopping - Twilio tries again |
 | close 1008 | No `setup` within 10 seconds, a first message that is not `setup`, or a `setup` naming a call that is not ours to take - another Twilio call's, one already hers, one over (`ai_relay.refused`, with why) |
-| close 1011 | No lines for the call - only a row that is not the robot's call (`ai_relay.no_lines`, B50, B53; `ai_relay.no_script` until B53, when a script was needed); no knowledge pack for it - its bucket has none, or names one the build lacks, or the one a call picked back up started with is gone (`ai_relay.no_pack`, B40), a fault, since such a call goes to the script; or the relay failed before she was on the call |
+| close 1011 | No lines for the call - only a row that is not the robot's call (`ai_relay.no_lines`, B50, B53; `ai_relay.no_script` until B53, when a script was needed); no knowledge pack for it - its bucket has none, or names one the build lacks, or the one a call picked back up started with is gone (`ai_relay.no_pack`, B40), a fault, since such a call never goes to her - it gets the goodbye; or the relay failed before she was on the call |
 | close 1012, "Service Restart" | The api is stopping: each call's turns written first - Twilio keeps the call and reconnects |
 
 ## What Twilio sends
@@ -175,6 +175,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-02 · `/auto/answer` sends her TwiML for every call it can, not "in place of the script's first question"; a call with no pack gets the goodbye, not the script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · Close 1011 also when the call has no knowledge pack (`ai_relay.no_pack`) - read with its lines, its bucket's · B40
 - 2026-11-30 · Closed with `ai_relay.no_lines` when the call has no lines; a bucket with no script is no reason to close any more · B53
 - 2026-11-30 · Close 1011: the call's bucket has no active script, read for the call (`callSettings(callId)`) · B18

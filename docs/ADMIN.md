@@ -22,7 +22,7 @@ One page shows what we ask, what each answer is worth and how the robot's call
 goes, from `GET /api/admin/config` - one page, because none of it has actions and
 it is read together. It reads the flow the shown bucket's new leads get (`flows`,
 `flow_questions`, `flow_choices` - `FLOWS.md`), `settings`, `tiers`, and the
-automated call's script and settings, on every request - never a copy in the
+automated call's lines and settings, on every request - never a copy in the
 frontend. That is the point of the page: not documentation of what was meant,
 but a window on the values the system is using.
 
@@ -30,7 +30,7 @@ but a window on the values the system is using.
 
 The page shows one bucket (B31; `BUCKETS.md`). What is a bucket's is the shown
 bucket's: its flow, so its texts and scoring; its missed-call text and link text;
-its robot script, if it has one, and its own call lines; its Seri switch. What
+its call lines; its Seri switch. What
 every bucket shares is the same whichever is shown: the tiers, the texts' settings,
 the robot's hours and limits, the longest first name.
 
@@ -49,7 +49,7 @@ the robot's hours and limits, the longest first name.
   put right; no error.
 - **The cards say whose they are**, only with more than one bucket: each card that is
   the bucket's names it - **Messages · Hair care**, **Scoring · Hair care**, **Call
-  script** or **Call lines · Hair care**, **Seri · Hair care** (`bucketTitle`) - and
+  lines · Hair care**, **Seri · Hair care** (`bucketTitle`) - and
   each that every bucket shares says so at its right: "Every bucket", "Score bands ·
   every bucket", "The automated call · every bucket" (`sharedMeta`).
 
@@ -65,7 +65,7 @@ It returns:
 - **The flow settings:** conversation expiry, clarifications before review, the
   segment limit. Expiry is read from `settings.expiry_days` as every other reader
   takes it (`expiryDays`, `db/sql.ts`): 7 unless the setting is above 0.
-- **The automated call's script and settings** ("The automated call", below).
+- **The automated call's lines and settings** ("The automated call", below).
 - **Seri's switch**: whether it is on, and whether her key is set ("Seri's
   switch", below).
 
@@ -78,8 +78,7 @@ They are listed as a lead receives them: the first question; then, for every
 choice, its reply joined to the question that follows - one text, which is how
 it is sent; then each question's "sorry" text, the review text, the text after a
 missed call, and last the automated call's link text (**Call · link**) - the
-bucket's, listed whether it has a robot script or not: Seri texts it on her calls
-in a bucket with none (B31). Each
+bucket's (B50), texted by Seri on a yes to the link. Each
 carries a `name` ("After Q1 · Yes") and a `when` ("Then Q2", "Ends the
 questions"), built by the server, since the list depends on the flow. A question
 is named by its key - "Q2", and "Q1-a" for a sub-question: "Then Q1-a", "Unclear ·
@@ -113,7 +112,7 @@ two columns with the long list on the left:
 |---|---|
 | Texts | Messages, and Settings beside it |
 | Scoring | Scoring, and Tiers beside it |
-| Calls | Call script - or, for a bucket with none, Call lines - and Calls beside it; Seri |
+| Calls | Call lines, and Calls beside it; Seri |
 
 The tab is in the address - `/admin/config?tab=calls` - so a reload or a link
 keeps it; Texts is the plain address, and anything else reads as Texts. Only
@@ -134,20 +133,18 @@ second goes to review.
 
 #### The automated call
 
-The Calls tab shows the robot's call (`AUTO-CALL-SCRIPT.md`, "The script"): what it says, and the
-settings it reads.
+The Calls tab shows the robot's call (`AUTO-CALLS.md`): what it says outside Seri's own
+words, and the settings it reads.
 
 | Card | Shows |
 |---|---|
-| Call script | Every line the robot says, in the order a lead can hear them, in the Messages card's own rows: each question ("Q1 · Offer", and when it is asked - "When the lead picks up", "After Q1 · No"); each answer's reply and what follows ("After Q1 · Yes" - "Then puts them through to a person"), with what picks it under it - "Key 1, or: yes, yeah, yep, …"; each question's repeat line ("Unclear · Q1"); then the lines every question shares, as the call goes on - No response, Stop (key 9 and its words), the recording notice when calls are recorded, Hold, Next in line, Place in line, Busy - and the Voicemail. The header names the script; the foot names the voice |
-| Call lines | In the Call script card's place, for a bucket with no robot script (B31): the bucket's own lines, which Seri's calls say word for word - Stop, the recording notice when calls are recorded, Hold, Next in line, Place in line, Busy and the Voicemail (`callLines`). Its header says "No robot script · said on its calls"; the foot names the voice |
-| Calls | Automated calls On or Off; the hours and time zone ("11:00 AM - 5:00 PM", America/Phoenix); the days ("Monday to Friday"); the first call ("1 hour after the first text"); how many calls go out at once ("5 for each person free"); how long a "yes" rings people (25 seconds), and a lead on hold the person who came free (20); the hold line's safety stop (10 minutes); the confidence a spoken answer needs (0.4); and the call-back number the voicemail gives |
+| Call lines | The bucket's own lines, which Seri's calls say word for word outside her own words - Stop (any time on the call: key 9 and its words), the recording notice when calls are recorded, Hold, Next in line, Place in line, Busy and the Voicemail (`callLines`, `ownLines`). Its header says "Said on its calls, outside Seri's words"; the foot names the voice |
+| Calls | Automated calls On or Off; the hours and time zone ("11:00 AM - 5:00 PM", America/Phoenix); the days ("Monday to Friday"); the first call ("1 hour after the first text"); how many calls go out at once ("5 for each person free"); how long a "yes" rings people (25 seconds), and a lead on hold the person who came free (20); the hold line's safety stop (10 minutes); and the call-back number the voicemail gives |
 | Messages (Texts tab) | One more row, last: **Call · link**, the text a "yes" to the link sends - counted for length and segments like every other text |
 
-**The robot's own readers, not the rows** - `db/call-script.ts`:
-`loadBucketScript` and `loadBucketLines` - the shown bucket's - `readCallHours`, `readRingSeconds`,
-`readOfferRingSeconds`, `readHoldMaxSeconds`, `readMinConfidence`,
-`readCallsPerPerson`. A setting the robot cannot read shows what it uses instead -
+**The call's own readers, not the rows** - `db/call-script.ts`:
+`loadBucketLines` - the shown bucket's - `readCallHours`, `readRingSeconds`,
+`readOfferRingSeconds`, `readHoldMaxSeconds`, `readCallsPerPerson`. A setting a call cannot read shows what it uses instead -
 `25:00` as a start shows 11:00 AM, as the robot calls at 11 - so the page never
 shows a value no call will use.
 
@@ -159,26 +156,24 @@ place of `{callback_number}`), whether calls are recorded, which is when the
 recording notice is said, and whether `OPENAI_API_KEY` is set. `{place}` in the
 hold line shows as "2, 3…".
 
-No script active: the Call lines card stands in its place, and the link text is
-still listed under Texts - until B31 neither was shown. The stop line
-and words, the voicemail, the link text, the hold, place-in-line and busy lines and
-the voice shown are the bucket's (`buckets`, B50, B53); the questions, their replies
-and the no-response line are its script's. The script
-and its settings change by migration, like the texts - migrations 015 and 018 to
-021 set them.
+The lines and the voice shown are the bucket's (`buckets`, B50, B53). They and the
+call's settings change by migration, like the texts. The robot's old script is not
+shown: no call reads it (B54; `AUTO-CALL-SCRIPT.md` is its record).
 
 #### Seri's switch
 
 The Calls tab's right column (`.config__side`) holds a **Seri** card above the
 call settings - the switch of the bucket the page shows, one per bucket since B35,
-the one picked at the top since B31: her state, On or Off, and a line on what follows
-- robot calls go to her, use the script, get the script for want of the key, none
-for want of a knowledge pack, none of the bucket's while she is off when it has no
-robot script, or none at all with automated calls off - worked out by `seriState`
-(pure, in `pages/admin/ConfigPage.tsx`) from `aiAgent`: the bucket, its switch, the
-key, its pack and its script. **Switch on** / **Switch off** sit behind a confirm
-step (`components/ConfirmDialog.tsx`) - switching off a bucket with no script says
-none of its leads is called until she is on again; Switch on cannot be pressed
+the one picked at the top since B31, its meta "The AI agent who makes its calls":
+her state, On or Off, and a line on what follows - "Its automated calls go to
+Seri."; "None of its leads is called while she is off."; "On, but OPENAI_API_KEY is
+not set: none of its leads is called."; none of its calls for want of a knowledge
+pack; or none at all with automated calls off - worked out by `seriState` (pure, in
+`pages/admin/ConfigPage.tsx`) from `aiAgent`: the bucket, its switch, the key and its
+pack. **Switch on** / **Switch off** sit behind a confirm step
+(`components/ConfirmDialog.tsx`) - "The next Antibiotics call goes to Seri.", or
+"None of the Antibiotics leads is called until she is on again. A call already with
+Seri finishes with her." - the bucket's name in each; Switch on cannot be pressed
 without the key or the pack, and after a switch the page reads the config again.
 The button posts to `POST /api/admin/config/buckets/:key/ai-agent` with
 `{ "on": true }` or `{ "on": false }` - anything else is 400 `invalid_body`, a key no
@@ -187,11 +182,11 @@ refused without `OPENAI_API_KEY` (409 `no_key`) or for a bucket with no knowledg
 pack (409 `no_pack`), off always works, and each change is one activity-log row by
 whoever clicked (`switchAiAgent`, `ai/settings.ts`). The bucket's next robot call
 follows it; no restart. It changes nothing she says, only whether the bucket's
-robot calls go to her - `AI-AGENT.md` section 7, "Switches and rollout", owns the
+leads are called - `AI-AGENT.md` section 7, "Switches and rollout", owns the
 switch.
 
 Nothing else of hers is here: her knowledge files are in the repo, not the
-database, and the Calls tab's script is the one she falls back to. What she did
+database; the Call lines card is what her calls say outside her own words. What she did
 on each call is on the lead's timeline and in Admin > Leads' Call column
 ("Callback booked").
 
@@ -308,7 +303,7 @@ from a lead's timeline returns to the same list.
 ## Rules
 
 1. **Admin changes nothing but agents' accounts and Seri's switch.** Scoring
-   rules, tier bands, message copy, expiry, the call script and its settings, and
+   rules, tier bands, message copy, expiry, the call lines and their settings, and
    the DNC list are shown, not edited. They change through a numbered migration
    and a PR, which Jeel makes. Why: scoring and copy are not small changes - a
    mistyped point value silently reshuffles the queue, and a broken opener costs a
@@ -322,7 +317,7 @@ from a lead's timeline returns to the same list.
    script can be run deliberately if it ever matters.
 3. **Every admin route is superadmin only.**
 4. **The screens show live values, read as the system reads them** - the robot's
-   own readers, `expiryDays`, `pollIntervalSeconds` - never a copy, and never a
+   call's own readers, `expiryDays`, `pollIntervalSeconds` - never a copy, and never a
    value nothing will use.
 5. **The DNC list has no add and no delete.** A number leaves it only by START,
    which keeps the row; the design brief calls it a compliance record.
@@ -332,8 +327,8 @@ from a lead's timeline returns to the same list.
 ## Data
 
 Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
-`tiers`, the longest `leads.first_name`, and `call_scripts`, `call_steps` and
-`call_choices`, and `buckets`; its one write is a bucket's Seri switch,
+`tiers`, the longest `leads.first_name`, and `buckets` - its call lines among them;
+its one write is a bucket's Seri switch,
 `buckets.ai_agent_on` (B35), through `switchAiAgent`. Overview reads `leads`, `conversations`, `messages`,
 `dispositions`, `notes`, `callbacks`, `calls` and `users`. The DNC list reads
 `dnc_list` and `leads`. `SCHEMA.md` has the tables.
@@ -343,8 +338,8 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 | File | What it does |
 |---|---|
 | `backend/src/api/admin/config.ts` | `GET /api/admin/config`, `?bucket=` checked by `parseBucket` (`api/filters.ts`), with what only the api knows; `POST /api/admin/config/buckets/:key/ai-agent` |
-| `backend/src/db/admin-config.ts` | `getAdminConfig(calling, bucketKey)`: the bucket shown and every bucket, the messages and their counts, scoring, tiers, settings, the call script and the bucket's own lines (`callLines`, `ownLines`), `callSettings`, Seri's switch |
-| `backend/src/db/call-script.ts` | The robot's readers the page shows its settings through |
+| `backend/src/db/admin-config.ts` | `getAdminConfig(calling, bucketKey)`: the bucket shown and every bucket, the messages and their counts, scoring, tiers, settings, the bucket's own call lines (`callLines`, `ownLines`), `callSettings`, Seri's switch |
+| `backend/src/db/call-script.ts` | The call's readers the page shows its lines and settings through |
 | `backend/src/ai/settings.ts` | `switchAiAgent`, `switchRefusal` - shared with the command |
 | `backend/src/api/admin/overview.ts` | `GET /api/admin/overview`: `parsePeriod`, `?tz=` |
 | `backend/src/db/admin-overview.ts` | `getOverview`: totals, per-agent rows, the activity feed |
@@ -360,10 +355,10 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 | What | Where |
 |---|---|
 | Each route turns away the signed-out and agents and lets a superadmin in; the three base paths answer 404 to `POST`, `PUT`, `PATCH` and `DELETE`; Seri's switch, its own route: on, off without the key, refused without it, a body that is not on or off; Configuration's `?bucket=` - none or empty the first, one in any case, one that is not a bucket or more than one `invalid_bucket`; Overview's periods. Pinned, so read-only stays a decision rather than something that erodes | `api/__tests__/admin-screens.test.ts` |
-| All three read models against a real database: the config against the antibiotics flow seeded by `012_flows.sql` (tiers and expiry from `001_init.sql`) and against an edited choice; the overview's period windows, totals, per-agent aggregates and activity feed, an outcome's entry carrying its reason - none on a Closed without one, nor on the retired `sold`; sold - a reason of Sold and the retired `sold` counted, sold twice once, Not interested, Wrong number and no reason not, only inside the period in the viewer's zone, per agent; the DNC list's states, search escaping - a name with an underscore, which the old code failed - and lead-less rows; the call script and its settings - every line in order and word for word against the script the robot uses (`core/call-script-fixtures.ts`, itself held to the database by `call-script-live-check`), each question's and answer's name and when, keys and words, the link text under Messages, the settings off and on, the recording notice only on recorded calls, a setting changed by migration, one the robot cannot read, and no script active - the link still listed; three buckets (B31) - the first when none is asked for, each one's flow and scoring, texts, missed-call text and link, script or its own call lines, and Seri switch, and the shared parts the same whichever is shown | `scripts/admin-live-check.ts` |
-| The Seri card: each state's words, the confirm then the switch, Cancel, no Switch on without the key. The bucket picker (B31): none with one bucket and no card naming it; with two, the first shown, each bucket's card named and the shared ones said so; picking another changes every card that is the bucket's, kept in the address beside the tab; on Calls its own lines and its Seri switch; the first again the plain address; an old link to no bucket the first, the address put right | `pages/admin/ConfigSeri.test.tsx` |
+| All three read models against a real database: the config against the antibiotics flow seeded by `012_flows.sql` (tiers and expiry from `001_init.sql`) and against an edited choice; the overview's period windows, totals, per-agent aggregates and activity feed, an outcome's entry carrying its reason - none on a Closed without one, nor on the retired `sold`; sold - a reason of Sold and the retired `sold` counted, sold twice once, Not interested, Wrong number and no reason not, only inside the period in the viewer's zone, per agent; the DNC list's states, search escaping - a name with an underscore, which the old code failed - and lead-less rows; the call lines and their settings - word for word against the bucket's lines (`core/call-script-fixtures.ts`), the link text under Messages, the settings off and on, the recording notice only on recorded calls, a setting changed by migration, one a call cannot read, and an old robot script active - nothing of it shown, the link still listed (B54); three buckets (B31) - the first when none is asked for, each one's flow and scoring, texts, missed-call text and link, its own call lines, and Seri switch, and the shared parts the same whichever is shown | `scripts/admin-live-check.ts` |
+| The Seri card: each state's words - off, none of its leads called (B54) - the confirm then the switch, Cancel, no Switch on without the key. The bucket picker (B31): none with one bucket and no card naming it; with two, the first shown, each bucket's card named and the shared ones said so; picking another changes every card that is the bucket's, kept in the address beside the tab; on Calls its own lines and its Seri switch; the first again the plain address; an old link to no bucket the first, the address put right | `pages/admin/ConfigSeri.test.tsx` |
 | Overview's totals in order, Sold after Closed; the agents' Sold column, "-" for none; the feed's words, " · Sold" after the name | `pages/admin/OverviewPage.test.ts`, `pages/admin/OverviewPage.render.test.tsx` |
-| The robot's call settings in words - hours, days, waits - their placeholders, what picks a line of the call script; the tab read from the address; the address for a tab and a bucket, a card's title and a shared card's note (B31) | `lib/call-settings.test.ts`, `pages/admin/ConfigPage.test.ts` |
+| The robot's call settings in words - hours, days, waits - their placeholders, what picks a line; the tab read from the address; the address for a tab and a bucket, a card's title and a shared card's note (B31) | `lib/call-settings.test.ts`, `pages/admin/ConfigPage.test.ts` |
 | The DNC list's view in the address: its state tab, search and page | `lib/dnc-view.test.ts` |
 
 ## Not done
@@ -396,6 +391,7 @@ Configuration reads `flows`, `flow_questions`, `flow_choices`, `settings`,
 
 ## History
 
+- 2026-12-02 · Every call Seri's, the robot's script removed: the Calls tab shows the bucket's Call lines for every bucket, "Said on its calls, outside Seri's words", and no Call script card - it listed every line the robot said, each question, answer, reply and repeat line, the no-response line and what picked each answer; Calls no longer shows the confidence a spoken answer needs (`auto_call_min_confidence`, unread); the Seri card's lines and confirm say none of a bucket's leads is called while she is off, never "use the script" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Configuration one bucket at a time: a Bucket picker with more than one, kept in the address beside the tab; `?bucket=`, refused `invalid_bucket` when not one; each card that is the bucket's names it, each shared one says so; a bucket with no robot script shows its own call lines, and its link text is listed · B31
 - 2026-12-02 · Seri's card switches the shown bucket's Seri - `POST /api/admin/config/buckets/:key/ai-agent` in place of `/ai-agent` - refused for a bucket with no knowledge pack, and says what follows for one with no pack or no script · B35
 - 2026-11-30 · The Call script card's hold, place-in-line and busy lines and its voice are the bucket's · B53

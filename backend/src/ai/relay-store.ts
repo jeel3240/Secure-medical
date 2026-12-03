@@ -42,7 +42,7 @@ export type StartRefusal =
   | 'other_call'
   /** She already took it: a second connection for the same call. */
   | 'already_started'
-  /** It has ended, or the script has a result for it. */
+  /** It has ended, or has its result already. */
   | 'over';
 
 export type StartResult = { ok: true; call: AiCall } | { ok: false; reason: StartRefusal };

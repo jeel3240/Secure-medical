@@ -12,8 +12,8 @@ The phase is three parts, each able to go live on its own:
 
 A **bucket** is one campaign: the EZ Texting group its leads arrive in, its text
 questions, what Seri knows for it - its calls are Seri's - and its missed-call
-text. Antibiotics also keeps the robot call script it has today; a new bucket has
-none (Jeel, 2026-11-27). The app runs one bucket today, antibiotics; this is the agreed design for
+text. No bucket has a robot call script: every call is Seri's, antibiotics' too
+(B54). The app runs one bucket today, antibiotics; this is the agreed design for
 running several at once. Every ticket built from it updates this doc in the same
 commit, so it always says what is decided, what is built and what is not. The code
 it changes is spread across `backend/src` - "What changes in the code", below.
@@ -24,16 +24,15 @@ it changes is spread across `backend/src` - "What changes in the code", below.
 
 - the EZ Texting group its leads arrive in, and its "- taken" group;
 - its text questions - a flow (`FLOWS.md`);
-- its call lines: the voicemail message, the link text and the stop line and words -
-  read by Seri, and by antibiotics' robot script (`AUTO-CALL-SCRIPT.md`, "The
-  script"), which no other bucket has;
+- its call lines: the voicemail message, the link text and the stop line and words,
+  the hold and busy lines and the voice - what Seri's calls say outside her own
+  words;
 - its missed-call text;
 - what Seri knows for it - a knowledge pack ("Seri with several buckets");
-- its own switches: texts, calls, Seri. A new bucket starts with all three off; with
-  no robot script, its calls go out only with Seri on.
+- its own switches: texts, calls, Seri. A new bucket starts with all three off; its
+  calls go out only with Seri on.
 
-The antibiotics bucket becomes the first bucket: today's flow and robot script
-belong to it, and every lead today is recorded as having arrived in it ("The
+The antibiotics bucket becomes the first bucket: today's flow belongs to it, and every lead today is recorded as having arrived in it ("The
 database"). It keeps working exactly as today; that is checked before each step goes
 live.
 
@@ -205,7 +204,7 @@ new bucket's group holds only people the app has never taken in.
 | Replies | The conversation stays on its bucket's questions to the end |
 | Score and tier | The bucket's own points, on the one shared scale: its best answers reach 100 (`FLOWS.md`: no lead may pass 100), and HOT, WARM and LOW mean the same in every bucket |
 | The queue and Admin > Leads | One list for everyone, with a Bucket column and a Bucket filter - built by B27 and B29. A person's "Received" date is their newest arrival, so someone who comes back for a new bucket counts as new today - built by B11 (`QUEUE.md`, "When a lead was received"); on Admin > Leads a held person counts under Needs review |
-| Automated calls | Seri, with the bucket's pack and call lines; switched on or off per bucket. A bucket with no robot script places no call while Seri is off; while OpenAI is down the dialler waits, as it does today; if Seri fails during a call in a bucket with no script, a goodbye line is said and the lead goes to the top of the agents' queue as a call back due now - built by B51 (`AI-AGENT.md`, section 3). Antibiotics' robot script still takes its calls when Seri is off or fails. "Worked" means worked since this bucket's conversation began, so a new bucket counts as a new lead and gets its own call |
+| Automated calls | Seri, with the bucket's pack and call lines; switched on or off per bucket. With Seri off a bucket places no call; while OpenAI is down the dialler waits; if Seri fails during a call, or cannot take one that is answered, a goodbye line is said and the lead goes to the top of the agents' queue as a call back due now - built by B51 and B54 (`AI-AGENT.md`, section 3). "Worked" means worked since this bucket's conversation began, so a new bucket counts as a new lead and gets its own call |
 | Missed-call text | The bucket's own wording |
 | Seri | The bucket's knowledge pack; switched on or off per bucket |
 
@@ -224,10 +223,10 @@ of the conversation the call is for (B15) - built by B40 (`AI-AGENT.md`, section
 | Stop line, link text and voicemail message - the bucket's call lines | | ✓ |
 
 - A lead never hears another bucket's offer or answers.
-- A bucket with no pack yet is never hers: a call the script places there goes to the
-  script when answered, her switch on or not - built by B40.
-- Each bucket has its own Seri switch; with it off, antibiotics' calls use its robot
-  script, and a bucket with no script places no calls - built by B35
+- A bucket with no pack yet is never hers, so none of its leads is called - built by
+  B40 and B54.
+- Each bucket has its own Seri switch; with it off, the bucket places no calls - built
+  by B35 and B54
   (`buckets.ai_agent_on`, 039; `AI-AGENT.md`, section 7): a call goes to her only when
   its own bucket's switch is on, and it can be switched on only for a bucket with a
   pack.
@@ -288,7 +287,7 @@ shows the bucket. Locally and in the checks, a second bucket is fine.
      and the voice are antibiotics', with no brand in them;
    - its flow, questions and choices, its best answers reaching exactly 100 - every
      rule and check in `FLOWS.md`, "How to add one";
-   - everything off, no knowledge pack, no robot script.
+   - everything off, no knowledge pack.
 
    Every live check runs every migration on a new database (`TESTING.md`, "Live
    checks"), so a migration that does not apply fails them all. Walk a lead down each
@@ -320,8 +319,8 @@ shows the bucket. Locally and in the checks, a second bucket is fine.
    - **Texts:** B26, not built.
    - **Seri, then calls:** `npm run ai-agent -- <key> on`, then
      `npm run bucket -- calls <key> on`. Seri's also on Admin > Configuration, the
-     bucket picked at the top (B31); calls' there with B32. Seri first: with no robot script the bucket is called only through her, so
-     calls switched on first place nothing - the command says so. Switched on last,
+     bucket picked at the top (B31); calls' there with B32. Seri first: every call
+     is hers, so calls switched on first place nothing - the command says so. Switched on last,
      the calls switch's time is when its calls begin, and its leads already waiting are
      called after every bucket's new ones (`AUTO-CALLS.md`, "A bucket's switch").
      Seri's is refused without a knowledge pack or her key.
@@ -366,8 +365,8 @@ first reads it.
 | `knowledge_key` | Seri's pack, the folder `backend/src/ai/knowledge/<key>/`. Her knowledge stays in the repo, changed by a reviewed PR. Built by B36 (`SCHEMA.md`, `buckets`); empty, no pack, and Seri never calls the bucket |
 | `missed_call_text`, `missed_call_speech` | Copied from `settings.message_missed_call` and the code's line - built by B33 (`SCHEMA.md`, `buckets`); the settings row deleted by B13 |
 | `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent`. `calls_on` built by B34, with `calls_since`, when it was last switched on; `ai_agent_on` by B35, antibiotics' copied (039) (`SCHEMA.md`, `buckets`) |
-| `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, read by Seri and by antibiotics' robot script - one place for every bucket. Built by B50 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
-| `hold_body`, `hold_next_body`, `hold_place_body`, `busy_body`, `voice` | Her transfer's lines and the voice, so a bucket with no script can be called by Seri alone. Built by B53 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
+| `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, read by Seri's calls - one place for every bucket. Built by B50 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
+| `hold_body`, `hold_next_body`, `hold_place_body`, `busy_body`, `voice` | Her transfer's lines and the voice, so every call says its own bucket's. Built by B53 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
 
 **New: `bucket_arrivals`** - add-only, one row each time the poller takes a person in
 for a bucket. Built by B09 - its columns, checks and triggers are `SCHEMA.md`'s,
@@ -395,7 +394,7 @@ arrivals, not from those columns; `group_id` and `group_name` are the bucket's g
 | Table | Change |
 |---|---|
 | `flows` | `bucket_id`, required, and one active flow per bucket in place of one overall - built by B07 and B08 (`SCHEMA.md`, `flows`). `flows.ezt_group`, never read, goes |
-| `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, dropped (032, B18). Only antibiotics has a script; a new bucket has none. The voicemail, link and stop lines (B50), the transfer's lines and the voice (B53) are the bucket's - the script's copy kept until B13 |
+| `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, dropped (032, B18). No script is active since 040 (B54): the rows stay, the record of past robot calls. The voicemail, link and stop lines (B50), the transfer's lines and the voice (B53) are the bucket's - the script's copy kept until B13 |
 | `conversations` | No new column: the bucket is its flow's, so the two cannot disagree. `flow_id` is required - built by B07 |
 | `calls` | `conversation_id` on an automated call, required, the lead's own (030, B15). One per conversation (`calls_one_automated_per_conversation`, 030), keeping its `not_placed` exception; one per lead dropped (031, B17) |
 | `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. A Closed counts for that conversation only (B19). The route requires the reason from B52, the deploy after |
@@ -416,18 +415,18 @@ by the migration that adds it.
 | `leads` | One per phone (`phone` unique, 001) | Unchanged |
 | `conversations` | One open per lead (001) | Unchanged; its bucket comes from its flow |
 | `flows` | One active (`is_active`); `flows.ezt_group` exists but is not read (012, `FLOWS.md`) | One per bucket |
-| `call_scripts` | One active per bucket; each call speaks its own bucket's - built by B07 and B18 | Antibiotics' only; a new bucket has none |
+| `call_scripts` | None active: every call is Seri's - built by B54 (040), the code that read a script removed | None |
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
-| Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up - built by B36; antibiotics' the only one. The campaign - brand, offer, introduction - in the pack, word for word (B37), read from there by speak, understand, safety and the policy (B38, B39); every pack has the ids the code names. Each call takes its bucket's pack, and a bucket with none is the script's - built by B40 | A pack for each new bucket, with its Seri (B49) |
-| Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch"); a bucket with no script called by Seri alone - built by B53 | Unchanged; Seri's own switch per bucket with B35 |
-| A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`AUTO-CALL-SCRIPT.md`, "The script") | Unchanged |
+| Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up - built by B36; antibiotics' the only one. The campaign - brand, offer, introduction - in the pack, word for word (B37), read from there by speak, understand, safety and the policy (B38, B39); every pack has the ids the code names. Each call takes its bucket's pack, and a bucket with none is never called - built by B40 and B54 | A pack for each new bucket, with its Seri (B49) |
+| Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch"); its calls Seri's - built by B53 and B54 | Unchanged; Seri's own switch per bucket with B35 |
+| A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`SCHEMA.md`, `buckets`) | Unchanged |
 | Seri's switch | One per bucket, `npm run ai-agent -- <key> on\|off` or Admin > Configuration's Seri card, for the bucket picked at the top - built by B35 and B31 (`AI-AGENT.md`, section 7) | Unchanged |
 | Queue, Admin > Leads | A Bucket column and filter on both, shown with more than one bucket (B27, B29); the queue's **Needs review · 2 buckets** tag for a held person (B28), and Admin > Leads' Needs review for them (B29) | Unchanged |
 | The lead page | The person's buckets as badges on the header and the timeline page, a held one marked, and the message box naming the bucket a text would stop - with more than one bucket - built by B30 | Unchanged |
 | Wrap up's Closed | Asks why - Sold, Not interested or Wrong number - and saves it with the outcome (B04) | The reason decides whether a new bucket starts (B22) |
 | A closed lead | Reopened by four things (`CLOSED_SQL`) | Also by a new bucket starting, when closed as Sold or Not interested |
-| Admin > Configuration | One bucket at a time: a Bucket picker at the top with more than one; each card that is the bucket's names it - its texts, scoring, robot script or its own call lines, Seri switch - and the shared ones say so - built by B31 (`ADMIN.md`, "One bucket at a time") | Unchanged; the calls switch there with B32 |
+| Admin > Configuration | One bucket at a time: a Bucket picker at the top with more than one; each card that is the bucket's names it - its texts, scoring, call lines, Seri switch - and the shared ones say so - built by B31 (`ADMIN.md`, "One bucket at a time") | Unchanged; the calls switch there with B32 |
 
 Which ticket changes which file, in which order, is the tracker's,
 [`bucket-tickets/README.md`](bucket-tickets/README.md), "The order" - the order that
@@ -441,7 +440,7 @@ calls per bucket - Seri's for every new bucket - then Seri per bucket.
 | Every constraint of each new migration, against a real Postgres | A live check, as for every migration since 012 |
 | A migration that fills in existing rows, on a copy of today's data | The upgrade check (B03) |
 | Each row of the arrival tables above | Unit tests on `decideArrival`, one per row and per decision, and the order when several hold - built by B22 (`src/core/arrivals.test.ts`, every branch covered) |
-| Two buckets end to end: a held person, each bucket's words, calls only where on, a bucket with no script called only by Seri | `npm run e2e`, across a test bucket - built by B43 (`TESTING.md`, "The end-to-end script"); the real poller for antibiotics, the test bucket's contacts through the poller's step for one contact until B24 |
+| Two buckets end to end: a held person, each bucket's words, calls only where on, every call Seri's | `npm run e2e`, across a test bucket - built by B43 (`TESTING.md`, "The end-to-end script"); the real poller for antibiotics, the test bucket's contacts through the poller's step for one contact until B24 |
 | The template a new bucket's migration is copied from: run as it is, everything off, a lead walked to 100 through its flow; the gate's two refusals | `scripts/bucket-template-live-check.ts` - built by B44 ("How to add a bucket") |
 | Every path on the test account | B45 |
 | The antibiotics bucket exactly as today, before each step goes live | The gates in the tracker, "The rules every ticket keeps" |
@@ -492,7 +491,8 @@ What the answers mean for the build:
 
 - Each list can be a bucket of its own. Its reminders are fixed calls, not
   conversations - the client's answer: never Seri - so Part 2 brings back a script
-  per list, built on antibiotics' robot script code; Part 1's new buckets have none.
+  per list, built on the robot script code B54 removed (`AUTO-CALL-SCRIPT.md`, the
+  record of it); Part 1's buckets have none.
 - A second call breaks today's one robot call per conversation
   (`calls_one_automated_per_conversation`).
 - The texts the app sends on its own - the missed-call text, the link after a "yes"
@@ -567,6 +567,7 @@ only, and is decided when Part 3 starts.
 | A person arriving in two buckets in one read goes to the older bucket (the lower id); the other holds them | Jeel | 2026-11-27 |
 | A broken knowledge pack stops the API, as today - packs are compiled in and checked by the tests before any merge, so a broken one never reaches the server | Jeel | 2026-11-27 |
 | The app creates each bucket's "- taken" group itself, once, then reuses it - only after the client's OK | Jeel | 2026-11-27 |
+| No bucket keeps a robot script - antibiotics' goes too, replacing "Antibiotics keeps its robot script" of 2026-11-27: it was a second way of making the same call. Every call is Seri's; with her off a bucket is not called; when she fails, or cannot take an answered call, a goodbye and the lead first in the agents' queue. The script's code is deleted in one commit, so a revert brings it back (B54) | Jeel | 2026-12-02 |
 
 The queue's order - tier first, then newest, after the promised calls - was decided
 while planning this phase but is not bucket work: it is `QUEUE.md`'s decision, built
@@ -574,6 +575,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-02 · Every call Seri's: antibiotics' robot script switched off (migration 040) and the script's code removed - no question asked, no answer matched or kept, no script fallback when she fails; she fails or cannot take an answered call, a goodbye and a call back due now (B51); a bucket is called only with Seri on and its pack; the ring no longer names the step said yes to. The tables and past answers kept as the record. Decided by Jeel the same day · B54
 - 2026-12-02 · Admin > Configuration one bucket at a time: a Bucket picker with more than one, kept in the address beside the tab; `?bucket=`, refused when not one; each card that is the bucket's names it, the shared ones say so; the first bucket when none is picked. Built beyond the ticket: a bucket with no robot script shows its own call lines in the script's place - what Seri's calls say - and its link text is listed with the texts, as Seri texts it; until now neither showed without a script. The B44 template check's Admin > Configuration refusal now checks it shows the bucket · B31
 - 2026-12-02 · "How to add a bucket": the gate, then the content, the migration from `templates/BUCKET-MIGRATION.sql`, its groups (B21), its pack, the tests and the switches - Seri, then calls; the template held to the database by `bucket-template-live-check`; the client's checklist adds the text for an unclear reply and what a missed caller hears. Built differently: Seri's switch before the calls switch, not together - with no script, calls switched on first place nothing, and the calls switch's time is when they begin. Found: a second bucket stops Admin > Configuration as well as the poller until B31 - the tracker's gate now says so; the `bucket` command told of a bucket with no script that none of its leads is called until it has one - since B53 it is called through Seri - and now says so · B44
 - 2026-12-02 · The end-to-end script across two buckets, 193 checks: the real poller, then a test bucket with its own flow, lines and pack and no script - a person held for it until picked up, its own question, Seri's call with its pack and its link, its missed-call line and text, her failing with no script, its leads not picked with her off there, and people closed in antibiotics arriving in it. Built differently: the real poller reads one group and refuses with a second bucket until the two-group read (B24, waiting on the client), so the test bucket's contacts go to its step for one contact, `takeInContact`; no groups or moves (B20, B21). B24's e2e step reads them instead · B43

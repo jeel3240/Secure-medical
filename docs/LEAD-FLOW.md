@@ -13,8 +13,8 @@ connect".
 | Who is in the queue, the order, the tag | `QUEUE.md` |
 | Picking up, Wrap up, Closed and DNC | `AGENT-WORKSPACE.md` |
 | Callbacks, and My Callbacks | `CALLBACKS.md` |
-| The robot's call: who it rings, when, and what each answer does | `AUTO-CALLS.md`, `AUTO-CALL-SCRIPT.md`, `AUTO-CALL-TRANSFER.md` |
-| Seri, the AI agent who runs that call when switched on | `AI-AGENT.md` |
+| The robot's call: who it rings, when, voicemail, and a "yes" put through | `AUTO-CALLS.md`, `AUTO-CALL-TRANSFER.md` |
+| Seri, the AI agent who runs every such call | `AI-AGENT.md` |
 | Calls with a person: placed by an agent, and a lead calling in | `TWILIO.md`, `INCOMING-CALLS.md` |
 
 ## The main path
@@ -101,10 +101,11 @@ column says how it went, so a lead can be Awaiting reply and "Voicemail left" at
 once (`ADMIN-LEADS.md`, "Call"). Once a lead has answered that call, or rung us,
 the text questions stop (`STATE-MACHINE.md`, rule 2d).
 
-**Seri**, with her switch on, takes an answered robot call and ends it one of five
-ways - a person now, a call back at a time the lead picks, the link, an opt-out or
+**Seri** takes every answered robot call - a bucket's leads are called only while
+she is switched on for it - and ends it one of five ways - a person now, a call back at a time the lead picks, the link, an opt-out or
 a goodbye (`AI-AGENT.md`). A call back she books puts the lead first in the queue
-once due (`CALLBACKS.md`, "Seri's call backs").
+once due; one booked for now when her call drops does at once (`CALLBACKS.md`,
+"Seri's call backs").
 
 ## What agents see in the queue
 
@@ -138,6 +139,7 @@ order".
 
 ## History
 
+- 2026-12-02 · Seri takes every robot call - "with her switch on" and "when switched on" read as if the robot's script took the rest; `AUTO-CALL-SCRIPT.md`, a record now, out of the table · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · And on Admin > Leads under Needs review, until picked up · decision 1 · B29
 - 2026-12-01 · A person held for a second bucket is in the queue as **Needs review · 2 buckets** until an agent picks them up · decision 1 · B28
 - 2026-11-30 · A closed person back for a new bucket is a new lead there: a Closed counts only for the conversation it closed · decisions 4 and 5 · B19

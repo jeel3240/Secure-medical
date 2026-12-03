@@ -32,8 +32,8 @@ jest.mock('../../db/buckets', () => ({
 
 /** The buckets as `listBuckets` lists them: antibiotics with its pack, weight loss with none. */
 const BUCKETS = [
-  { id: 1, key: 'antibiotics', name: 'Antibiotics', callsOn: true, scripted: true, aiAgentOn: false, packed: true },
-  { id: 2, key: 'weightloss', name: 'Weight loss', callsOn: false, scripted: false, aiAgentOn: false, packed: false },
+  { id: 1, key: 'antibiotics', name: 'Antibiotics', callsOn: true, aiAgentOn: false, packed: true },
+  { id: 2, key: 'weightloss', name: 'Weight loss', callsOn: false, aiAgentOn: false, packed: false },
 ];
 
 const PASSWORD = 'correct-horse-battery';
@@ -113,7 +113,7 @@ describe('Configuration', () => {
     expect(res.body.messages[0].key).toBe('question_1');
   });
 
-  // What only the api knows about calls, for the call script and its settings - T24.
+  // What only the api knows about calls, for the call lines and settings - T24.
   const TWILIO: TwilioSettings = {
     accountSid: `AC${'1'.repeat(32)}`,
     authToken: 'f'.repeat(32),

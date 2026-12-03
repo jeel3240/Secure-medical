@@ -193,7 +193,7 @@ const CALL_COLUMN_CALLS = `calls ac
 
 /**
  * What the Call column says of the call `ac`. A call ends with a result:
- * settled at its end if the script never reached one (`settleAutomatedCall`),
+ * settled at its end if it had none yet (`settleAutomatedCall`),
  * or `unanswered` when Twilio refused the lead's number. One without is still
  * going - ringing, asking, putting a "yes" through, on hold - never for long:
  * the hold line's own safety stop is 10 minutes. An hour on, its end never

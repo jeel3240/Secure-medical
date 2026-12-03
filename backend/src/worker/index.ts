@@ -72,7 +72,7 @@ const dialler = autoDialler();
 /**
  * Why the robot stopped - a lead waited on hold too long to be real, Twilio
  * went silent, Twilio refused our calls, every bucket's calls switched off
- * (B34), no script - logged once when it starts and once when it ends, not
+ * (B34), nobody to answer - logged once when it starts and once when it ends, not
  * every half minute (T20 review). Waiting on hold is the robot working as it
  * should, so it is not an alarm; nor is calls switched off, someone's decision.
  */

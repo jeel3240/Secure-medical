@@ -156,7 +156,7 @@ team member is not available right now. Goodbye."
 | An agent texts the lead | Their own text. One EZ Texting refused does not count - it never arrived. Nor does the automated "we will call you back" text: that is the promise, not the call back |
 | The lead rings again and is answered | |
 | A call with them is under way | No outcome yet, started within the last 2 hours (`CALL_UNDER_WAY_HOURS`) - so an agent talking to the lead is not shown Missed call, and a row Twilio never closed cannot hide one for good. If an incoming call under way ends unanswered, that is a new missed call |
-| An automated call - only once a person is on it | The server's scripted call is not a person getting back to them: answered by the lead or under way, it settles nothing until someone takes its transfer. Then it counts like any call with a person on it |
+| An automated call - only once a person is on it | The server's automated call is not a person getting back to them: answered by the lead or under way, it settles nothing until someone takes its transfer. Then it counts like any call with a person on it |
 | An agent saves an outcome | Closed or DNC, after the call. They have decided what happens to the lead |
 
 Until then the tag and the badge stay. Reading the lead's page does not clear
@@ -220,7 +220,7 @@ Accepting opens Leo's workspace and assigns the lead to you.
 | Name, number | Sent with the call (`leadId`, `leadName`, `leadPhone` parameters), so they show the instant it rings |
 | How long it has rung | Counted in the browser |
 | Tier, score, the lead's last answer (under that question's heading), how far the questions got | The lead card, `GET /api/leads/:id`, fetched as it starts to ring - the same words as the lead's page |
-| "Calling back · you tried 2× today" | The lead's timeline: calls agents placed today, by this agent - matched by id - or, named, by another; otherwise when one last called. The server's automated call is not among them - "you tried" is about people. With no agent's call, the automated call is what they are returning - its voicemail asks them to: "Calling back · automated call, 28m ago". Nothing when we never called them. A transfer shows "Transfer · said yes to the offer" instead. `callerContext`, `lib/caller-context.ts` |
+| "Calling back · you tried 2× today" | The lead's timeline: calls agents placed today, by this agent - matched by id - or, named, by another; otherwise when one last called. The server's automated call is not among them - "you tried" is about people. With no agent's call, the automated call is what they are returning - its voicemail asks them to: "Calling back · automated call, 28m ago". Nothing when we never called them. A transfer shows "Transfer · said yes" instead. `callerContext`, `lib/caller-context.ts` |
 | The last line | Drops "and assigns the lead to you" when the agent already holds it |
 
 The card is up at once and the details fill in a moment later; if they cannot
@@ -264,7 +264,6 @@ server adds `<Parameter>`s to each `<Client>`, beside `leadId`, `leadName` and
 |---|---|
 | `ring=group` | The ring goes on without this person if they do not take it: several people rung at once, the first to accept taking it - or the lead's own agent rung alone first, the others next - or a lead waiting on hold rung to one person who came free - or a lead calling back whom nobody owns, everyone free rung |
 | `reason=transfer` | A lead who said yes on the automated call, being put through |
-| `step` | With a transfer: the heading of the question they said yes to - "Offer" |
 
 `ringKind` (`lib/calling.ts`) reads them; nothing attached is a ring to one
 person. On the screen:
@@ -280,8 +279,9 @@ person. On the screen:
   the whole ring is busy only when every browser was ("Busy Everywhere",
   error 31600).
 - **Decline** declines it for this person; the others keep ringing.
-- **A transfer says so** in place of "Calling back": "Transfer · said yes to
-  the offer", from `step` (`transferContext`, `lib/caller-context.ts`).
+- **A transfer says so** in place of "Calling back": "Transfer · said yes"
+  (`transferContext`, `lib/caller-context.ts`). The ring names no step: every
+  "yes" is Seri's, and her call is not a list of questions.
 - A ring to one person is unchanged - including that it takes the place of an
   open note box, since it is that agent's own lead calling.
 
@@ -436,6 +436,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-02 · A transfer's ring carries no `step`, so its card reads "Transfer · said yes" - it read "Transfer · said yes to the offer", from the heading of the robot script's question the lead said yes to, which no call asks now; "the server's scripted call" is its automated call · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · A missed call's line and text are the lead's bucket's (migration 033); a number we hold no lead for hears a neutral line with no brand and no promise to call back, where it heard antibiotics' · B33
 - 2026-11-27 · Written from `TWILIO.md`'s "Incoming calls" and `FRONTEND.md`'s incoming-call table, to the area template; the lead says a lead nobody owns rings everyone free; a ring neither of Twilio's reports reaches is closed from Twilio's record, not left open · the docs standard · D38
 - 2026-11-23 · A last caller counts only while active: the latest call by someone still active rings them, even when someone since deactivated called after · review R10

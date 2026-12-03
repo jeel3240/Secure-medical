@@ -55,10 +55,8 @@ async function main(): Promise<number> {
     console.log(`${bucket.name}: Seri is already ${to}. Nothing was changed.`);
   } else if (to === 'on') {
     console.log(`${bucket.name}: Seri is now on (she was off). Its next automated call goes to her.`);
-  } else if (bucket.scripted) {
-    console.log(`${bucket.name}: Seri is now off (she was on). Its next automated call uses the script.`);
   } else {
-    console.log(`${bucket.name}: Seri is now off (she was on). It has no robot script, so none of its leads is called until she is on again.`);
+    console.log(`${bucket.name}: Seri is now off (she was on). None of its leads is called until she is on again.`);
   }
   if (!readAutoCalls(process.env).on) {
     console.log('Automated calls are off here (AUTO_CALLS), so no call is placed either way.');

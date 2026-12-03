@@ -1,9 +1,9 @@
 import twilio from 'twilio';
 import type { TwilioSettings } from '../twilio-settings';
-import { ANTIBIOTICS_CALL as SCRIPT, ANTIBIOTICS_LINES as LINES } from '../core/call-script-fixtures';
+import { NO_SCRIPT_GOODBYE } from '../ai/after';
+import { ANTIBIOTICS_LINES as LINES } from '../core/call-script-fixtures';
 import {
   AUTO_ANSWER_PATH,
-  autoCallTwiml,
   autoCallUrl,
   dialTwiml,
   emptyTwiml,
@@ -160,64 +160,19 @@ describe('checking a request came from Twilio', () => {
 });
 
 describe('the automated call, in Twilio\'s words (T12)', () => {
-  const [OFFER] = SCRIPT.steps;
-  const ask = { kind: 'ask' as const, step: OFFER, attempt: 1 as const, say: [OFFER.body] };
-
   it('names the call\'s row in every webhook address, with anything else it needs', () => {
     expect(autoCallUrl(SETTINGS, AUTO_ANSWER_PATH, 42)).toBe('https://calls.example.com/api/webhooks/twilio/auto/answer?call=42');
-    expect(autoCallUrl(SETTINGS, '/x', 42, { step: 3, try: 2 })).toBe('https://calls.example.com/x?call=42&step=3&try=2');
+    expect(autoCallUrl(SETTINGS, '/x', 42, { offer: 3, rung: '16,21' })).toBe('https://calls.example.com/x?call=42&offer=3&rung=16%2C21');
   });
 
-  it('asks: a second of quiet, the lead-in with nothing listening, then the question itself, listening from its first word', () => {
-    const xml = autoCallTwiml(SETTINGS, { callId: 42, lines: LINES, action: ask, pauseFirst: true });
-    // "Hello?" over the greeting is not the answer: nothing listens yet.
-    expect(xml).toMatch(
-      /^<\?xml[^>]*><Response><Pause length="1"\/><Say voice="Google\.en-US-Chirp3-HD-Kore">Hi, this is Seri calling from eDrugstore\. Today we're offering 25% off antibiotics\.<\/Say><Gather /
-    );
-    expect(xml).toContain('input="speech dtmf"');
-    expect(xml).toContain('numDigits="1"');
-    // Deepgram, ending after one second of quiet: half the wait of Twilio's own, measured (T13b).
-    expect(xml).toContain('speechModel="deepgram_nova-3"');
-    expect(xml).toContain('speechTimeout="1"');
-    // An answer over the end of the question is heard; silence is reported, not skipped.
-    expect(xml).toContain('bargeIn="true"');
-    expect(xml).toContain('actionOnEmptyResult="true"');
-    expect(xml).toContain(
-      `action="https://calls.example.com/api/webhooks/twilio/auto/gather?call=42&amp;step=${OFFER.id}&amp;try=1"`
-    );
-    expect(xml).toMatch(/<Say voice="Google\.en-US-Chirp3-HD-Kore">Are you interested in ordering\?<\/Say><\/Gather><\/Response>$/);
-  });
-
-  it('listens hardest for the step\'s own words and the stop words', () => {
-    const xml = autoCallTwiml(SETTINGS, { callId: 42, lines: LINES, action: ask });
-    const hints = /hints="([^"]*)"/.exec(xml)![1].split(', ');
-    expect(hints).toEqual(expect.arrayContaining(['yes', 'not interested', 'stop calling', 'remove me']));
-    expect(new Set(hints).size).toBe(hints.length);
-  });
-
-  it('the stop words listened for are the ones given - the call\'s bucket\'s (B50)', () => {
-    const xml = autoCallTwiml(SETTINGS, { callId: 42, lines: { ...LINES, optOutWords: ['quit it'] }, action: ask });
-    const hints = /hints="([^"]*)"/.exec(xml)![1].split(', ');
-    expect([hints.includes('quit it'), hints.includes('stop calling')]).toEqual([true, false]);
-  });
-
-  it('a later asking has no pause, and never a recording notice - nothing is recorded before a transfer', () => {
-    const xml = autoCallTwiml(
-      { ...SETTINGS, transcriptionServiceSid: `GA${'4'.repeat(32)}` },
-      { callId: 42, lines: LINES, action: ask }
-    );
-    expect(xml).not.toContain('<Pause');
-    expect(xml).not.toContain('recorded');
-  });
-
-  it('ends: says the lines, then hangs up - no listening', () => {
-    const end = { kind: 'end' as const, say: [SCRIPT.noResponseBody], result: 'no_response' as const };
-    const xml = autoCallTwiml(SETTINGS, { callId: 42, lines: LINES, action: end });
-    expect(xml).toContain('<Say voice="Google.en-US-Chirp3-HD-Kore">Thank you for your time. Have a great day.</Say><Hangup/>');
-    expect(xml).not.toContain('<Gather');
-    // The busy line's way, with no stop words to give: the same words.
+  it('ends: says the lines in the bucket\'s voice, then hangs up - no listening, nothing before them', () => {
+    const end = { kind: 'end' as const, say: [NO_SCRIPT_GOODBYE], result: 'callback_booked' as const };
     expect(endTwiml(LINES, end)).toBe(
-      '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">Thank you for your time. Have a great day.</Say><Hangup/></Response>'
+      '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">' +
+        "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!</Say><Hangup/></Response>"
+    );
+    expect(endTwiml({ voice: 'Polly.Joanna' }, { kind: 'end', say: [LINES.busyBody, 'Goodbye.'], result: 'transfer_missed' })).toMatch(
+      /<Response><Say voice="Polly\.Joanna">[^<]+<\/Say><Say voice="Polly\.Joanna">Goodbye\.<\/Say><Hangup\/><\/Response>$/
     );
   });
 
@@ -236,7 +191,6 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
     agentIds: [16, 21],
     holderFirst: false,
     lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' },
-    step: { id: 10, heading: 'Offer' },
     ringSeconds: 25,
   };
 
@@ -244,7 +198,7 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
     const xml = transferTwiml({ ...SETTINGS, identityPrefix: 'dev-' }, base);
     expect(xml).toContain('<Say voice="Google.en-US-Chirp3-HD-Kore">Great, connecting you with a live agent now. Please hold.</Say><Dial');
     expect(xml).toContain('timeout="25"');
-    expect(xml).toContain('action="https://calls.example.com/api/webhooks/twilio/auto/after?call=42&amp;step=10&amp;rung=16%2C21"');
+    expect(xml).toContain('action="https://calls.example.com/api/webhooks/twilio/auto/after?call=42&amp;rung=16%2C21"');
     expect(xml.match(/<Client /g)).toHaveLength(2);
     expect(xml).toContain('<Identity>dev-agent-16</Identity>');
     expect(xml).toContain('<Identity>dev-agent-21</Identity>');
@@ -256,7 +210,7 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
     expect(xml).not.toContain('statusCallback');
   });
 
-  it('each ring says who is calling, and that it is a transfer of a yes to the offer (T11)', () => {
+  it('each ring says who is calling, and that it is a transfer of a yes (T11) - no step: every call is Seri\'s (B54)', () => {
     const xml = transferTwiml(SETTINGS, base);
     for (const [name, value] of [
       ['leadId', '7'],
@@ -264,10 +218,11 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
       ['leadPhone', '+15550100016'],
       ['ring', 'group'],
       ['reason', 'transfer'],
-      ['step', 'Offer'],
     ]) {
       expect(xml.split(`<Parameter name="${name}" value="${value}"/>`)).toHaveLength(3);
     }
+    expect(xml).not.toContain('<Parameter name="step"');
+    expect(xml).not.toMatch(/[?&;]step=/);
   });
 
   it('on a recorded call: the notice before the ringing, and the recording from the answer, both sides apart', () => {
@@ -284,7 +239,7 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
     const xml = transferTwiml(SETTINGS, { ...base, agentIds: [21], holderFirst: true });
     expect(xml.match(/<Client /g)).toHaveLength(1);
     expect(xml).toContain('<Identity>agent-21</Identity>');
-    expect(xml).toContain('action="https://calls.example.com/api/webhooks/twilio/auto/after?call=42&amp;step=10&amp;holder=21"');
+    expect(xml).toContain('action="https://calls.example.com/api/webhooks/twilio/auto/after?call=42&amp;holder=21"');
     // Shared all the same: it goes on without them - cleared quietly, declined while busy (T11).
     expect(xml).toContain('<Parameter name="ring" value="group"/>');
   });
@@ -336,7 +291,7 @@ describe('on hold, in Twilio\'s words (T16)', () => {
 });
 
 describe('the voicemail message, in Twilio\'s words (T18)', () => {
-  it('said in the script\'s voice, our number digit by digit, a second\'s quiet, then the call ends - nothing before it', () => {
+  it('said in the bucket\'s voice, our number digit by digit, a second\'s quiet, then the call ends - nothing before it', () => {
     expect(voicemailTwiml(SETTINGS, LINES)).toBe(
       '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">' +
         "Hi, this is Seri calling from eDrugstore with a quick message - we're offering antibiotics at 25% off right now. " +

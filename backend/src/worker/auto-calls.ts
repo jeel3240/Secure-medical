@@ -36,20 +36,19 @@ export interface DialDeps {
   closeUnplacedCalls: () => Promise<number>;
   autoCallsSince: () => Promise<Date>;
   readCallHours: () => Promise<CallHours>;
-  /** Room for calls; `seriOn`, a bucket with no script and her switched on for it can be answered (B53, B35). */
+  /** Room for calls; `seriOn`, a bucket with her switched on for it can be answered (B53, B35). */
   dialRoom: (opts: { seriOn: boolean }) => Promise<DialRoom>;
   /** Each due call with the conversation it is for (B15) - none in a bucket `held` back for Seri (B41). */
   leadsToCall: (opts: { now: Date; since: Date; waitMinutes: number; limit: number; seriOn: boolean; held: number[] }) => Promise<DueCall[]>;
   /** The lead's call as it stands just before it is placed, or null once it is no longer due. */
   stillDue: (opts: { leadId: number; now: Date; since: Date; waitMinutes: number; seriOn: boolean; held: number[] }) => Promise<DueCall | null>;
-  /** Placed - refused under the lead's lock with no script unless Seri takes it: reachable (`seriOn`, B53), on for its bucket (B35). */
+  /** Placed - refused under the lead's lock unless Seri takes it: reachable (`seriOn`, B53), on for its bucket (B35). */
   placeAutoCall: (call: DueCall & { seriOn: boolean }) => Promise<PlaceAutoCallResult>;
   withDialLock: <T>(look: () => Promise<T>) => Promise<T | null>;
   /**
    * Seri switched on in any bucket, with her key (`readAiAgentOnAnywhere`, B35) -
-   * no OpenAI asked. Absent: off. On, a bucket with no script and her switched on
-   * for it can be called by her alone (B53); each bucket's own switch is read
-   * with its leads.
+   * no OpenAI asked. Absent: off. On, a bucket with her switched on for it can be
+   * called (B53, B54); each bucket's own switch is read with its leads.
    */
   seriOn?: () => Promise<boolean>;
   /**
@@ -70,8 +69,8 @@ export interface DialLook {
   /**
    * Why there was none, when it was not only nobody free: a lead on hold,
    * Twilio silent, Twilio refusing our calls a short while ago, every bucket's
-   * calls switched off (B34), nobody to answer in those on - no script, and
-   * Seri off (B53). Seri's health no longer stops every call: it holds back her
+   * calls switched off (B34), nobody to answer in those on - Seri off (B53,
+   * B54). Seri's health no longer stops every call: it holds back her
    * buckets (`held`, B41).
    */
   stopped: 'on_hold' | 'silent' | 'refused' | 'calls_off' | 'no_caller' | null;
@@ -126,7 +125,7 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
   if (!look.inside) return look;
 
   const dialled = await deps.withDialLock(async () => {
-    // Seri's switches, read once a look: on in some bucket, one with no script can be called (B53, B35).
+    // Seri's switches, read once a look: on in some bucket, it can be called (B53, B35).
     const seriOn = deps.seriOn ? await deps.seriOn() : false;
     const room = await deps.dialRoom({ seriOn });
     look.silent = room.silent;

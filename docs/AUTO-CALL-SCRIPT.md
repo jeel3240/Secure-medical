@@ -1,5 +1,13 @@
 # The robot's script
 
+**A record: B54 removed the robot's script** (Jeel, 2026-12-02). Every automated
+call, in every bucket, is Seri's (`AI-AGENT.md`, `AUTO-CALLS.md`); migration 040
+switched every script off, and no code reads one. Its tables - `call_scripts`,
+`call_steps`, `call_choices`, `call_answers` - and every past call's answers are kept,
+as the record behind past robot calls on the timeline and Admin > Leads. The rest of
+this page is the script as it was, not updated. To bring it back: revert B54's commit,
+keeping migration 040, and add a migration that switches the script on again.
+
 What the robot's call says and how it hears the answer: the script as rows, how a
 spoken or keyed answer is read, when the call listens, what follows each answer, and
 the voicemail message. Part of the robot's call - [`AUTO-CALLS.md`](AUTO-CALLS.md) is
@@ -198,81 +206,7 @@ was.
 
 ### Voicemail
 
-When a machine answers, the voicemail message is left once its greeting is over -
-"Hi, this is Seri calling from eDrugstore with a quick message... Please call us
-back at 4 8 0, 4 7 0, 8 2 5 9..." - and the call ends, saved as `voicemail_left`.
-The words are the call's bucket's `voicemail_body` (B50), said in its script's voice.
-The rules are pure, in `core/call-script.ts`: `machineVerdict`, `onVerdict`,
-`voicemailLine`.
-
-**How it is known.** Twilio listens beside the call from the moment it is answered
-(`asyncAmd`, `DetectMessageEnd` - `AUTO-CALLS.md`, "How a call is placed") and posts
-its verdict to `/auto/amd`: for a machine, once its greeting is over. The script
-starts at once regardless, so a lead hears no delay.
-
-**Twilio can be wrong, and a greeting can sound like an answer** - the two reasons
-for the rule below:
-
-- On real calls to a person Twilio mostly says `unknown` or `human` after a few
-  seconds of listening - but it has said `machine_end_other`, after its full 30
-  seconds, of a person who had said "Yes." and was being put through.
-- A greeting is heard as an answer when it holds a word a choice accepts: "Sorry,
-  **no** one is available" is a "No" to the first question.
-
-**The beep decides** - `onVerdict`:
-
-| Twilio says | Nothing answered yet | After an answer (a choice) | A key pressed, or someone took the transfer |
-|---|---|---|---|
-| `machine_end_beep` - the beep heard | the message | **the message** - the "answer" was the greeting | carries on - a person |
-| `machine_end_silence`, `machine_end_other`, `machine_start` - no beep | the message | carries on - a person Twilio took for a machine | carries on |
-| `fax` | hung up on (`unanswered`) | carries on | carries on |
-| `human`, `unknown` | carries on | carries on | carries on |
-
-A call whose script has its result already, or that is over, is left alone. Only the
-first verdict is acted on: Twilio sends one, and a repeat changes nothing
-(`recordAnsweredBy` keeps the first).
-
-**On a call Seri took** the same rule holds: anything the lead said to her counts as
-an answer, and a key pressed while she talked as a key. Her goodbye, the link or a
-call back waits for the verdict - up to 15 seconds after her last line - so a
-greeting she took for a "no" still gets the message when its beep comes
-(`AI-AGENT.md`).
-
-**Taking the call over** (`actOnVerdict`, `db/auto-calls.ts`): the call row is locked
-while it decides - the same lock an answer is kept under (`keepAnswer`), so an answer
-arriving at that moment waits, then finds the message has the call. The result is
-saved first, then Twilio's API replaces whatever the call is doing - a question, a
-transfer ringing, the hold music - with the message (`replaceCall`,
-`voicemailTwiml`); refused - the call already over - the result is rolled back, and
-the call's end gives it one as for any other. Only Twilio's own refusal counts as
-one: a request that got no answer in time, or never reached Twilio, is taken as done
-- Twilio may well have done it, and a call a machine answered is better ended than
-asked on. A ring from hold the message cuts short is ended with it, `failed`, so its
-person is free for another lead at once. A second's quiet comes after the message,
-before hanging up, so the end of the message is not cut off.
-
-**What Twilio sends after a takeover changes nothing** (`takenByVerdict`) - it is the
-page the message replaced:
-
-- `/auto/gather`, with what the greeting said ("...When you have finished recording,
-  you may..."): not kept, nothing follows.
-- `/auto/after`, when a transfer was ringing - reported `no-answer`, exactly as a
-  ring let run out. Nobody is switched off, nothing more said.
-- `/auto/ai-after`, the end of Seri's session the message replaced: her action is
-  not carried out.
-
-Each is logged as `auto_call.after_takeover` and nothing else - never as an answer
-or a transfer.
-
-**What is saved:** `script_result = 'voicemail_left'` (a fax: `unanswered`);
-`answered_by`, Twilio's verdict as for every call; and the outcome `voicemail` - for
-an automated call, only when the verdict took it over (`TAKEN_BY_VERDICT_SQL`,
-`db/calls.ts`). A "machine" the call ignored - a person Twilio got wrong - stays
-`answered`.
-
-**A transfer does not check for a machine itself.** A machine's verdict that is acted
-on hands the call to the message, and a verdict the call ignored is a person's -
-whose yes must ring.
+Still true, and shared with Seri's calls: moved to `AUTO-CALLS.md`, "Voicemail" (B54).
 
 ## Rules
 
@@ -371,6 +305,7 @@ whole-reply matching, the endings the queue reads - do not fit a call.
 
 ## History
 
+- 2026-12-02 · A record, not updated: the robot's script removed, every call Seri's, every script switched off by migration 040, the tables and past answers kept; a note under the title says so and how to bring it back. "Voicemail" moved to `AUTO-CALLS.md`, still true for her calls; it said the message is "said in its script's voice" and the script "starts at once regardless" · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · The voice and the hold, place-in-line and busy lines are the bucket's too (migration 036); the script keeps its questions, their replies and the no-response line · B53
 - 2026-11-30 · The stop words and line, the voicemail and the link text are the call's bucket's, not its script's (`CallLines`, `loadCallLines`, migration 035): a bucket with no script has them too. Built differently: the script's own copy is kept for the code still running while 035 deploys, and dropped by B13 · B50
 - 2026-11-30 · A call speaks its own bucket's script - every webhook, the link, a transfer from Seri and her stop line, through the call's conversation; a bucket with no script is not called; one active script per bucket, not one in all (migration 032). Removed from "Data", no longer true since B08: "only one flow can be active, and two active flows would make every poll fail (`startConversation`, `db/flows.ts`)" · B18

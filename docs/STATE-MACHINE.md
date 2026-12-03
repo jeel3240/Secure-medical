@@ -173,8 +173,8 @@ opener".
 Two automated texts sit outside the flow: the lead's bucket's
 `missed_call_text` (B33), sent once per call when a lead rings our number and nobody answers
 (`INCOMING-CALLS.md`, "A missed call"), and the link a lead said yes to on the
-automated call, in the call's bucket's `link_text` (B50; `AUTO-CALL-SCRIPT.md`,
-"On a live call") -
+automated call, in the call's bucket's `link_text` (B50; `AI-AGENT.md`,
+section 3) -
 both from `db/lead-texts.ts`. Only when and their words differ; the rest is one rule:
 
 - **To whom.** Any lead, whatever their conversation's status - `open`,
@@ -247,8 +247,8 @@ is one of the STOP words (`WEBHOOKS.md`, "Opt-out and opt-in words").
 The block goes through `db/dnc.ts`, as on every path that blocks a number
 (`AGENT-WORKSPACE.md`, "Blocking a number"). The same end state - the number
 blocked, an `open` conversation `suppressed` - comes from an agent's DNC
-outcome and from a lead saying stop on the automated call (`AUTO-CALL-SCRIPT.md`,
-"On a live call").
+outcome and from a lead saying stop on the automated call (`AI-AGENT.md`,
+section 3).
 
 The lead row stays. What is blocked is the **phone number** - `dnc_list` is
 keyed on phone, so the block holds whatever lead or conversation the number
@@ -340,24 +340,25 @@ The robot calls only leads who never replied, so their conversation is still
 `open` on Q1. A "thanks" to the link the call texts, or "ok call me at 3" to the
 missed-call text, would otherwise be read as an answer to Q1.
 
-**The rule:** once the lead has **answered the robot's call** - a choice kept:
-yes, no, or yes to the link - or **rung our number**, answered or not, the
+**The rule:** once the lead has **answered the robot's call** - said or pressed
+anything to Seri - or **rung our number**, answered or not, the
 questions stop, as after an agent's text (2b): a reply is stored, flagged for a
 person (`has_unread_inbound`, the queue's Inbound reply), nothing is scored and
 nothing is sent. The score so far stands.
 
 - **Worked out, never stored** - `phoneTookOverAtSql` in `db/lead-state.ts`:
-  the first such answer (`call_answers`, `result = 'choice'`) or call (`calls`,
+  the first such answer - a lead's turn on her call (`call_ai_turns`,
+  `who = 'lead'`), or on a past call of the robot's script, which B54 removed, a
+  choice kept (`call_answers`, `result = 'choice'`) - or call (`calls`,
   `direction = 'inbound'`) since the conversation began. Those rows are the
   record; nothing new is written. `api/reply-flow.ts` reads it in the same
   locked statement as the conversation, and `step` takes it as
   `phoneTookOverAt`.
-- **A call Seri took** (`AI-AGENT.md`): she asks no question, so there is no
-  choice to keep - anything the lead said or pressed to her (`call_ai_turns`,
-  `who = 'lead'`) is answering the call, and stops the questions as a choice on
-  the script does. Not when the voicemail message took her call over: what she
-  heard then was a machine's greeting. A call where the lead said nothing to her
-  stops nothing, as silence on the script stops nothing.
+- **Her call** (`AI-AGENT.md`): she asks no fixed question, so there is no
+  choice to keep - anything the lead said or pressed to her is answering the
+  call. Not when the voicemail message took her call over: what she heard then
+  was a machine's greeting. A call where the lead said nothing to her stops
+  nothing.
 - **Only a call since this conversation began.** A call to an earlier one stops
   nothing in a new one.
 - **The robot's call is its conversation's** (B16): an answer on it, or words to
@@ -509,8 +510,8 @@ score, tier, `end_outcome`, `completed_at`, `question_sent_at`, `expires_at`;
 `conversation_answers`, add-only; `leads.has_unread_inbound`; `messages`;
 `dnc_list`, through `db/dnc.ts`, read before every send. Read: `settings`
 (`expiry_days`, `max_invalid_before_review`), `buckets.missed_call_text`, `tiers`,
-the flow tables (`FLOWS.md`), and for rule 2d `call_answers`, `calls` and
-`call_ai_turns`. Every column is in `SCHEMA.md`.
+the flow tables (`FLOWS.md`), and for rule 2d `call_ai_turns`, `calls` and,
+for past robot calls, `call_answers`. Every column is in `SCHEMA.md`.
 
 ## Code
 
@@ -592,6 +593,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-12-02 · Rule 2d: what counts as answering the robot's call is now only what the lead said or pressed to Seri - every call is hers; a choice kept on the robot's script (`call_answers`) still counts on a past call. It said "a choice kept: yes, no, or yes to the link", and "as a choice on the script does" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · A number that comes back: taken in by `takeIn` as `decideArrival` says, in one transaction - built for one bucket; seen once the two-group read moves people (B24) · B23
 - 2026-12-01 · A number that comes back: decided by `decideArrival` - a review conversation holds the person, as an agent, a callback or open questions do; acted on from B23 · B22
 - 2026-11-30 · The call's link text is its bucket's, not its script's · B50

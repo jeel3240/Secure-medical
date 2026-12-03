@@ -6,13 +6,14 @@
  * switch on (B35) and a key to reach OpenAI with (settings.ts) - the call is
  * connected to her relay
  * (`seriTwiml`, integrations/twilio.ts), and Twilio says her greeting the
- * moment it connects, with no wait on OpenAI. Off: today's script, as before.
+ * moment it connects, with no wait on OpenAI. Every call is hers (B54): null
+ * here is a call she cannot take - a goodbye, and a person calls them back.
  * Read on every call, so switching her on or off changes the next call and no
  * call already going.
  *
  * She takes only a call whose bucket has a knowledge pack (B40): without one
- * she knows nothing of its brand or offer, so the script takes it - the
- * dialler calls such a bucket only when it has a script (`callableBucketSql`).
+ * she knows nothing of its brand or offer - the dialler never calls such a
+ * bucket (`callableBucketSql`).
  */
 
 import { callAiAgentOnSql, callPackKeySql } from '../db/buckets';
@@ -23,7 +24,7 @@ import { onWithKey } from './settings';
 
 /**
  * Her greeting for this call - "Hi, is this John?", or "Hi there!" with no
- * name - when the call goes to her; null when it goes to the script. The relay
+ * name - when the call goes to her; null when she cannot take it. The relay
  * builds the same greeting from the same name, as her first turn. The greeting
  * holds nothing of a campaign, so it is the same for every pack.
  */
@@ -34,9 +35,9 @@ export async function seriGreeting(q: Db, callId: number, apiKey: string): Promi
     [callId]
   );
   const call = rows[0];
-  // Her switch off for the call's bucket, or no key: the script's call.
+  // Her switch off for the call's bucket since it was placed, or no key: not hers.
   if (!call || !onWithKey(call.seriOn, apiKey)) return null;
-  // No pack: the script's call. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
+  // No pack: not hers. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
   if (!packKeys().includes(call.packKey)) return null;
   return welcomeGreeting(call.firstName);
 }

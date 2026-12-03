@@ -188,15 +188,15 @@ at the same time, and both are true.
 | Call | Means |
 |---|---|
 | - | The robot has not called the lead |
-| Calling now | Its call is going: ringing, asking, putting a "yes" through, or on hold |
+| Calling now | Its call is going: ringing, talking with Seri, putting a "yes" through, or on hold |
 | Said yes · taken | Said yes, and a person took the transfer - the lead reads Working |
 | Said yes · nobody took it | Said yes, and nobody took it - first in the agents' queue as Wants a call until someone gets back to them |
-| Callback booked | On a call Seri took, the lead picked a time for a person to call them - or her call dropped in a bucket with no script, and one was booked for now (B51) - the callback is on the lead's page (`CALLBACKS.md`). Her booking alone does not make the lead Working |
-| Link sent | Said no, then yes to the link, which was texted |
-| Not interested | Said no twice |
+| Callback booked | The lead picked a time with Seri for a person to call them - or her call dropped, or she could not take it, and one was booked for now (B51, B54) - the callback is on the lead's page (`CALLBACKS.md`). Her booking alone does not make the lead Working |
+| Link sent | Wanted to look for themselves: the link was texted |
+| Not interested | Seri's goodbye, whatever her reason - on a past call of the robot's script, said no twice |
 | Voicemail left | A machine answered; the message was left after its beep |
-| No response | Not understood twice, or silence |
-| Hung up | Picked up, and hung up before the script ended |
+| No response | Silent after Seri's "are you still there?" - on the robot's script, not understood twice |
+| Hung up | Picked up, and hung up before the call had a result |
 | No answer | No person picked up - no answer, busy, a fax, or Twilio refused the lead's number |
 | Opted out | Said stop, or pressed 9 - the number is blocked, so the status reads Opted out too |
 | No result | No result an hour after the call was placed: its end never reached us (below) |
@@ -212,7 +212,7 @@ automated call placed for the lead's newest conversation
 (`calls_one_automated_per_conversation`), the newest should a second try ever be
 allowed - and gives `calls.script_result`. A person back for a second bucket reads
 Not called until the robot calls them for it, then that call's result (B17): the
-first bucket's call is not theirs now, and the filter follows the same rule. Every call that ends has one: set when the script ends,
+first bucket's call is not theirs now, and the filter follows the same rule. Every call that ends has one: set when Seri's part ends,
 by `settleAutomatedCall` at the call's end if it never did, or `unanswered` when
 Twilio refused the lead's number. A call Twilio never placed for our own
 account's reasons, or never confirmed (`not_placed`, `AUTO-CALLS.md`, "When
@@ -557,6 +557,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-02 · The Call column's words for Seri's calls: Link sent, Not interested, No response and Hung up said what the robot's script did - "said no, then yes to the link", "said no twice", "not understood twice, or silence", "hung up before the script ended" - and Callback booked is booked for now in every bucket · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Callback booked also when Seri's call dropped in a bucket with no script and a call back was booked for now · B51
 - 2026-12-01 · Buckets: a Bucket column and filter with more than one bucket - the newest conversation's, as on the queue - `?bucket=` checked against the table, and a bucket in the address held back until the page knows the buckets; a person held for a second bucket reads Needs review until picked up, above Closed and Working - the ticket put it at a review's place, which would have read Closed for one the queue shows. Timed at 50,000 leads, dev and the branch in turn on one database: within 2% throughout ("How fast it is"). The response's types were said to be copied in `frontend/src/api/admin.ts`; they are in `api/leads.ts` · decision 1 · B29
 - 2026-11-30 · Closed and Working read the lead's newest conversation: a Closed counts while the conversation it was saved against is the newest, one saved without it by when it was saved; Working counts work since the newest conversation began. Timed at 50,000 leads, dev and the branch on the same database: the first page 90.3 and 91.5 ms, one status 90.3 and 91.0, a late page 93.7 and 96.0, a name search 11.2 and 11.4, one call result 16.8 and 17.1, the queue 83.2 and 83.1. The first version took the first page to 140 and the queue to 99 (`ADMIN-LEADS.md`, "How fast it is") · a person sold in one bucket read Closed in the next · B19

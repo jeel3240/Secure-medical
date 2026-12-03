@@ -4,11 +4,11 @@ Who is free to take a call, the "Taking calls" switch, how a "yes" on the robot'
 call is put through to a person, the hold line when nobody can take it yet, the ring
 to the next person who comes free, and a lead calling back. Part of the robot's call
 - [`AUTO-CALLS.md`](AUTO-CALLS.md) is who is called and how a call is placed;
-[`AUTO-CALL-SCRIPT.md`](AUTO-CALL-SCRIPT.md) what the call says. Who is free is
+[`AI-AGENT.md`](AI-AGENT.md) what the call says - Seri's. Who is free is
 `backend/src/db/presence.ts` with `frontend/src/lib/presence.ts`; the switch is
 `backend/src/api/taking-calls.ts` and `frontend/src/layout/TakingCalls.tsx`; the
 transfer and the hold line are pure rules in `backend/src/core/call-script.ts`,
-carried out by `/auto/gather`, `/auto/claim`, `/auto/after`, `/auto/hold` and
+carried out by `/auto/ai-after`, `/auto/claim`, `/auto/after`, `/auto/hold` and
 `/auto/offer` in `backend/src/api/twilio-webhooks.ts`, with the hold watcher in
 `backend/src/api/hold-watch.ts`.
 
@@ -166,33 +166,30 @@ transfer · Taking calls off" notice is amber on the navy bar
 
 ### The transfer
 
-A "yes" to a step whose choice ends in `transfer` (Q1) is put through to a person, in
-`/auto/gather`; the rules are pure, `planTransfer` and `planAfterHolder` in
-`core/call-script.ts`. Seri's transfer, from `/auto/ai-after`, goes through the same
-code (`planYes`, `yesTwiml`), its ring shown as a yes to the script's first step
-(`AI-AGENT.md`); in a bucket with no script, as a yes to nothing in particular -
-"Transfer · said yes" - with no step in the end's address (B53). What the step is,
-and its heading, `transferContext` reads together, so a ring needs no script; the
-ring after the lead's own agent let it ring out shows the same, from there.
+A "yes" - Seri's `transfer_to_agent`, after her own "Great, connecting you now." -
+is put through to a person by `/auto/ai-after` (`planYes`, `yesTwiml`; `AI-AGENT.md`,
+section 3); the rules are pure, `planTransfer` and `planAfterHolder` in
+`core/call-script.ts`. The ring reads "Transfer · said yes" (`INCOMING-CALLS.md`); the
+lead and who holds them are `transferContext`'s, and the ring after the lead's own
+agent let it ring out shows the same.
 
 1. **Who can take it is read at that moment**: everyone free (`freePeople`) and who
    holds the lead (`transferContext`). A machine's verdict that is acted on hands the
-   call to the voicemail message, and nothing after it is taken as an answer; one the
-   call ignores is a person's, whose yes rings (`AUTO-CALL-SCRIPT.md`, "Voicemail").
-   - **The lead's own agent is free**: the choice's reply ("Great, connecting you with
-     a live agent now. Please hold."), the recording notice, then they ring
+   call to the voicemail message, and nothing after it is carried out; one the call
+   ignores is a person's, whose yes rings (`AUTO-CALLS.md`, "Voicemail").
+   - **The lead's own agent is free**: the recording notice, then they ring
      **alone** for `auto_call_ring_seconds`. Not free - on a call, away, or the
      switch off - they are not waited for: everyone free rings at once, below.
-   - **Nobody free**: the choice's reply, then on hold while someone is on a call or
-     writing its note ("The hold line"); otherwise the busy line - `transfer_missed`,
-     saved with the answer.
-   - **Otherwise**: the choice's reply, the recording notice, then everyone free rung
+   - **Nobody free**: on hold while someone is on a call or writing its note ("The
+     hold line"); otherwise the busy line - `transfer_missed`, saved as the call's
+     result.
+   - **Otherwise**: the recording notice, then everyone free rung
      together (`transferTwiml`) - at most 10, Twilio's limit in one `<Dial>`
      (`MAX_RUNG_AT_ONCE`) - for `auto_call_ring_seconds` (25; read on every transfer
      by `readRingSeconds`, and 25 when it is missing or not 5-60).
 
    Each ring carries the lead and marks itself a transfer - `ring=group`,
-   `reason=transfer`, and the step said yes to - so the browsers show it as one
+   `reason=transfer` - so the browsers show it as one
    (`INCOMING-CALLS.md`, "A ring that goes to several people"). The lead's own agent,
    rung alone, gets `ring=group` too: the ring goes on without them if they do not
    take it, so their browser treats it as any shared ring - it clears with no "Missed
@@ -223,8 +220,8 @@ ring after the lead's own agent let it ring out shows the same, from there.
    (`DialCallStatus`). `completed` is taken only when the call is someone's
    (`transferTakenBy`): Twilio says `completed` once an accept was answered, even
    when `/auto/claim` refused it and hung that leg up, and such a ring ends as one
-   nobody took (`auto_call.ring_not_taken`). The address names the step and, after a
-   ring to the lead's own agent, who they were. Taken - they talked, nothing more to
+   nobody took (`auto_call.ring_not_taken`). The address names who was rung: the
+   lead's own agent alone (`holder`), or everyone (`rung`). Taken - they talked, nothing more to
    say. The lead's own agent let it ring out, or declined: **everyone else free rings
    at once** (`planAfterHolder`) - not them, with nothing said, since the lead has
    been listening to it ring and has heard the notice. Nobody else free, or nobody
@@ -263,9 +260,7 @@ writing its note, and so will be free soon; otherwise the busy line at once. The
 rules are pure, in `core/call-script.ts`: `planNobodyTook`, `holdGoesOn`,
 `placeLine`, `pickOffer`.
 
-1. **On hold** (`/auto/gather` or `/auto/after`): the yes's own reply ("Great,
-   connecting you with a live agent now. Please hold.") when it came with the yes,
-   then the bucket's `hold_body` (B53) - "All our agents are on other calls. Please stay on
+1. **On hold** (`/auto/ai-after` or `/auto/after`): the bucket's `hold_body` (B53) - "All our agents are on other calls. Please stay on
    the line." - and on to `/auto/hold`. A yes put on hold before any ring also hears
    the recording notice here: whoever takes them later is recorded from the moment
    they answer, and the ring from hold says nothing. The call's `held_at` is set, the
@@ -291,7 +286,7 @@ rules are pure, in `core/call-script.ts`: `planNobodyTook`, `holdGoesOn`,
    will not take is asked about: when Twilio's own record says it is over - the lead
    hung up as the api restarted, and its end report never reached us - it is ended
    here as that report would have (`closeFromTwilio`, `api/left-open.ts`: Twilio's
-   `callEnd`, then `finishCall` and the script settled; `auto_call.hold_closed`), so
+   `callEnd`, then `finishCall` and the call given its result; `auto_call.hold_closed`), so
    it never looks on hold for ever.
 6. **Hanging up on hold** is `transfer_missed` at the call's end, never `hung_up` -
    they said yes and reached nobody.
@@ -308,9 +303,9 @@ Someone free who did not take the ring does not count - they had their chance.
 (`TRANSFER_RINGING_SQL`): with calls going at once, a second "yes" can come while the
 first rings everyone free - their browsers say busy and no call is theirs yet, so
 they are neither free nor on a call, and the second lead would hear the busy line
-though someone will be free in seconds. The call asking leaves itself out. A call
-Seri took counts the same once her part ended with `transfer_to_agent`
-(`calls.ai_ended_with`): it keeps no script answer.
+though someone will be free in seconds. The call asking leaves itself out. Such a
+call is one whose part of Seri's ended with `transfer_to_agent`
+(`calls.ai_ended_with`) - the only "yes" there is.
 
 **The music is Twilio's own classical hold music** - six tracks in a list in
 `integrations/twilio.ts` (`HOLD_MUSIC`), more to be added there if wanted. Each runs 5
@@ -338,7 +333,7 @@ restart the same piece, so it is not done.
 - **How it rings**: an offer is a `call_offers` row (migration 020), written before
   Twilio is asked; then Twilio's API sends the call to `/auto/offer` (`sendToOffer`),
   cutting the music. That rings the one browser as a transfer - `ring=group`,
-  `reason=transfer`, the step the lead said yes to - which the browser handles as any
+  `reason=transfer` - which the browser handles as any
   shared ring (`INCOMING-CALLS.md`, "A ring that goes to several people"). Nothing is
   said first: the music stops and it rings.
 - **Taken**: as any transfer - `/auto/claim`, the lead and the call become theirs
@@ -438,7 +433,7 @@ The columns are in `SCHEMA.md`.
 | `backend/src/integrations/twilio-calls.ts` | `transferRings`, `recheckHold`, `sendToOffer`, `callEnd` |
 | `frontend/src/lib/presence.ts`, `frontend/src/lib/calling.ts` | What keeps this browser busy, and the 30-second report |
 | `frontend/src/lib/taking-calls.ts`, `frontend/src/layout/TakingCalls.tsx` | The switch as the server holds it; the switch and its notice in the app bar |
-| `frontend/src/lib/caller-context.ts` | "Calling back · automated call, 28m ago"; "Transfer · said yes to the offer" |
+| `frontend/src/lib/caller-context.ts` | "Calling back · automated call, 28m ago"; "Transfer · said yes" |
 
 ## Tests
 
@@ -455,7 +450,7 @@ The columns are in `SCHEMA.md`.
 | What keeps the browser busy: several reasons at once, listeners told only of a change, `useBusyWhile` following its component | `frontend/src/lib/presence.test.ts` |
 | Telling the server whether it can take a call: registered or not, busy at once, every 30 seconds, in order | `frontend/src/lib/calling.device.test.ts` |
 | The switch: shown only with automated calls on, flips once saved, one save at a time, a failure leaves it as it was; the server's word taken from the report unless a switch here crossed it; "Missed a transfer" shown for that reason only, gone once switched on | `frontend/src/layout/TakingCalls.test.tsx`, `frontend/src/lib/taking-calls.test.ts` |
-| Casey's yes taken by Maya; Riley's rung out, Maya switched off | `npm run e2e`, steps 11 and 12 |
+| Seri's yes put through and taken | `npm run e2e` (`TESTING.md`) |
 
 ## Not done
 
@@ -478,6 +473,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-02 · Every "yes" is Seri's: put through by `/auto/ai-after`, not `/auto/gather`, which is gone; the ring and the end's address name no step, so the card reads "Transfer · said yes"; nothing said before the notice but her own line; `TRANSFER_RINGING_SQL` counts only her transfer. Untrue since: "a yes to a step whose choice ends in `transfer` (Q1)", the choice's reply before the ring and the hold line, a ring "shown as a yes to the script's first step", the e2e's Casey and Riley · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · The hold, place-in-line and busy lines and the voice are the call's bucket's (migration 036); a transfer from Seri in a bucket with no script rings as "said yes" with no step, and the ring after the lead's own agent no longer needs a step in its address · B53
 - 2026-11-27 · Written from `AUTO-CALLS.md`'s "Who is free", "The transfer", "The
   hold line" and "A lead calling back", to the area template; the real-call notes to

@@ -1,4 +1,4 @@
-import { noScriptNote, parseBucketArgs } from './bucket-args';
+import { parseBucketArgs, seriNote } from './bucket-args';
 
 describe('parseBucketArgs - the bucket command (B34)', () => {
   it('reads calls on and off for a bucket', () => {
@@ -26,22 +26,17 @@ describe('parseBucketArgs - the bucket command (B34)', () => {
   });
 });
 
-describe('noScriptNote - who takes the calls just switched on (B44)', () => {
-  const bucket = { key: 'example', scripted: false, aiAgentOn: false, packed: false };
-
-  it('says nothing for a bucket with a robot script: the script takes its calls', () => {
-    expect(noScriptNote({ ...bucket, scripted: true })).toBeNull();
-    expect(noScriptNote({ ...bucket, scripted: true, aiAgentOn: true, packed: true })).toBeNull();
-  });
+describe('seriNote - who takes the calls just switched on (B44, B54)', () => {
+  const bucket = { key: 'example', aiAgentOn: false, packed: false };
 
   it("says its calls are Seri's when her switch is on for it and it has a pack (B53)", () => {
-    expect(noScriptNote({ ...bucket, aiAgentOn: true, packed: true })).toBe("It has no robot script: its calls are Seri's, and her switch is on for it.");
+    expect(seriNote({ ...bucket, aiAgentOn: true, packed: true })).toBe("Its calls are Seri's, and her switch is on for it.");
   });
 
   it('says none of its leads is called while she is off for it, or it has no pack - and the command that switches her on', () => {
-    const none = 'It has no robot script, so none of its leads is called until Seri is switched on for it: npm run ai-agent -- example on.';
-    expect(noScriptNote(bucket)).toBe(none);
-    expect(noScriptNote({ ...bucket, aiAgentOn: true })).toBe(none);
-    expect(noScriptNote({ ...bucket, packed: true })).toBe(none);
+    const none = 'None of its leads is called until Seri is switched on for it: npm run ai-agent -- example on.';
+    expect(seriNote(bucket)).toBe(none);
+    expect(seriNote({ ...bucket, aiAgentOn: true })).toBe(none);
+    expect(seriNote({ ...bucket, packed: true })).toBe(none);
   });
 });
