@@ -111,8 +111,8 @@ not move.
 | Only a `blocked` one - opted out when it arrived | That one, so it keeps its date and source |
 | None - taken in by the old code while 028 was deploying, until B13 fills those in | When its row was made, with no source |
 
-Today every lead has one arrival; a second comes once the read sees returning
-people (B24) - taking them in is built (B23). Among those that made the person new the newest wins, then the higher
+On production every lead has one arrival; on `dev` the two-group read sees
+returning people and takes them in, a second arrival each (B23, B24). Among those that made the person new the newest wins, then the higher
 id. A poll dates each lead
 when it takes it in - at most a poll, 30 seconds by default, after its `createdAt` -
 and walks newest first, so one poll's leads are dated in reverse order,
@@ -466,6 +466,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-03 · A returning person's second arrival: the two-group read, on `dev` · B24
 - 2026-12-02 · A call back booked for now when Seri's call drops, or she cannot take it, in every bucket - it said only in a bucket with no script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · A lead whose call with Seri dropped in a bucket with no script is first in the queue, a call back due now · B51
 - 2026-12-01 · The bucket filter read through `parseBuckets` (`api/filters.ts`), shared with Admin > Leads - what it takes and refuses unchanged · B29

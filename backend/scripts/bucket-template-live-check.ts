@@ -7,10 +7,10 @@
  * answers exactly 100. So a change to the database the template no longer fits
  * fails here, not in the next bucket's migration.
  *
- * Also holds the gate the doc states: a second bucket stops the poller's
- * one-bucket read until the two-group read (B24) - the ticket lifting it changes
- * its check here, and the doc with it. Admin > Configuration shows the bucket
- * since its picker (B31).
+ * Also holds the gate the doc states: since the two-group read (B24) a new
+ * bucket no longer stops the poller - it is simply not read until its main
+ * EZ Texting group is set (B21), by a person on each environment. Admin >
+ * Configuration shows the bucket since its picker (B31).
  *
  * It writes rows, so it refuses to run against a database that holds any:
  * `scripts/live-checks.sh bucket-template` gives it a scratch database.
@@ -23,24 +23,16 @@ import { replyAs } from './live-flow';
 import { switchRefusal } from '../src/ai/settings';
 import { getAdminConfig } from '../src/db/admin-config';
 import { callableBucketSql } from '../src/db/auto-dial';
-import { bucketByKey, listBuckets, onlyBucket, switchCalls } from '../src/db/buckets';
+import { readBucketGroups } from '../src/db/bucket-groups';
+import { bucketByKey, listBuckets, switchCalls } from '../src/db/buckets';
 import { loadFlow, openingQuestion } from '../src/db/flows';
 import { pool } from '../src/db/pool';
+import { pollOnce } from '../src/worker/poller';
 
 const TEMPLATE = join(__dirname, '../../docs/templates/BUCKET-MIGRATION.sql');
 
 /** The longest first name a text is checked with - one an EZ Texting contact could have. */
 const LONG_NAME = 'Christopher';
-
-/** The error `run` throws, by its name - 'allowed' when it throws none. */
-async function thrown(run: () => Promise<unknown>): Promise<string> {
-  try {
-    await run();
-    return 'allowed';
-  } catch (err) {
-    return (err as Error).name;
-  }
-}
 
 const conversationOf = async (leadId: number) =>
   (
@@ -161,8 +153,9 @@ async function main(): Promise<void> {
     check('her switch refuses it, with a key: it has no knowledge pack yet', switchRefusal('on', 'sk-test', packed ?? true), 'no_pack');
   }
 
-  console.log('\nthe gate - not on production until it is lifted');
-  check('the poller\'s one-bucket read refuses a second bucket (until B24)', await thrown(() => onlyBucket(pool)), 'MoreThanOneBucket');
+  console.log('\nthe gate - nobody taken in for it until its group is set');
+  check('the poller reads it, and every bucket, not at all with no main group set (B21, B24) - EZ Texting never asked', (await pollOnce()).buckets, []);
+  check('its group, as the template leaves it: none', (await readBucketGroups(pool)).find((b) => b.key === 'example')?.main, null);
   const shown = await getAdminConfig(undefined, 'example');
   check('Admin > Configuration shows it, picked (B31): its flow, at most 100', [shown.bucket.key, shown.flow?.key, shown.scoring.maxScore], ['example', 'example', 100]);
 

@@ -1,9 +1,9 @@
 /**
  * Arrivals against a real database - B09, docs/SCHEMA.md, `bucket_arrivals`.
  *
- * The real poll takes in two contacts, with EZ Texting's answers supplied here -
- * the list, and the send, which never leaves this process - and each gets one
- * arrival in its transaction. Then what the table refuses: a result it does not
+ * The real poll takes in two contacts from the stand-in account (`fake-ezt.ts`,
+ * B24) - its read, its move, its send, none leaving this process - and each gets
+ * one arrival in its transaction, marked moved once they are in the in-app group. Then what the table refuses: a result it does not
  * know, a `started` arrival with no conversation, a second arrival not yet moved,
  * a conversation that is another lead's or another bucket's; and, add-only, any
  * change but filling `moved_at` once, and every delete. Then taking a person in
@@ -19,14 +19,12 @@ import { antibiotics, ANTIBIOTICS_FLOW } from './live-flow';
 import { recordArrival } from '../src/db/arrivals';
 import { pool } from '../src/db/pool';
 import { takeIn, type ArrivingContact } from '../src/db/take-in';
-import * as eztClientModule from '../src/integrations/ezt-client';
+import { setMainGroup } from '../src/db/bucket-groups';
 import { pollOnce } from '../src/worker/poller';
+import { FakeEzt } from './fake-ezt';
 
-/** The module the poller reads and sends through, so the check supplies both answers. */
-const eztClient = eztClientModule as unknown as {
-  listContacts: (...args: unknown[]) => Promise<unknown>;
-  sendMessage: (...args: unknown[]) => Promise<unknown>;
-};
+/** EZ Texting, stood in for: the poller reads, moves and sends through it. */
+const ezt = new FakeEzt().install();
 
 const id = async (sql: string, values: unknown[] = []): Promise<number> => Number((await pool.query(sql, values)).rows[0].id);
 
@@ -40,63 +38,58 @@ async function main() {
   const bucket = await antibiotics();
 
   console.log('the poller takes in two contacts');
-  const minuteAgo = new Date(Date.now() - 60_000).toISOString();
-  const sent: unknown[][] = [];
-  eztClient.sendMessage = async (...args: unknown[]) => {
-    sent.push(args);
-    return { id: 'live-check-1' };
-  };
-  eztClient.listContacts = async () => ({
-    content: [
-      { phoneNumber: '15550000201', firstName: 'Open', source: 'WebInterface', createdAt: minuteAgo, optOut: false, groups: [{ id: 'g1', name: process.env.EZT_GROUP! }] },
-      { phoneNumber: '15550000202', firstName: 'Opted', source: 'API', createdAt: minuteAgo, optOut: true, groups: [{ id: 'g1', name: process.env.EZT_GROUP! }] },
-    ],
-    last: true,
-  });
+  const group = ezt.group('Antibiotics');
+  await setMainGroup(pool, bucket, 'Antibiotics', { list: ezt.listGroups });
+  ezt.add(group, '+15550000201', { firstName: 'Open', source: 'API' });
+  ezt.add(group, '+15550000202', { firstName: 'Opted', source: 'API', optOut: true });
+  const minuteAgo = (await ezt.listContacts({ groupName: 'Antibiotics', size: 200 })).content.find((c) => c.phoneNumber === '15550000201')!.createdAt;
   // The database's clock, not this process's: `arrived_at` is the database's now().
   const before = (await pool.query(`SELECT now() AS at`)).rows[0].at;
-  const stats = await pollOnce();
-  check('one taken in, one suppressed, one opener sent - here, not to EZ Texting', [stats.inserted, stats.suppressed, stats.openersSent, sent.length], [1, 1, 1, 1]);
+  const [stats] = (await pollOnce()).buckets;
+  check('one taken in, one suppressed, one opener sent - here, not to EZ Texting - both moved', [stats.inserted, stats.suppressed, stats.openersSent, ezt.sent.length, stats.moved], [1, 1, 1, 1, 2]);
 
   const arrivals = async () =>
     (
       await pool.query(
-        `SELECT l.phone, a.bucket_id, a.ezt_added_at = $1::timestamptz AS ezt_added_at_kept, a.source, a.result,
+        `SELECT l.phone, a.bucket_id, a.ezt_added_at = l.ezt_added_at AS ezt_added_at_kept, a.source, a.result,
                 a.conversation_id = c.id AS its_conversation, c.status AS conversation_status,
-                a.moved_at, a.arrived_at >= $2::timestamptz AND a.arrived_at <= now() AS arrived_when_taken_in
+                a.moved_at >= a.arrived_at AS moved, a.arrived_at >= $1::timestamptz AND a.arrived_at <= now() AS arrived_when_taken_in
          FROM bucket_arrivals a JOIN leads l ON l.id = a.lead_id JOIN conversations c ON c.lead_id = l.id
          WHERE l.phone IN ('+15550000201', '+15550000202')
          ORDER BY l.phone`,
-        [minuteAgo, before]
+        [before]
       )
     ).rows;
   const taken = [
-    { phone: '+15550000201', bucket_id: bucket, ezt_added_at_kept: true, source: 'WebInterface', result: 'started', its_conversation: true, conversation_status: 'open', moved_at: null, arrived_when_taken_in: true },
-    { phone: '+15550000202', bucket_id: bucket, ezt_added_at_kept: true, source: 'API', result: 'blocked', its_conversation: true, conversation_status: 'suppressed', moved_at: null, arrived_when_taken_in: true },
+    { phone: '+15550000201', bucket_id: bucket, ezt_added_at_kept: true, source: 'API', result: 'started', its_conversation: true, conversation_status: 'open', moved: true, arrived_when_taken_in: true },
+    { phone: '+15550000202', bucket_id: bucket, ezt_added_at_kept: true, source: 'API', result: 'blocked', its_conversation: true, conversation_status: 'suppressed', moved: true, arrived_when_taken_in: true },
   ];
-  check('each has one arrival: its bucket, createdAt and source, what it did, its conversation, not moved', await arrivals(), taken);
+  check('each has one arrival: its bucket, createdAt and source, what it did, its conversation, moved after it arrived', await arrivals(), taken);
+  check('the createdAt kept is EZ Texting\'s', (await pool.query(`SELECT a.ezt_added_at = $1::timestamptz AS same FROM bucket_arrivals a JOIN leads l ON l.id = a.lead_id WHERE l.phone = '+15550000201'`, [minuteAgo])).rows[0].same, true);
 
-  // Read again - inside the overlap - the two are phones we hold, and are skipped.
-  const again = await pollOnce();
-  check('a second poll skips both', [again.inserted, again.suppressed, again.skipped], [0, 0, 2]);
-  check('and gives neither a second arrival', await arrivals(), taken);
+  // Both moved out of the group: the next read finds nobody.
+  const [again] = (await pollOnce()).buckets;
+  check('a second poll: the group empty - nobody taken in', [again.fetched, again.inserted, again.suppressed], [0, 0, 0]);
+  check('and neither has a second arrival', await arrivals(), taken);
 
   console.log('\nseeded as the poller takes in (B10, scripts/seed.ts)');
   {
-    // The rows of a lead, as the poller or the seed wrote them - all but ids and times.
+    // The rows of a lead, as the poller or the seed wrote them - all but ids and
+    // times, and `moved_at`: the seed's lead is as just taken in, the poller's
+    // has been moved to the in-app group since (B24).
     const rowsOf = async (phone: string) =>
       (
         await pool.query(
           `SELECT l.source, l.ezt_added_at = a.ezt_added_at AS same_created_at,
                   c.status, c.step, c.flow_id, c.current_question_id,
-                  a.bucket_id, a.result, a.source AS arrival_source, a.conversation_id = c.id AS its_conversation, a.moved_at
+                  a.bucket_id, a.result, a.source AS arrival_source, a.conversation_id = c.id AS its_conversation
            FROM leads l JOIN conversations c ON c.lead_id = l.id JOIN bucket_arrivals a ON a.lead_id = l.id
            WHERE l.phone = $1`,
           [phone]
         )
       ).rows;
     const at = new Date(minuteAgo);
-    await seedLead(pool, { phone: '+15550000211', firstName: 'Open', source: 'WebInterface', received: at, conversation: { start: 'open' } });
+    await seedLead(pool, { phone: '+15550000211', firstName: 'Open', source: 'API', received: at, conversation: { start: 'open' } });
     await seedLead(pool, { phone: '+15550000212', firstName: 'Opted', source: 'API', received: at, conversation: { start: 'suppressed' } });
     check('an open lead: the same rows as the poller\'s', await rowsOf('+15550000211'), await rowsOf('+15550000201'));
     check('a blocked lead: the same rows as the poller\'s', await rowsOf('+15550000212'), await rowsOf('+15550000202'));

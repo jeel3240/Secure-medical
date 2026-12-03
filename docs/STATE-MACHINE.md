@@ -195,13 +195,14 @@ The **partner delivering the same number again**, so the poller would find it
 in EZ Texting - not the lead texting us after their conversation expired, which
 is "Expiry" above.
 
-**Taking it in is built; seeing it is not yet.** The poller never sees a number
-it already holds: EZ Texting keeps one contact per number, and a re-delivery
-updates that contact without moving its `createdAt` (`EZTEXTING-API.md`, "One
-contact per phone number"). And one it does read again - the overlap - is skipped
-while its arrival in the bucket is not yet moved, which with one bucket and no
-moves (B24) is every phone we hold (`POLLER.md`). So today a returning number
-starts nothing: no new conversation, no text.
+**Seeing it is built, on `dev`.** EZ Texting keeps one contact per number, and a
+re-delivery updates that contact without moving its `createdAt`
+(`EZTEXTING-API.md`, "One contact per phone number"), so a read by date never saw a
+returning number. The two-group read (B24, `POLLER.md`) reads by membership: a
+returning person is back in the bucket's main group - the poller moved them out the
+first time - and is read, taken in by the rules below, and moved again. On
+production, until it deploys with the switch-over (B25), a returning number starts
+nothing.
 
 **One person is always one lead row.** The **newest** conversation is the one
 that drives the flow, the queue and the status on Admin > Leads; any earlier
@@ -211,8 +212,8 @@ conversation is the Phase 8 design: `BUCKETS.md`, "One person, one lead" and
 
 **What a return does is decided - `decideArrival`** (`core/arrivals.ts`, B22),
 pure and tested row by row - **and done** by `takeIn` (`db/take-in.ts`, B23), the
-one transaction the poller takes every contact in with; the two-group read (B24)
-is what will bring a return to it. A blocked number, an opted-out contact, or a person whose
+one transaction the poller takes every contact in with; the two-group read brings
+a return to it (B24). A blocked number, an opted-out contact, or a person whose
 newest conversation is suppressed gets nothing, ever; a wrong number, nothing; a
 person still answering the questions, nothing; a person who is **active** -
 another bucket's questions open, an agent holding them, an open callback, or a
@@ -593,6 +594,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-12-03 · A number that comes back is seen: the two-group read finds them back in the main group, on `dev` · B24
 - 2026-12-02 · Rule 2d: what counts as answering the robot's call is now only what the lead said or pressed to Seri - every call is hers; a choice kept on the robot's script (`call_answers`) still counts on a past call. It said "a choice kept: yes, no, or yes to the link", and "as a choice on the script does" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · A number that comes back: taken in by `takeIn` as `decideArrival` says, in one transaction - built for one bucket; seen once the two-group read moves people (B24) · B23
 - 2026-12-01 · A number that comes back: decided by `decideArrival` - a review conversation holds the person, as an agent, a callback or open questions do; acted on from B23 · B22

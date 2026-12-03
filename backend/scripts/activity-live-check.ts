@@ -27,11 +27,8 @@ import { setDisposition } from '../src/db/dispositions';
 import { blockNumber, DNC_REASONS, releaseNumber } from '../src/db/dnc';
 import { addNote } from '../src/db/notes';
 import { markLeadRead } from '../src/db/read-flag';
-import * as eztClientModule from '../src/integrations/ezt-client';
 import { pollOnce } from '../src/worker/poller';
-
-/** The module the poller reads EZ Texting through, so a check can supply its answer. */
-const eztClient = eztClientModule as unknown as { listContacts: (...args: unknown[]) => Promise<unknown> };
+import { FakeEzt } from './fake-ezt';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -216,23 +213,14 @@ async function main(): Promise<void> {
 
   console.log('\na contact that arrives from EZ Texting already opted out');
   {
-    // The real poll, with EZ Texting's answer supplied here. Only opted-out
-    // contacts, so nothing is ever sent.
+    // The real poll, from the stand-in account (`fake-ezt.ts`, B24). Only
+    // opted-out contacts, so nothing is ever sent.
+    const ezt = new FakeEzt().install();
+    const group = ezt.group('Antibiotics');
+    await setMainGroup(pool, (await bucketByKey(pool, 'antibiotics'))!, 'Antibiotics', { list: ezt.listGroups });
     const arrive = async (phone: string) => {
-      eztClient.listContacts = async () => ({
-        content: [
-          {
-            phoneNumber: phone.slice(1),
-            firstName: 'Opted',
-            source: process.env.EZT_SOURCE ?? 'API',
-            createdAt: new Date().toISOString(),
-            optOut: true,
-            groups: [{ id: 'g1', name: process.env.EZT_GROUP! }],
-          },
-        ],
-        last: true,
-      });
-      return pollOnce();
+      ezt.add(group, phone, { firstName: 'Opted', optOut: true });
+      return (await pollOnce()).buckets[0];
     };
     const dnc = async (phone: string) =>
       (await pool.query(`SELECT reason, released_at IS NULL AS live FROM dnc_list WHERE phone = $1`, [phone])).rows[0];
@@ -268,6 +256,9 @@ async function main(): Promise<void> {
     await arrive('+15550000752');
     check('a number already blocked keeps its own reason', await dnc('+15550000752'), { reason: 'sms_stop', live: true });
     check('and nothing more is recorded, since nothing changed', (await blocks('+15550000752')).length, 1);
+    // The groups section below starts antibiotics with none, as a new database
+    // has: this scratch database's groups, cleared - its records kept.
+    await pool.query(`UPDATE buckets SET ezt_group_id = NULL, ezt_group_name = NULL, ezt_in_app_group_id = NULL, ezt_in_app_group_name = NULL`);
   }
 
   console.log('\ncalls');
@@ -392,9 +383,14 @@ async function main(): Promise<void> {
       account.push({ id: '20', name });
       return '20';
     };
+    const since = (await pool.query(`SELECT COALESCE(max(id), 0) AS id FROM activity_log`)).rows[0].id;
     const actions = async () =>
-      (await pool.query(`SELECT action, actor_id FROM activity_log WHERE action LIKE 'bucket.group%' OR action = 'bucket.in_app_group_created' ORDER BY id`))
-        .rows.map((r) => [r.action, r.actor_id]);
+      (
+        await pool.query(
+          `SELECT action, actor_id FROM activity_log WHERE id > $1 AND (action LIKE 'bucket.group%' OR action = 'bucket.in_app_group_created') ORDER BY id`,
+          [since]
+        )
+      ).rows.map((r) => [r.action, r.actor_id]);
 
     await checkBucketGroups(pool, { envGroup: 'weightloss', list });
     await ensureInAppGroup(pool, antibiotics, { list, create });

@@ -216,7 +216,7 @@ async function main(): Promise<void> {
       { flow: 'antibiotics', question: 'q1' },
       { flow: 'other', question: 'o1' },
     ]);
-    check('with two buckets, "the only bucket" refuses - the poller stops rather than guess', seen.only, 'MoreThanOneBucket: 2');
+    check('with two buckets, "the only bucket" refuses - a dev script stops rather than guess', seen.only, 'MoreThanOneBucket: 2');
     check('a bucket with no active flow starts nothing, and the error names it', seen.none, true);
     check('and none of it outlives the check', (await pool.query(`SELECT count(*)::int AS n FROM buckets`)).rows[0].n, 1);
   }

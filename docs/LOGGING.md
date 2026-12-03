@@ -74,9 +74,12 @@ database, never here.
 | `bucket.group_missing` | error | One of a bucket's groups is gone from the account: `bucketId`, `which`, `groupId`. Health is degraded until it is back or another is set | `worker/index.ts` |
 | `bucket.group_found` | info | A group recorded gone is listed again: `bucketId`, `which`, `groupId` | `worker/index.ts` |
 | `bucket.groups_check_failed` | error | The look at the groups failed - EZ Texting not read, or the database: `err`. Nothing changed; the next cycle looks again, and the poll goes on meanwhile | `worker/index.ts` |
-| `poll.tick` | info | Each poll that read EZ Texting: `fetched`, `inserted` (new people, started), `returned` (people we hold, started again - B23), `noted` (an arrival and nothing more: held, a wrong number, mid-flow - B23), `skipped`, `suppressed` (blocked), `openers` (first questions sent), `failed` (contacts the database refused), `ms` - `POLLER.md`, "Reading the log" | `worker/index.ts` |
-| `poll.contact_failed` | error | One contact could not be taken in; the rest of the poll goes on, and it is read again next poll (`POLLER.md`, "Why each piece is there"): `createdAt` - when EZ Texting listed it - and `err`. Never its phone or name | `worker/poller.ts` |
-| `poll.failed` | error | A poll failed, in place of its `poll.tick` - there is more than one bucket (`MoreThanOneBucket`, before anything is read; `POLLER.md` rule 8), EZ Texting could not be read, it listed a page oldest first, or the database would not read or write the poll's own `settings` rows: `err`. Failing before the checkpoint is written, it leaves the checkpoint where it was; failing after, on the last-read row, the checkpoint has moved and only the last-read time has not | `worker/index.ts` |
+| `poll.tick` | info | One line per bucket read (B24) - none with no bucket to read: `bucketId`, `fetched` (listed for its main group's name), `inserted` (new people, started), `returned` (people we hold, started again - B23), `noted` (an arrival and nothing more: held, a wrong number, mid-flow - B23), `skipped` (not in the group by its id, or listed twice), `suppressed` (blocked), `openers` (first questions sent), `moved` (to the in-app group - just taken in, or a move retried), `settled` (unmoved arrivals of people no longer in the group), `failed` (people not taken in or not moved), `whole` (every page read), `ms` - `POLLER.md`, "Reading the log" | `worker/index.ts` |
+| `poll.contact_failed` | error | One person could not be taken in; the rest of the poll goes on, and they are read again next poll, still in the group (`POLLER.md`, "Why each piece is there"): `bucketId`, `createdAt` - when EZ Texting listed them - and `err`. Never their phone or name | `worker/poller.ts` |
+| `poll.move_failed` | error | A person taken in could not be moved to the in-app group - EZ Texting refused the move: `bucketId`, `leadId`, `err`. Their arrival stays unmoved, so the next poll retries the move alone - no second arrival or text (B24) | `worker/poller.ts` |
+| `poll.bucket_failed` | error | One bucket could not be read - its group's read failed, or its in-app group could not be found or made: `bucketId`, `err`. Its people wait in its group; the next bucket is read | `worker/poller.ts` |
+| `poll.rate_limited` | warn | A 429 stopped the poll - the account's 200 requests for the minute spent: `ms`. The buckets after the last `poll.tick` were not read this cycle; a person whose move was refused has it retried next cycle (B24) | `worker/index.ts` |
+| `poll.failed` | error | A poll failed as a whole, with no `poll.tick` - the database would not give the buckets to read, or the read could not be recorded (`ezt_last_read_at`): `err`. Everyone waits in their group; the next cycle reads them | `worker/index.ts` |
 | `conversation.expired` | info | Only when the sweep expired some: `expired`, `ms` | `worker/index.ts` |
 | `expiry.failed` | error | The sweep failed, `err` | `worker/index.ts` |
 | `opener.retry` | info | One line per pass that had something due: `due`, `sent`, `failed`, `unconfirmed` (timed out, perhaps delivered - taken as sent), `abandoned`, `tooOld`, `ms` (`POLLER.md`, "Retrying a failed opener") | `worker/index.ts` |
@@ -280,12 +283,13 @@ see a hard failure for a slightly late poll.
 | `calling` | The phone number or the TwiML App does not point at this server, the number is not on the account, or Twilio could not be asked. With calling not set up it is `info` |
 
 **The poller's liveness is when it last read EZ Texting, not the checkpoint's
-value.** The poller writes `ezt_last_read_at` on every poll that read the account,
-failed contacts or not (`db/poll-state.ts`, `LAST_READ_AT_SQL`); a database whose
-worker has not polled since that row existed falls back to the checkpoint row's
-`updated_at`, which every poll writes too. The checkpoint's value is the newest
-contact's `createdAt`, which stands still on a quiet account while the worker polls
-every 30 seconds, and is held back behind a contact that failed. The value is in the
+value.** The poller writes `ezt_last_read_at` on every poll that read a bucket's
+group, failed contacts or not, and on one with no bucket to read
+(`db/poll-state.ts`, `LAST_READ_AT_SQL`); a database whose worker has not polled
+since that row existed falls back to the checkpoint row's `updated_at`, which every
+poll wrote until B24 - the two-group read writes the checkpoint no longer. The
+checkpoint's value is the newest contact's `createdAt` the date-based read took in,
+which stood still on a quiet account while the worker polled every 30 seconds. The value is in the
 response beside the time, so the two are not confused. `scripts/health-live-check.ts`
 pins it every way: a week-old value with a fresh poll is healthy, a fresh value with
 a 15-minute-old poll is not; a fresh read with a 15-minute-old checkpoint is healthy,
@@ -333,6 +337,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-03 · `poll.tick` one line per bucket, with `bucketId`, `moved`, `settled`, `whole`; `poll.move_failed`, `poll.bucket_failed`, `poll.rate_limited`; `poll.contact_failed` with `bucketId`; `poll.failed` no longer for a second bucket or a page oldest first · B24
 - 2026-12-03 · `bucket.group_set`, `bucket.group_not_filled`, `bucket.group_renamed`, `bucket.group_missing`, `bucket.group_found`, `bucket.groups_check_failed`; the `groups` health check · B21
 - 2026-12-02 · Gone with the robot's script: `auto_call.answer` (info, one per answer: `step`, `attempt`, `meaning`, `confidence`, `hungUp`, `result`, `kept`, never what was heard), `auto_call.gather_failed`, `auto_call.broken_script`, and `auto_call.no_script` ("a call that needs its bucket's script has none"); `auto_call.answered`'s `to` only `seri`. New: `auto_call.seri_unavailable`, and `auto_call.callback_booked`'s `because: 'seri_unavailable'`; `auto_call.no_caller` means Seri off, not "no script"; `ai_agent.no_key` means nobody is called, not the script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · `auto_call.callback_booked` with `because: 'seri_failed'`; `auto_call.no_script` no longer for Seri failing in a bucket with no script · B51

@@ -574,7 +574,7 @@ Add-only (`AUDIT.md`): `bucket_arrivals_never_deleted` refuses every delete, and
 | `ezt_added_at`, `source` | The contact's `createdAt` and `source` at EZ Texting, as they were then | | 028 |
 | `result` | `started`, `blocked` - the two written today - `held`, `wrong_number`, `mid_flow` | not null, `bucket_arrivals_result_known` | 028 |
 | `conversation_id` | The conversation it started: a `started` arrival's, and a new blocked lead's suppressed one. Its lead's, in its bucket - the trigger `bucket_arrivals_conversation_matches` refuses another's. The opener retry's day counts from it (`conversationArrivedSql`, B14) | references `conversations` (`bucket_arrivals_conversation_fk`); `bucket_arrivals_started_has_conversation` | 028 |
-| `moved_at` | When the person was moved to the bucket's in-app group, "<main group> - In app"; empty until then (B24) | | 028 |
+| `moved_at` | When the person was moved to the bucket's in-app group, "<main group> - In app" (`markArrivalMoved`) - or, after a whole read of the main group without them, settled: no longer waiting to be moved (`settleArrivals`, B24). Empty while they wait, and then the poller only moves them | | 028 |
 
 Indexes: `bucket_arrivals_one_unmoved`, unique on `(lead_id, bucket_id)` while
 `moved_at` is NULL - one arrival not yet moved per person and bucket (028);
@@ -609,8 +609,8 @@ its own transaction, and records it; a file is never run twice.
 | Key | What | Seeded | Read by |
 |---|---|---|---|
 | `poll_interval_seconds` | Seconds between worker cycles; read every tick | `60` (001); `30` (005) | `worker/index.ts`, `db/sql.ts` |
-| `poll_overlap_minutes` | How far behind its checkpoint each poll reads again; 5 when not above 0 | `5` (001) | `worker/poller.ts` |
-| `ezt_poll_checkpoint` | Where the next poll reads back to: the newest contact `createdAt` seen, held just before the oldest contact that failed (`POLLER.md`, "A cycle"). Written on every poll that read EZ Texting, unchanged when nothing arrived; its `updated_at` is what health and "Synced" read where `ezt_last_read_at` does not exist yet | no migration: the poller writes it | `worker/poller.ts`, `db/poll-state.ts`, `db/health.ts` (its value, beside the time) |
+| `poll_overlap_minutes` | How far behind its checkpoint the date-based poll read again; 5 when not above 0. Unread since the two-group read (B24); B25 deletes it | `5` (001) | nothing since B24 |
+| `ezt_poll_checkpoint` | Where the date-based poll read back to: the newest contact `createdAt` it took in. Neither read nor written by the poller since the two-group read (B24): its last value is the switch-over's, which takes in a contact newer than it as usual (B25), then deletes it. Its `updated_at` is what health and "Synced" read where `ezt_last_read_at` does not exist yet | no migration: the date-based poller wrote it | `db/poll-state.ts`, `db/health.ts` (its value, beside the time) |
 | `ezt_last_read_at` | When the poller last read EZ Texting, failed contacts or not - what health and Admin > Leads' "Synced" call the last poll (`LOGGING.md`, "Health endpoint"). The time is in `value` and `updated_at` alike | no migration: the poller writes it, through `markEztRead` (B06) | `db/poll-state.ts`, `db/health.ts`, `db/leads.ts` |
 | `expiry_days` | Days a lead has to reply to a text | `7` (001) | `db/sql.ts` (`readExpiryDays`) |
 | `max_invalid_before_review` | Unclear replies before a conversation goes to review | `1` (001) | `api/reply-flow.ts` |
@@ -669,6 +669,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-03 · `bucket_arrivals.moved_at` filled by the two-group read - moved, or settled after a whole read without them; `ezt_poll_checkpoint` and `poll_overlap_minutes` no longer read or written · B24
 - 2026-12-03 · Migration 041: each bucket's two EZ Texting groups by id and name, and when each was found gone - all empty until set; additive · B21
 - 2026-12-02 · Migration 040: every `call_scripts` row switched off - no call reads a script; the script tables and `call_answers` kept as the record of past robot calls; `settings.auto_call_min_confidence` unread. Untrue since: `is_active` "the script its bucket's robot calls use", `calls_on` "only with a call script active", `ai_agent_on` "off, its script takes them", `ai_ended_with`'s fallback "the script took over"; and the lead said the migrations ran `001` to `029` · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Migration 039: `buckets.ai_agent_on`, Seri's switch per bucket - antibiotics' copied from `settings.ai_agent`, on only when it said exactly `on`, every other bucket's off; it stops if there is no antibiotics bucket or the copy is not the row's. The settings row kept, unread, for the old code while it deploys; B13 deletes it · B35

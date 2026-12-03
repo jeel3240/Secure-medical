@@ -96,7 +96,7 @@ below, is a suggested path through it.
 | B21 | [Bucket groups](B21-bucket-groups.md) | B07, B20 | M | Done 2026-12-03 - each bucket's two groups by id and name (041); antibiotics' filled from `EZT_GROUP` once; `npm run bucket -- group`; "<main group> - In app" found or created once; renames followed, gone groups in health; run once on the test account |
 | B22 | [Who an arrival is](B22-decide-arrival.md) | B04, B19 | S | Done 2026-12-01 - `decideArrival`, every row and decision a unit test |
 | B23 | [Taking a person in](B23-taking-a-person-in.md) | B08, B09, B22 | M | Done 2026-12-01 - `takeIn`, one transaction, the poller's insert replaced |
-| B24 | [The two-group read](B24-two-group-read.md) | B06, B14, B17, B20, B21, B23, B28, B33, B34 | M | To do - deploys with B25 |
+| B24 | [The two-group read](B24-two-group-read.md) | B06, B14, B17, B20, B21, B23, B28, B33, B34 | M | Done 2026-12-03 - every bucket's main group read whole, everyone taken in, texted when owed and moved; a failed move retried alone; settling; a 429 stops the poll; the e2e reads both buckets. **Deploys with B25** |
 | B25 | [The switch-over, and `EZT_GROUP` retired](B25-switch-over.md) | B24 | S | To do - deploys with B24 |
 | B26 | [Texts switch per bucket](B26-texts-switch-per-bucket.md) | B24 | S | To do |
 | | **E. Screens** | | | |
@@ -139,9 +139,10 @@ below, is a suggested path through it.
   where someone can answer)
   are deployed - without them a second bucket's leads get antibiotics' words - and
   until B24 with B25 (the two-group read) and B31 (Admin > Configuration's bucket
-  picker) are: before them a second bucket row stops the poller and Admin >
-  Configuration (`MoreThanOneBucket`). `bucket-template-live-check` (B44) holds the
-  poller's refusal, and that the page shows the bucket since B31.
+  picker) are: on production's code a second bucket row stops the poller and Admin >
+  Configuration (`MoreThanOneBucket`). On `dev`, since B24, a new bucket is read
+  once its main group is set, never before; `bucket-template-live-check` (B44) holds
+  that, and that the page shows the bucket since B31.
 - **No calls for a second bucket** - they are Seri's, as every call is (B54) - until
   B35 to B41, B50, B51, B53 and B54 are deployed.
 - **B24 and B25 reach production in the same deploy**: the two-group read without the

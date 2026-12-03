@@ -1,90 +1,85 @@
-import { onlyBucket } from '../db/buckets';
+/**
+ * The poller - docs/POLLER.md. Each bucket's main EZ Texting group read whole,
+ * everyone in it taken in, then moved to the bucket's in-app group - B24, the
+ * two-group read (docs/BUCKETS.md, "Finding people: two groups per bucket").
+ *
+ * People are found by group membership, never by date: a contact already on the
+ * account keeps its `createdAt` when it joins another group, so a date could
+ * never show a returning person. Whoever is in a main group has not been taken
+ * in there yet - the rest were moved out.
+ */
+import { ensureInAppGroup, readBucketGroups, type BucketGroups } from '../db/bucket-groups';
+import { markArrivalMoved, settleArrivals } from '../db/arrivals';
 import { openingQuestion } from '../db/flows';
-import { EZT_CHECKPOINT_KEY, markEztRead } from '../db/poll-state';
+import { markEztRead } from '../db/poll-state';
 import { pool } from '../db/pool';
 import { takeIn } from '../db/take-in';
 import { config } from '../config';
-import {
-  EztContact,
-  findGroup,
-  isInGroup,
-  listContacts,
-  toE164,
-} from '../integrations/ezt-client';
+import { EztRateLimitError, groupWithId, listContacts, moveContact, toE164, type EztContact } from '../integrations/ezt-client';
 import { errText, log } from '../lib/log';
 import { sendOpener } from './opener';
 
-const CHECKPOINT_KEY = EZT_CHECKPOINT_KEY;
-const PAGE_SIZE = 50;
-const DEFAULT_LOOKBACK_MS = 60 * 60 * 1000;
+/** Contacts a page - the most EZ Texting gives. */
+const PAGE_SIZE = 200;
 
-export interface PollStats {
+/**
+ * A stop for one group's paging: 10,000 contacts. Past it the read is cut short -
+ * not whole, so nobody is settled - and those not read wait in the group for a
+ * later cycle.
+ */
+const MAX_PAGES = 50;
+
+/** One bucket's part of a poll - `poll.tick`, one line a bucket. */
+export interface BucketPoll {
+  bucketId: number;
+  /** Contacts EZ Texting listed for the main group's name. */
   fetched: number;
   /** New people, their questions started. */
   inserted: number;
-  /** People we hold, taken into a bucket again - a new conversation started (B23). */
+  /** People we hold, taken into the bucket again - a new conversation started (B23). */
   returned: number;
   /** An arrival recorded and nothing else: held, a wrong number, mid-flow (B23). */
   noted: number;
+  /** Listed but not in the group by its id, or listed twice. */
   skipped: number;
-  /** Blocked - on the DNC list, opted out, or suppressed before: nothing sent. A new one saved with a suppressed conversation. */
+  /** Blocked - on the DNC list, opted out, or suppressed before: nothing sent. */
   suppressed: number;
   openersSent: number;
-  /** Contacts that could not be taken in this poll - each read again next time (B06). */
+  /** Moved to the in-app group - just taken in, or a move retried. */
+  moved: number;
+  /** Unmoved arrivals of people no longer in the main group, settled (`settleArrivals`). */
+  settled: number;
+  /** Contacts not taken in, or not moved, this poll - each read again next time (B06). */
   failed: number;
+  /** Every page read: a whole read, so the settling ran. */
+  whole: boolean;
+  /** How long the bucket took. */
   durationMs: number;
 }
 
-async function readCheckpoint(): Promise<Date> {
-  const { rows } = await pool.query('SELECT value FROM settings WHERE key = $1', [CHECKPOINT_KEY]);
-  const stored = rows.length > 0 ? new Date(rows[0].value) : null;
-  // Absent, or not a date: look back an hour. Every poll now writes the
-  // checkpoint back, so an unreadable one must not stop the poller cold.
-  if (!stored || Number.isNaN(stored.getTime())) {
-    return new Date(Date.now() - DEFAULT_LOOKBACK_MS);
-  }
-  return stored;
+export interface PollStats {
+  /** One for each bucket read, in bucket id order - none with no bucket to read. */
+  buckets: BucketPoll[];
+  /** EZ Texting refused a request as one too many for the minute: the poll stopped there, the rest next cycle. */
+  rateLimited: boolean;
+  durationMs: number;
 }
 
-async function writeCheckpoint(at: Date): Promise<void> {
-  await pool.query(
-    `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, now())
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-    [CHECKPOINT_KEY, at.toISOString()]
-  );
-}
-
-async function readSetting(key: string): Promise<string | null> {
-  const { rows } = await pool.query('SELECT value FROM settings WHERE key = $1', [key]);
-  return rows.length > 0 ? rows[0].value : null;
-}
-
-async function readOverlapMs(): Promise<number> {
-  return overlapMinutes(await readSetting('poll_overlap_minutes')) * 60 * 1000;
-}
-
-/**
- * `poll_overlap_minutes` as used: 5 when missing, not a number, or not above
- * 0 - none, or less, and a contact listed a moment late was never ingested
- * (review M16, 2026-11-22), as the interval and expiry readers already refuse.
- */
-export function overlapMinutes(raw: string | null): number {
-  const minutes = raw === null ? NaN : Number(raw);
-  return Number.isFinite(minutes) && minutes > 0 ? minutes : 5;
-}
-
-function assertNewestFirst(contacts: EztContact[]): void {
-  for (let i = 1; i < contacts.length; i++) {
-    const prev = Date.parse(contacts[i - 1].createdAt);
-    const curr = Date.parse(contacts[i].createdAt);
-    if (curr > prev) {
-      throw new Error(
-        'EZ Texting returned contacts oldest-first; expected sort=createdAt,desc. ' +
-          'Refusing to poll, since the checkpoint logic depends on newest-first order.'
-      );
-    }
-  }
-}
+const emptyBucketPoll = (bucketId: number): BucketPoll => ({
+  bucketId,
+  fetched: 0,
+  inserted: 0,
+  returned: 0,
+  noted: 0,
+  skipped: 0,
+  suppressed: 0,
+  openersSent: 0,
+  moved: 0,
+  settled: 0,
+  failed: 0,
+  whole: false,
+  durationMs: 0,
+});
 
 /**
  * Sends question 1 to a newly created lead and records it - `worker/opener.ts`.
@@ -94,9 +89,9 @@ function assertNewestFirst(contacts: EztContact[]): void {
  * question it answers.
  *
  * A failure here is logged and swallowed: the lead is already committed, and
- * throwing would abandon the rest of the page and leave the checkpoint behind,
- * so every later contact would be re-polled because one send failed. The
- * refused opener is kept as a failed message, so the lead's thread shows it
+ * throwing would leave them unmoved and stop nobody else's text - the retry
+ * sends it (`worker/retry-openers.ts`). A 429 is a refused send like any other.
+ * The refused opener is kept as a failed message, so the lead's thread shows it
  * with a red "!" - `db/failed-sends.ts`.
  */
 async function openLead(leadId: number, phone: string, firstName: string | null): Promise<boolean> {
@@ -126,26 +121,36 @@ async function openLead(leadId: number, phone: string, firstName: string | null)
 }
 
 /**
- * One contact of the group, taken into the bucket (`takeIn`, db/take-in.ts,
- * B23): what happens to it is `decideArrival`'s (B22) - a new person started or
- * blocked, someone we hold started again, held, a wrong number or mid-flow - and
- * one already arrived here, not yet moved, skipped, as the overlap re-reads it.
- * Its first question, when owed, is sent once that is committed.
- * Throws when the database does - the caller counts it and goes on.
- *
- * Exported for the end-to-end script (B43), which hands it a second bucket's
- * contacts: `pollOnce` reads one group, and refuses with a second bucket, until
- * the two-group read (B24) hands this each bucket's contacts.
+ * Every contact EZ Texting lists for a group's name, all pages - read before
+ * anyone is moved: moving people out while paging would shift the pages under
+ * the read. `whole` is false when the paging stop was reached.
  */
-export async function takeInContact(contact: EztContact, groupName: string, bucketId: number, stats: PollStats): Promise<void> {
-  // `like` also matches "weightloss - sent", so confirm real membership.
-  if (!isInGroup(contact, groupName)) {
-    stats.skipped += 1;
-    return;
+async function readGroup(groupName: string): Promise<{ contacts: EztContact[]; whole: boolean }> {
+  const contacts: EztContact[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const result = await listContacts({ groupName, page, size: PAGE_SIZE, source: config.ezt.source });
+    contacts.push(...result.content);
+    if (result.last || result.content.length === 0) return { contacts, whole: true };
   }
+  return { contacts, whole: false };
+}
 
+/**
+ * One person of a bucket's main group: taken in (`takeIn`, db/take-in.ts, B23 -
+ * what happens is `decideArrival`'s, B22), their first question sent when owed
+ * once that is committed, then moved to the in-app group and their arrival
+ * marked moved. Someone already arrived here, not yet moved - a move that
+ * failed before - is only moved: never a second arrival, never a second text.
+ *
+ * The move comes after the text, and the mark after the move: a move that fails
+ * leaves them in the main group with their arrival unmoved, so the next read
+ * retries the move alone. A 429 is thrown, to stop the poll; a move that fails
+ * otherwise is logged and counted. A failure to take them in is thrown, for the
+ * caller to count.
+ */
+async function takeInAndMove(contact: EztContact, bucket: BucketGroups, inAppGroupId: string, stats: BucketPoll): Promise<void> {
+  const main = bucket.main!;
   const phone = toE164(contact.phoneNumber);
-  const group = findGroup(contact, groupName);
   const taken = await takeIn(
     {
       phone,
@@ -155,126 +160,118 @@ export async function takeInContact(contact: EztContact, groupName: string, buck
       source: contact.source ?? null,
       createdAt: contact.createdAt,
       optOut: Boolean(contact.optOut),
-      group: group ? { id: String(group.id), name: group.name } : null,
+      group: { id: main.id, name: main.name },
     },
-    bucketId
+    bucket.bucketId
   );
-  if (!taken.taken) {
-    stats.skipped += 1;
+  if (taken.taken) {
+    if (taken.result === 'started') {
+      if (taken.newPerson) stats.inserted += 1;
+      else stats.returned += 1;
+    } else if (taken.result === 'blocked') {
+      stats.suppressed += 1;
+    } else {
+      stats.noted += 1;
+    }
+    if (taken.openerOwed && (await openLead(taken.leadId, phone, contact.firstName ?? null))) {
+      stats.openersSent += 1;
+    }
+  }
+
+  try {
+    await moveContact(phone, main.id, inAppGroupId);
+  } catch (err) {
+    if (err instanceof EztRateLimitError) throw err;
+    stats.failed += 1;
+    log.error('poll.move_failed', { bucketId: bucket.bucketId, leadId: taken.leadId, err: errText(err) });
     return;
   }
-  if (taken.result === 'started') {
-    if (taken.newPerson) stats.inserted += 1;
-    else stats.returned += 1;
-  } else if (taken.result === 'blocked') {
-    stats.suppressed += 1;
-  } else {
-    stats.noted += 1;
+  await markArrivalMoved(pool, taken.leadId, bucket.bucketId);
+  stats.moved += 1;
+}
+
+/**
+ * One bucket's read: its main group whole; the settling, after a whole read; its
+ * in-app group, found or created once, before the first move (`ensureInAppGroup`,
+ * B21); then each person, on their own - one that fails is logged, counted and
+ * passed (B06), and read again next cycle, still in the group. A 429 is thrown.
+ */
+async function pollBucket(bucket: BucketGroups, stats: BucketPoll): Promise<void> {
+  const main = bucket.main!;
+  const { contacts, whole } = await readGroup(main.name);
+  stats.fetched = contacts.length;
+
+  // Confirmed by the group's id - the name filter is `like` - and each phone once.
+  const members: EztContact[] = [];
+  const seen = new Set<string>();
+  for (const contact of contacts) {
+    if (!groupWithId(contact, main.id) || seen.has(contact.phoneNumber)) {
+      stats.skipped += 1;
+      continue;
+    }
+    seen.add(contact.phoneNumber);
+    members.push(contact);
   }
-  if (taken.openerOwed && (await openLead(taken.leadId, phone, contact.firstName ?? null))) {
-    stats.openersSent += 1;
+
+  stats.whole = whole;
+  if (whole) stats.settled = await settleArrivals(pool, bucket.bucketId, members.map((c) => toE164(c.phoneNumber)));
+  if (members.length === 0) return;
+
+  const inApp = await ensureInAppGroup(pool, bucket.bucketId);
+  for (const contact of members) {
+    try {
+      await takeInAndMove(contact, bucket, inApp.group.id, stats);
+    } catch (err) {
+      if (err instanceof EztRateLimitError) throw err;
+      // No phone or name: the error's message only (`errText`), and when EZ
+      // Texting listed the contact, which finds it there.
+      stats.failed += 1;
+      log.error('poll.contact_failed', { bucketId: bucket.bucketId, createdAt: contact.createdAt, err: errText(err) });
+    }
   }
 }
 
 /**
- * One poll cycle: page through the group newest-first, stopping once contacts
- * predate the checkpoint's overlap window.
+ * One poll: every bucket whose main group is set and on the account (B21 - the
+ * cycle's look at the groups runs first, so its name is the account's now), in
+ * bucket id order - when one person arrives in two buckets in one read, the
+ * lower id takes them and the other holds them, the first `takeIn` having started
+ * a conversation (BUCKETS.md, decision 6).
  *
- * **One contact never stops the rest - B06.** Each is taken in on its own;
- * one the database refuses is logged (`poll.contact_failed`), counted
- * (`failed`) and passed, and the walk goes on. The checkpoint then advances to
- * the newest createdAt seen, but never past a failed contact: to just before
- * the oldest one, so the next poll reads it again. Those after it that were
- * taken in are skipped then as phones we hold (`ON CONFLICT DO NOTHING`).
+ * **One bucket never stops the rest.** A read that fails, or an in-app group that
+ * cannot be had, is logged (`poll.bucket_failed`) and the next bucket read; its
+ * people wait in its group. **A 429 stops the poll**: the account's requests
+ * for the minute are spent, for every bucket - the rest are read next cycle,
+ * where they still are.
  *
- * A fetch that fails, or a page listed oldest first, throws: the checkpoint is
- * left untouched, so the next run re-covers the same ground, and the poll is
- * not recorded as a read.
- *
- * **Every lead it takes in is in the one bucket - B08.** It reads one group, so
- * it cannot tell which bucket a contact arrived for; with a second bucket it
- * throws `MoreThanOneBucket` before reading anything, rather than give that
- * bucket's leads antibiotics' questions. Each arrival gets its own bucket in
- * B23 and B24.
+ * Recorded as a read of EZ Texting (`markEztRead`, what health and "Synced" call
+ * the last poll) when a bucket's group was read, or there was no bucket to read -
+ * the worker is alive either way, and health's `groups` check says why nobody is
+ * read. Not when every read failed.
  */
 export async function pollOnce(): Promise<PollStats> {
   const startedAt = Date.now();
-  const groupName = config.ezt.group;
-  const bucketId = await onlyBucket(pool);
+  const stats: PollStats = { buckets: [], rateLimited: false, durationMs: 0 };
+  const buckets = (await readBucketGroups(pool)).filter((b) => b.main !== null && b.main.missingSince === null);
 
-  const checkpoint = await readCheckpoint();
-  const cutoff = new Date(checkpoint.getTime() - (await readOverlapMs()));
-
-  const stats: PollStats = {
-    fetched: 0,
-    inserted: 0,
-    returned: 0,
-    noted: 0,
-    skipped: 0,
-    suppressed: 0,
-    openersSent: 0,
-    failed: 0,
-    durationMs: 0,
-  };
-  let newest: Date | null = null;
-  let oldestFailed: Date | null = null;
-  let page = 0;
-  let reachedCutoff = false;
-
-  while (!reachedCutoff) {
-    const result = await listContacts({
-      groupName,
-      page,
-      size: PAGE_SIZE,
-      source: config.ezt.source,
-    });
-    stats.fetched += result.content.length;
-
-    // An unrecognised sort field is ignored rather than rejected, and the
-    // default order is oldest-first - which would make the loop below break on
-    // the first contact every tick and never see anything new. Fail loudly
-    // instead: the checkpoint is not advanced, so nothing is lost.
-    assertNewestFirst(result.content);
-
-    for (const contact of result.content) {
-      const addedAt = new Date(contact.createdAt);
-
-      if (addedAt <= cutoff) {
-        reachedCutoff = true;
-        break;
-      }
-      if (!newest || addedAt > newest) {
-        newest = addedAt;
-      }
-
-      try {
-        await takeInContact(contact, groupName, bucketId, stats);
-      } catch (err) {
-        // No phone or name: the error's message only (`errText`), and when
-        // EZ Texting listed the contact, which finds it there.
-        stats.failed += 1;
-        if (!oldestFailed || addedAt < oldestFailed) oldestFailed = addedAt;
-        log.error('poll.contact_failed', { createdAt: contact.createdAt, err: errText(err) });
-      }
+  for (const bucket of buckets) {
+    const b = emptyBucketPoll(bucket.bucketId);
+    stats.buckets.push(b);
+    const bucketStarted = Date.now();
+    try {
+      await pollBucket(bucket, b);
+    } catch (err) {
+      if (err instanceof EztRateLimitError) stats.rateLimited = true;
+      else log.error('poll.bucket_failed', { bucketId: bucket.bucketId, err: errText(err) });
+    } finally {
+      b.durationMs = Date.now() - bucketStarted;
     }
-
-    if (result.last) break;
-    page += 1;
+    if (stats.rateLimited) break;
   }
 
-  // Never past a contact that failed: just before the oldest, so it is read
-  // again next poll - which may be earlier than the checkpoint read at the
-  // start, when it failed inside the overlap.
-  const reached = newest ?? checkpoint;
-  await writeCheckpoint(
-    oldestFailed && oldestFailed.getTime() - 1 < reached.getTime() ? new Date(oldestFailed.getTime() - 1) : reached
-  );
-  // That EZ Texting was read, failures or not - what health and Admin > Leads'
-  // "Synced" read as the last poll (`db/poll-state.ts`). A quiet poll writes it
-  // too: a time that moved only when a contact arrived called a healthy worker
-  // stopped on a quiet account (Jeel, 2026-09-28).
-  await markEztRead();
-
+  // A group read: wholly, or cut short with contacts listed - a read that failed lists none.
+  const read = stats.buckets.some((b) => b.whole || b.fetched > 0);
+  if (read || buckets.length === 0) await markEztRead();
   stats.durationMs = Date.now() - startedAt;
   return stats;
 }

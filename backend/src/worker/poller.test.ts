@@ -1,10 +1,13 @@
 /**
- * The poller, with EZ Texting, the database and taking a person in mocked.
+ * The two-group read (B24), with EZ Texting, the database, taking a person in
+ * and the buckets' groups mocked.
  *
- * What happens to each contact is `takeIn`'s (db/take-in.ts, B23) - proved
- * against a real database by scripts/arrivals-live-check.ts. Here: what the
- * poller hands it, what it counts, who it texts - only someone whose first
- * question is owed, never a blocked one - and the checkpoint.
+ * What happens to each person is `takeIn`'s (db/take-in.ts, B23) - proved
+ * against a real database by scripts/arrivals-live-check.ts; the whole read
+ * against a real database by scripts/poller-live-check.ts. Here: which buckets
+ * are read and in what order, what each is handed, who is texted and moved and
+ * in what order, a move retried, one failure never stopping the rest, a 429
+ * stopping the poll, and when the read is recorded.
  */
 
 const fakeConfig = {
@@ -12,73 +15,85 @@ const fakeConfig = {
 };
 jest.mock('../config', () => fakeConfig);
 
-const listContacts = jest.fn();
-const sendMessage = jest.fn(async () => ({ id: 'sent-1' }));
+/** The order things happened in, across EZ Texting and the database: `read <group>`, `take <phone>`, `text <phone>`, `move <phone>`, `mark <lead>`. */
+let order: string[];
+
+class FakeRateLimit extends Error {
+  constructor() {
+    super('EZ Texting refused: too many requests');
+    this.name = 'EztRateLimitError';
+  }
+}
+
+/** Each group's contacts, by the name the poller asks for; pages of `pageSize`. */
+let listed: Map<string, unknown[]>;
+let pageSize: number;
+type ListOpts = { groupName: string; page: number; size: number; source: string };
+const listImpl = async (opts: ListOpts) => {
+  order.push(`read ${opts.groupName}`);
+  const all = listed.get(opts.groupName) ?? [];
+  const content = all.slice(opts.page * pageSize, (opts.page + 1) * pageSize);
+  return { content, last: (opts.page + 1) * pageSize >= all.length };
+};
+const listContacts = jest.fn(listImpl);
+const moveContact = jest.fn(async (phone: string, _from: string, _to: string) => {
+  order.push(`move ${phone}`);
+});
+const sendMessage = jest.fn(async (to: string[]) => {
+  order.push(`text ${to[0]}`);
+  return { id: 'sent-1' };
+});
 jest.mock('../integrations/ezt-client', () => ({
-  listContacts: (...a: unknown[]) => listContacts(...(a as [])),
-  sendMessage: (...a: unknown[]) => sendMessage(...(a as [])),
+  EztRateLimitError: FakeRateLimit,
+  listContacts: (...a: unknown[]) => listContacts(...(a as [never])),
+  moveContact: (...a: unknown[]) => moveContact(...(a as [string, string, string])),
+  sendMessage: (...a: unknown[]) => sendMessage(...(a as [string[]])),
   toE164: (n: string) => `+${n}`,
-  isInGroup: (c: { groups?: { name: string }[] }, name: string) =>
-    (c.groups ?? []).some((g) => g.name === name),
-  findGroup: (c: { groups?: { id: string; name: string }[] }, name: string) =>
-    (c.groups ?? []).find((g) => g.name === name),
+  groupWithId: (c: { groups?: { id: string; name: string }[] }, id: string) => (c.groups ?? []).find((g) => String(g.id) === id),
+}));
+
+interface Bucket {
+  bucketId: number;
+  key: string;
+  name: string;
+  main: { id: string; name: string; missingSince: Date | null } | null;
+  inApp: { id: string; name: string; missingSince: Date | null } | null;
+}
+let buckets: Bucket[];
+const ensureInAppGroup = jest.fn(async (_pool: unknown, bucketId: number) => ({ group: { id: `inapp-${bucketId}`, name: 'x - In app' }, how: 'held' }));
+jest.mock('../db/bucket-groups', () => ({
+  readBucketGroups: async () => buckets,
+  ensureInAppGroup: (...a: unknown[]) => ensureInAppGroup(...(a as [unknown, number])),
+}));
+
+const settleArrivals = jest.fn(async (_q: unknown, _bucketId: number, _phones: string[]) => 0);
+const markArrivalMoved = jest.fn(async (_q: unknown, leadId: number, _bucketId: number) => {
+  order.push(`mark ${leadId}`);
+  return true;
+});
+jest.mock('../db/arrivals', () => ({
+  settleArrivals: (...a: unknown[]) => settleArrivals(...(a as [unknown, number, string[]])),
+  markArrivalMoved: (...a: unknown[]) => markArrivalMoved(...(a as [unknown, number, number])),
 }));
 
 interface Recorded {
   sql: string;
   values?: unknown[];
 }
-
 const recorded: Recorded[] = [];
-/** What `settings` holds for the poller's own two keys - null: no row (review Q6: one answer for every key hid them). */
-let checkpointValue: string | null;
-let overlapValue: string | null;
-/** Phones whose taking in throws - B06. */
-let takeInFails: Set<string>;
-/** The phones already arrived in the bucket, not yet moved: a second poll skips what the first took in. */
-let known: Set<string>;
-/** What `takeIn` decides for a phone - a new person started unless said; opted out, blocked. */
-let decided: Map<string, { result: string; newPerson: boolean; openerOwed: boolean }>;
-/** The buckets table as `onlyBucket` reads it: the first bucket's id, and how many there are (B08). */
-let bucketRow: { id: number; buckets: number };
 
-function answer(sql: string, values?: unknown[]) {
-  if (/FROM buckets/i.test(sql)) return { rows: [bucketRow], rowCount: 1 };
-  if (/FROM settings WHERE key = \$1/i.test(sql)) {
-    const key = values?.[0];
-    if (key === 'ezt_poll_checkpoint' || key === 'poll_overlap_minutes') {
-      const value = key === 'ezt_poll_checkpoint' ? checkpointValue : overlapValue;
-      return value === null ? { rows: [], rowCount: 0 } : { rows: [{ value }], rowCount: 1 };
-    }
-    return { rows: [{ value: 'Hi {first_name}, reply 1. A, 2. B, 3. C' }], rowCount: 1 };
-  }
+function answer(sql: string) {
   // The first question of the lead's flow - db/flows.ts.
   if (/JOIN flow_questions fq ON fq.id = c.current_question_id/i.test(sql)) {
     return { rows: [{ body: 'Hi {first_name}, reply 1. A, 2. B, 3. C' }], rowCount: 1 };
   }
+  if (/FROM settings WHERE key = \$1/i.test(sql)) return { rows: [{ value: '7' }], rowCount: 1 };
   return { rows: [], rowCount: 1 };
 }
-
 const query = jest.fn(async (sql: string, values?: unknown[]) => {
   recorded.push({ sql: sql.replace(/\s+/g, ' ').trim(), values });
-  return answer(sql, values);
+  return answer(sql);
 });
-
-interface Contact {
-  phone: string;
-  optOut: boolean;
-}
-
-/** Taking a person in, faked: skipped when already arrived, else what `decided` says - db/take-in.ts does it for real. */
-const takeIn = jest.fn(async (c: Contact, _bucketId: number) => {
-  if (takeInFails.has(c.phone)) throw new Error('could not take it in');
-  if (known.has(c.phone)) return { taken: false, leadId: 42 };
-  known.add(c.phone);
-  const outcome = decided.get(c.phone) ?? (c.optOut ? { result: 'blocked', newPerson: true, openerOwed: false } : { result: 'started', newPerson: true, openerOwed: true });
-  return { taken: true, leadId: 42, ...outcome };
-});
-jest.mock('../db/take-in', () => ({ takeIn: (...a: unknown[]) => takeIn(...(a as [Contact, number])) }));
-
 jest.mock('../db/pool', () => ({
   pool: {
     query: (...a: unknown[]) => query(...(a as [string, unknown[]])),
@@ -86,133 +101,413 @@ jest.mock('../db/pool', () => ({
   },
 }));
 
-import * as logModule from '../lib/log';
-import { MoreThanOneBucket } from '../db/buckets';
-import { overlapMinutes, pollOnce } from './poller';
+interface Contact {
+  phone: string;
+  optOut: boolean;
+}
+/** Phones whose taking in throws - B06. */
+let takeInFails: Set<string>;
+/** Per bucket, the phones already arrived there, not yet moved. */
+let unmoved: Map<number, Set<string>>;
+/** What `takeIn` decides for a phone - a new person started unless said; opted out, blocked. */
+let decided: Map<string, { result: string; newPerson: boolean; openerOwed: boolean }>;
+const leadOf = (phone: string) => Number(phone.slice(-3));
+/** Taking a person in, faked - db/take-in.ts does it for real. */
+const takeIn = jest.fn(async (c: Contact, bucketId: number) => {
+  order.push(`take ${c.phone}`);
+  if (takeInFails.has(c.phone)) throw new Error('could not take it in');
+  const here = unmoved.get(bucketId) ?? new Set<string>();
+  unmoved.set(bucketId, here);
+  if (here.has(c.phone)) return { taken: false, leadId: leadOf(c.phone) };
+  here.add(c.phone);
+  const outcome = decided.get(c.phone) ?? (c.optOut ? { result: 'blocked', newPerson: true, openerOwed: false } : { result: 'started', newPerson: true, openerOwed: true });
+  return { taken: true, leadId: leadOf(c.phone), ...outcome };
+});
+jest.mock('../db/take-in', () => ({ takeIn: (...a: unknown[]) => takeIn(...(a as [Contact, number])) }));
 
-function contact(over: Record<string, unknown> = {}) {
+// The arrival marked moved, as the database would: the fake's unmoved set follows.
+markArrivalMoved.mockImplementation(async (_q, leadId, bucketId) => {
+  order.push(`mark ${leadId}`);
+  for (const phone of unmoved.get(bucketId) ?? []) if (leadOf(phone) === leadId) unmoved.get(bucketId)!.delete(phone);
+  return true;
+});
+
+import * as logModule from '../lib/log';
+import { pollOnce } from './poller';
+
+const GROUP = { id: '46383471003', name: 'Antibiotics' };
+const bucket = (bucketId: number, main: { id: string; name: string } | null = GROUP, missing = false): Bucket => ({
+  bucketId,
+  key: `b${bucketId}`,
+  name: `B${bucketId}`,
+  main: main && { ...main, missingSince: missing ? new Date() : null },
+  inApp: null,
+});
+
+function contact(phone = '15551230001', over: Record<string, unknown> = {}) {
   return {
-    phoneNumber: '15551230000',
+    phoneNumber: phone,
     firstName: 'Ada',
     lastName: 'L',
     email: null,
     source: 'WebInterface',
-    createdAt: new Date().toISOString(),
+    createdAt: '2026-12-03T10:00:00Z',
     optOut: false,
-    groups: [{ id: '1', name: 'weightloss' }],
+    groups: [{ id: GROUP.id, name: GROUP.name }],
     ...over,
   };
 }
 
 const sqlOf = () => recorded.map((r) => r.sql).join(' || ');
-/** The phones handed to `takeIn`, in order. */
-const takenIn = () => takeIn.mock.calls.map(([c]) => c.phone);
+const lastReadWritten = () => recorded.some((r) => r.sql.startsWith('INSERT INTO settings') && r.values?.[0] === 'ezt_last_read_at');
+/** The log lines of `level`, by event, with their fields. */
+function logged(level: 'error' | 'warn' | 'info') {
+  const lines: [string, Record<string, unknown>][] = [];
+  const spy = jest.spyOn(logModule.log, level).mockImplementation((event: string, fields?: Record<string, unknown>) => {
+    lines.push([event, fields ?? {}]);
+  });
+  return { lines, restore: () => spy.mockRestore() };
+}
 
 beforeEach(() => {
+  order = [];
   recorded.length = 0;
   query.mockClear();
-  sendMessage.mockClear();
-  sendMessage.mockResolvedValue({ id: 'sent-1' });
-  checkpointValue = null;
-  overlapValue = null;
+  listed = new Map([[GROUP.name, [contact()]]]);
+  pageSize = 200;
+  listContacts.mockReset().mockImplementation(listImpl);
+  moveContact.mockReset().mockImplementation(async (phone: string) => {
+    order.push(`move ${phone}`);
+  });
+  sendMessage.mockReset().mockImplementation(async (to: string[]) => {
+    order.push(`text ${to[0]}`);
+    return { id: 'sent-1' };
+  });
+  buckets = [bucket(1)];
+  ensureInAppGroup.mockClear();
+  settleArrivals.mockClear();
+  markArrivalMoved.mockClear();
   takeInFails = new Set();
-  known = new Set();
+  unmoved = new Map();
   decided = new Map();
   takeIn.mockClear();
-  bucketRow = { id: 7, buckets: 1 };
-  listContacts.mockReset();
-  listContacts.mockResolvedValue({ content: [contact()], last: true });
 });
 
-describe('each contact, taken in (B23)', () => {
-  it('handed to takeIn as EZ Texting lists it - its phone in E.164, its group - in the one bucket', async () => {
-    const createdAt = new Date(Date.now() - 60_000).toISOString();
-    listContacts.mockResolvedValue({ content: [contact({ createdAt })], last: true });
-
+describe('each person in the main group: taken in, texted when owed, moved (B24)', () => {
+  it('handed to takeIn as EZ Texting lists it - its phone in E.164, the main group - in its bucket', async () => {
     await pollOnce();
 
     expect(takeIn.mock.calls).toEqual([
       [
-        { phone: '+15551230000', firstName: 'Ada', lastName: 'L', email: null, source: 'WebInterface', createdAt, optOut: false, group: { id: '1', name: 'weightloss' } },
-        7,
+        { phone: '+15551230001', firstName: 'Ada', lastName: 'L', email: null, source: 'WebInterface', createdAt: '2026-12-03T10:00:00Z', optOut: false, group: GROUP },
+        1,
       ],
     ]);
   });
 
   it('nothing it lacks made up: no name, email or source - null; opted out - so', async () => {
-    listContacts.mockResolvedValue({ content: [contact({ firstName: undefined, lastName: undefined, email: undefined, source: undefined, optOut: true })], last: true });
+    listed.set(GROUP.name, [contact('15551230001', { firstName: undefined, lastName: undefined, email: undefined, source: undefined, optOut: true })]);
 
     await pollOnce();
 
     expect(takeIn.mock.calls[0][0]).toMatchObject({ firstName: null, lastName: null, email: null, source: null, optOut: true });
   });
 
-  it('a new person started: counted, and their first question sent once it is committed', async () => {
+  it('a new person: taken in, texted once that is committed, then moved from the main group to the in-app group, then marked moved', async () => {
     const stats = await pollOnce();
 
-    expect(stats).toMatchObject({ fetched: 1, inserted: 1, returned: 0, noted: 0, suppressed: 0, skipped: 0, openersSent: 1 });
-    expect(sendMessage).toHaveBeenCalledTimes(1);
-    expect(sqlOf()).toMatch(/INSERT INTO messages/i);
+    expect(order).toEqual(['read Antibiotics', 'take +15551230001', 'text +15551230001', 'move +15551230001', 'mark 1']);
+    expect(moveContact).toHaveBeenCalledWith('+15551230001', GROUP.id, 'inapp-1');
+    expect(stats.buckets).toEqual([
+      { bucketId: 1, fetched: 1, inserted: 1, returned: 0, noted: 0, skipped: 0, suppressed: 0, openersSent: 1, moved: 1, settled: 0, failed: 0, whole: true, durationMs: expect.any(Number) },
+    ]);
     // The reply window starts when the opener goes out.
     expect(sqlOf()).toMatch(/SET expires_at = now\(\)/i);
   });
 
-  it('someone we hold, started again: counted as returned, and texted', async () => {
-    decided.set('+15551230000', { result: 'started', newPerson: false, openerOwed: true });
+  it('someone we hold, started again: counted as returned, texted, moved', async () => {
+    decided.set('+15551230001', { result: 'started', newPerson: false, openerOwed: true });
 
-    const stats = await pollOnce();
+    const [b] = (await pollOnce()).buckets;
 
-    expect(stats).toMatchObject({ inserted: 0, returned: 1, openersSent: 1 });
+    expect(b).toMatchObject({ inserted: 0, returned: 1, openersSent: 1, moved: 1 });
+  });
+
+  it('blocked - opted out, on the DNC list, suppressed before: counted, never texted - and moved, so the group holds only people not yet taken in', async () => {
+    listed.set(GROUP.name, [contact('15551230001', { optOut: true })]);
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(b).toMatchObject({ inserted: 0, suppressed: 1, openersSent: 0, moved: 1 });
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it.each(['held', 'wrong_number', 'mid_flow'])('%s - an arrival and nothing more: counted as noted, never texted, moved', async (result) => {
+    decided.set('+15551230001', { result, newPerson: false, openerOwed: false });
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(b).toMatchObject({ inserted: 0, returned: 0, noted: 1, openersSent: 0, moved: 1 });
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('listed but not in the group by its id - the name filter is `like` - or listed twice: skipped, never taken in', async () => {
+    listed.set(GROUP.name, [
+      contact('15551230001', { groups: [{ id: '9', name: 'Antibiotics - In app' }] }),
+      contact('15551230002'),
+      contact('15551230002'),
+    ]);
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(b).toMatchObject({ fetched: 3, skipped: 2, inserted: 1, moved: 1 });
+    expect(takeIn.mock.calls.map(([c]) => c.phone)).toEqual(['+15551230002']);
+  });
+});
+
+describe('a move that failed - retried, never a second arrival or text', () => {
+  it('a move EZ Texting refuses: logged by lead, counted, not marked; the rest go on', async () => {
+    listed.set(GROUP.name, [contact('15551230001'), contact('15551230002')]);
+    moveContact.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('Request failed with status code 500'), { response: { status: 500 } });
+    });
+    const errors = logged('error');
+
+    const [b] = (await pollOnce()).buckets;
+    errors.restore();
+
+    expect(b).toMatchObject({ inserted: 2, openersSent: 2, moved: 1, failed: 1 });
+    expect(markArrivalMoved.mock.calls.map(([, leadId]) => leadId)).toEqual([2]);
+    expect(errors.lines).toEqual([['poll.move_failed', { bucketId: 1, leadId: 1, err: 'Request failed with status code 500' }]]);
+  });
+
+  it('read again next cycle, still in the group, already arrived: only the move - no text', async () => {
+    moveContact.mockImplementationOnce(async () => {
+      throw new Error('down');
+    });
+    await pollOnce();
+    order = [];
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(order).toEqual(['read Antibiotics', 'take +15551230001', 'move +15551230001', 'mark 1']);
+    expect(b).toMatchObject({ inserted: 0, openersSent: 0, moved: 1, failed: 0 });
     expect(sendMessage).toHaveBeenCalledTimes(1);
   });
+});
 
-  it('blocked - opted out, on the DNC list, suppressed before: counted, never texted', async () => {
-    listContacts.mockResolvedValue({ content: [contact({ optOut: true })], last: true });
-
-    const stats = await pollOnce();
-
-    expect(stats).toMatchObject({ inserted: 0, suppressed: 1, openersSent: 0 });
-    expect(sendMessage).not.toHaveBeenCalled();
-  });
-
-  it.each(['held', 'wrong_number', 'mid_flow'])('%s - an arrival and nothing more: counted as noted, never texted', async (result) => {
-    decided.set('+15551230000', { result, newPerson: false, openerOwed: false });
-
-    const stats = await pollOnce();
-
-    expect(stats).toMatchObject({ inserted: 0, returned: 0, noted: 1, openersSent: 0 });
-    expect(sendMessage).not.toHaveBeenCalled();
-  });
-
-  it('already arrived in the bucket, not yet moved: skipped, never texted', async () => {
-    known.add('+15551230000');
-
-    const stats = await pollOnce();
-
-    expect(stats).toMatchObject({ inserted: 0, skipped: 1, suppressed: 0, openersSent: 0 });
-    expect(sendMessage).not.toHaveBeenCalled();
-  });
-
-  it('skipped when it is not really in the group - never handed to takeIn', async () => {
-    listContacts.mockResolvedValue({
-      content: [contact({ groups: [{ id: '2', name: 'weightloss - sent' }] })],
-      last: true,
+describe('a 429 - the account\'s requests for the minute spent', () => {
+  it('on a move: the poll stops - nobody after taken in, no later bucket read; the arrival left unmoved', async () => {
+    buckets = [bucket(1), bucket(2, { id: '50', name: 'Weight loss' })];
+    listed.set(GROUP.name, [contact('15551230001'), contact('15551230002')]);
+    listed.set('Weight loss', [contact('15551230003', { groups: [{ id: '50', name: 'Weight loss' }] })]);
+    moveContact.mockImplementationOnce(async () => {
+      throw new FakeRateLimit();
     });
 
     const stats = await pollOnce();
 
-    expect(stats).toMatchObject({ skipped: 1, inserted: 0 });
-    expect(takeIn).not.toHaveBeenCalled();
+    expect(stats.rateLimited).toBe(true);
+    expect(order).toEqual(['read Antibiotics', 'take +15551230001', 'text +15551230001']);
+    expect(stats.buckets.map((b) => b.bucketId)).toEqual([1]);
+    expect(markArrivalMoved).not.toHaveBeenCalled();
+  });
+
+  it('on a read: the poll stops, nobody taken in, and it is not recorded as a read', async () => {
+    listContacts.mockImplementationOnce(async () => {
+      throw new FakeRateLimit();
+    });
+
+    const stats = await pollOnce();
+
+    expect([stats.rateLimited, takeIn.mock.calls.length, lastReadWritten()]).toEqual([true, 0, false]);
+  });
+
+  it('on the in-app group: the poll stops before anyone is taken in', async () => {
+    ensureInAppGroup.mockImplementationOnce(async () => {
+      throw new FakeRateLimit();
+    });
+
+    const stats = await pollOnce();
+
+    expect([stats.rateLimited, takeIn.mock.calls.length]).toEqual([true, 0]);
+  });
+});
+
+describe('the read', () => {
+  it('reads the main group by its name, the source filter, every page at 200 - all of it before anyone is moved', async () => {
+    pageSize = 2;
+    listed.set(GROUP.name, ['15551230001', '15551230002', '15551230003'].map((p) => contact(p)));
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(listContacts.mock.calls.map(([o]) => [o.groupName, o.page, o.size, o.source])).toEqual([
+      ['Antibiotics', 0, 200, 'WebInterface'],
+      ['Antibiotics', 1, 200, 'WebInterface'],
+    ]);
+    expect(order.slice(0, 3)).toEqual(['read Antibiotics', 'read Antibiotics', 'take +15551230001']);
+    expect(b).toMatchObject({ fetched: 3, inserted: 3, moved: 3, whole: true });
+  });
+
+  it('a whole read settles the unmoved arrivals of everyone no longer in the group, by the phones it listed', async () => {
+    listed.set(GROUP.name, [contact('15551230001'), contact('15551230002', { groups: [] })]);
+    settleArrivals.mockResolvedValueOnce(4);
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(settleArrivals.mock.calls.map(([, bucketId, phones]) => [bucketId, phones])).toEqual([[1, ['+15551230001']]]);
+    expect(b.settled).toBe(4);
+  });
+
+  it('cut short at 50 pages: what was read is taken in, nobody settled', async () => {
+    pageSize = 1;
+    listed.set(GROUP.name, Array.from({ length: 51 }, (_, i) => contact(`1555123${String(i).padStart(4, '0')}`)));
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(listContacts).toHaveBeenCalledTimes(50);
+    expect([b.fetched, b.whole, settleArrivals.mock.calls.length, b.inserted]).toEqual([50, false, 0, 50]);
+  });
+
+  it('an empty group: settled, nobody taken in, no in-app group asked for', async () => {
+    listed.set(GROUP.name, []);
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect([b.whole, settleArrivals.mock.calls.length, ensureInAppGroup.mock.calls.length]).toEqual([true, 1, 0]);
+  });
+
+  it('the in-app group asked for once a bucket, before its first move', async () => {
+    listed.set(GROUP.name, [contact('15551230001'), contact('15551230002')]);
+
+    await pollOnce();
+
+    expect(ensureInAppGroup.mock.calls.map(([, bucketId]) => bucketId)).toEqual([1]);
+  });
+});
+
+describe('the buckets read', () => {
+  it('only those with a main group on the account - not one with none, nor one whose group is gone', async () => {
+    buckets = [bucket(1, null), bucket(2, GROUP, true), bucket(3)];
+
+    const stats = await pollOnce();
+
+    expect(stats.buckets.map((b) => b.bucketId)).toEqual([3]);
+  });
+
+  it('in bucket id order: someone in both groups taken in by the lower first - which the higher then holds (decision 6)', async () => {
+    buckets = [bucket(1), bucket(2, { id: '50', name: 'Weight loss' })];
+    const both = [{ id: GROUP.id, name: GROUP.name }, { id: '50', name: 'Weight loss' }];
+    listed.set(GROUP.name, [contact('15551230001', { groups: both })]);
+    listed.set('Weight loss', [contact('15551230001', { groups: both })]);
+
+    await pollOnce();
+
+    expect(takeIn.mock.calls.map(([c, bucketId]) => [c.phone, bucketId])).toEqual([
+      ['+15551230001', 1],
+      ['+15551230001', 2],
+    ]);
+    expect(moveContact.mock.calls).toEqual([
+      ['+15551230001', GROUP.id, 'inapp-1'],
+      ['+15551230001', '50', 'inapp-2'],
+    ]);
+  });
+
+  it('one bucket\'s read failing never stops the next: logged, and the next read', async () => {
+    buckets = [bucket(1), bucket(2, { id: '50', name: 'Weight loss' })];
+    listed.set('Weight loss', [contact('15551230003', { groups: [{ id: '50', name: 'Weight loss' }] })]);
+    listContacts.mockImplementationOnce(async () => {
+      throw new Error('EZ Texting down');
+    });
+    const errors = logged('error');
+
+    const stats = await pollOnce();
+    errors.restore();
+
+    expect(errors.lines).toEqual([['poll.bucket_failed', { bucketId: 1, err: 'EZ Texting down' }]]);
+    expect(stats.buckets.map((b) => [b.bucketId, b.inserted])).toEqual([[1, 0], [2, 1]]);
+  });
+
+  it('nor one whose in-app group cannot be had: nobody of it taken in, the next read', async () => {
+    buckets = [bucket(1), bucket(2, { id: '50', name: 'Weight loss' })];
+    listed.set('Weight loss', [contact('15551230003', { groups: [{ id: '50', name: 'Weight loss' }] })]);
+    ensureInAppGroup.mockImplementationOnce(async () => {
+      throw new Error('b1 has no main group to name its in-app group after');
+    });
+    const errors = logged('error');
+
+    const stats = await pollOnce();
+    errors.restore();
+
+    expect(errors.lines.map(([e]) => e)).toEqual(['poll.bucket_failed']);
+    expect(takeIn.mock.calls.map(([, bucketId]) => bucketId)).toEqual([2]);
+    expect(stats.buckets[1].inserted).toBe(1);
+  });
+});
+
+describe('one person never stops the rest - B06', () => {
+  beforeEach(() => {
+    listed.set(GROUP.name, ['15551230001', '15551230002', '15551230003'].map((p) => contact(p)));
+    takeInFails = new Set(['+15551230002']);
+  });
+
+  it('one that cannot be taken in: the others taken in, texted and moved; it is counted, logged without phone or name, and left in the group', async () => {
+    const errors = logged('error');
+
+    const [b] = (await pollOnce()).buckets;
+    errors.restore();
+
+    expect(b).toMatchObject({ inserted: 2, openersSent: 2, moved: 2, failed: 1 });
+    expect(moveContact.mock.calls.map(([p]) => p)).toEqual(['+15551230001', '+15551230003']);
+    expect(errors.lines).toEqual([['poll.contact_failed', { bucketId: 1, createdAt: '2026-12-03T10:00:00Z', err: 'could not take it in' }]]);
+  });
+
+  it('the next poll reads it again, still in the group, and takes it in', async () => {
+    await pollOnce();
+    takeInFails.clear();
+    listed.set(GROUP.name, [contact('15551230002')]);
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(b).toMatchObject({ inserted: 1, moved: 1, failed: 0 });
+  });
+});
+
+describe('when EZ Texting was last read - B06', () => {
+  it('written on a quiet poll - an empty group', async () => {
+    listed.set(GROUP.name, []);
+    await pollOnce();
+    expect(lastReadWritten()).toBe(true);
+  });
+
+  it('and on one where a person failed - it read the account all the same', async () => {
+    takeInFails = new Set(['+15551230001']);
+    await pollOnce();
+    expect(lastReadWritten()).toBe(true);
+  });
+
+  it('and with no bucket to read - the worker is alive; health\'s groups check says why nobody is read', async () => {
+    buckets = [bucket(1, null)];
+    await pollOnce();
+    expect([listContacts.mock.calls.length, lastReadWritten()]).toEqual([0, true]);
+  });
+
+  it('but not when every read failed', async () => {
+    listContacts.mockRejectedValue(new Error('EZ Texting down'));
+    const errors = logged('error');
+    await pollOnce();
+    errors.restore();
+    expect(lastReadWritten()).toBe(false);
   });
 });
 
 describe('when the opener cannot be sent', () => {
-  it('keeps the lead, counts it, and leaves the reply window unset', async () => {
+  it('keeps the lead, counts it, leaves the reply window unset - and still moves them: the retry sends it', async () => {
     sendMessage.mockRejectedValue(new Error('EZ Texting down'));
 
-    const stats = await pollOnce();
+    const [b] = (await pollOnce()).buckets;
 
-    expect(stats).toMatchObject({ inserted: 1, openersSent: 0 });
+    expect(b).toMatchObject({ inserted: 1, openersSent: 0, moved: 1 });
     expect(sqlOf()).not.toMatch(/SET expires_at = now\(\)/i);
   });
 
@@ -229,272 +524,21 @@ describe('when the opener cannot be sent', () => {
 
   it('a send that timed out may have gone: its reply window starts, so a reply counts - and it is not logged as failed (review H12, M15)', async () => {
     sendMessage.mockRejectedValue(Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' }));
-    const errors: string[] = [];
-    const spy = jest.spyOn(logModule.log, 'error').mockImplementation((event: string) => {
-      errors.push(event);
-    });
+    const errors = logged('error');
 
     await pollOnce();
-    spy.mockRestore();
+    errors.restore();
 
     expect(sqlOf()).toMatch(/SET expires_at = now\(\) \+ \(\$2 \|\| ' days'\)::interval, question_sent_at = now\(\)/i);
-    expect(errors).not.toContain('sms.failed');
+    expect(errors.lines.map(([e]) => e)).not.toContain('sms.failed');
     expect(sqlOf()).not.toMatch(/'failed'/);
   });
 
   it('keeps nothing when the number is blocked - that send was never attempted', async () => {
-    const blocked = Object.assign(new Error('blocked'), { name: 'BlockedNumberError' });
-    sendMessage.mockRejectedValue(blocked);
+    sendMessage.mockRejectedValue(Object.assign(new Error('blocked'), { name: 'BlockedNumberError' }));
 
     await pollOnce();
 
     expect(sqlOf()).not.toMatch(/'failed'/);
-  });
-});
-
-describe('the checkpoint', () => {
-  it('is not advanced when the fetch fails, so nothing is skipped next tick', async () => {
-    listContacts.mockRejectedValue(new Error('EZ Texting down'));
-
-    await expect(pollOnce()).rejects.toThrow('EZ Texting down');
-    expect(sqlOf()).not.toMatch(/INSERT INTO settings/i);
-  });
-
-  it('is still written on a quiet poll, so its time says the worker polled', async () => {
-    // Nothing new: the value stays, updated_at moves. Without this a quiet
-    // account looked like a stopped worker - Jeel, 2026-09-28.
-    listContacts.mockResolvedValue({ content: [], last: true });
-
-    await pollOnce();
-
-    expect(sqlOf()).toMatch(/INSERT INTO settings/i);
-  });
-});
-
-describe('the overlap window (review M16)', () => {
-  it.each([
-    ['5', 5],
-    ['2.5', 2.5],
-    [null, 5],
-    ['soon', 5],
-    ['0', 5],
-    ['-3', 5],
-  ] as const)('poll_overlap_minutes %p: %p minutes - never none, or less', (raw, minutes) => {
-    expect(overlapMinutes(raw)).toBe(minutes);
-  });
-});
-
-describe('the checkpoint, against what EZ Texting lists (review Q6)', () => {
-  const CHECKPOINT = new Date('2026-11-23T18:00:00.000Z');
-  const minutesFrom = (minutes: number) => new Date(CHECKPOINT.getTime() + minutes * 60_000).toISOString();
-  const written = () => recorded.find((r) => /INSERT INTO settings/i.test(r.sql))?.values;
-
-  beforeEach(() => {
-    checkpointValue = CHECKPOINT.toISOString();
-    overlapValue = '5';
-  });
-
-  it('takes in what is newer than the checkpoint less the overlap, and stops at the first older one', async () => {
-    listContacts.mockResolvedValue({
-      content: [
-        contact({ phoneNumber: '15550000001', createdAt: minutesFrom(2) }),
-        // Inside the overlap: a contact listed late is still taken in.
-        contact({ phoneNumber: '15550000002', createdAt: minutesFrom(-4) }),
-        // Exactly the cutoff, and older: already covered by an earlier poll.
-        contact({ phoneNumber: '15550000003', createdAt: minutesFrom(-5) }),
-        contact({ phoneNumber: '15550000004', createdAt: minutesFrom(-9) }),
-      ],
-      last: false,
-    });
-
-    const stats = await pollOnce();
-
-    expect(takenIn()).toEqual(['+15550000001', '+15550000002']);
-    expect(stats.fetched).toBe(4);
-    // Reached the cutoff: no second page asked for.
-    expect(listContacts).toHaveBeenCalledTimes(1);
-    expect(written()).toEqual(['ezt_poll_checkpoint', minutesFrom(2)]);
-  });
-
-  it('reads the next page while every contact is newer, and writes the newest seen', async () => {
-    listContacts
-      .mockResolvedValueOnce({
-        content: [
-          contact({ phoneNumber: '15550000011', createdAt: minutesFrom(10) }),
-          contact({ phoneNumber: '15550000012', createdAt: minutesFrom(8) }),
-        ],
-        last: false,
-      })
-      .mockResolvedValueOnce({ content: [contact({ phoneNumber: '15550000013', createdAt: minutesFrom(6) })], last: true });
-
-    await pollOnce();
-
-    expect(listContacts.mock.calls.map((c) => (c as unknown as [{ page: number }])[0].page)).toEqual([0, 1]);
-    expect(takenIn()).toEqual(['+15550000011', '+15550000012', '+15550000013']);
-    expect(written()).toEqual(['ezt_poll_checkpoint', minutesFrom(10)]);
-  });
-
-  it('nothing newer: the same value written back', async () => {
-    listContacts.mockResolvedValue({ content: [contact({ createdAt: minutesFrom(-30) })], last: true });
-
-    await pollOnce();
-
-    expect(takenIn()).toEqual([]);
-    expect(written()).toEqual(['ezt_poll_checkpoint', CHECKPOINT.toISOString()]);
-  });
-
-  it('a page listed oldest first is refused, and the checkpoint left alone', async () => {
-    listContacts.mockResolvedValue({
-      content: [contact({ phoneNumber: '15550000021', createdAt: minutesFrom(1) }), contact({ phoneNumber: '15550000022', createdAt: minutesFrom(3) })],
-      last: true,
-    });
-
-    await expect(pollOnce()).rejects.toThrow('oldest-first');
-    expect(takenIn()).toEqual([]);
-    expect(written()).toBeUndefined();
-  });
-
-  it('a checkpoint that is missing, or not a time, looks back an hour', async () => {
-    for (const stored of [null, 'not a time']) {
-      recorded.length = 0;
-      takeIn.mockClear();
-      known.clear();
-      checkpointValue = stored;
-      const now = Date.now();
-      listContacts.mockResolvedValue({
-        content: [
-          contact({ phoneNumber: '15550000031', createdAt: new Date(now - 30 * 60_000).toISOString() }),
-          contact({ phoneNumber: '15550000032', createdAt: new Date(now - 2 * 60 * 60_000).toISOString() }),
-        ],
-        last: true,
-      });
-
-      await pollOnce();
-
-      expect([stored, takenIn()]).toEqual([stored, ['+15550000031']]);
-    }
-  });
-
-  it('the overlap is read from its own setting', async () => {
-    overlapValue = '10';
-    listContacts.mockResolvedValue({ content: [contact({ phoneNumber: '15550000041', createdAt: minutesFrom(-8) })], last: true });
-
-    await pollOnce();
-
-    expect(takenIn()).toEqual(['+15550000041']);
-  });
-});
-
-describe('one bucket - B08', () => {
-  it('with a second bucket, fails the poll loudly - before reading EZ Texting, so nobody is taken in', async () => {
-    bucketRow = { id: 7, buckets: 2 };
-
-    await expect(pollOnce()).rejects.toBeInstanceOf(MoreThanOneBucket);
-    expect(listContacts).not.toHaveBeenCalled();
-    expect(takeIn).not.toHaveBeenCalled();
-    // The checkpoint stays, and no read is recorded: health goes degraded.
-    expect(sqlOf()).not.toMatch(/INSERT INTO settings/i);
-    expect(sendMessage).not.toHaveBeenCalled();
-  });
-});
-
-describe('one contact never stops the rest - B06', () => {
-  const CHECKPOINT = new Date('2026-11-23T18:00:00.000Z');
-  const minutesFrom = (minutes: number) => new Date(CHECKPOINT.getTime() + minutes * 60_000).toISOString();
-  const checkpointWritten = () =>
-    recorded.find((r) => /INSERT INTO settings/i.test(r.sql) && r.values?.[0] === 'ezt_poll_checkpoint')?.values?.[1];
-  const page = () => ({
-    content: [
-      contact({ phoneNumber: '15550000051', createdAt: minutesFrom(10) }),
-      contact({ phoneNumber: '15550000052', createdAt: minutesFrom(6) }),
-      contact({ phoneNumber: '15550000053', createdAt: minutesFrom(2) }),
-    ],
-    last: true,
-  });
-
-  beforeEach(() => {
-    checkpointValue = CHECKPOINT.toISOString();
-    overlapValue = '5';
-    listContacts.mockResolvedValue(page());
-  });
-
-  it('when it cannot be taken in - the database refuses, everything of it taken back: the others are taken in and texted, it is counted, and the checkpoint stops just before it', async () => {
-    takeInFails.add('+15550000052');
-    const errors = jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
-
-    const stats = await pollOnce();
-
-    expect(stats).toMatchObject({ fetched: 3, inserted: 2, openersSent: 2, failed: 1 });
-    expect(sendMessage).toHaveBeenCalledTimes(2);
-    expect(checkpointWritten()).toBe(new Date(Date.parse(minutesFrom(6)) - 1).toISOString());
-    // Logged without the phone or the name: when EZ Texting listed it, and the error.
-    const failed = errors.mock.calls.filter(([event]) => event === 'poll.contact_failed');
-    expect(failed).toHaveLength(1);
-    expect(failed[0][1]).toEqual({ createdAt: minutesFrom(6), err: expect.any(String) });
-    expect(JSON.stringify(failed[0][1])).not.toMatch(/5550000052|Ada/);
-    errors.mockRestore();
-  });
-
-  it('the next poll reads it again and takes it in; the two before are skipped, already arrived', async () => {
-    takeInFails.add('+15550000052');
-    jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
-    await pollOnce();
-
-    checkpointValue = checkpointWritten() as string;
-    takeInFails.clear();
-    recorded.length = 0;
-    sendMessage.mockClear();
-    const again = await pollOnce();
-
-    expect(again).toMatchObject({ inserted: 1, skipped: 2, failed: 0 });
-    expect(sendMessage).toHaveBeenCalledTimes(1);
-    expect(checkpointWritten()).toBe(minutesFrom(10));
-    jest.restoreAllMocks();
-  });
-
-  it('two that fail: the checkpoint stops before the older', async () => {
-    takeInFails.add('+15550000051').add('+15550000053');
-    jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
-
-    const stats = await pollOnce();
-
-    expect(stats).toMatchObject({ inserted: 1, failed: 2 });
-    expect(checkpointWritten()).toBe(new Date(Date.parse(minutesFrom(2)) - 1).toISOString());
-    jest.restoreAllMocks();
-  });
-
-  it('one inside the overlap, older than the checkpoint: the checkpoint goes back to just before it', async () => {
-    listContacts.mockResolvedValue({ content: [contact({ phoneNumber: '15550000054', createdAt: minutesFrom(-3) })], last: true });
-    takeInFails.add('+15550000054');
-    jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
-
-    await pollOnce();
-
-    expect(checkpointWritten()).toBe(new Date(Date.parse(minutesFrom(-3)) - 1).toISOString());
-    jest.restoreAllMocks();
-  });
-});
-
-describe('when EZ Texting was last read - B06', () => {
-  const readWritten = () => recorded.some((r) => /INSERT INTO settings/i.test(r.sql) && r.values?.[0] === 'ezt_last_read_at');
-
-  it('is written on a quiet poll', async () => {
-    listContacts.mockResolvedValue({ content: [], last: true });
-    await pollOnce();
-    expect(readWritten()).toBe(true);
-  });
-
-  it('and on a poll where a contact failed - it read the account all the same', async () => {
-    takeInFails.add('+15551230000');
-    jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
-    expect((await pollOnce()).failed).toBe(1);
-    expect(readWritten()).toBe(true);
-    jest.restoreAllMocks();
-  });
-
-  it('but not when the fetch failed', async () => {
-    listContacts.mockRejectedValue(new Error('EZ Texting down'));
-    await expect(pollOnce()).rejects.toThrow('EZ Texting down');
-    expect(readWritten()).toBe(false);
   });
 });

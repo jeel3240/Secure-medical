@@ -210,16 +210,12 @@ export async function moveContact(phone: string, fromGroupId: string, toGroupId:
 }
 
 /**
- * groupName is matched with `like`, so a query for "weightloss" also returns
- * contacts whose only match is "weightloss - sent". Membership has to be
- * confirmed on the response.
+ * The contact's group with this id, if it is in it - how the poller confirms a
+ * contact listed for a group's name is really in that group (B24): the name
+ * filter is EZ Texting's `like`, and a name can change, an id never.
  */
-export function isInGroup(contact: EztContact, groupName: string): boolean {
-  return (contact.groups ?? []).some((group) => group.name === groupName);
-}
-
-export function findGroup(contact: EztContact, groupName: string): EztGroup | undefined {
-  return (contact.groups ?? []).find((group) => group.name === groupName);
+export function groupWithId(contact: EztContact, groupId: string): EztGroup | undefined {
+  return (contact.groups ?? []).find((group) => String(group.id) === groupId);
 }
 
 /** Contacts come back without a leading +; E.164 for our own storage. */

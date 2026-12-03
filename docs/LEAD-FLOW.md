@@ -48,10 +48,13 @@ connect".
    └─────────────────┘
 ```
 
-A lead's "Received" date is its newest arrival in a bucket that made them new -
-someone who comes back counts as new from that day (`QUEUE.md`, "When a lead was
-received"); taking them in is built (B23), and the read that sees them back is
-B24's.
+A lead arrives when the partner adds them to a bucket's group on EZ Texting: the
+poller reads the group, takes them in, sends question 1, and moves them to the
+bucket's "- In app" group, so the group holds only people not yet taken in
+(`POLLER.md`, "A cycle"; B24, on `dev` until the switch-over, B25). Added back
+later, they are read again. A lead's "Received" date is its newest arrival in a
+bucket that made them new - someone who comes back counts as new from that day
+(`QUEUE.md`, "When a lead was received").
 
 ## The other ways the SMS part ends
 
@@ -139,6 +142,7 @@ order".
 
 ## History
 
+- 2026-12-03 · How a lead arrives: read from its bucket's group, taken in, texted, moved to "- In app"; added back, read again · B24
 - 2026-12-02 · Seri takes every robot call - "with her switch on" and "when switched on" read as if the robot's script took the rest; `AUTO-CALL-SCRIPT.md`, a record now, out of the table · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · And on Admin > Leads under Needs review, until picked up · decision 1 · B29
 - 2026-12-01 · A person held for a second bucket is in the queue as **Needs review · 2 buckets** until an agent picks them up · decision 1 · B28
