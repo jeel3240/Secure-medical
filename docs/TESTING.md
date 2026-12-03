@@ -79,6 +79,13 @@ scripts/live-checks.sh harness-upgrade-check  # an upgrade check, by its whole n
   gives a check the antibiotics bucket (`antibiotics()`) and, for a conversation
   seeded by hand, its active flow (`ANTIBIOTICS_FLOW`). `backend/scripts/live-flow.ts` puts a check's lead somewhere in a flow through
   the real reply path, so it has the rows a real lead has. Nothing is sent.
+- A check that runs the real poller stands EZ Texting in with
+  `backend/scripts/fake-ezt.ts` (B24): an account of groups and contacts that
+  answers the read, the groups, the move and the send as EZ Texting does - one
+  contact per phone, the name filter taking any case, an add making a contact - and
+  keeps every text and move for the check to read. `install()` puts it in place of
+  the client's calls; the end-to-end script uses its `http` side instead, keeping
+  the client's own code. Nothing leaves the process.
 - Every lead a check makes is seeded with `seedLead` - next.
 
 Which check proves what is in each area doc's Tests table.
@@ -220,12 +227,15 @@ back booked, a stop blocked without OpenAI being asked, OpenAI failing mid-call 
 the goodbye and a call back due now, the lead first in the queue - and the api
 restarting mid-call, the call picked back up.
 
-Then two buckets (B43, `BUCKETS.md`). A lead arrives through the **real poller**,
-`pollOnce`, reading the group as EZ Texting lists it, and is texted antibiotics'
-first question; the health check says the poller never ran before it, and is fine
-after. A test bucket is added as a migration adding one would - its own flow and
-lines, each starting "E2E test: ", its calls on, a knowledge pack of its own and
-no robot script - and the poller then refuses to read at all. That person, added to
+Then two buckets (B43, `BUCKETS.md`). The worker's look fills antibiotics' group
+from `EZT_GROUP` (B21); a lead added to it arrives through the **real poller**,
+`pollOnce` - the group read whole, from a stand-in account (`scripts/fake-ezt.ts`)
+at EZ Texting's HTTP edge - is texted antibiotics' first question, and is moved to
+"weightloss - In app", which the app makes (B24); the health check says the poller
+never ran before it, and is fine after. A test bucket is added as a migration
+adding one would - its own flow and lines, each starting "E2E test: ", its calls
+on, a knowledge pack of its own and no robot script - its group set, and the poller
+reads both. That person, added to
 the test bucket while antibiotics' questions are open, is held: tagged **Needs
 review · 2 buckets** in the queue and Needs review on Admin > Leads, until an agent
 picks them up. A new person in the test bucket gets its first question; with no
@@ -238,9 +248,9 @@ fails on another call there: the goodbye, the call ends, and a call back due now
 puts that lead first in the queue, behind only call backs due before it; with her
 switched off for the test bucket, its lead waiting is not even picked. Last,
 people closed in antibiotics arrive in it: Sold starts its questions, Wrong number
-records the arrival and nothing more. Until the two-group read (B24), the test
-bucket's contacts go to the poller's step for one contact, `takeInContact`, not
-through a read of its group.
+records the arrival and nothing more. Each is added to the test bucket's group on
+the stand-in account and read by the real poll, then moved - one person in both
+buckets' in-app groups.
 
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
@@ -249,6 +259,7 @@ production.
 ```bash
 docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE e2e'
 docker compose cp backend/scripts/end-to-end.ts api:/app/scripts/
+docker compose cp backend/scripts/fake-ezt.ts api:/app/scripts/
 docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e api node scripts/migrate.js
 docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e -e EZT_SEND_GROUP=stub api npm run e2e
 ```
@@ -260,8 +271,10 @@ hour of every day, so it passes whenever it is run. Its header gives the same ru
 from the laptop's shell.
 
 **What it proves, and what not.** EZ Texting and Twilio are stubbed at their HTTP
-boundaries - `axios.post`, and `axios.get` for reading the group's contacts, the one
-read answered; the Twilio library's one request method, which
+boundaries - `axios.post` for a text, and `axios.get`, `axios.post` and
+`axios.delete` for the groups and contacts, answered by the stand-in account (its
+`http`), which fails the run on anything it does not know; the Twilio library's one
+request method, which
 answers only "place this call" and fails the run on anything else - and OpenAI is
 a local server that `OPENAI_BASE_URL` points at, answering Seri's brain with the
 acts and words each step scripts while the brain itself decides. Twilio's side of
@@ -358,6 +371,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-03 · `fake-ezt.ts`, the stand-in EZ Texting account, for every check that runs the real poller and the end-to-end script; `poller-live-check`, new; the end-to-end script 207 checks to 214 - both buckets read by the real poll and their people moved; `fake-ezt.ts` copied into the api container with it · B24
 - 2026-12-02 · Every call Seri's (B54): the end-to-end script 193 checks to 207 - Seri's calls in place of the script's, no ring step, her failing on antibiotics the goodbye and a call back, nobody called with her off, her switch turned off while a call rings; `seedBucket`'s `script` gone for `seri`; `startRobotCall` passes her as reachable and `seriOnFor` switches her on; `seri-only-upgrade-check` for 040 · B54
 - 2026-12-02 · `eventually` in `scripts/check.ts`, shared by the end-to-end script and the live checks; the Seri live check waits with it for a call back due now, which failed every run with the database's clock 14 ms behind · fix after B44
 - 2026-12-02 · The end-to-end script across two buckets, 144 checks to 193: the real poller, a test bucket with its own pack and no script - a person held for it, its words, Seri's call and her failing with no script, closed people arriving in it; "When it goes wrong", a run that never exits · B43

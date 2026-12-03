@@ -121,10 +121,10 @@ let groupNotFilled: GroupsLook['notFilled'] = null;
  * rest.
  */
 async function cycle(): Promise<void> {
-  // The buckets' EZ Texting groups, first, so a read sees them as they are now
-  // (B21, `checkBucketGroups`): antibiotics' main group filled from EZT_GROUP
-  // while it is empty, a rename followed, a gone group marked. The poll still
-  // reads EZT_GROUP until B24.
+  // The buckets' EZ Texting groups, first, so the poll reads them as they are
+  // now (B21, `checkBucketGroups`): antibiotics' main group filled from
+  // EZT_GROUP while it is empty, a rename followed, a gone group marked - and
+  // a bucket whose group is gone not read (B24).
   try {
     const look = await checkBucketGroups(pool, { envGroup: config.ezt.group });
     for (const line of groupsLogLines(look, groupNotFilled)) log[line.level](line.event, line.fields);
@@ -135,19 +135,29 @@ async function cycle(): Promise<void> {
 
   try {
     const stats = await pollOnce();
-    log.info('poll.tick', {
-      fetched: stats.fetched,
-      inserted: stats.inserted,
-      returned: stats.returned,
-      noted: stats.noted,
-      skipped: stats.skipped,
-      suppressed: stats.suppressed,
-      openers: stats.openersSent,
-      failed: stats.failed,
-      ms: stats.durationMs,
-    });
+    // One line a bucket read (B24); none with no bucket to read - health's
+    // `groups` check says why.
+    for (const b of stats.buckets) {
+      log.info('poll.tick', {
+        bucketId: b.bucketId,
+        fetched: b.fetched,
+        inserted: b.inserted,
+        returned: b.returned,
+        noted: b.noted,
+        skipped: b.skipped,
+        suppressed: b.suppressed,
+        openers: b.openersSent,
+        moved: b.moved,
+        settled: b.settled,
+        failed: b.failed,
+        whole: b.whole,
+        ms: b.durationMs,
+      });
+    }
+    if (stats.rateLimited) log.warn('poll.rate_limited', { ms: stats.durationMs });
   } catch (err) {
-    // Checkpoint is left where it was, so the next tick retries this ground.
+    // The buckets could not be read from the database, or the read not recorded.
+    // Everyone waits in their group: the next cycle reads them.
     log.error('poll.failed', { err: errText(err) });
   }
 

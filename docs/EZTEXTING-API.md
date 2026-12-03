@@ -35,28 +35,31 @@ and password - no API key - from `EZT_USERNAME` and `EZT_PASSWORD`. The legacy A
 | `POST /v1/contacts` | Create a contact - or, for a number already there, update it; `groupIdsAdd` adds groups | Not by the app - the tests |
 | `GET /v1/contact-groups` | A page of the account's groups | `listGroups` - the worker's look at the buckets' groups, every cycle, and `npm run bucket -- group` (B21) |
 | `POST /v1/contact-groups` | Create a group: `{ "name": "...", "note": "..." }` | `createGroup` - a bucket's in-app group, by `ensureInAppGroup` (B21), first called by the switch-over (B25) |
-| `POST /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Add contacts to a group | `moveContact`, its first step - not called yet (B24) |
-| `DELETE /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Remove contacts from a group | `moveContact`, its second step - not called yet (B24) |
+| `POST /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Add contacts to a group | `moveContact`, its first step - the poller, for each person it takes in (B24) |
+| `DELETE /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Remove contacts from a group | `moveContact`, its second step - the poller, once the add named the number (B24) |
 | `DELETE /v1/contacts/{phoneNumber}`, `DELETE /v1/contact-groups/{id}` | Delete a contact, a group | Never by the app - the tests' clean-up of what they made |
 
 ## Listing contacts
 
-The poller's query:
+The poller's query, for each bucket's main group, page after page until `last`
+(B24):
 
 ```
-GET /v1/contacts?filters[groupName][like]=weightloss&filters[source][eq]=API&sort=createdAt,desc&size=50&page=0
+GET /v1/contacts?filters[groupName][like]=weightloss&filters[source][eq]=API&sort=createdAt,desc&size=200&page=0
 ```
 
 | Parameter | Behaviour |
 |---|---|
 | `size` | One of 10, 20, 50, 100, 200; anything else is a 400 |
-| `sort=createdAt,desc` | Sorts on the server, newest first. **The default is oldest first**: omitting `sort`, or an unknown field such as `sort=bogusField,desc`, silently gives oldest-first with no error - a typo would leave the poller reading the oldest end of the group on every tick, never seeing a new contact. `"sorted": true` in the response proves nothing: it appears even when the sort field is invalid |
-| `filters[groupName][like]` | Matches the **whole** group name: `weightloss` returns only the group named exactly `weightloss`, not `weightloss - sent`. Re-check `groups[].name` after fetching regardless (`isInGroup`) |
+| `sort=createdAt,desc` | Sorts on the server, newest first. **The default is oldest first**: omitting `sort`, or an unknown field such as `sort=bogusField,desc`, silently gives oldest-first with no error. `"sorted": true` in the response proves nothing: it appears even when the sort field is invalid. The date-based read depended on it; the two-group read reads the whole group, so the order no longer matters (B24) |
+| `filters[groupName][like]` | Matches the **whole** group name: `weightloss` returns only the group named exactly `weightloss`, not `weightloss - sent`. Membership is re-checked after fetching regardless - by the group's id against `groups[]` (`groupWithId`, B24) |
 | `filters[source][eq]` | One of `Unknown`, `WebInterface`, `Upload`, `WebWidget`, `API`, `Keyword` |
 | `page` | From 0. The response is Spring Data paging: `content[]`, `totalElements`, `totalPages`, `last`, `pageable` |
 
-There is **no date filter**, so the poller sorts newest first and stops reading at
-its checkpoint rather than asking for contacts since a time (`POLLER.md`).
+There is **no date filter**, and a date could not show a returning contact anyway
+("One contact per phone number"), so the poller reads each main group whole: whoever
+is in it has not been taken in there yet (`POLLER.md`, "Why polling, and why by
+group"). Until B24 it sorted newest first and stopped at its checkpoint.
 
 ### Filters that work
 
@@ -119,9 +122,9 @@ A contact has no id of its own: the phone number is its identity. There is no
 | `firstName`, `lastName` | `first_name`, `last_name` | May be absent |
 | `email` | `email` | Optional |
 | `source` | `source` | Only contacts of `EZT_SOURCE` are taken - `API` by default |
-| `createdAt` | `ezt_added_at` | ISO 8601 with seconds; the poller's checkpoint |
+| `createdAt` | `ezt_added_at` | ISO 8601 with seconds; kept on the arrival. The date-based read's checkpoint until B24 |
 | `optOut` | a `suppressed` conversation and a `dnc_list` row | True: never texted |
-| `groups[].id`, `groups[].name` | `group_id`, `group_name` | Both stored; filtered by name and checked by exact name in code (`isInGroup`) |
+| `groups[].id`, `groups[].name` | `group_id`, `group_name` | Both stored on a new lead - the main group's; filtered by name and checked by id in code (`groupWithId`, B24) |
 | `values` | - | Custom fields, ignored |
 
 No state, no consent reference and no partner lead id come through - nothing is
@@ -239,9 +242,9 @@ The two-group read (`BUCKETS.md`, "Finding people: two groups per bucket") lists
 account's groups, creates a bucket's second group, "<main group> - In app" (Jeel,
 2026-12-03), and moves each person taken in from the main group to it. The client -
 `listGroups`, `createGroup`, `moveContact` - is B20's. `listGroups` is called by the
-worker every cycle and by the bucket command, and `createGroup` by
-`ensureInAppGroup`, first from the switch-over (B21, B25); `moveContact` by nothing
-yet (B24).
+worker every cycle and by the bucket command, `createGroup` by `ensureInAppGroup`
+(B21), and `moveContact` by the poller for each person it takes in (B24) - none on
+production until the switch-over deploys with the read (B25).
 
 | Call | Behaviour |
 |---|---|
@@ -293,12 +296,14 @@ account also holds a group named Antibiotics and production's webhook subscripti
 runs no loop against the account. B20's script makes about twenty-five; B21's run
 on the account, twelve (2026-12-03).
 
-What it means for the poller: each cycle's reads are one request per 200 contacts,
-each person taken in two more for the move, each text one - and the look at the
+What it means for the poller: each cycle reads every bucket's main group whole, one
+request per 200 contacts - a few a cycle once each group holds only people not yet
+taken in; each person taken in costs two more for the move, each text one - and the look at the
 buckets' groups, one a cycle while a bucket holds a group (B21): two a minute at the
 30-second interval. At 50 to 100 leads a day
 that is a few requests a cycle, far inside the limit; a backlog - a bucket switched
-on with hundreds waiting - is where B24 has to stop on a 429 and go on next cycle.
+on with hundreds waiting - is where the poller stops on a 429 and goes on next cycle
+(B24, `POLLER.md`, "Why each piece is there").
 
 ## STOP handling
 
@@ -369,6 +374,7 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 
 ## History
 
+- 2026-12-03 · The poller's calls: every bucket's main group read whole, 200 a page; `moveContact` for each person taken in; a 429 stops the poll · B24
 - 2026-12-03 · `listGroups` called every cycle by the worker's look at the buckets' groups and by the bucket command, `createGroup` by `ensureInAppGroup`; the second group's name "<main group> - In app"; B21's run on the account, twelve requests · B21
 - 2026-12-02 · Groups and moving a contact, tested and built into the client: `listGroups`, `createGroup`, `moveContact` (add, then remove) - names 1 to 25 characters and unique, the remove endpoint, a number the account lacks created by an add; the rate limit, 200 a minute for the account, and `EztRateLimitError` for a 429 on every call; `dev-ezt-groups.ts`, the test · B20
 - 2026-11-27 · Rewritten as a reference: endpoints, filters, field map, webhook fields, and findings with evidence and date; the account's rules kept here, as the one owner; the poller sketch (every 45 s, an enqueued opener job) handed to `POLLER.md`, which has the real cycle; STOP's effects and the dedupe left to `STATE-MACHINE.md` and `WEBHOOKS.md`; the "unchecked" `createdAt` question closed by the day's test · D12

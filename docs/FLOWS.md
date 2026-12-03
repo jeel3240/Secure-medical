@@ -329,11 +329,11 @@ path - local only. How to use it is in `TESTING.md`.
 
 - **Editing a flow from the website.** A flow is changed by a migration (rule
   11). The tables are what such a screen would edit; it is a later phase.
-- **A second bucket's flow, used.** Each bucket can have its own active flow, and
-  `startConversation` starts a lead in the bucket it is given - but the poller
-  takes every lead in for the one bucket, and stops when there are two
-  (`POLLER.md`, rule 8), until the read knows each contact's bucket (B24).
-  `flows.ezt_group` is not read. The rest is Phase 8 - `BUCKETS.md`.
+- **A second bucket's flow, used on production.** Each bucket has its own active
+  flow, and the two-group read starts each person in the bucket whose group they
+  were read from (B24, `POLLER.md`) - on `dev`; production reaches it with the
+  switch-over (B25). `flows.ezt_group` is not read. The rest is Phase 8 -
+  `BUCKETS.md`.
 - **A question that is not a choice** - a date, a free-text answer. Every
   question is a list of choices.
 - **The maximum score** on Admin > Configuration is the awards plus the best
@@ -371,6 +371,7 @@ path - local only. How to use it is in `TESTING.md`.
 
 ## History
 
+- 2026-12-03 · A second bucket's flow is used by the two-group read, on `dev` · B24
 - 2026-12-02 · "How to add one" points a new bucket's first flow to `BUCKETS.md`, "How to add a bucket", and its migration's template · B44
 - 2026-11-28 · A bucket's active flow, not "the active flow": `startConversation` takes the bucket, and `flows_one_active` is gone (027), so each bucket can have its own (rule 1); Not done's "Several flows at once" now says what is left · B08
 - 2026-11-28 · Every flow is in a bucket - both in antibiotics - with one active per bucket beside one overall; a conversation's flow required, so every conversation is in a bucket · B07

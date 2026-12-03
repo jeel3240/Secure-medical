@@ -11,10 +11,9 @@ import { recordActivity } from './activity';
 import type { Db } from './flows';
 
 /**
- * There is more than one bucket, where the code can only take in leads for one:
- * the poller reads one EZ Texting group, and has no way to tell which bucket a
- * contact arrived for until each arrival has a bucket of its own (B23, B24). So it
- * stops rather than give a second bucket's leads antibiotics' questions.
+ * There is more than one bucket, where the caller can only work with one - a dev
+ * script giving a test lead a conversation. It stops rather than guess. The
+ * poller read one group through this until B24; it reads every bucket's now.
  */
 export class MoreThanOneBucket extends Error {
   constructor(readonly count: number) {
@@ -24,9 +23,9 @@ export class MoreThanOneBucket extends Error {
 }
 
 /**
- * The id of the one bucket - what the poller gives each lead it takes in (B08).
- * Throws `MoreThanOneBucket` when there are more, and an error when there is
- * none: migration 026 makes antibiotics, so none is a database not migrated.
+ * The id of the one bucket (B08) - for a dev script's test lead. Throws
+ * `MoreThanOneBucket` when there are more, and an error when there is none:
+ * migration 026 makes antibiotics, so none is a database not migrated.
  */
 export async function onlyBucket(q: Db): Promise<number> {
   const { rows } = await q.query(`SELECT id, count(*) OVER ()::int AS buckets FROM buckets ORDER BY id LIMIT 1`);

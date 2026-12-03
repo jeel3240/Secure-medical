@@ -61,3 +61,36 @@ export async function recordArrival(q: Db, arrival: Arrival): Promise<number> {
   );
   return Number(rows[0].id);
 }
+
+/**
+ * Marks the person's unmoved arrival in the bucket moved, now - once they are in
+ * its in-app group (B24). False when there was none. The trigger
+ * `bucket_arrivals_moved_once` refuses any other change.
+ */
+export async function markArrivalMoved(q: Db, leadId: number, bucketId: number): Promise<boolean> {
+  const { rowCount } = await q.query(
+    `UPDATE bucket_arrivals SET moved_at = now() WHERE lead_id = $1 AND bucket_id = $2 AND moved_at IS NULL`,
+    [leadId, bucketId]
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+/**
+ * Settles every unmoved arrival in the bucket whose person is not among
+ * `phones` (E.164) - everyone in its main group, as a whole read of it just
+ * listed them (B24). Someone no longer in the main group is not waiting to be
+ * moved: moved by a move whose own mark failed, or taken out of the group by
+ * hand. Left unmoved, their arrival would make the poller take a later return
+ * for a move to retry - moved, never taken in, never texted
+ * (`bucket_arrivals_one_unmoved`). Only after a whole read: a person missed by
+ * a partial one would be settled while still waiting. Returns how many.
+ */
+export async function settleArrivals(q: Db, bucketId: number, phones: readonly string[]): Promise<number> {
+  const { rowCount } = await q.query(
+    `UPDATE bucket_arrivals a SET moved_at = now()
+     FROM leads l
+     WHERE l.id = a.lead_id AND a.bucket_id = $1 AND a.moved_at IS NULL AND l.phone <> ALL($2::text[])`,
+    [bucketId, phones]
+  );
+  return rowCount ?? 0;
+}

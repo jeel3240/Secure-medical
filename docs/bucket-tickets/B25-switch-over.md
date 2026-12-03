@@ -14,14 +14,20 @@ switch-over".
 ## Build
 
 - **Migration:** `buckets.switched_over_at` (empty until done).
-- In `pollOnce`, before a bucket's normal read, while its `switched_over_at` is empty:
+- In `pollOnce`, before a bucket's normal read (`pollBucket`, B24), while its
+  `switched_over_at` is empty - antibiotics only: a bucket made after it never
+  needs one, so the migration leaves only antibiotics' empty:
   - `ensureInAppGroup` (B21) - "Antibiotics - In app" is made here, after the
     client's OK;
   - every contact in the main group is moved to "- In app" without a text, except a
     contact newer than the old `ezt_poll_checkpoint` - that one is taken in as usual,
     so nobody arriving at that moment is lost;
   - every arrival in the bucket from before has its `moved_at` filled - otherwise an
-    unmoved backfilled arrival would stop a real return from ever being texted;
+    unmoved backfilled arrival would stop a real return from ever being texted. B24's
+    settling (`settleArrivals`) does it for everyone no longer in the group after a
+    whole read; the switch-over does it for those it moves;
+  - `ezt_poll_checkpoint` is the date-based read's last value: B24 neither reads nor
+    writes it;
   - in batches per cycle, at the rate B20 measured; `switched_over_at` set when the
     group holds no one from before;
   - recorded as `bucket.switched_over`, keeping the counts moved and taken in, and the

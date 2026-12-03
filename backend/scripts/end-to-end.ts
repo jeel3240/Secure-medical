@@ -8,17 +8,18 @@
  * down; her calls ending each way - a call back, a transfer, the link, a stop,
  * and OpenAI failing mid-call: a goodbye, and the lead first in the queue - and
  * the api restarting mid-call, the call picked back up where it was.
- * Then two buckets (B43, docs/BUCKETS.md): a lead taken in by the real poller,
- * EZ Texting's group read at its HTTP edge; a test bucket added - its own flow,
- * lines and knowledge pack - and the poller refusing to read with two; a person
+ * Then two buckets (B43, docs/BUCKETS.md): a lead taken in by the real poller -
+ * antibiotics' group read whole, from a stand-in account at EZ Texting's HTTP
+ * edge, and she moved to its in-app group (B24); a test bucket added - its own
+ * flow, lines, knowledge pack and group - and the poller reading both; a person
  * held for it while antibiotics' questions are open, and picked up; its own
  * question, Seri's call with its pack and its link; antibiotics' leads not
  * called with her off there, and her switched off between a call placed and
  * picked up - the goodbye, and a call back; its missed-call line and text; Seri
  * failing there, the lead first in the queue; its leads not called with her off
  * there; and people closed in antibiotics arriving in it - Sold starts, Wrong
- * number does not. Until the two-group read (B24) its contacts go to the
- * poller's step for one contact.
+ * number does not - each added to its group by the partner and read by the real
+ * poll.
  *
  * Phase 3 task 28. This is the script the original plan asks for (ORIGINAL-PLAN.md), and the closest
  * thing to a rehearsal of a real day before UAT.
@@ -59,32 +60,33 @@ import { check, checkCount, eventually, failureCount } from './check';
 import { seedBucket, seedLead } from './seed';
 import axios from 'axios';
 import RequestClient from 'twilio/lib/base/RequestClient';
-import type { EztContact } from '../src/integrations/ezt-client';
+import { FakeEzt } from './fake-ezt';
 
 /** Every text the system tried to send, in order. */
 const sent: { to: string; body: string }[] = [];
 let stubId = 0;
 
-(axios as { post: unknown }).post = async (
-  _url: string,
-  payload: { toNumbers: string[]; message: string }
-) => {
-  sent.push({ to: payload.toNumbers[0], body: payload.message });
+/**
+ * The EZ Texting account, stood in for at its HTTP edge (`fake-ezt.ts`, B24):
+ * its groups and contacts - the real client reads, creates and moves through it.
+ * Every read of the contacts kept, by its parameters (B43). Anything else the
+ * system asks EZ Texting for fails the run.
+ */
+const account = new FakeEzt();
+const eztRead: Record<string, unknown>[] = [];
+type AxiosOpts = { params?: Record<string, unknown> };
+
+(axios as { post: unknown }).post = async (url: string, payload: unknown, opts?: AxiosOpts) => {
+  if (!url.endsWith('/messages')) return account.http('POST', url, opts, payload);
+  const text = payload as { toNumbers: string[]; message: string };
+  sent.push({ to: text.toNumbers[0], body: text.message });
   return { data: { id: `e2e-${++stubId}` } };
 };
-
-/**
- * The poller's group, as EZ Texting lists it - newest first - and every read of
- * it, by its parameters (B43). Reading the contacts is the one GET answered:
- * anything else the system asks EZ Texting for fails the run.
- */
-const eztGroup: EztContact[] = [];
-const eztRead: Record<string, unknown>[] = [];
-(axios as { get: unknown }).get = async (url: string, opts: { params?: Record<string, unknown> }) => {
-  if (!url.endsWith('/contacts')) throw new Error(`EZ Texting was asked for something this script does not answer: GET ${url}`);
-  eztRead.push(opts.params ?? {});
-  return { data: { content: eztGroup, last: true, totalElements: eztGroup.length, totalPages: 1 } };
+(axios as { get: unknown }).get = async (url: string, opts: AxiosOpts = {}) => {
+  if (url.endsWith('/contacts')) eztRead.push(opts.params ?? {});
+  return account.http('GET', url, opts);
 };
+(axios as { delete: unknown }).delete = async (url: string, opts: AxiosOpts = {}) => account.http('DELETE', url, opts);
 
 /** Every request made of Twilio's REST API, in order. */
 const twilioAsked: { method: string; uri: string; data: Record<string, unknown> }[] = [];
@@ -134,7 +136,7 @@ import WebSocket from 'ws';
 import { DROPPED_CALLBACK_NOTE, NO_SCRIPT_GOODBYE } from '../src/ai/after';
 import { cachedProbe, fallbackStreak, openAiProbe, seriReadiness } from '../src/ai/health';
 import { loadPacks, PACKS, type PackFiles } from '../src/ai/knowledge';
-import { pollOnce, takeInContact, type PollStats } from '../src/worker/poller';
+import { pollOnce, type BucketPoll } from '../src/worker/poller';
 import { Brain } from '../src/ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { attachRelay } from '../src/ai/relay';
@@ -144,6 +146,7 @@ import { openingQuestion } from '../src/db/flows';
 import { sendOpener } from '../src/worker/opener';
 import { pool } from '../src/db/pool';
 import { config } from '../src/config';
+import { checkBucketGroups, setMainGroup } from '../src/db/bucket-groups';
 import { createApp } from '../src/api/app';
 import { pgUserStore } from '../src/db/users';
 import { recordActivity } from '../src/db/activity';
@@ -484,21 +487,19 @@ const QUINN = '+15557000017';
 /** The test bucket's EZ Texting group (B43): its own, as each bucket has (BUCKETS.md). */
 const TEST_GROUP = { id: 'e2e-test-group', name: 'E2E test leads' };
 
-/** A contact as EZ Texting lists it: no "+", in `group`, added `minutesAgo`. */
-function contactOf(phone: string, first: string, group: { id: string; name: string }, minutesAgo: number): EztContact {
-  return {
-    phoneNumber: phone.slice(1),
+/**
+ * The partner adding a number to `group` on the account: a contact made first
+ * when it has none - of the source the poller reads, added `minutesAgo` - and one
+ * it holds keeps its own.
+ */
+function partnerAdds(group: { id: string; name: string }, phone: string, first: string, minutesAgo: number): void {
+  account.add(group.id, phone, {
     firstName: first,
     lastName: 'Test',
-    source: 'CORE-G-27',
+    source: config.ezt.source,
     createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
-    optOut: false,
-    groups: [group],
-  };
+  });
 }
-
-/** A poll's counts, all zero - what `takeInContact` adds to. */
-const noStats = (): PollStats => ({ fetched: 0, inserted: 0, returned: 0, noted: 0, skipped: 0, suppressed: 0, openersSent: 0, failed: 0, durationMs: 0 });
 
 /**
  * A lead that came in 70 minutes ago and never answered the first question,
@@ -1225,26 +1226,37 @@ async function main(): Promise<void> {
   check('on the timeline: one conversation, as if nothing happened', [ivySeri?.turns.length, ivySeri?.ended.action], [7, 'book_callback']);
 
   // ------------------------------------------- 21. the real poller (B43)
-  step('21. Kit arrives through the real poller - one bucket, antibiotics');
+  step('21. Kit arrives through the real poller - antibiotics\' group, read whole, and she is moved');
   // The poller has never run here, and the endpoint says so rather than
   // pretending everything is fine.
   check('before it: the poller honestly reported as never run', (await getHealth()).checks.find((c) => c.name === 'poller')?.status, 'degraded');
+  check('and antibiotics has no EZ Texting group yet', (await getHealth()).checks.find((c) => c.name === 'groups')?.status, 'degraded');
   check('the test pack is in the registry beside antibiotics\' - put there before anything loaded it', [...loadPacks().keys()], ['antibiotics', TEST_PACK]);
-  eztGroup.push(contactOf(KIT, 'Kit', { id: 'e2e-antibiotics-group', name: config.ezt.group }, 2));
+  const ABX_GROUP = { id: account.group(config.ezt.group), name: config.ezt.group };
+  const groupsLook = await checkBucketGroups(pool, { envGroup: config.ezt.group });
+  check('the worker\'s look fills antibiotics\' group from EZT_GROUP, by its id (B21)', groupsLook.filled?.groupId, ABX_GROUP.id);
+  partnerAdds(ABX_GROUP, KIT, 'Kit', 2);
   const firstPoll = await pollOnce();
-  check('one poll: Kit read, taken in, texted - nothing failed', [firstPoll.fetched, firstPoll.inserted, firstPoll.openersSent, firstPoll.failed], [1, 1, 1, 0]);
-  check('EZ Texting read as the poller reads it: its group, newest first', [eztRead[0]?.['filters[groupName][like]'], eztRead[0]?.sort], [config.ezt.group, 'createdAt,desc']);
+  const abxPoll = firstPoll.buckets[0];
+  check('one poll: Kit read, taken in, texted, moved - nothing failed', [abxPoll?.fetched, abxPoll?.inserted, abxPoll?.openersSent, abxPoll?.moved, abxPoll?.failed], [1, 1, 1, 1, 0]);
+  check('EZ Texting read as the poller reads it: the group\'s name, the source, 200 a page', [eztRead[0]?.['filters[groupName][like]'], eztRead[0]?.['filters[source][eq]'], eztRead[0]?.size], [config.ezt.group, config.ezt.source, 200]);
+  const ABX_IN_APP = account.idOf(`${config.ezt.group} - In app`)!;
+  check('Kit moved: out of antibiotics\' group, into "- In app", which the app made', [account.inGroup(ABX_GROUP.id), account.inGroup(ABX_IN_APP)], [[], [KIT]]);
+  check('the leads seeded before her, none in the group, settled: no arrival left waiting for a move', [
+    (abxPoll?.settled ?? 0) > 0,
+    (await pool.query(`SELECT count(*)::int AS n FROM bucket_arrivals WHERE moved_at IS NULL`)).rows[0].n,
+  ], [true, 0]);
   const leadOf = async (phone: string): Promise<number> => (await pool.query(`SELECT id FROM leads WHERE phone = $1`, [phone])).rows[0].id;
   const arrivalsOf = async (leadId: number) =>
     (await pool.query(`SELECT b.key, a.result FROM bucket_arrivals a JOIN buckets b ON b.id = a.bucket_id WHERE a.lead_id = $1 ORDER BY a.id`, [leadId])).rows;
   const kit = await leadOf(KIT);
-  check('her arrival: antibiotics, started, with her source', (await pool.query(`SELECT source FROM bucket_arrivals WHERE lead_id = $1`, [kit])).rows, [{ source: 'CORE-G-27' }]);
+  check('her arrival: antibiotics, started, with her source, moved', (await pool.query(`SELECT source, moved_at IS NOT NULL AS moved FROM bucket_arrivals WHERE lead_id = $1`, [kit])).rows, [{ source: config.ezt.source, moved: true }]);
   check('in antibiotics', await arrivalsOf(kit), [{ key: 'antibiotics', result: 'started' }]);
   check('texted antibiotics\' question 1 - the one Jordan got in step 1, with her name', sent.at(-1), { to: KIT.slice(1), body: sent[0].body.replace('Jordan', 'Kit') });
   check('after it: the poller reported fine', (await getHealth()).checks.find((c) => c.name === 'poller')?.status, 'ok');
 
   // ------------------------------------------- 22. a second bucket (B43)
-  step('22. A second bucket - the test bucket: the poller refuses to read');
+  step('22. A second bucket - the test bucket, its own group: the poller reads both');
   // Made as a migration adding a bucket would: its own lines - each starting
   // "E2E test: " - its flow, its calls on, its knowledge pack, then her switch.
   const test = await seedBucket(pool, { key: 'e2e_test', name: 'E2E test', calls: true });
@@ -1265,21 +1277,22 @@ async function main(): Promise<void> {
   );
   await pool.query(`UPDATE buckets SET knowledge_key = $2 WHERE id = $1`, [test.bucketId, TEST_PACK]);
   check('Seri switched on for it, and recorded', (await switchAiAgent(pool, test.bucketId, 'on'))?.changed, true);
-  const readsBefore = eztRead.length;
-  const refusedPoll = await pollOnce().then(
-    () => 'read',
-    (err: Error) => err.name
-  );
-  // Until the two-group read (B24) knows which bucket each contact is for.
-  check('the real poller refuses before reading anything: no lead of the test bucket gets antibiotics\' questions', [refusedPoll, eztRead.length], ['MoreThanOneBucket', readsBefore]);
+  account.group(TEST_GROUP.name, TEST_GROUP.id);
+  check('its group set by the command\'s function, by its name (B21)', (await setMainGroup(pool, test.bucketId, TEST_GROUP.name)).result, 'set');
+  const bothRead = await pollOnce();
+  check('the poller reads both, in bucket id order - each group empty, nobody taken in', bothRead.buckets.map((b) => [b.bucketId, b.fetched, b.inserted]), [
+    [abxPoll!.bucketId, 0, 0],
+    [test.bucketId, 0, 0],
+  ]);
 
-  // Each test-bucket contact goes to the poller's own step for one contact, as
-  // the two-group read will hand it (B24).
-  const arrives = async (phone: string, first: string, minutesAgo: number): Promise<PollStats> => {
-    const stats = noStats();
-    await takeInContact(contactOf(phone, first, TEST_GROUP, minutesAgo), TEST_GROUP.name, test.bucketId, stats);
-    return stats;
+  // The partner adds each test-bucket contact to its group; the real poll reads
+  // it, takes them in and moves them (B24). The test bucket's part of the poll.
+  const arrives = async (phone: string, first: string, minutesAgo: number): Promise<BucketPoll> => {
+    partnerAdds(TEST_GROUP, phone, first, minutesAgo);
+    const poll = await pollOnce();
+    return poll.buckets.find((b) => b.bucketId === test.bucketId)!;
   };
+  const TEST_IN_APP = () => account.idOf(`${TEST_GROUP.name} - In app`)!;
   /** Its open conversation's first question sent 61 minutes ago - due for Seri's call. */
   const textedAnHourAgo = (leadId: number) =>
     pool.query(`UPDATE conversations SET question_sent_at = now() - interval '61 minutes' WHERE lead_id = $1 AND status = 'open'`, [leadId]);
@@ -1299,7 +1312,8 @@ async function main(): Promise<void> {
   step('23. Kit added to the test bucket while antibiotics\' questions are open: held');
   const textsBeforeKit = sent.length;
   const kitAgain = await arrives(KIT, 'Kit', 1);
-  check('an arrival and nothing else', [kitAgain.noted, kitAgain.inserted, kitAgain.returned, kitAgain.openersSent], [1, 0, 0, 0]);
+  check('an arrival and nothing else - and moved', [kitAgain.noted, kitAgain.inserted, kitAgain.returned, kitAgain.openersSent, kitAgain.moved], [1, 0, 0, 0, 1]);
+  check('Kit out of the test group, into its "- In app"; still in antibiotics\' - two in-app groups, one person', [account.inGroup(TEST_GROUP.id), account.inGroup(TEST_IN_APP()), account.inGroup(ABX_IN_APP)], [[], [KIT], [KIT]]);
   check('her arrivals: antibiotics started, the test bucket held', await arrivalsOf(kit), [
     { key: 'antibiotics', result: 'started' },
     { key: 'e2e_test', result: 'held' },
@@ -1522,12 +1536,12 @@ async function main(): Promise<void> {
   // `info`, not `ok`: a webhook check is a number for a human, never an alarm,
   // so it has its own status rather than passing or failing.
   check('the webhook check reports the replies', health.checks.find((c) => c.name === 'webhook')?.status, 'info');
-  // The refused poll is not a read: the last is step 21's, a moment ago.
-  check('the poller reported fine - its last read step 21\'s', health.checks.find((c) => c.name === 'poller')?.status, 'ok');
+  check('the poller reported fine - its last read a moment ago', health.checks.find((c) => c.name === 'poller')?.status, 'ok');
+  check('both buckets\' groups found', health.checks.find((c) => c.name === 'groups')?.status, 'ok');
 
   console.log(
     failureCount() === 0
-      ? `\nAll ${checkCount()} checks passed.\n\nNot proved: that a real text arrives, a real phone rings, or the real model answers as scripted - EZ Texting, Twilio and OpenAI were stubbed. Nor the two-group read (B24): the test bucket's contacts went to the poller's step for one contact, not read from its group, and nobody was moved to a "- In app" group.`
+      ? `\nAll ${checkCount()} checks passed.\n\nNot proved: that a real text arrives, a real phone rings, or the real model answers as scripted - EZ Texting, Twilio and OpenAI were stubbed - EZ Texting by a stand-in account at its HTTP edge, so the real client's reads, groups and moves ran, against it.`
       : `\n${failureCount()} of ${checkCount()} checks FAILED.`
   );
 
