@@ -104,7 +104,7 @@ below, is a suggested path through it.
 | B28 | [Queue: Needs review · 2 buckets](B28-queue-two-buckets-tag.md) | B09, B23 | S | Done 2026-12-01 - held people in the queue, tagged until picked up; migration 038 |
 | B29 | [Admin > Leads: Bucket column and filter](B29-admin-leads-bucket.md) | B07, B28 | S | Done 2026-12-01 - each lead's bucket and the filter with more than one bucket; held people under Needs review until picked up |
 | B30 | [Lead page: the person's buckets](B30-lead-page-bucket-badges.md) | B09, B12 | S | Done 2026-12-01 - the person's buckets as badges, the SMS note naming the bucket, with more than one bucket |
-| B31 | [Admin > Configuration: a bucket picker](B31-config-bucket-picker.md) | B08, B18, B33, B35 | M | To do |
+| B31 | [Admin > Configuration: a bucket picker](B31-config-bucket-picker.md) | B08, B18, B33, B35 | M | Done 2026-12-02 - one bucket at a time, the picker with more than one; each bucket's cards named; a bucket with no script its own call lines |
 | B32 | [Admin > Configuration: switches per bucket](B32-config-bucket-switches.md) | B26, B34 | M | Waits on the client |
 | | **F. Calls per bucket - Seri's for every new bucket** | | | |
 | B33 | [Missed-call text and line per bucket](B33-missed-call-per-bucket.md) | B07 | S | Done 2026-11-30 - each bucket's missed-call text and line; a neutral line for a number with no lead |
@@ -139,7 +139,8 @@ below, is a suggested path through it.
   are deployed - without them a second bucket's leads get antibiotics' words - and
   until B24 with B25 (the two-group read) and B31 (Admin > Configuration's bucket
   picker) are: before them a second bucket row stops the poller and Admin >
-  Configuration (`MoreThanOneBucket`), held so by `bucket-template-live-check` (B44).
+  Configuration (`MoreThanOneBucket`). `bucket-template-live-check` (B44) holds the
+  poller's refusal, and that the page shows the bucket since B31.
 - **No calls for a second bucket** - they are Seri's, as it has no robot script - until
   B35 to B41, B50, B51 and B53 are deployed.
 - **B24 and B25 reach production in the same deploy**: the two-group read without the

@@ -8,9 +8,9 @@
  * fails here, not in the next bucket's migration.
  *
  * Also holds the gate the doc states: a second bucket stops the poller's
- * one-bucket read and Admin > Configuration - until the two-group read (B24) and
- * the bucket picker (B31). The ticket lifting each changes its check here, and
- * the doc with it.
+ * one-bucket read until the two-group read (B24) - the ticket lifting it changes
+ * its check here, and the doc with it. Admin > Configuration shows the bucket
+ * since its picker (B31).
  *
  * It writes rows, so it refuses to run against a database that holds any:
  * `scripts/live-checks.sh bucket-template` gives it a scratch database.
@@ -161,9 +161,10 @@ async function main(): Promise<void> {
     check('her switch refuses it, with a key: it has no knowledge pack yet', switchRefusal('on', 'sk-test', packed ?? true), 'no_pack');
   }
 
-  console.log('\nthe gate - not on production until these are lifted');
+  console.log('\nthe gate - not on production until it is lifted');
   check('the poller\'s one-bucket read refuses a second bucket (until B24)', await thrown(() => onlyBucket(pool)), 'MoreThanOneBucket');
-  check('so does Admin > Configuration (until B31)', await thrown(() => getAdminConfig()), 'MoreThanOneBucket');
+  const shown = await getAdminConfig(undefined, 'example');
+  check('Admin > Configuration shows it, picked (B31): its flow, at most 100', [shown.bucket.key, shown.flow?.key, shown.scoring.maxScore], ['example', 'example', 100]);
 
   console.log(verdict());
   await pool.end();

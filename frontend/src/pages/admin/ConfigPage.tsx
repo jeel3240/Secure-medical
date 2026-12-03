@@ -1,6 +1,7 @@
-import { Fragment, useCallback, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getConfig, setAiAgent, type AdminConfig } from '../../api/admin';
+import { toApiError } from '../../api/client';
 import { usePolling } from '../../api/usePolling';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
@@ -9,6 +10,7 @@ import { LiveStatus } from '../../components/LiveStatus';
 import { Segmented, type SegmentedOption } from '../../components/Segmented';
 import { Spinner } from '../../components/Spinner';
 import { TierSignal } from '../../components/TierSignal';
+import { namesBuckets } from '../../lib/buckets';
 import { clockText, daysText, minutesText } from '../../lib/call-settings';
 import { formatPhone } from '../../lib/format';
 
@@ -44,6 +46,13 @@ import { formatPhone } from '../../lib/format';
  * Texts (the messages and their settings), Scoring (points and tiers) and
  * Calls (the call script and its settings), on the navy switcher the other
  * pages use, the tab kept in the address.
+ *
+ * **One bucket at a time - B31.** With more than one bucket, a Bucket picker
+ * above the tabs, kept in the address beside the tab (`?bucket=`); each card that
+ * is the bucket's - Messages, Scoring, the call script or lines, Seri - names it,
+ * and each that every bucket shares says so. With one bucket the page is as it
+ * was. A bucket with no robot script shows its own call lines in the script's
+ * place: what Seri's calls say word for word.
  */
 
 /**
@@ -113,13 +122,62 @@ export function readConfigTab(raw: string | null): ConfigTab {
   return TABS.find((tab) => tab.value === raw)?.value ?? 'texts';
 }
 
+/**
+ * The address for a tab and a bucket (B31): `?tab=calls&bucket=haircare`. The
+ * first tab and the first bucket are the plain address, as Texts always was.
+ */
+export function configAddress(tab: ConfigTab, bucket: string, firstBucket: string | undefined): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (tab !== 'texts') params.tab = tab;
+  if (bucket && bucket !== firstBucket) params.bucket = bucket;
+  return params;
+}
+
+/** A card's title, naming the shown bucket on a card that is the bucket's - only with more than one (B31). */
+export function bucketTitle(title: string, bucketName: string | null): string {
+  return bucketName ? `${title} · ${bucketName}` : title;
+}
+
+/** A shared card's note, saying it is every bucket's - only with more than one (B31). */
+export function sharedMeta(meta: string | null, named: boolean): string | null {
+  if (!named) return meta;
+  return meta ? `${meta} · every bucket` : 'Every bucket';
+}
+
+/** What the page fetched: the configuration, and a bucket in the address that is not one - the first shown instead. */
+interface Fetched {
+  config: AdminConfig;
+  unknownBucket: string | null;
+}
+
 export function ConfigPage() {
-  const fetcher = useCallback(() => getConfig(), []);
-  const { data, loading, error, updatedAt, refresh } = usePolling<AdminConfig>(fetcher);
   const [params, setParams] = useSearchParams();
   const tab = readConfigTab(params.get('tab'));
-  // Replaces the address, so Back leaves the page rather than stepping through tabs.
-  const show = (next: ConfigTab) => setParams(next === 'texts' ? {} : { tab: next }, { replace: true });
+  const asked = params.get('bucket') ?? '';
+  const fetcher = useCallback(async (): Promise<Fetched> => {
+    try {
+      return { config: await getConfig(asked || undefined), unknownBucket: null };
+    } catch (err) {
+      // An old link to a bucket there is not: the first instead, the address put right below.
+      if (asked && toApiError(err).code === 'invalid_bucket') return { config: await getConfig(), unknownBucket: asked };
+      throw err;
+    }
+  }, [asked]);
+  // A bucket picked keeps the last one's cards on screen, faded, until its own land.
+  const { data: fetched, loading, error, updatedAt, refresh, switching } = usePolling<Fetched>(fetcher, { keepPreviousData: true });
+  const data = fetched?.config ?? null;
+  const first = data?.buckets[0]?.key;
+  // The bucket the page is showing, or about to: the one asked for once it is known to be one.
+  const shownBucket = data && data.buckets.some((b) => b.key === asked) ? asked : (data?.bucket.key ?? '');
+  // Replaces the address, so Back leaves the page rather than stepping through tabs or buckets.
+  const go = (next: { tab?: ConfigTab; bucket?: string }) =>
+    setParams(configAddress(next.tab ?? tab, next.bucket ?? shownBucket, first), { replace: true });
+  const show = (next: ConfigTab) => go({ tab: next });
+
+  const unknownBucket = fetched?.unknownBucket ?? null;
+  useEffect(() => {
+    if (unknownBucket && unknownBucket === asked) setParams(configAddress(tab, '', undefined), { replace: true });
+  }, [unknownBucket, asked, tab, setParams]);
 
   if (loading) {
     return (
@@ -130,6 +188,10 @@ export function ConfigPage() {
   }
 
   if (!data) return <Banner tone="error">{error ?? 'Configuration could not be loaded.'}</Banner>;
+
+  // The bucket's name on its cards, and "every bucket" on the shared ones - only with more than one.
+  const named = namesBuckets(data.buckets.length);
+  const bucketName = named ? data.bucket.name : null;
 
   return (
     <section>
@@ -142,6 +204,15 @@ export function ConfigPage() {
           </p>
         </div>
         <div className="page-header__status">
+          {named && (
+            <select className="select-input" value={shownBucket} onChange={(e) => go({ bucket: e.target.value })} aria-label="Bucket">
+              {data.buckets.map((b) => (
+                <option key={b.key} value={b.key}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          )}
           <Segmented label="Section" value={tab} onChange={show} options={TABS} />
           <LiveStatus updatedAt={updatedAt} paused={Boolean(error)} />
         </div>
@@ -151,25 +222,30 @@ export function ConfigPage() {
 
       {/* Each tab the same two columns: the long list on the left, its
           settings beside it. */}
-      <div className="config">
+      <div className={`config${switching ? ' is-switching' : ''}`}>
         {tab === 'texts' && (
           <>
-            <MessagesCard data={data} />
-            <SettingsCard settings={data.settings} />
+            <MessagesCard data={data} bucketName={bucketName} />
+            <SettingsCard settings={data.settings} named={named} />
           </>
         )}
         {tab === 'scoring' && (
           <>
-            <ScoringCard scoring={data.scoring} />
-            <TiersCard tiers={data.tiers} />
+            <ScoringCard scoring={data.scoring} bucketName={bucketName} />
+            <TiersCard tiers={data.tiers} named={named} />
           </>
         )}
         {tab === 'calls' && (
           <>
-            <CallScriptCard script={data.callScript} callbackNumber={data.callSettings.callbackNumber} />
+            <CallScriptCard
+              script={data.callScript}
+              own={data.callLines}
+              callbackNumber={data.callSettings.callbackNumber}
+              bucketName={bucketName}
+            />
             <div className="config__side">
-              <SeriCard aiAgent={data.aiAgent} autoCalls={data.callSettings.on} onChanged={refresh} />
-              <CallSettingsCard settings={data.callSettings} />
+              <SeriCard aiAgent={data.aiAgent} autoCalls={data.callSettings.on} onChanged={refresh} bucketName={bucketName} />
+              <CallSettingsCard settings={data.callSettings} named={named} />
             </div>
           </>
         )}
@@ -179,11 +255,11 @@ export function ConfigPage() {
 }
 
 /** Every text a lead can receive, as it is sent, with its length and segments. */
-function MessagesCard({ data }: { data: AdminConfig }) {
+function MessagesCard({ data, bucketName }: { data: AdminConfig; bucketName: string | null }) {
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">Messages</h2>
+        <h2 className="card-head__title">{bucketTitle('Messages', bucketName)}</h2>
         <span className="card-head__meta">
           {data.flow ? `${data.flow.name} · as a lead receives them` : 'No flow is active'}
         </span>
@@ -223,11 +299,13 @@ function MessagesCard({ data }: { data: AdminConfig }) {
 }
 
 /** The values the texts' state machine reads that are not copy or scoring. */
-function SettingsCard({ settings }: { settings: AdminConfig['settings'] }) {
+function SettingsCard({ settings, named }: { settings: AdminConfig['settings']; named: boolean }) {
+  const meta = sharedMeta(null, named);
   return (
     <section className="card table-card">
       <header className="card-head">
         <h2 className="card-head__title">Settings</h2>
+        {meta && <span className="card-head__meta">{meta}</span>}
       </header>
       <dl className="kv">
         <div className="kv__row">
@@ -251,11 +329,11 @@ function SettingsCard({ settings }: { settings: AdminConfig['settings'] }) {
   );
 }
 
-function ScoringCard({ scoring }: { scoring: AdminConfig['scoring'] }) {
+function ScoringCard({ scoring, bucketName }: { scoring: AdminConfig['scoring']; bucketName: string | null }) {
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">Scoring</h2>
+        <h2 className="card-head__title">{bucketTitle('Scoring', bucketName)}</h2>
         <span className="card-head__meta">Points per answer</span>
       </header>
       <dl className="kv">
@@ -285,12 +363,12 @@ function ScoringCard({ scoring }: { scoring: AdminConfig['scoring'] }) {
   );
 }
 
-function TiersCard({ tiers }: { tiers: AdminConfig['tiers'] }) {
+function TiersCard({ tiers, named }: { tiers: AdminConfig['tiers']; named: boolean }) {
   return (
     <section className="card table-card">
       <header className="card-head">
         <h2 className="card-head__title">Tiers</h2>
-        <span className="card-head__meta">Score bands</span>
+        <span className="card-head__meta">{sharedMeta('Score bands', named)}</span>
       </header>
       <dl className="kv">
         {tiers.map((tier) => (
@@ -311,27 +389,36 @@ function TiersCard({ tiers }: { tiers: AdminConfig['tiers'] }) {
   );
 }
 
-/** Every line the robot says, in the order a lead can hear them - T24. */
+/**
+ * Every line the robot says, in the order a lead can hear them - T24. A bucket
+ * with no robot script has its own lines listed instead - stop, hold, busy, the
+ * voicemail - which Seri's calls say word for word (B31).
+ */
 function CallScriptCard({
   script,
+  own,
   callbackNumber,
+  bucketName,
 }: {
   script: AdminConfig['callScript'];
+  own: AdminConfig['callLines'];
   callbackNumber: string | null;
+  bucketName: string | null;
 }) {
+  const shown = script ?? (own.lines.length > 0 ? { name: null, voice: own.voice, lines: own.lines } : null);
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">Call script</h2>
+        <h2 className="card-head__title">{bucketTitle(script ? 'Call script' : 'Call lines', bucketName)}</h2>
         <span className="card-head__meta">
-          {script ? `${script.name} · as a lead hears it` : 'No call script is active'}
+          {script ? `${script.name} · as a lead hears it` : 'No robot script · said on its calls'}
         </span>
       </header>
 
-      {script && (
+      {shown && (
         <>
           <ol className="config-msgs">
-            {script.lines.map((line) => {
+            {shown.lines.map((line) => {
               const picked = pickedBy(line);
               return (
                 <li key={line.key} className="config-msg">
@@ -348,7 +435,7 @@ function CallScriptCard({
             })}
           </ol>
           <p className="card-note">
-            Spoken in the voice {script.voice}. The link it texts is under Texts, with the other
+            Spoken in the voice {shown.voice}. The link it texts is under Texts, with the other
             messages.
           </p>
         </>
@@ -396,17 +483,19 @@ export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): 
  * Seri's switch - Jeel, 2026-11-24: the one thing on this page that changes
  * anything, so she can be stopped from a browser rather than a command on the
  * server. A confirm step, and the change is in the activity log by whoever
- * clicked. The shown bucket's since B35 - a bucket picker is B31. AI-AGENT.md
- * section 7.
+ * clicked. The shown bucket's since B35 - the one picked at the top (B31).
+ * AI-AGENT.md section 7.
  */
 function SeriCard({
   aiAgent,
   autoCalls,
   onChanged,
+  bucketName,
 }: {
   aiAgent: AdminConfig['aiAgent'];
   autoCalls: boolean;
   onChanged: () => Promise<void>;
+  bucketName: string | null;
 }) {
   const [confirming, setConfirming] = useState(false);
   const state = seriState(aiAgent, autoCalls);
@@ -415,7 +504,7 @@ function SeriCard({
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">Seri</h2>
+        <h2 className="card-head__title">{bucketTitle('Seri', bucketName)}</h2>
         <span className="card-head__meta">The AI agent on the robot's calls</span>
       </header>
       <dl className="kv">
@@ -455,7 +544,7 @@ function SeriCard({
 }
 
 /** The automated call's settings, as the robot reads them - T24. */
-function CallSettingsCard({ settings }: { settings: AdminConfig['callSettings'] }) {
+function CallSettingsCard({ settings, named }: { settings: AdminConfig['callSettings']; named: boolean }) {
   const rows: [string, string][] = [
     ['Automated calls', settings.on ? 'On' : 'Off'],
     ['Calls between', `${clockText(settings.startMinute)} - ${clockText(settings.endMinute)}`],
@@ -473,7 +562,7 @@ function CallSettingsCard({ settings }: { settings: AdminConfig['callSettings'] 
     <section className="card table-card">
       <header className="card-head">
         <h2 className="card-head__title">Calls</h2>
-        <span className="card-head__meta">The automated call</span>
+        <span className="card-head__meta">{sharedMeta('The automated call', named)}</span>
       </header>
       <dl className="kv">
         {rows.map(([label, value]) => (

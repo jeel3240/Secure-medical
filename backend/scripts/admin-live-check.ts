@@ -15,7 +15,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/admin-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seedArrival, seedLead, type ConversationRow } from './seed';
+import { seedArrival, seedBucket, seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { getAdminConfig } from '../src/db/admin-config';
 import { getOverview } from '../src/db/admin-overview';
@@ -229,7 +229,8 @@ async function main(): Promise<void> {
 
     await pool.query(`UPDATE call_scripts SET is_active = false`);
     const none = await getAdminConfig();
-    check('no active script: no call script, and no link text', [none.callScript, none.messages.some((m) => m.key === 'call_link')], [null, false]);
+    // The link is the bucket's (B50), and Seri texts it with no script: still listed (B31).
+    check('no active script: no call script, the link text still listed', [none.callScript, none.messages.some((m) => m.key === 'call_link')], [null, true]);
     check('and Seri\'s card knows it has none to fall back on (B35)', none.aiAgent.scripted, false);
     await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
     await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE key = 'antibiotics'`);
@@ -428,6 +429,62 @@ async function main(): Promise<void> {
     // The digits clean-up read 'D' for '\D' - template literal - and so
     // stripped the letter D rather than every non-digit.
     check('a number typed with a leading +1 still matches', (await listDnc({ q: '+1 555 000 0708' })).rows.length, 1);
+  }
+
+  // Last, as the buckets it adds stay: B31, one bucket at a time.
+  console.log('\nConfiguration shows one bucket at a time (B31)');
+  {
+    // Hair care: no robot script, its calls Seri's, no pack yet - as every new bucket. Skin care: a script of its own.
+    const hair = await seedBucket(pool, { key: 'haircare', name: 'Hair care' });
+    await seedBucket(pool, { key: 'skincare', name: 'Skin care', script: true });
+    // Hair care's flow: one question, its best answer 40 - so its scoring is not antibiotics'.
+    const q = (
+      await pool.query(
+        `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
+         VALUES ($1, 'q1', 10, 'Hair care: Hi {first_name}, want to hear about our offer? Reply 1. Yes, 2. No.', 'Please reply 1 or 2.', 'Interested')
+         RETURNING id`,
+        [hair.flowId]
+      )
+    ).rows[0].id;
+    await pool.query(
+      `INSERT INTO flow_choices (flow_id, question_id, choice, label, points, reply_body, ending)
+       VALUES ($1, $2, '1', 'Yes', 40, 'Great!', 'completed'), ($1, $2, '2', 'No', 0, 'No problem.', 'declined')`,
+      [hair.flowId, q]
+    );
+    const calling = { autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true };
+    const first = await getAdminConfig(calling);
+    const haircare = await getAdminConfig(calling, 'haircare');
+    const skincare = await getAdminConfig(calling, 'skincare');
+    check('none asked for: the first, antibiotics - every bucket listed, oldest first', [first.bucket, first.buckets.map((b) => b.key)], [
+      { key: 'antibiotics', name: 'Antibiotics' },
+      ['antibiotics', 'haircare', 'skincare'],
+    ]);
+    check('asked for: that one', [haircare.bucket.key, skincare.bucket.key], ['haircare', 'skincare']);
+    check('the flow and its scoring: the bucket\'s', [haircare.flow, haircare.scoring.maxScore, haircare.scoring.questions.map((x) => x.heading)], [
+      { key: 'haircare', name: 'Hair care' }, 50, ['Interested'],
+    ]);
+    check('antibiotics\' unchanged beside it', [first.flow?.key, first.scoring.maxScore], ['antibiotics', 100]);
+    const texts = (config: typeof first) => config.messages.map((m) => m.key);
+    check('its texts: its question, the replies, the unclear and review texts, its missed-call text and its link', texts(haircare), [
+      'q1', 'q1_1', 'q1_2', 'clarify_q1', 'review', 'missed_call', 'call_link',
+    ]);
+    const body = (config: typeof first, key: string) => config.messages.find((m) => m.key === key)?.body;
+    check('the missed-call text: each bucket\'s own', [body(first, 'missed_call')?.startsWith('eDrugstore:'), body(haircare, 'missed_call')?.startsWith('Hair care: ')], [true, true]);
+    check('the link text: listed with no robot script - Seri texts it there', body(haircare, 'call_link')?.startsWith('Hair care: '), true);
+    check('no robot script: none shown, and Seri\'s card knows it', [haircare.callScript, haircare.aiAgent.scripted], [null, false]);
+    check('its call lines, in its voice, word for word its own: stop, the notice, hold, busy, the voicemail',
+      [haircare.callLines.lines.map((l) => l.key), haircare.callLines.lines.filter((l) => l.key !== 'notice').every((l) => l.body.startsWith('Hair care: '))],
+      [['stop', 'notice', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail'], true]);
+    check('with a script: that bucket\'s, its lines its own', [skincare.callScript?.key, skincare.callScript?.lines.every((l) => l.key === 'notice' || l.body.startsWith('Skin care: '))], ['skincare', true]);
+    check('a script\'s lines end with the bucket\'s own, as on a call with none', skincare.callScript?.lines.slice(-7).map((l) => l.body), skincare.callLines.lines.map((l) => l.body));
+    await pool.query(`UPDATE buckets SET ai_agent_on = true, knowledge_key = 'antibiotics' WHERE key = 'haircare'`);
+    const switched = await getAdminConfig(calling, 'haircare');
+    check('Seri\'s switch: the bucket\'s - on for hair care, antibiotics\' still off', [switched.aiAgent, (await getAdminConfig(calling)).aiAgent.on], [
+      { bucket: { key: 'haircare', name: 'Hair care' }, on: true, keySet: true, packed: true, scripted: false }, false,
+    ]);
+    const shared = (config: typeof first) => [config.tiers, config.settings, config.callSettings, config.longestFirstName];
+    check('what every bucket shares, the same whichever is shown: tiers, the texts\' settings, the robot\'s, the longest name',
+      [shared(haircare), shared(skincare)], [shared(first), shared(first)]);
   }
 
   console.log(verdict());

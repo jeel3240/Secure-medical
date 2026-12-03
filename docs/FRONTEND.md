@@ -29,7 +29,7 @@ for calling. Plain CSS on design tokens - no UI framework; the components in
 | `/admin/overview` | Overview - where `/admin` lands | `ADMIN.md` |
 | `/admin/leads` | Every lead, replied or not | `ADMIN-LEADS.md` |
 | `/admin/agents` | Agent accounts | `AUTH.md` |
-| `/admin/config` | Configuration: Texts, Scoring and Calls, the tab in the address (`?tab=`) | `ADMIN.md` |
+| `/admin/config` | Configuration: Texts, Scoring and Calls, the tab in the address (`?tab=`); with more than one bucket a Bucket picker, the bucket beside it (`?bucket=`) | `ADMIN.md` |
 | `/admin/dnc` | The do-not-call list | `ADMIN.md` |
 | every signed-in screen | The incoming-call card and the "Taking calls" switch | `INCOMING-CALLS.md`, `AUTO-CALL-TRANSFER.md` |
 
@@ -346,6 +346,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-02 · Configuration's Bucket picker, only with more than one bucket, the bucket kept in the address beside the tab; an unknown one shows the first and the address is put right; each card that is the bucket's names it (`ADMIN.md`, "One bucket at a time") · B31
 - 2026-12-01 · Admin > Leads' Bucket column and select, only with more than one bucket, the bucket in the address checked against the buckets the server lists - held back from the first request, whose answer is not shown (`ADMIN-LEADS.md`, "The page") · B29
 - 2026-12-01 · The queue's **Needs review · 2 buckets** status, with Needs review's triangle, not bold (`QUEUE.md`, "The tag"; `FRONTEND-STYLE.md`, "Status icons") · B28
 - 2026-12-01 · The lead page's bucket badges, the timeline page's Buckets row and the message box naming the bucket, only with more than one bucket; `namesBuckets`, the queue's rule made one for every screen · B30

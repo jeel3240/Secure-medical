@@ -269,13 +269,14 @@ Until Part 3's screens, a bucket is added by a reviewed change, as a flow is
 (`FLOWS.md`, "How to add one"): a migration, a knowledge pack, then the switches,
 in this order - B44.
 
-**Not on production yet.** A second bucket row stops the poller today - its one-group
-read refuses (`MoreThanOneBucket`) until the two-group read, B24, deployed with B25 -
-and Admin > Configuration, until its bucket picker, B31. The tracker's gate
+**Not on production yet.** A second bucket row stops the poller - its one-group read
+refuses (`MoreThanOneBucket`) until the two-group read, B24, deployed with B25 - and,
+on production's code until B31 is deployed, Admin > Configuration; on `dev` the page
+picks a bucket (B31). The tracker's gate
 ([`bucket-tickets/README.md`](bucket-tickets/README.md), "The gate") lists all it waits
-on. `scripts/bucket-template-live-check.ts` holds both refusals, so the ticket that
-lifts one changes that check and this paragraph. Locally and in the checks, a second
-bucket is fine.
+on. `scripts/bucket-template-live-check.ts` holds the poller's refusal, so the ticket
+that lifts it changes that check and this paragraph, and that Admin > Configuration
+shows the bucket. Locally and in the checks, a second bucket is fine.
 
 1. **The content, in writing** - every item of "What each new bucket needs from the
    client", above.
@@ -318,8 +319,8 @@ bucket is fine.
    on production by the commands in `DEPLOY.md`:
    - **Texts:** B26, not built.
    - **Seri, then calls:** `npm run ai-agent -- <key> on`, then
-     `npm run bucket -- calls <key> on`; on Admin > Configuration once B31 and B32 are
-     built. Seri first: with no robot script the bucket is called only through her, so
+     `npm run bucket -- calls <key> on`. Seri's also on Admin > Configuration, the
+     bucket picked at the top (B31); calls' there with B32. Seri first: with no robot script the bucket is called only through her, so
      calls switched on first place nothing - the command says so. Switched on last,
      the calls switch's time is when its calls begin, and its leads already waiting are
      called after every bucket's new ones (`AUTO-CALLS.md`, "A bucket's switch").
@@ -421,12 +422,12 @@ by the migration that adds it.
 | Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up - built by B36; antibiotics' the only one. The campaign - brand, offer, introduction - in the pack, word for word (B37), read from there by speak, understand, safety and the policy (B38, B39); every pack has the ids the code names. Each call takes its bucket's pack, and a bucket with none is the script's - built by B40 | A pack for each new bucket, with its Seri (B49) |
 | Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch"); a bucket with no script called by Seri alone - built by B53 | Unchanged; Seri's own switch per bucket with B35 |
 | A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`AUTO-CALL-SCRIPT.md`, "The script") | Unchanged |
-| Seri's switch | One per bucket, `npm run ai-agent -- <key> on\|off` or Admin > Configuration's Seri card - built by B35 (`AI-AGENT.md`, section 7) | Unchanged; a picker on Admin > Configuration with B31 |
+| Seri's switch | One per bucket, `npm run ai-agent -- <key> on\|off` or Admin > Configuration's Seri card, for the bucket picked at the top - built by B35 and B31 (`AI-AGENT.md`, section 7) | Unchanged |
 | Queue, Admin > Leads | A Bucket column and filter on both, shown with more than one bucket (B27, B29); the queue's **Needs review · 2 buckets** tag for a held person (B28), and Admin > Leads' Needs review for them (B29) | Unchanged |
 | The lead page | The person's buckets as badges on the header and the timeline page, a held one marked, and the message box naming the bucket a text would stop - with more than one bucket - built by B30 | Unchanged |
 | Wrap up's Closed | Asks why - Sold, Not interested or Wrong number - and saves it with the outcome (B04) | The reason decides whether a new bucket starts (B22) |
 | A closed lead | Reopened by four things (`CLOSED_SQL`) | Also by a new bucket starting, when closed as Sold or Not interested |
-| Admin > Configuration | Shows the one bucket | A bucket picker at the top; the Calls tab shows that bucket's calls and Seri switches, and its robot script if it has one |
+| Admin > Configuration | One bucket at a time: a Bucket picker at the top with more than one; each card that is the bucket's names it - its texts, scoring, robot script or its own call lines, Seri switch - and the shared ones say so - built by B31 (`ADMIN.md`, "One bucket at a time") | Unchanged; the calls switch there with B32 |
 
 Which ticket changes which file, in which order, is the tracker's,
 [`bucket-tickets/README.md`](bucket-tickets/README.md), "The order" - the order that
@@ -573,6 +574,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-02 · Admin > Configuration one bucket at a time: a Bucket picker with more than one, kept in the address beside the tab; `?bucket=`, refused when not one; each card that is the bucket's names it, the shared ones say so; the first bucket when none is picked. Built beyond the ticket: a bucket with no robot script shows its own call lines in the script's place - what Seri's calls say - and its link text is listed with the texts, as Seri texts it; until now neither showed without a script. The B44 template check's Admin > Configuration refusal now checks it shows the bucket · B31
 - 2026-12-02 · "How to add a bucket": the gate, then the content, the migration from `templates/BUCKET-MIGRATION.sql`, its groups (B21), its pack, the tests and the switches - Seri, then calls; the template held to the database by `bucket-template-live-check`; the client's checklist adds the text for an unclear reply and what a missed caller hears. Built differently: Seri's switch before the calls switch, not together - with no script, calls switched on first place nothing, and the calls switch's time is when they begin. Found: a second bucket stops Admin > Configuration as well as the poller until B31 - the tracker's gate now says so; the `bucket` command told of a bucket with no script that none of its leads is called until it has one - since B53 it is called through Seri - and now says so · B44
 - 2026-12-02 · The end-to-end script across two buckets, 193 checks: the real poller, then a test bucket with its own flow, lines and pack and no script - a person held for it until picked up, its own question, Seri's call with its pack and its link, its missed-call line and text, her failing with no script, its leads not picked with her off there, and people closed in antibiotics arriving in it. Built differently: the real poller reads one group and refuses with a second bucket until the two-group read (B24, waiting on the client), so the test bucket's contacts go to its step for one contact, `takeInContact`; no groups or moves (B20, B21). B24's e2e step reads them instead · B43
 - 2026-12-02 · Seri failing in a bucket with no script: one goodbye line, shared by every bucket, the call ends, and a call back due now, open to everyone, puts the lead first in the queue. Built differently: the goodbye is in `ai/after.ts` beside the script's "Sorry about that.", not `relay-messages.ts` - Twilio says it once her session has ended, in the bucket's voice; the call's result is `callback_booked`, which books the call back in the same transaction. The goodbye's words approved by Jeel the same day · B51

@@ -79,6 +79,24 @@ export async function parseBuckets(raw: unknown, known: () => Promise<string[]>)
 }
 
 /**
+ * `?bucket=`, one bucket's key, in any case - a page that shows one bucket at a
+ * time: Admin > Configuration (B31). Absent or empty: none asked for. One that
+ * is not a bucket, or more than one - a list, or given twice - is refused,
+ * `invalid_bucket`, naming the buckets there are; `known` reads them only when
+ * one is asked for.
+ */
+export async function parseBucket(raw: unknown, known: () => Promise<string[]>): Promise<string | undefined> {
+  if (raw === undefined || raw === '') return undefined;
+  const key = typeof raw === 'string' ? raw.trim().toLowerCase() : null;
+  if (key === '') return undefined;
+  const keys = await known();
+  if (key === null || !keys.includes(key)) {
+    throw new HttpError(400, 'invalid_bucket', `Bucket must be one of: ${keys.join(', ')}.`);
+  }
+  return key;
+}
+
+/**
  * `?q=`, a search: trimmed, absent when empty. Given twice it is refused -
  * which search was meant cannot be told, and it was dropped without a word
  * (review M19).
