@@ -66,7 +66,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 
 | What | Its record |
 |---|---|
-| The automated SMS flow - every question, reply and thanks; the first questions the resend after an outage sends (`POLLER.md`); the text after a missed call; the link a lead asked for on the automated call | Its row in `messages` |
+| The automated SMS flow - every question, reply and thanks; the first questions the resend after an outage sends (`OPENERS.md`); the text after a missed call; the link a lead asked for on the automated call | Its row in `messages` |
 | A lead arriving | `leads`, and each time it is taken into a bucket its row in `bucket_arrivals` - add-only (below) |
 | A conversation completing or expiring | `conversations` |
 | Each answer a lead gives by text | `conversation_answers` - add-only, tied to the text it was read from |

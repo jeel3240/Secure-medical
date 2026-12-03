@@ -1,6 +1,6 @@
 /**
  * Proves the template a new bucket's migration is copied from -
- * `docs/templates/BUCKET-MIGRATION.sql`, docs/BUCKETS.md "How to add a bucket"
+ * `docs/templates/BUCKET-MIGRATION.sql`, docs/ADD-A-BUCKET.md
  * (B44) - against a real Postgres: run as it is, as `migrate.js` runs a file,
  * it adds the made-up "Example" bucket with everything off, and a lead taken
  * into it gets its first question and scores by its own points, its best

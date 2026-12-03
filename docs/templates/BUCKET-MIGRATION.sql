@@ -1,4 +1,4 @@
--- TEMPLATE, not a migration - docs/BUCKETS.md, "How to add a bucket" (B44).
+-- TEMPLATE, not a migration - docs/ADD-A-BUCKET.md (B44).
 --
 -- Copy it to backend/src/db/migrations/<next number>_<bucket key>_bucket.sql
 -- (WORKFLOW.md, "Migrations"), replace this header with the migration's own -
@@ -21,10 +21,12 @@
 --   bucket names a pack it was not built with (AI-KNOWLEDGE.md, "Packs").
 -- - Its switches - a person's, by a command or on Admin > Configuration, each
 --   recorded in the activity log; never a migration.
--- - Its EZ Texting groups (B21, not built).
+-- - Its EZ Texting groups: its main group set by `npm run bucket -- group` on
+--   each environment, its in-app group found or made by the app (B21, B24).
 --
--- Not on production before the gate in BUCKETS.md, "How to add a bucket": until
--- then a second bucket stops the poller and Admin > Configuration.
+-- Not on production before the gate in docs/ADD-A-BUCKET.md, "Before you
+-- start": on production's code a second bucket stops the poller and Admin >
+-- Configuration until Phase 8's deploy.
 
 -- 1. The bucket --------------------------------------------------------------
 --

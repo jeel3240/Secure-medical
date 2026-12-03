@@ -59,7 +59,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 |---|---|
 | Anything, if the app is new to you | `docs/LEAD-FLOW.md`, then `docs/ARCHITECTURE.md` |
 | Running or testing it locally | `docs/RUNNING.md`, `docs/TESTING.md` |
-| The poller, a send or the EZ Texting webhook | `docs/EZTEXTING-API.md` first, then `docs/POLLER.md`, `docs/WEBHOOKS.md` |
+| The poller, a send or the EZ Texting webhook | `docs/EZTEXTING-API.md` first, then `docs/POLLER.md`, `docs/WEBHOOKS.md`; a first question that never went out, `docs/OPENERS.md` |
 | The SMS flow | `docs/STATE-MACHINE.md`; a flow's rows, or how answers are stored, `docs/FLOWS.md` |
 | The data model or a migration | `docs/SCHEMA.md` - one open conversation per phone, ever - and `docs/WORKFLOW.md`, "Migrations" |
 | Sign-in, sessions, roles or the `users` table | `docs/AUTH.md` |
@@ -69,7 +69,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 | Calls an agent places, Twilio's webhooks, the Call button | `docs/TWILIO.md`; a lead calling in `docs/INCOMING-CALLS.md`; the Twilio account and `twilio:configure` `docs/TWILIO-SETUP.md` |
 | The robot's calls | `docs/AUTO-CALLS.md`, `docs/AUTO-CALL-TRANSFER.md`; the script it said until B54, a record, `docs/AUTO-CALL-SCRIPT.md` |
 | Seri, the AI agent | `docs/AI-AGENT.md`, `docs/AI-BRAIN.md`, `docs/AI-RELAY.md`, `docs/AI-KNOWLEDGE.md` |
-| Several buckets (Phase 8) | `docs/BUCKETS.md` and its tickets |
+| Several buckets (Phase 8) | `docs/BUCKETS.md` and its tickets; adding one, `docs/ADD-A-BUCKET.md` |
 | Anything a person or the system can do | `docs/AUDIT.md` |
 | A log line or the health check | `docs/LOGGING.md` |
 | An environment variable | `docs/ENVIRONMENT.md` |
@@ -94,6 +94,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 
 ## History
 
+- 2026-12-03 · `docs/OPENERS.md` and `docs/ADD-A-BUCKET.md` in the map: split from `POLLER.md` and `BUCKETS.md`, each past 600 lines · docs split
 - 2026-12-02 · Every automated call Seri's: the robot's script removed, its doc a record · Jeel: no bucket keeps a robot script · B54
 - 2026-11-27 · Cut from 870 lines to the rules and where things are. The architecture and the stack to `docs/ARCHITECTURE.md`; the file tree to its folder map and each area doc's Code; the data model to `docs/SCHEMA.md`; the core flows to their owners; local setup to `docs/RUNNING.md`; the credentials table and the definition of done to `docs/WORKFLOW.md`; deploying to `docs/DEPLOY.md`; the four-week plan, the Phase 3 task list and the progress and phases tables to `docs/ORIGINAL-PLAN.md`, the phases' summaries to `docs/DOCS.md`, "The phases", and their state to each design doc's Status line; "Admin is read-only" to `docs/ADMIN.md`'s Decisions · D02-D05
 - 2026-11-24 · Production holds migrations 001-024; Seri's switch on Admin > Configuration as well as the command · A22

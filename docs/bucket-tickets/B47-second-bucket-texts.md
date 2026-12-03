@@ -9,7 +9,7 @@ client's content · **Deploy note:** a migration with new rows only.
 
 ## Build
 
-Following "How to add a bucket" (B44):
+Following `ADD-A-BUCKET.md` (B44):
 
 - a migration: the bucket row; its flow - questions, choices, replies and points, the
   best answers reaching 100; its missed-call text and line; texts, calls and Seri off; its call lines (B50);

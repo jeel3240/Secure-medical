@@ -165,7 +165,7 @@ ever answered before - texting us is interest either way. A number on
 **Immediately.** The first question goes out in the same poll cycle that finds
 the lead, at any hour. There is no sending-hours window. A failed one is
 retried - up to four times over about nine hours, and never more than 24 hours
-after the person arrived for that conversation: `POLLER.md`, "Retrying a failed
+after the person arrived for that conversation: `OPENERS.md`, "Retrying a failed
 opener".
 
 ### The missed-call text

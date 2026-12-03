@@ -83,7 +83,7 @@ database, never here.
 | `poll.failed` | error | A poll failed as a whole, with no `poll.tick` - the database would not give the buckets to read, or the read could not be recorded (`ezt_last_read_at`): `err`. Everyone waits in their group; the next cycle reads them | `worker/index.ts` |
 | `conversation.expired` | info | Only when the sweep expired some: `expired`, `ms` | `worker/index.ts` |
 | `expiry.failed` | error | The sweep failed, `err` | `worker/index.ts` |
-| `opener.retry` | info | One line per pass that had something due: `due`, `sent`, `failed`, `unconfirmed` (timed out, perhaps delivered - taken as sent), `abandoned`, `tooOld`, `ms` (`POLLER.md`, "Retrying a failed opener") | `worker/index.ts` |
+| `opener.retry` | info | One line per pass that had something due: `due`, `sent`, `failed`, `unconfirmed` (timed out, perhaps delivered - taken as sent), `abandoned`, `tooOld`, `ms` (`OPENERS.md`, "Retrying a failed opener") | `worker/index.ts` |
 | `opener.retry_failed` | error | The retry pass failed, `err` | `worker/index.ts` |
 | `opener.gave_up` | warn | Once, at the failed attempt that reaches the limit: that lead will never get its first question. `attempts` | `worker/retry-openers.ts` |
 
@@ -254,7 +254,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 |---|---|
 | `POST /api/calls/ringable` | Each open browser says whether it can take a call every 30 seconds - two lines a minute per agent, saying nothing new. Its state is `users.ringable_until`; a failure still reaches `http.unhandled` |
 | `src/cli/create-superadmin.ts`, `src/cli/twilio-configure.ts`, `src/cli/send-waiting-openers.ts`, `src/cli/ai-agent.ts` | They print with `console` to a person's terminal. The superadmin command prints a one-time password, which must never become a shipped log line; Seri's switch is an activity-log row, `ai_agent.switched` |
-| The resend after an outage | Prints its list for the person running it; run with `docker compose exec`, its output stays in that terminal. The sender it shares with the retry (`worker/opener.ts`, `db/outbound.ts`) writes only `sms.name_dropped`, `sms.unconfirmed` and `sms.record_failed`; `sms.sent` and `sms.failed` are the poller's and the retry's own. Each text is a `messages` row (`POLLER.md`, "Resending after an outage") |
+| The resend after an outage | Prints its list for the person running it; run with `docker compose exec`, its output stays in that terminal. The sender it shares with the retry (`worker/opener.ts`, `db/outbound.ts`) writes only `sms.name_dropped`, `sms.unconfirmed` and `sms.record_failed`; `sms.sent` and `sms.failed` are the poller's and the retry's own. Each text is a `messages` row (`OPENERS.md`, "Resending after an outage") |
 | `src/ai/evals/understand-run.ts`, `src/ai/evals/speak-run.ts` | Seri's test sets, run by hand (`AI-AGENT.md`) |
 | `scripts/migrate.js`, `src/config.ts` | `config.ts` runs before anything else exists, to say which env var is missing |
 
