@@ -27,14 +27,13 @@ let noKeyLogged = false;
 
 /**
  * Whether a switch that says `on` can be followed: a key to reach OpenAI with.
- * On without a key - taken out of `.env` after switching on - is off: the call
- * gets the script, and the first such time logs `ai_agent.no_key`, once per
- * process.
+ * On without a key - taken out of `.env` after switching on - is off: nobody is
+ * called, and the first such time logs `ai_agent.no_key`, once per process.
  *
  * Never a reason to refuse to start, unlike a half-set Twilio group
  * (api/startup-checks.ts): the switch changes while the API runs, so a startup
  * check would only see it at the next restart, and would take down the queue,
- * the texts and every screen for something whose fallback is the script.
+ * the texts and every screen for something that only stops the calls.
  */
 export function onWithKey(on: boolean, apiKey: string): boolean {
   if (!on) return false;
@@ -49,7 +48,7 @@ export function onWithKey(on: boolean, apiKey: string): boolean {
 /**
  * Whether Seri takes calls in any bucket now: switched on in one, with her key -
  * the dialler's question (`worker/index.ts`): whether to ask OpenAI if she is
- * ready, and whether a bucket with no script can be called. Each bucket's own
+ * ready, and whether any bucket can be called. Each bucket's own
  * switch is read with each call (`callableBucketSql`, `startAutomatedCall`,
  * `seriGreeting`).
  */
@@ -80,8 +79,8 @@ export function parseSwitchArgs(args: readonly string[]): { key: string; to: AiA
 
 /**
  * Why the switch must not be made - on without a key, or for a bucket with no
- * knowledge pack: either would only send its calls to the script, or, with no
- * script, nowhere. Off is always allowed: she can always be stopped.
+ * knowledge pack: either would send its calls nowhere. Off is always allowed: she
+ * can always be stopped.
  */
 export function switchRefusal(to: AiAgentSwitch, apiKey: string, packed: boolean): 'no_key' | 'no_pack' | null {
   if (to === 'off') return null;

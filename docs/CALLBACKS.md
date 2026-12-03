@@ -29,7 +29,7 @@ belong to the agent.
 |---|---|---|---|
 | `booked` | A person, from Wrap up | The booker, or the agent a superadmin booked it for | A person marking it done, or an outcome |
 | `missed_call` | The system, when a lead rings and the agent it rang does not pick up (`finishCall`, `db/calls.ts`; `INCOMING-CALLS.md`, "A missed call") | The agent it rang | Anyone getting back to the lead - calling or texting them, or answering when they ring again - or an outcome |
-| `ai_booked` | Seri, at a time the lead picked on the automated call - or due at once when her call dropped in a bucket with no script (B51) ("Seri's call backs") | The lead's own agent, or nobody until someone takes it | Being marked done, or an outcome |
+| `ai_booked` | Seri, at a time the lead picked on the automated call - or due at once when her call dropped, or she could not take it (B51, B54) ("Seri's call backs") | The lead's own agent, or nobody until someone takes it | Being marked done, or an outcome |
 
 Several callbacks on one lead are allowed - an agent who rings and misses may book
 another, and the timeline shows the sequence. An outcome - Closed or DNC - marks
@@ -102,13 +102,16 @@ since the lead was told someone would call then. It is recorded as
 zone; the note stays on the callback, never in the log. How she agrees the time
 with the lead is `AI-AGENT.md` section 4.
 
-**Booked for her when her call drops** (B51). In a bucket with no robot script to take
-the call when she fails, `/auto/ai-after` says a goodbye and books a call back the
-same way - `callback_booked` and the booking in one transaction - **due now**, its
-note "Seri's call dropped - call them back.", in the calling hours' zone. It is due
-the moment it is booked, so the lead goes straight to the top of the queue, and the
-first agent to pick them up takes it. In a bucket with a script, the script takes the
-call as before, and nothing is booked. "Now" is the api's clock, and the queue reads
+**Booked for her when her call drops** (B51, B54). When she fails during the call
+(`/auto/ai-after`), or cannot take it when it is answered (`/auto/answer`: her switch
+off since it was placed, her key gone, the pack unknown), the lead hears a goodbye and
+a call back is booked the same way - `callback_booked` and the booking in one
+transaction - **due now**, its note "Seri's call dropped - call them back.", in the
+calling hours' zone; logged `auto_call.callback_booked` with `because`,
+`seri_failed` or `seri_unavailable`. It is due the moment it is booked, so the lead
+goes straight to the top of the queue, and the first agent to pick them up takes it.
+There is no robot script to take the call instead, in any bucket. "Now" is the api's
+clock, and the queue reads
 the database's: with the database's a moment behind, it is due that moment later -
 about 15 ms with Postgres in Docker on a laptop (found by the end-to-end script,
 B43), nothing a person would see. A check that reads it as due waits for it
@@ -279,6 +282,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-12-02 · The call back due now is booked in every bucket, when Seri fails and when she cannot take an answered call - before, only in a bucket with no robot script, and "in a bucket with a script, the script takes the call as before, and nothing is booked" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · The Seri live check waits for "due now" too: it failed every run once the database's clock was 14 ms behind · fix after B44
 - 2026-12-02 · "Due now" is the api's clock: with the database's behind, due a moment later - found by the end-to-end script · B43
 - 2026-12-02 · A call back booked due now when Seri's call drops in a bucket with no script, so a person calls the lead instead · B51

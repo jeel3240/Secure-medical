@@ -22,7 +22,7 @@ import { getOverview } from '../src/db/admin-overview';
 import { listAdminLeads } from '../src/db/leads';
 import { listDnc } from '../src/db/admin-dnc';
 import { blockNumber, DNC_REASONS, releaseNumber } from '../src/db/dnc';
-import { ANTIBIOTICS_CALL, ANTIBIOTICS_LINES } from '../src/core/call-script-fixtures';
+import { ANTIBIOTICS_LINES } from '../src/core/call-script-fixtures';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -158,40 +158,26 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE flow_choices SET points = 45 WHERE ${talk}`);
   }
 
-  // T24, AUTO-CALLS.md: the automated call's script and settings, against
-  // migrations 015, 018-020 - the fixture is held to the same rows by
-  // call-script-live-check.
-  console.log('\nConfiguration reads the call script the robot uses');
+  // T24, AUTO-CALLS.md: the automated call's lines and settings, against
+  // migrations 019-021 and 035-036 - the fixture is held to the same rows by
+  // call-script-live-check. The robot's script is no longer shown: every call is
+  // Seri's since B54.
+  console.log('\nConfiguration reads the call lines and settings a call uses');
   {
     const config = await getAdminConfig();
-    const script = ANTIBIOTICS_CALL;
-    // The stop, the voicemail and the link: the bucket's (B50).
+    // The stop, the voicemail and the link (B50), hold, busy and the voice (B53): the bucket's.
     const own = ANTIBIOTICS_LINES;
-    const [offer, link] = script.steps;
-    check('the active script', [config.callScript?.key, config.callScript?.name, config.callScript?.voice], [script.key, script.name, own.voice]);
-    const lines = config.callScript?.lines ?? [];
+    const lines = config.callLines.lines;
     const line = (key: string) => lines.find((l) => l.key === key);
+    check('its call lines, in the bucket\'s voice', config.callLines.voice, own.voice);
     check('every line, in the order a lead can hear them - no recording notice while calls are not recorded', lines.map((l) => l.key), [
-      'q1', 'q1_1', 'q1_2', 'repeat_q1', 'q2', 'q2_1', 'q2_2', 'repeat_q2',
-      'no_response', 'stop', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail',
+      'stop', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail',
     ]);
-    check('each question named as every screen names it, and when it is asked', [line('q1'), line('q2')].map((l) => [l?.name, l?.when]), [
-      ['Q1 · Offer', 'When the lead picks up'],
-      ['Q2 · Link', 'After Q1 · No'],
+    check('stop: key 9 and its words, any time on the call', [line('stop')?.press, line('stop')?.words, line('stop')?.when], [
+      '9', own.optOutWords, 'Any time on the call - the number is blocked',
     ]);
-    check('each answer: its reply, where it leads, its key and its words', [line('q1_1'), line('q1_2'), line('q2_1'), line('q2_2')].map((l) => [l?.name, l?.when, l?.press]), [
-      ['After Q1 · Yes', 'Then puts them through to a person', '1'],
-      ['After Q1 · No', 'Then Q2', '2'],
-      ['After Q2 · Yes', 'Then texts the link, and ends', '1'],
-      ['After Q2 · No', 'Then ends the call', '2'],
-    ]);
-    check('the words are the ones the call listens for', line('q1_1')?.words, offer.choices[0].words);
-    check('stop: key 9 and its words, on any question', [line('stop')?.press, line('stop')?.words], ['9', own.optOutWords]);
     check('every line word for word as the database has it', lines.map((l) => l.body), [
-      offer.body, offer.choices[0].reply, offer.choices[1].reply, offer.repeatBody,
-      link.body, link.choices[0].reply, link.choices[1].reply, link.repeatBody,
-      script.noResponseBody, own.optOutBody, own.holdBody, own.holdNextBody, own.holdPlaceBody,
-      own.busyBody, own.voicemailBody,
+      own.optOutBody, own.holdBody, own.holdNextBody, own.holdPlaceBody, own.busyBody, own.voicemailBody,
     ]);
     const texted = config.messages[config.messages.length - 1];
     check('the link it texts is under the texts, counted like them', [texted.key, texted.name, texted.body, texted.segments, texted.costsExtraSegment],
@@ -199,15 +185,15 @@ async function main(): Promise<void> {
 
     check('the settings as the robot reads them - off, with calling not set up', config.callSettings, {
       on: false, startMinute: 660, endMinute: 1020, timeZone: 'America/Phoenix', days: ['mon', 'tue', 'wed', 'thu', 'fri'],
-      waitMinutes: 60, ringSeconds: 25, offerRingSeconds: 20, holdMaxMinutes: 10, minConfidence: 0.4, callsPerPerson: 5,
+      waitMinutes: 60, ringSeconds: 25, offerRingSeconds: 20, holdMaxMinutes: 10, callsPerPerson: 5,
       callbackNumber: null,
     });
 
     const live = await getAdminConfig({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true });
     check('on, with the number the voicemail gives', [live.callSettings.on, live.callSettings.callbackNumber], [true, '+14805308582']);
-    // Seri's switch, as stored - the shown bucket's (B35) - whether her key is set (Jeel, 2026-11-24), its pack and script.
-    check("Seri's switch: antibiotics', off as 039 copies it, the key set, its pack and script there", live.aiAgent, {
-      bucket: { key: 'antibiotics', name: 'Antibiotics' }, on: false, keySet: true, packed: true, scripted: true,
+    // Seri's switch, as stored - the shown bucket's (B35) - whether her key is set (Jeel, 2026-11-24), and its pack.
+    check("Seri's switch: antibiotics', off as 039 copies it, the key set, its pack there", live.aiAgent, {
+      bucket: { key: 'antibiotics', name: 'Antibiotics' }, on: false, keySet: true, packed: true,
     });
     await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE key = 'antibiotics'`);
     check('switched on: shown on, at once', (await getAdminConfig()).aiAgent.on, true);
@@ -215,7 +201,7 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE key = 'antibiotics'`);
     check('the old settings row is not read - the bucket\'s switch is', (await getAdminConfig()).aiAgent.on, false);
     await pool.query(`UPDATE settings SET value = 'off' WHERE key = 'ai_agent'`);
-    check('recorded: the notice, after a yes and before anyone joins', live.callScript?.lines.map((l) => l.key).slice(9, 12), ['stop', 'notice', 'hold']);
+    check('recorded: the notice, after a yes and before anyone joins', live.callLines.lines.map((l) => l.key).slice(0, 3), ['stop', 'notice', 'hold']);
 
     await pool.query(`UPDATE settings SET value = '30' WHERE key = 'auto_call_ring_seconds'`);
     await pool.query(`UPDATE settings SET value = '25:00' WHERE key = 'auto_call_hours_start'`);
@@ -227,12 +213,12 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE settings SET value = '11:00' WHERE key = 'auto_call_hours_start'`);
     await pool.query(`UPDATE settings SET value = '10' WHERE key = 'auto_call_hold_max_minutes'`);
 
-    await pool.query(`UPDATE call_scripts SET is_active = false`);
-    const none = await getAdminConfig();
-    // The link is the bucket's (B50), and Seri texts it with no script: still listed (B31).
-    check('no active script: no call script, the link text still listed', [none.callScript, none.messages.some((m) => m.key === 'call_link')], [null, true]);
-    check('and Seri\'s card knows it has none to fall back on (B35)', none.aiAgent.scripted, false);
+    // Its old script switched on again, as before 040: nothing reads it since B54.
     await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
+    const scripted = await getAdminConfig();
+    check('an old robot script active: nothing of it shown - the same call lines, the link still listed (B54)',
+      [scripted.callLines, scripted.messages.some((m) => m.key === 'call_link')], [config.callLines, true]);
+    await pool.query(`UPDATE call_scripts SET is_active = false`);
     await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE key = 'antibiotics'`);
     check('no knowledge pack: Seri\'s card knows it (B35)', (await getAdminConfig()).aiAgent.packed, false);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE key = 'antibiotics'`);
@@ -434,9 +420,9 @@ async function main(): Promise<void> {
   // Last, as the buckets it adds stay: B31, one bucket at a time.
   console.log('\nConfiguration shows one bucket at a time (B31)');
   {
-    // Hair care: no robot script, its calls Seri's, no pack yet - as every new bucket. Skin care: a script of its own.
+    // Hair care: Seri off, no pack yet - as every new bucket. Skin care: Seri's, with a pack.
     const hair = await seedBucket(pool, { key: 'haircare', name: 'Hair care' });
-    await seedBucket(pool, { key: 'skincare', name: 'Skin care', script: true });
+    await seedBucket(pool, { key: 'skincare', name: 'Skin care', seri: true });
     // Hair care's flow: one question, its best answer 40 - so its scoring is not antibiotics'.
     const q = (
       await pool.query(
@@ -470,17 +456,18 @@ async function main(): Promise<void> {
     ]);
     const body = (config: typeof first, key: string) => config.messages.find((m) => m.key === key)?.body;
     check('the missed-call text: each bucket\'s own', [body(first, 'missed_call')?.startsWith('eDrugstore:'), body(haircare, 'missed_call')?.startsWith('Hair care: ')], [true, true]);
-    check('the link text: listed with no robot script - Seri texts it there', body(haircare, 'call_link')?.startsWith('Hair care: '), true);
-    check('no robot script: none shown, and Seri\'s card knows it', [haircare.callScript, haircare.aiAgent.scripted], [null, false]);
+    check('the link text: its own - Seri texts it', body(haircare, 'call_link')?.startsWith('Hair care: '), true);
+    check('Seri off and no pack: her card says so', [haircare.aiAgent.on, haircare.aiAgent.packed], [false, false]);
     check('its call lines, in its voice, word for word its own: stop, the notice, hold, busy, the voicemail',
       [haircare.callLines.lines.map((l) => l.key), haircare.callLines.lines.filter((l) => l.key !== 'notice').every((l) => l.body.startsWith('Hair care: '))],
       [['stop', 'notice', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail'], true]);
-    check('with a script: that bucket\'s, its lines its own', [skincare.callScript?.key, skincare.callScript?.lines.every((l) => l.key === 'notice' || l.body.startsWith('Skin care: '))], ['skincare', true]);
-    check('a script\'s lines end with the bucket\'s own, as on a call with none', skincare.callScript?.lines.slice(-7).map((l) => l.body), skincare.callLines.lines.map((l) => l.body));
+    check('skin care, Seri\'s: her card on, its pack there, its call lines its own',
+      [skincare.aiAgent, skincare.callLines.lines.every((l) => l.key === 'notice' || l.body.startsWith('Skin care: '))],
+      [{ bucket: { key: 'skincare', name: 'Skin care' }, on: true, keySet: true, packed: true }, true]);
     await pool.query(`UPDATE buckets SET ai_agent_on = true, knowledge_key = 'antibiotics' WHERE key = 'haircare'`);
     const switched = await getAdminConfig(calling, 'haircare');
     check('Seri\'s switch: the bucket\'s - on for hair care, antibiotics\' still off', [switched.aiAgent, (await getAdminConfig(calling)).aiAgent.on], [
-      { bucket: { key: 'haircare', name: 'Hair care' }, on: true, keySet: true, packed: true, scripted: false }, false,
+      { bucket: { key: 'haircare', name: 'Hair care' }, on: true, keySet: true, packed: true }, false,
     ]);
     const shared = (config: typeof first) => [config.tiers, config.settings, config.callSettings, config.longestFirstName];
     check('what every bucket shares, the same whichever is shown: tiers, the texts\' settings, the robot\'s, the longest name',

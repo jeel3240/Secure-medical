@@ -36,9 +36,27 @@ export async function newestConversationId(db: Pool | PoolClient, leadId: number
  * Starts the robot's call for `leadId`'s newest conversation. Every number may
  * ring unless `mayRing` says otherwise. Throws for a lead with no conversation:
  * the robot never calls one, and a check that means to must seed it one.
+ *
+ * Every automated call is Seri's since B54, so she is taken as reachable - her
+ * key set, OpenAI answering (`seriOn`) - and the call is placed only when her
+ * switch is on for the lead's bucket and it has a pack: a fresh database has her
+ * off (039), so a check switches her on first (`seriOnFor`). A check about her
+ * not being reachable calls `startAutomatedCall` itself.
  */
 export async function startRobotCall(leadId: number, mayRing: (phone: string) => boolean = () => true): Promise<StartAutoCallResult> {
   const conversationId = await newestConversationId(pool, leadId);
   if (conversationId === null) throw new Error(`startRobotCall: lead ${leadId} has no conversation - seed one`);
-  return startAutomatedCall({ leadId, conversationId, mayRing });
+  return startAutomatedCall({ leadId, conversationId, mayRing, seriOn: true });
+}
+
+/**
+ * Seri's switch on for the bucket - antibiotics when not given, whose pack 037
+ * names - as `npm run ai-agent -- <bucket> on` turns it, but written directly,
+ * with no `ai_agent.switched` record: a check's setting, not an action anyone
+ * took. Its robot calls can then be placed (`startRobotCall`), every one hers
+ * since B54.
+ */
+export async function seriOnFor(db: Pool | PoolClient, bucket = 'antibiotics'): Promise<void> {
+  const { rowCount } = await db.query(`UPDATE buckets SET ai_agent_on = true WHERE key = $1`, [bucket]);
+  if (rowCount !== 1) throw new Error(`seriOnFor: no bucket '${bucket}'`);
 }

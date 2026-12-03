@@ -237,8 +237,7 @@ export function ConfigPage() {
         )}
         {tab === 'calls' && (
           <>
-            <CallScriptCard
-              script={data.callScript}
+            <CallLinesCard
               own={data.callLines}
               callbackNumber={data.callSettings.callbackNumber}
               bucketName={bucketName}
@@ -390,29 +389,25 @@ function TiersCard({ tiers, named }: { tiers: AdminConfig['tiers']; named: boole
 }
 
 /**
- * Every line the robot says, in the order a lead can hear them - T24. A bucket
- * with no robot script has its own lines listed instead - stop, hold, busy, the
- * voicemail - which Seri's calls say word for word (B31).
+ * The bucket's own call lines - stop, the recording notice, hold, busy, the
+ * voicemail - which Seri's calls say word for word, outside her own words (B31,
+ * T24). Every call is hers since B54, which removed the robot's script.
  */
-function CallScriptCard({
-  script,
+function CallLinesCard({
   own,
   callbackNumber,
   bucketName,
 }: {
-  script: AdminConfig['callScript'];
   own: AdminConfig['callLines'];
   callbackNumber: string | null;
   bucketName: string | null;
 }) {
-  const shown = script ?? (own.lines.length > 0 ? { name: null, voice: own.voice, lines: own.lines } : null);
+  const shown = own.lines.length > 0 ? own : null;
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">{bucketTitle(script ? 'Call script' : 'Call lines', bucketName)}</h2>
-        <span className="card-head__meta">
-          {script ? `${script.name} · as a lead hears it` : 'No robot script · said on its calls'}
-        </span>
+        <h2 className="card-head__title">{bucketTitle('Call lines', bucketName)}</h2>
+        <span className="card-head__meta">Said on its calls, outside Seri's words</span>
       </header>
 
       {shown && (
@@ -445,9 +440,9 @@ function CallScriptCard({
 }
 
 /**
- * What Seri's card says - pure, for the test. Whether the bucket's robot calls go
- * to her (B35): its switch on, her key set, a knowledge pack for the bucket, and
- * automated calls on. With her off, a bucket with no robot script places no calls.
+ * What Seri's card says - pure, for the test. Whether the bucket's calls go to
+ * her (B35): its switch on, her key set, a knowledge pack for the bucket, and
+ * automated calls on. With her off, none of its leads is called (B54).
  */
 export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): {
   label: 'On' | 'Off';
@@ -459,7 +454,7 @@ export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): 
   if (!aiAgent.keySet) {
     return {
       label,
-      note: aiAgent.on ? 'On, but OPENAI_API_KEY is not set: calls get the script.' : 'OPENAI_API_KEY is not set on the server.',
+      note: aiAgent.on ? 'On, but OPENAI_API_KEY is not set: none of its leads is called.' : 'OPENAI_API_KEY is not set on the server.',
       canSwitchOn: false,
     };
   }
@@ -471,12 +466,8 @@ export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): 
     };
   }
   if (!autoCalls) return { label, note: 'Automated calls are off: no call goes to her either way.', canSwitchOn: true };
-  if (aiAgent.on) return { label, note: 'Robot calls go to Seri.', canSwitchOn: true };
-  return {
-    label,
-    note: aiAgent.scripted ? 'Robot calls use the script.' : `${name} has no robot script: none of its leads is called while she is off.`,
-    canSwitchOn: true,
-  };
+  if (aiAgent.on) return { label, note: 'Its automated calls go to Seri.', canSwitchOn: true };
+  return { label, note: 'None of its leads is called while she is off.', canSwitchOn: true };
 }
 
 /**
@@ -505,7 +496,7 @@ function SeriCard({
     <section className="card table-card">
       <header className="card-head">
         <h2 className="card-head__title">{bucketTitle('Seri', bucketName)}</h2>
-        <span className="card-head__meta">The AI agent on the robot's calls</span>
+        <span className="card-head__meta">The AI agent who makes its calls</span>
       </header>
       <dl className="kv">
         <div className="kv__row">
@@ -532,10 +523,8 @@ function SeriCard({
         >
           <p>
             {turningOn
-              ? 'The next robot call goes to Seri. A call already under way goes on as it is.'
-              : aiAgent.scripted
-                ? 'The next robot call uses the script. A call already with Seri finishes with her.'
-                : `${aiAgent.bucket.name} has no robot script, so none of its leads is called until she is on again. A call already with Seri finishes with her.`}
+              ? `The next ${aiAgent.bucket.name} call goes to Seri.`
+              : `None of the ${aiAgent.bucket.name} leads is called until she is on again. A call already with Seri finishes with her.`}
           </p>
         </ConfirmDialog>
       )}
@@ -543,7 +532,7 @@ function SeriCard({
   );
 }
 
-/** The automated call's settings, as the robot reads them - T24. */
+/** The automated call's settings, as the call reads them - T24. */
 function CallSettingsCard({ settings, named }: { settings: AdminConfig['callSettings']; named: boolean }) {
   const rows: [string, string][] = [
     ['Automated calls', settings.on ? 'On' : 'Off'],
@@ -555,7 +544,6 @@ function CallSettingsCard({ settings, named }: { settings: AdminConfig['callSett
     ['A yes rings people for', `${settings.ringSeconds} seconds`],
     ['A lead on hold rings for', `${settings.offerRingSeconds} seconds`],
     ['On hold at most', minutesText(settings.holdMaxMinutes)],
-    ['Spoken answers trusted from', `${settings.minConfidence} confidence`],
     ['Call-back number', settings.callbackNumber ? formatPhone(settings.callbackNumber) : '-'],
   ];
   return (

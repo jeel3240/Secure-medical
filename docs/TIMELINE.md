@@ -101,15 +101,16 @@ reads "Delivery failed".
 |---|---|
 | An agent's | "Outbound call · answered · 2:14", "Outbound call · no answer", "· voicemail", "· busy"; "· in progress" while it has no outcome |
 | A lead calling us | "Incoming call · answered · 1:15"; "Missed call · told we will call back"; "Incoming call · ringing" while it rings |
-| The robot's | By how its script ended, below |
+| The robot's | By how it ended, below |
 
 Only an answered call shows its length. A recorded call's transcript is under it,
 closed until opened (`TWILIO.md`, "Recordings and transcripts").
 
 ### The robot's call
 
-It carries `scriptResult` - how its script ended, null while it is going - and
-`answers`, what the lead said: each with its question named as every screen names
+It carries `scriptResult` - how it ended, null while it is going - and, on a past
+call of the robot's script, which B54 removed, `answers`, what the lead said: each
+with its question named as every screen names
 one (`questionShort`, "Q1"), which asking it was, what was heard and any key pressed,
 and what it was taken to mean. So an agent opening the lead sees what already
 happened before they call. The words are `lib/call-results.ts`, shared with Admin >
@@ -130,7 +131,7 @@ the person has been in more than one, at the end of the line, as the markers do:
 `bucket` is null and the line reads as above. A person's call - an agent's, or the
 lead ringing us - names none: it is about the person, not one bucket.
 
-Under the line, closed until opened like a transcript, **Answers**:
+On such a past call, under the line, closed until opened like a transcript, **Answers**:
 `Q1 · "yeah sure" → Yes`, `Q2, asked again · pressed 2 → No`, `Q1 · "what is
 this" → not understood`, `Q1 · nothing said`, `Q1 · pressed 9 → stop`
 (`components/CallAnswers.tsx`). The same line and fold are in the workspace
@@ -139,13 +140,14 @@ on the lead card's answers, which are the text questions'.
 
 ### A call Seri took
 
-Under the call, below **Answers** and closed the same way, **Seri**: each line in
+Under the call - below **Answers** on a past call that has both - closed the same way, **Seri**: each line in
 the order said - "Lead" in the lead's colour, then "Seri" - then how her part ended:
 "Booked a call back: Mon, Nov 16 3:00 PM", "Put through to a person", "Texted the
 link", "Asked not to be called - number blocked", "Ended - not interested" (or
 wrong person, told to call 911, no response, three minutes up), or "Seri stopped -
-the call went on with the script" when she failed; the script's own answers after
-that fallback are in **Answers** above it (`components/SeriConversation.tsx`). It is
+the call did not finish with her" when she failed - true of a past call the
+robot's script took on, and of one since B54, which ends with a goodbye and reads
+"· callback booked" (`components/SeriConversation.tsx`). It is
 there for the agent who takes the transfer or the call back, so the lead does not
 repeat themselves.
 
@@ -280,6 +282,7 @@ Reads `leads`, the newest `conversations` row, `messages`, `conversation_answers
 
 ## History
 
+- 2026-12-02 · A robot call's **Answers** are a past call's: every call since is Seri's, under **Seri**; her fold's line for a fallback now reads "Seri stopped - the call did not finish with her", true of past and new calls alike - it said "the script's own answers after that fallback are in **Answers** above it" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · The sidebar's Buckets row, with more than one bucket · B30
 - 2026-11-29 · A robot call names its bucket - its conversation's - once the person has been in more than one; "Phone call - automated questions stopped" counts only the calls placed for that conversation, and a lead ringing us · B16
 - 2026-11-28 · Each arrival is an event - "Arrived in Antibiotics · API", and what came of it when it started nothing - in place of "Lead received", kept only for a lead with no arrival; every conversation's scored, taken-over and expired markers, not only the newest's, each naming its bucket once the person has been in more than one. A score not yet finished stands at the last reply before the next conversation began. Until then a second bucket would have hidden the first one's score and expiry · B12

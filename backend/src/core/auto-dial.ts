@@ -120,10 +120,9 @@ export interface DialRoom {
    */
   callsOn: boolean;
   /**
-   * One of those buckets can be answered - Seri on, or a call script active in it
-   * (B53); with neither, a call has nothing to say - so never while `callsOn` is
-   * false. Each call is then held to its own bucket's (`startAutomatedCall`, B18,
-   * B34).
+   * One of those buckets can be answered - Seri on for it (B53, B54); without
+   * her, nobody would answer - so never while `callsOn` is false. Each call is
+   * then held to its own bucket's (`startAutomatedCall`, B34, B35).
    */
   callable: boolean;
   /**
@@ -141,7 +140,7 @@ export interface DialRoom {
  * None either while Twilio's reports are not reaching us - each call would
  * reach a lead as Twilio's error, and use up the one call they get - nor a
  * while after Twilio refused one for our account's reasons, nor with nobody to
- * answer in a bucket whose calls are on - no script, and Seri off (B53) - none
+ * answer in a bucket whose calls are on - Seri off (B53, B54) - none
  * when every bucket's are off (B34).
  */
 export function callsToPlace(room: DialRoom): number {

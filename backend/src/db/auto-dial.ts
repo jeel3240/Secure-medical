@@ -93,18 +93,17 @@ export const SILENT_FOR_MINUTES = 60;
 export const REFUSED_PAUSE_MINUTES = 15;
 
 /**
- * Whether the bucket `b` places robot calls (B34, B53): its calls switched on,
- * and someone to answer them - Seri, switched on for it (`b.ai_agent_on`, B35)
- * with a knowledge pack (B36) while she can be reached (`seriOn`, an SQL boolean:
- * her key - `readAiAgentOnAnywhere`), or a call script active in it. Whether
- * OpenAI answers, and the bucket's fallbacks, are `leadsToCall`'s `held` (B41). Everything a call of hers says outside her own words
- * is the bucket's (B50, B53), so she needs no script; without a pack she knows
- * nothing of the bucket, so it is not hers to call; with neither, a bucket has
- * nothing to say.
+ * Whether the bucket `b` places automated calls (B34, B53, B54): its calls
+ * switched on, and Seri to answer them - switched on for it (`b.ai_agent_on`,
+ * B35) with a knowledge pack (B36) while she can be reached (`seriOn`, an SQL
+ * boolean: her key - `readAiAgentOnAnywhere`). Whether OpenAI answers, and the
+ * bucket's fallbacks, are `leadsToCall`'s `held` (B41). Everything a call of
+ * hers says outside her own words is the bucket's (B50, B53); without a pack
+ * she knows nothing of the bucket, so it is not hers to call. Every call is
+ * hers since B54, which removed the robot's script.
  */
 export function callableBucketSql(seriOn: string): string {
-  return `(b.calls_on AND ((${seriOn} AND b.ai_agent_on AND b.knowledge_key IS NOT NULL)
-                           OR EXISTS (SELECT 1 FROM call_scripts s WHERE s.bucket_id = b.id AND s.is_active)))`;
+  return `(b.calls_on AND ${seriOn} AND b.ai_agent_on AND b.knowledge_key IS NOT NULL)`;
 }
 
 /**
@@ -138,9 +137,9 @@ const BUCKET_CALLS_SINCE_SQL = `(SELECT b.calls_since FROM flows f JOIN buckets 
  * - **Calls on**: some bucket has its robot calls switched on (B34) - none, and
  *   nothing is placed, by decision rather than by fault.
  * - **Callable**: one of those buckets can be answered - Seri on for it and
- *   reachable (`seriOn`, B35), or a call script active in it (B53) - none, and no
- *   call would have anything to say. Each call is held to its own bucket's switch and script when placed
- *   (`startAutomatedCall`, B18, B34).
+ *   reachable (`seriOn`, B35) - none, and nobody would answer a call. Each call
+ *   is held to its own bucket's switches when placed (`startAutomatedCall`,
+ *   B34, B35).
  * - **Refused**: a call of its ended `not_placed` in the last
  *   `REFUSED_PAUSE_MINUTES` - Twilio refused it for our account's reasons
  *   (`failAutomatedCall`), or never confirmed it (`closeUnplacedCalls`).
@@ -204,7 +203,7 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
  *   not had its robot call - a call Twilio never placed (`not_placed`) is not
  *   one, up to `NOT_PLACED_LIMIT` (`automatedCallUsedSql`);
  * - `c`'s bucket - its flow's - places robot calls: switched on, with Seri on
- *   for it (B35) or a script (`callableBucketSql`, B34, B53) - and is not held
+ *   for it (`callableBucketSql`, B34, B35) - and is not held
  *   back for Seri (`held`, B41).
  *
  * So what happened in an earlier conversation - Closed as sold, a reply, a
@@ -244,7 +243,7 @@ export async function leadsToCall(opts: {
   only: readonly string[] | null;
   limit: number;
   leadId?: number;
-  /** Seri can be reached - her switch on somewhere, and her key: a bucket with no script and her on for it may be called. Off when not given. */
+  /** Seri can be reached - her switch on somewhere, and her key: a bucket with her on for it may be called. Off when not given. */
   seriOn?: boolean;
   /** Buckets held back for Seri this look, by id (B41, `seriReadiness`) - none of their leads is due. None when not given. */
   held?: readonly number[];

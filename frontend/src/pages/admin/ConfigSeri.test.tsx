@@ -35,13 +35,12 @@ vi.mock('../../api/admin', () => ({
   setAiAgent: (bucketKey: string, on: boolean) => setAiAgent(bucketKey, on),
 }));
 
-/** Antibiotics, with its pack and its script - as production has it. */
+/** Antibiotics, with its pack - as production has it. */
 const seri = (over: Partial<AdminConfig['aiAgent']>): AdminConfig['aiAgent'] => ({
   bucket: { key: 'antibiotics', name: 'Antibiotics' },
   on: false,
   keySet: true,
   packed: true,
-  scripted: true,
   ...over,
 });
 
@@ -58,7 +57,6 @@ function makeConfig(aiAgent: AdminConfig['aiAgent'], autoCalls = true): AdminCon
     settings: { expiryDays: 7, maxInvalidBeforeReview: 1, segmentLimit: 160 },
     longestFirstName: 'there',
     longestNameIsFallback: true,
-    callScript: null,
     callLines: { voice: 'Google.en-US-Chirp3-HD-Kore', lines: [] },
     callSettings: {
       on: autoCalls,
@@ -70,7 +68,6 @@ function makeConfig(aiAgent: AdminConfig['aiAgent'], autoCalls = true): AdminCon
       ringSeconds: 25,
       offerRingSeconds: 20,
       holdMaxMinutes: 10,
-      minConfidence: 0.4,
       callsPerPerson: 5,
       callbackNumber: null,
     },
@@ -92,17 +89,21 @@ beforeEach(() => {
 });
 
 describe("what Seri's card says", () => {
-  it('on, with her key and robot calls on: the calls go to her', () => {
-    expect(seriState(seri({ on: true }), true)).toEqual({ label: 'On', note: 'Robot calls go to Seri.', canSwitchOn: true });
+  it('on, with her key and automated calls on: the calls go to her', () => {
+    expect(seriState(seri({ on: true }), true)).toEqual({ label: 'On', note: 'Its automated calls go to Seri.', canSwitchOn: true });
   });
 
-  it('off: the calls use the script', () => {
-    expect(seriState(seri({ on: false }), true)).toEqual({ label: 'Off', note: 'Robot calls use the script.', canSwitchOn: true });
+  it('off: none of its leads is called - every call is hers (B54)', () => {
+    expect(seriState(seri({ on: false }), true)).toEqual({
+      label: 'Off',
+      note: 'None of its leads is called while she is off.',
+      canSwitchOn: true,
+    });
   });
 
-  it('no key: she cannot be switched on, and on without one is the script', () => {
+  it('no key: she cannot be switched on, and on without one calls nobody', () => {
     expect(seriState(seri({ keySet: false }), true)).toMatchObject({ canSwitchOn: false, note: 'OPENAI_API_KEY is not set on the server.' });
-    expect(seriState(seri({ on: true, keySet: false }), true).note).toMatch(/calls get the script/);
+    expect(seriState(seri({ on: true, keySet: false }), true).note).toBe('On, but OPENAI_API_KEY is not set: none of its leads is called.');
   });
 
   it('robot calls off: no call goes to her either way', () => {
@@ -110,15 +111,9 @@ describe("what Seri's card says", () => {
   });
 
   it('a bucket with no knowledge pack: she cannot be switched on for it, and on, she takes none of its calls (B35)', () => {
-    const weight = { bucket: { key: 'weightloss', name: 'Weight loss' }, packed: false, scripted: false };
+    const weight = { bucket: { key: 'weightloss', name: 'Weight loss' }, packed: false };
     expect(seriState(seri(weight), true)).toEqual({ label: 'Off', note: 'Weight loss has no knowledge pack, so Seri cannot take its calls.', canSwitchOn: false });
     expect(seriState(seri({ ...weight, on: true }), true).note).toBe('On, but Weight loss has no knowledge pack: she takes none of its calls.');
-  });
-
-  it('off in a bucket with no robot script: none of its leads is called (B34)', () => {
-    expect(seriState(seri({ bucket: { key: 'weightloss', name: 'Weight loss' }, scripted: false }), true).note).toBe(
-      'Weight loss has no robot script: none of its leads is called while she is off.'
-    );
   });
 });
 
@@ -135,7 +130,7 @@ describe("Seri's switch on the Calls tab", () => {
     // The shown bucket's switch (B35).
     await waitFor(() => expect(setAiAgent).toHaveBeenCalledWith('antibiotics', true));
     await screen.findByRole('button', { name: 'Switch off' });
-    expect(screen.getByText('Robot calls go to Seri.')).toBeTruthy();
+    expect(screen.getByText('Its automated calls go to Seri.')).toBeTruthy();
   });
 
   it('Cancel changes nothing', async () => {
@@ -153,11 +148,11 @@ describe("Seri's switch on the Calls tab", () => {
     expect(((await screen.findByRole('button', { name: 'Switch on' })) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('switching off a bucket with no robot script says its leads stop being called', async () => {
-    config = makeConfig(seri({ on: true, bucket: { key: 'weightloss', name: 'Weight loss' }, scripted: false }));
+  it('switching her off says its leads stop being called', async () => {
+    config = makeConfig(seri({ on: true, bucket: { key: 'weightloss', name: 'Weight loss' } }));
     showCalls();
     fireEvent.click(await screen.findByRole('button', { name: 'Switch off' }));
-    expect(screen.getByRole('dialog').textContent).toMatch(/Weight loss has no robot script, so none of its leads is called until she is on again/);
+    expect(screen.getByRole('dialog').textContent).toMatch(/None of the Weight loss leads is called until she is on again/);
   });
 });
 
@@ -170,16 +165,15 @@ describe('the bucket picker (B31)', () => {
     key, name: key, when: 'When', body, length: body.length, worstCaseLength: body.length, segments: 1, costsExtraSegment: false, personalised: false,
   });
 
-  /** Antibiotics with its script and pack; hair care with neither - as every new bucket. */
+  /** Antibiotics with its pack; hair care with none yet - as a new bucket. */
   function twoBuckets(): Record<string, AdminConfig> {
     const antibiotics = makeConfig(seri({}));
-    const hair = makeConfig(seri({ bucket: HAIR, packed: false, scripted: false }));
+    const hair = makeConfig(seri({ bucket: HAIR, packed: false }));
     return {
       antibiotics: {
         ...antibiotics, buckets: BOTH, flow: { key: 'antibiotics', name: 'eDrugstore antibiotics' },
         messages: [message('missed_call', 'eDrugstore: Sorry we missed your call.')],
         scoring: { awards: [], questions: [], maxScore: 100 },
-        callScript: { key: 'antibiotics', name: 'Antibiotics call', voice: 'Google.en-US-Chirp3-HD-Kore', lines: [line('q1', 'The robot asks')] },
       },
       haircare: {
         ...hair, buckets: BOTH, flow: { key: 'haircare', name: 'Hair care offer' },
@@ -241,12 +235,12 @@ describe('the bucket picker (B31)', () => {
     expect(screen.getByTestId('address').textContent).toBe('?bucket=haircare');
   });
 
-  it('on Calls: its own lines in place of a script, and Seri\'s switch the picked bucket\'s', async () => {
+  it('on Calls: its own lines, and Seri\'s switch the picked bucket\'s', async () => {
     byBucket = twoBuckets();
     byBucket.haircare.aiAgent = { ...byBucket.haircare.aiAgent, packed: true };
     open('/admin/config?tab=calls&bucket=haircare');
     expect(await screen.findByText('Call lines · Hair care')).toBeTruthy();
-    expect(screen.getByText('No robot script · said on its calls')).toBeTruthy();
+    expect(screen.getByText("Said on its calls, outside Seri's words")).toBeTruthy();
     expect(screen.getByText('Hair care: please call us back.')).toBeTruthy();
     expect(screen.getByText('Seri · Hair care')).toBeTruthy();
     expect(screen.getByText('The automated call · every bucket')).toBeTruthy();

@@ -159,9 +159,9 @@ The `/new-phase` command (`.claude/skills/new-phase/`) walks through these steps
 | 3 · Everything but calling | - | The screens - the queue, the agent's workspace, the timeline, My Callbacks, the admin screens, read-only - and logging, retries, the end-to-end script. Done 2026-09-28 | `ORIGINAL-PLAN.md`, "Phase 3 task list" | before this standard |
 | 4 · Calling | - | Agents call leads from the browser through Twilio; a lead calling in rings an agent, and a missed call is texted and called back. Done 2026-10-01, on production 2026-10-05 | `TWILIO.md`, `INCOMING-CALLS.md` | before this standard |
 | 5 · Flows | - | The SMS questions stored as rows, so a new set is rows, not code; the client's antibiotics flow; a recording notice on calls. On production 2026-10-06 | `FLOWS.md` | before this standard |
-| 6 · Automated calls | T | The server calls leads who never replied and puts a "yes" through to a person who is free | `AUTO-CALLS.md`, with `AUTO-CALL-SCRIPT.md` and `AUTO-CALL-TRANSFER.md` | `auto-call-tickets/` (moved out of `AUTO-CALLS.md`, 2026-11-27) |
-| 7 · AI agent | A | Seri runs the automated call: she answers questions and ends each call one of five ways, with the script as her backup | `AI-AGENT.md` | `ai-agent-tickets/` |
-| 8 · Several buckets | B | Several campaigns at once, each with its own group, questions, robot script and what Seri knows | `BUCKETS.md` | `bucket-tickets/` |
+| 6 · Automated calls | T | The server calls leads who never replied and puts a "yes" through to a person who is free | `AUTO-CALLS.md`, with `AUTO-CALL-TRANSFER.md`; the script it said, a record, `AUTO-CALL-SCRIPT.md` | `auto-call-tickets/` (moved out of `AUTO-CALLS.md`, 2026-11-27) |
+| 7 · AI agent | A | Seri runs every automated call: she answers questions and ends each call one of five ways - the robot's script her backup until B54 removed it | `AI-AGENT.md` | `ai-agent-tickets/` |
+| 8 · Several buckets | B | Several campaigns at once, each with its own group, questions, call lines and what Seri knows | `BUCKETS.md` | `bucket-tickets/` |
 | Docs to this standard | D | Every doc brought to this standard | this doc | `doc-tickets/` |
 
 Each phase's state is its design doc's Status line; Phases 1 to 5 came before
@@ -184,6 +184,7 @@ is merged, it passes, and:
 
 ## History
 
+- 2026-12-02 · "The phases": Phase 7 no longer has the script as Seri's backup, Phase 8's buckets no robot script; `AUTO-CALL-SCRIPT.md` a record · Jeel: no bucket keeps a robot script · B54
 - 2026-11-27 · Every doc brought to this standard - `doc-tickets/` D01-D48, all done the same day; the docs check gained its `refs` rule (a section a doc or a code comment points at must exist) · D48
 - 2026-11-27 · "The phases" gives each phase a one-line summary, Phases 1 to 5 a row each, from `CLAUDE.md` §10's phases table, which moved to `ORIGINAL-PLAN.md` · D03
 - 2026-11-27 · Written · Jeel: every phase's planning and tickets came out a little

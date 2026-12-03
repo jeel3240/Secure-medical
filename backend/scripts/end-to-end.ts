@@ -1,21 +1,24 @@
 /**
  * The whole system, end to end: a lead arrives, answers its flow's questions, is
  * scored, reaches the queue, gets worked by an agent, and shows up on the
- * timeline - and leads who never reply get the robot's call (T25,
- * docs/AUTO-CALLS.md): taken by a person, nobody taking it, and the link. Then
- * Seri, the AI agent, switched on (A20, docs/AI-AGENT.md): the robot holding
- * back while OpenAI is down, and her calls ending each way - a call back, a
- * transfer, the link, a stop, and OpenAI failing mid-call, the script taking
- * over - and the api restarting mid-call, the call picked back up where it was.
+ * timeline - and leads who never reply get an automated call (T25,
+ * docs/AUTO-CALLS.md), every one of them Seri's, the AI agent's (A20, B54,
+ * docs/AI-AGENT.md): nobody called while she is off, then a yes taken by a
+ * person, a yes nobody takes, and the link; nothing placed while OpenAI is
+ * down; her calls ending each way - a call back, a transfer, the link, a stop,
+ * and OpenAI failing mid-call: a goodbye, and the lead first in the queue - and
+ * the api restarting mid-call, the call picked back up where it was.
  * Then two buckets (B43, docs/BUCKETS.md): a lead taken in by the real poller,
  * EZ Texting's group read at its HTTP edge; a test bucket added - its own flow,
- * lines and knowledge pack, and no robot script - and the poller refusing to
- * read with two; a person held for it while antibiotics' questions are open, and
- * picked up; its own question, Seri's call with its pack and its link; its
- * missed-call line and text; Seri failing with no script to take over, the lead
- * first in the queue; its leads not called with her off there; and people closed
- * in antibiotics arriving in it - Sold starts, Wrong number does not. Until the
- * two-group read (B24) its contacts go to the poller's step for one contact.
+ * lines and knowledge pack - and the poller refusing to read with two; a person
+ * held for it while antibiotics' questions are open, and picked up; its own
+ * question, Seri's call with its pack and its link; antibiotics' leads not
+ * called with her off there, and her switched off between a call placed and
+ * picked up - the goodbye, and a call back; its missed-call line and text; Seri
+ * failing there, the lead first in the queue; its leads not called with her off
+ * there; and people closed in antibiotics arriving in it - Sold starts, Wrong
+ * number does not. Until the two-group read (B24) its contacts go to the
+ * poller's step for one contact.
  *
  * Phase 3 task 28. This is the script the original plan asks for (ORIGINAL-PLAN.md), and the closest
  * thing to a rehearsal of a real day before UAT.
@@ -102,6 +105,26 @@ let twilioCalls = 0;
   }
   throw new Error(`Twilio was asked for something this script does not answer: ${method} ${opts.uri}`);
 };
+
+/**
+ * Every line the app logged, as `lib/log.ts` writes them - one JSON object a
+ * line, info to `console.log`, warn and error to `console.error` - kept, and
+ * printed as before: for a check that an event was logged.
+ */
+const logged: Record<string, unknown>[] = [];
+for (const name of ['log', 'error'] as const) {
+  const print = console[name].bind(console);
+  console[name] = (...args: unknown[]) => {
+    if (typeof args[0] === 'string' && args[0].startsWith('{"ts":')) {
+      try {
+        logged.push(JSON.parse(args[0]));
+      } catch {
+        // Not one of the app's lines.
+      }
+    }
+    print(...args);
+  };
+}
 
 import http from 'http';
 import type { AddressInfo } from 'net';
@@ -213,7 +236,7 @@ const TEST_INTRO = 'This is Seri from Example Clinic, calling about our offer of
  * the acts in `understood`; and her words for what the brain decided - streamed
  * a piece at a time - from `spoken`, written from the brief when the words
  * depend on it, like a time said back. `fail` answers one with OpenAI's error.
- * The one-word check the robot makes (A17) - neither - is answered up, or down
+ * The one-word check the dialler makes (A17) - neither - is answered up, or down
  * while `openAiDown`. Nothing here decides: the brain's policy does, as on a call.
  */
 type Understood = 'fail' | { acts: string[]; reason?: string | null; time?: { day: string | null; hour: number | null; minute: number | null; ampm: 'am' | 'pm' | null } | null };
@@ -428,7 +451,7 @@ async function conversation(leadId: number) {
   return rows[0];
 }
 
-/** The robot's call to a lead, as saved. */
+/** The automated call to a lead - Seri's - as saved. */
 async function robotCall(leadId: number) {
   const { rows } = await pool.query(
     `SELECT id, twilio_call_sid AS sid, agent_id, outcome, duration_sec, script_result, answered_by, ended_at
@@ -479,7 +502,7 @@ const noStats = (): PollStats => ({ fetched: 0, inserted: 0, returned: 0, noted:
 
 /**
  * A lead that came in 70 minutes ago and never answered the first question,
- * sent `textedMinutesAgo` ago - due for the robot's call, an hour after it.
+ * sent `textedMinutesAgo` ago - due for an automated call, an hour after it.
  */
 async function silentLead(phone: string, first: string, textedMinutesAgo: number): Promise<number> {
   const { leadId: id } = await seedLead(pool, {
@@ -501,7 +524,7 @@ async function silentLead(phone: string, first: string, textedMinutesAgo: number
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
 
-  console.log('End-to-end: one lead, start to finish; then the robot calls three more, and Seri six; then a second bucket.');
+  console.log('End-to-end: one lead, start to finish; then Seri calls nine more; then a second bucket.');
   console.log('EZ Texting, Twilio and OpenAI are stubbed - nothing is texted, nothing rings, no AI is asked.\n');
 
   // ---------------------------------------------------------------- the agent
@@ -676,8 +699,8 @@ async function main(): Promise<void> {
   // The compliance guarantee, stated as plainly as it can be: nothing left.
   check('and nothing was sent', sent.length, before);
 
-  // ------------------------------------------------- 10. the robot is on
-  step('10. Automated calls on: the robot calls a lead who never replied');
+  // ---------------------------------------------- 10. automated calls on
+  step('10. Automated calls on: nobody is called until Seri is on - then she calls a lead who never replied');
 
   // Switched on three hours ago - leads after it are called first - and, for
   // this scratch database, calling at any hour on any day.
@@ -690,6 +713,11 @@ async function main(): Promise<void> {
   await pool.query(`UPDATE settings SET value = 'mon,tue,wed,thu,fri,sat,sun' WHERE key = 'auto_call_days'`);
   await pool.query(`UPDATE settings SET value = '00:00' WHERE key = 'auto_call_hours_start'`);
   await pool.query(`UPDATE settings SET value = '23:59' WHERE key = 'auto_call_hours_end'`);
+
+  // Every call is Seri's (B54): antibiotics' robot script is kept as a record, switched off (migration 040).
+  check('no robot script is active - antibiotics\' kept, switched off (B54)', (
+    await pool.query(`SELECT count(*)::int AS kept, count(*) FILTER (WHERE is_active)::int AS active FROM call_scripts`)
+  ).rows[0], { kept: 1, active: 0 });
 
   // Who takes the "yes": an agent who signs in, has the app open, and
   // switches "Taking calls" on - through the routes the browser uses.
@@ -711,155 +739,6 @@ async function main(): Promise<void> {
   const riley = await silentLead(RILEY, 'Riley', 63);
   const avery = await silentLead(AVERY, 'Avery', 61);
 
-  // The worker's look, wired as worker/index.ts wires it, with these settings
-  // and these test numbers - outside production only test numbers are rung.
-  const numbers: AutoCallNumbers = { only: new Set([CASEY, RILEY, AVERY]), invalid: 0 };
-  const only = [...numbers.only!];
-  const dialler: DialDeps = {
-    closeUnplacedCalls,
-    autoCallsSince,
-    readCallHours: () => readCallHours(pool),
-    dialRoom,
-    leadsToCall: (opts) => leadsToCall({ ...opts, only }),
-    stillDue: (opts) => stillDue({ ...opts, only }),
-    placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers }),
-    withDialLock,
-  };
-
-  // Five calls go out for each person free (T29). Here one, so each lead's
-  // story is told on its own - the setting changed as a migration would.
-  check('five calls at once for each person free, as migration 021 says', (await dialRoom()).perPerson, 5);
-  await pool.query(`UPDATE settings SET value = '1' WHERE key = 'auto_call_calls_per_person'`);
-
-  const look = await dialDueLeads(dialler);
-  check('one look: one person free, one call each here - to the lead waiting longest', [look.inside, look.room, look.placed], [true, 1, 1]);
-  const placed = twilioAsked[twilioAsked.length - 1];
-  const caseyCall = await robotCall(casey);
-  check('Twilio is asked to ring Casey, from our number', [placed?.data.To, placed?.data.From], [CASEY, TWILIO.callerId]);
-  check('with our webhooks for the call and voicemail detection beside it', [
-    placed?.data.Url,
-    placed?.data.MachineDetection,
-    placed?.data.AsyncAmd,
-  ], [`${TWILIO.publicUrl}/api/webhooks/twilio/auto/answer?call=${caseyCall?.id}`, 'DetectMessageEnd', 'true']);
-  check('the call is saved, with the call Twilio gave back', [caseyCall?.sid, caseyCall?.agent_id, caseyCall?.script_result], [
-    `CA${'1'.padStart(32, '0')}`, null, null,
-  ]);
-  check('the next look places nothing: that one person may be needed for this call', (await dialDueLeads(dialler)).placed, 0);
-
-  // ---------------------------------------- 11. yes, and a person takes it
-  step('11. Casey picks up, says yes, and Maya takes it');
-  const caseyAt = (path: string) => `/api/webhooks/twilio/auto/${path}?call=${caseyCall.id}`;
-  const callParams = { CallSid: caseyCall.sid, CallStatus: 'in-progress' };
-
-  const answered = await twilioAsks(caseyAt('answer'), callParams);
-  check('Twilio asks what to say: the offer, then it listens', [answered.status, answered.twiml.includes('Are you interested in ordering?'), answered.twiml.includes('<Gather')], [200, true, true]);
-  check('voicemail detection says a person: nothing changes', (await twilioAsks(caseyAt('amd'), { CallSid: caseyCall.sid, AnsweredBy: 'human' })).status, 204);
-
-  const yes = await twilioAsks(attribute(answered.twiml, 'Gather', 'action'), { ...callParams, SpeechResult: 'Yes, I am.', Confidence: '0.92' });
-  check('a yes: "connecting you", then Maya\'s browser rings', [
-    yes.twiml.includes('connecting you with a live agent'),
-    yes.twiml.includes(`<Identity>agent-${maya}</Identity>`),
-  ], [true, true]);
-
-  const taken = await twilioAsks(attribute(yes.twiml, 'Client', 'url'), {
-    // Fixed ids in letters, never one the stub hands out (CA0...1, CA0...2, ...).
-    CallSid: `CA${'c'.repeat(32)}`,
-    ParentCallSid: caseyCall.sid,
-    To: `client:agent-${maya}`,
-    CallStatus: 'in-progress',
-  });
-  check('she accepts', taken.status, 200);
-  check('the lead is hers', (await getLeadDetail(casey))?.claimedBy?.name, 'Maya Chen');
-  check('and the call: taken', [(await robotCall(casey)).agent_id, (await robotCall(casey)).script_result], [maya, 'transferred']);
-  check('the queue says she is working it', (await listQueue({})).leads.find((l) => l.id === casey)?.tag, {
-    kind: 'working', agentId: maya, agentName: 'Maya Chen',
-  });
-
-  // They talk; the ring's end, then the call's.
-  await twilioAsks(attribute(yes.twiml, 'Dial', 'action'), { ...callParams, DialCallStatus: 'completed', DialCallDuration: '95' });
-  check('the call ends', (await twilioAsks(caseyAt('status'), { CallSid: caseyCall.sid, CallStatus: 'completed', CallDuration: '130' })).status, 204);
-  const caseyEnded = await robotCall(casey);
-  check('saved: answered, by a person, 130 seconds, ended', [caseyEnded.outcome, caseyEnded.answered_by, caseyEnded.duration_sec, caseyEnded.ended_at !== null], [
-    'answered', 'human', 130, true,
-  ]);
-  const caseyLine = ((await getTimeline(casey)) ?? []).find((e) => e.kind === 'call');
-  check('the timeline has the call and what Casey said', [caseyLine?.detail.scriptResult, caseyLine?.detail.answers], [
-    'transferred',
-    [{ question: 'Q1', attempt: 1, heard: 'Yes, I am.', keys: null, result: 'choice', choice: 'Yes' }],
-  ]);
-  const caseyRow = (await listAdminLeads({})).leads.find((l) => l.id === casey);
-  check('Admin > Leads: Working, its call taken', [caseyRow?.status, caseyRow?.call], ['working', 'transferred']);
-
-  // ------------------------------------------ 12. yes, and nobody takes it
-  step('12. Riley says yes, and nobody takes it');
-  const look2 = await dialDueLeads(dialler);
-  check('Maya is free again: the next look calls Riley', look2.placed, 1);
-  const rileyCall = await robotCall(riley);
-  const rileyAt = (path: string) => `/api/webhooks/twilio/auto/${path}?call=${rileyCall.id}`;
-  const rileyParams = { CallSid: rileyCall.sid, CallStatus: 'in-progress' };
-  const rileyAnswered = await twilioAsks(rileyAt('answer'), rileyParams);
-  const rileyYes = await twilioAsks(attribute(rileyAnswered.twiml, 'Gather', 'action'), { ...rileyParams, Digits: '1' });
-  check('a yes - key 1 - rings Maya', rileyYes.twiml.includes(`<Identity>agent-${maya}</Identity>`), true);
-
-  // Maya lets it ring out; nobody is on a call, so nobody is coming.
-  const rangOut = await twilioAsks(attribute(rileyYes.twiml, 'Dial', 'action'), { ...rileyParams, DialCallStatus: 'no-answer' });
-  check('Riley hears the busy line', rangOut.twiml.includes('An agent will call you back shortly'), true);
-  check('the call: a yes nobody took', (await robotCall(riley)).script_result, 'transfer_missed');
-  const switchedOff = await eventually(
-    async () => (await pool.query(`SELECT taking_calls, taking_calls_why FROM users WHERE id = $1`, [maya])).rows[0],
-    (row) => row.taking_calls === false
-  );
-  check('letting it ring out switched Maya off', [switchedOff.taking_calls, switchedOff.taking_calls_why], [false, 'missed_transfer']);
-  await twilioAsks(rileyAt('status'), { CallSid: rileyCall.sid, CallStatus: 'completed', CallDuration: '40' });
-
-  const firstInQueue = (await listQueue({})).leads[0];
-  check('Riley is first in the queue, before every scored lead: Wants a call', [firstInQueue?.id, firstInQueue?.tag], [riley, { kind: 'wants_call' }]);
-  check('the card says so', (await getLeadDetail(riley))?.flags.missedYes, true);
-  check('and Admin > Leads', (await listAdminLeads({})).leads.find((l) => l.id === riley)?.call, 'transfer_missed');
-
-  // Maya picks Riley up and calls them back from the browser.
-  await claimLead(riley, maya);
-  const callBackSid = `CA${'b'.repeat(32)}`;
-  check('Maya calls Riley back', (await startCall({ callSid: callBackSid, leadId: riley, agentId: maya })).ok, true);
-  check('someone got back to them: no longer waiting on us', (await getLeadDetail(riley))?.flags.missedYes, false);
-  await finishCall({ callSid: callBackSid, outcome: 'answered', durationSec: 60 });
-  await releaseLead(riley, maya, false);
-
-  // --------------------------------------------------- 13. the link
-  step('13. Avery says no, then yes to the link');
-  // Maya switches back on - nobody free, no call.
-  check('with nobody free the robot waits', (await dialDueLeads(dialler)).placed, 0);
-  await browser.post('/api/calls/taking-calls').send({ on: true });
-  check('Maya back on: the next look calls Avery', (await dialDueLeads(dialler)).placed, 1);
-  const averyCall = await robotCall(avery);
-  const averyAt = (path: string) => `/api/webhooks/twilio/auto/${path}?call=${averyCall.id}`;
-  const averyParams = { CallSid: averyCall.sid, CallStatus: 'in-progress' };
-  const averyAnswered = await twilioAsks(averyAt('answer'), averyParams);
-  const no = await twilioAsks(attribute(averyAnswered.twiml, 'Gather', 'action'), { ...averyParams, SpeechResult: 'No thanks.', Confidence: '0.97' });
-  check('a no: the second question', no.twiml.includes('Can we send you a link'), true);
-  const linkYes = await twilioAsks(attribute(no.twiml, 'Gather', 'action'), { ...averyParams, SpeechResult: 'Sure, text me.', Confidence: '0.9' });
-  check('a yes to it: "check your SMS", and the call ends', [linkYes.twiml.includes('Check your SMS'), linkYes.twiml.includes('<Hangup')], [true, true]);
-  // Sent once Twilio has its answer - looked for until it is. EZ Texting
-  // takes the number without its "+".
-  const toAvery = (s: { to: string; body: string }) => s.to === AVERY.slice(1) && s.body.includes('anti-ez');
-  const linkText = await eventually(async () => sent.find(toAvery), (found) => found !== undefined);
-  check('the link is texted to Avery, once', [linkText !== undefined, sent.filter(toAvery).length], [true, 1]);
-  await twilioAsks(averyAt('status'), { CallSid: averyCall.sid, CallStatus: 'completed', CallDuration: '25' });
-  const averyRow = (await listAdminLeads({})).leads.find((l) => l.id === avery);
-  check('two tracks at once: still awaiting a text reply, and the link sent', [averyRow?.status, averyRow?.call], ['awaiting_reply', 'link_sent']);
-  check('Avery is not in the queue - nothing for an agent to do', (await listQueue({})).leads.some((l) => l.id === avery), false);
-
-  // Avery texts back. Having answered the robot's call, a text is for a
-  // person, not an answer to the first question (STATE-MACHINE.md 2d).
-  const textsBefore = sent.length;
-  check('Avery texts "thanks" - the webhook takes it', await reply(AVERY, 'thanks'), 200);
-  check('nothing is sent back - no "Sorry, please reply 1 for Yes or 2 for No"', sent.length, textsBefore);
-  check('it waits for a person: Inbound reply', (await listQueue({})).leads.find((l) => l.id === avery)?.tag, { kind: 'inbound_reply' });
-  check('the card says a call stopped the questions', (await getLeadDetail(avery))?.conversation?.phoneTookOverAt !== null, true);
-  check('Twilio was asked only to place the three calls', twilioAsked.map((r) => r.method), ['POST', 'POST', 'POST']);
-
-  // ------------------------------------------------ 14. Seri switched on
-  step('14. Seri switched on: the robot holds back while OpenAI is down');
   // OpenAI at its HTTP edge, and Seri's relay on a real server, as the API runs it.
   const openAi = fakeOpenAi();
   await new Promise<void>((resolve) => openAi.listen(0, '127.0.0.1', resolve));
@@ -881,17 +760,21 @@ async function main(): Promise<void> {
   /** Where her relay listens now: the api's, then the restarted api's (step 20). */
   let seriPort = relayPort;
 
-  const antibioticsBucket = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id as number;
-  check('switched on for antibiotics, as `npm run ai-agent -- antibiotics on` does, and recorded', (await switchAiAgent(pool, antibioticsBucket, 'on'))?.changed, true);
-  // The worker's look, as worker/index.ts wires it with Seri asked about first
-  // (A17) - OpenAI checked on every look here, not once a minute.
-  const seriNumbers: AutoCallNumbers = { only: new Set([DANA, ELI, FRAN, GIL, HAL, IVY]), invalid: 0 };
-  const seriOnly = [...seriNumbers.only!];
-  const seriDialler: DialDeps = {
-    ...dialler,
-    leadsToCall: (opts) => leadsToCall({ ...opts, only: seriOnly }),
-    stillDue: (opts) => stillDue({ ...opts, only: seriOnly }),
-    placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers: seriNumbers }),
+  // The worker's look, wired as worker/index.ts wires it, with these settings
+  // and these test numbers - outside production only test numbers are rung -
+  // and Seri asked about first (A17): OpenAI checked on every look here, not
+  // once a minute.
+  const numbers: AutoCallNumbers = { only: new Set([CASEY, RILEY, AVERY]), invalid: 0 };
+  const only = [...numbers.only!];
+  const dialler: DialDeps = {
+    closeUnplacedCalls,
+    autoCallsSince,
+    readCallHours: () => readCallHours(pool),
+    dialRoom,
+    leadsToCall: (opts) => leadsToCall({ ...opts, only }),
+    stillDue: (opts) => stillDue({ ...opts, only }),
+    placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers }),
+    withDialLock,
     seriOn: () => readAiAgentOnAnywhere(pool, OPENAI_KEY),
     seriReady: seriReadiness({
       buckets: () => seriBucketIds(pool, OPENAI_KEY),
@@ -899,7 +782,210 @@ async function main(): Promise<void> {
       probe: cachedProbe(openAiProbe(OPENAI_KEY), { ttlMs: 0 }),
     }),
   };
-  /** A lead due for the robot's call, Maya's browser saying it can take one, and the look that calls them. */
+
+  // Five calls go out for each person free (T29). Here one, so each lead's
+  // story is told on its own - the setting changed as a migration would.
+  check('five calls at once for each person free, as migration 021 says', (await dialRoom()).perPerson, 5);
+  await pool.query(`UPDATE settings SET value = '1' WHERE key = 'auto_call_calls_per_person'`);
+
+  const nobodyToAnswer = await dialDueLeads(dialler);
+  check('calls on, Seri off everywhere: nobody to answer a call - nothing placed, and why (B54)', [
+    nobodyToAnswer.stopped,
+    nobodyToAnswer.room,
+    nobodyToAnswer.placed,
+  ], ['no_caller', 0, 0]);
+
+  const antibioticsBucket = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id as number;
+  check('Seri switched on for antibiotics, as `npm run ai-agent -- antibiotics on` does, and recorded', (await switchAiAgent(pool, antibioticsBucket, 'on'))?.changed, true);
+
+  const look = await dialDueLeads(dialler);
+  check('one look: one person free, one call each here - to the lead waiting longest', [look.inside, look.room, look.placed], [true, 1, 1]);
+  const placed = twilioAsked[twilioAsked.length - 1];
+  const caseyCall = await robotCall(casey);
+  check('Twilio is asked to ring Casey, from our number', [placed?.data.To, placed?.data.From], [CASEY, TWILIO.callerId]);
+  check('with our webhooks for the call and voicemail detection beside it', [
+    placed?.data.Url,
+    placed?.data.MachineDetection,
+    placed?.data.AsyncAmd,
+  ], [`${TWILIO.publicUrl}/api/webhooks/twilio/auto/answer?call=${caseyCall?.id}`, 'DetectMessageEnd', 'true']);
+  check('the call is saved, with the call Twilio gave back', [caseyCall?.sid, caseyCall?.agent_id, caseyCall?.script_result], [
+    `CA${'1'.padStart(32, '0')}`, null, null,
+  ]);
+  check('the next look places nothing: that one person may be needed for this call', (await dialDueLeads(dialler)).placed, 0);
+
+  /** One call to Seri: Twilio asks what to do, the verdict says a person, and the relay opens. */
+  const answerSeri = async (leadId: number) => {
+    const call = await robotCall(leadId);
+    const at = (path: string) => `/api/webhooks/twilio/auto/${path}?call=${call.id}`;
+    const answered = await twilioAsks(at('answer'), { CallSid: call.sid, CallStatus: 'in-progress' });
+    const verdict = await twilioAsks(at('amd'), { CallSid: call.sid, AnsweredBy: 'human' });
+    const relay = await Relay.open(seriPort, answered.twiml, call.sid);
+    /** Twilio, once the session has ended: the action URL, then - when the call is over - its end. */
+    const after = (params: Record<string, string>) =>
+      twilioAsks(attribute(answered.twiml, 'Connect', 'action'), { CallSid: call.sid, CallStatus: 'in-progress', SessionId: `VX${call.id}`, ...params });
+    const over = (seconds: number) => twilioAsks(at('status'), { CallSid: call.sid, CallStatus: 'completed', CallDuration: String(seconds) });
+    return { call, at, answered, verdict, relay, after, over };
+  };
+  const seriRecord = async (leadId: number) =>
+    (await pool.query(`SELECT script_result, ai_ended_with FROM calls WHERE lead_id = $1 AND direction = 'automated'`, [leadId])).rows[0];
+
+  // ---------------------------------------- 11. yes, and a person takes it
+  step('11. Casey picks up, asks Seri for a person, and Maya takes it');
+  const ca = await answerSeri(casey);
+  check('Twilio is told to connect the call to Seri - no robot question, nothing listened for by Twilio', [
+    ca.answered.status,
+    attribute(ca.answered.twiml, 'ConversationRelay', 'welcomeGreeting'),
+    ca.answered.twiml.includes('<Gather'),
+    ca.answered.twiml.includes('Are you interested in ordering?'),
+  ], [200, '[friendly] Hi, is this Casey?', false, false]);
+  check('voicemail detection says a person: nothing changes', ca.verdict.status, 204);
+  await ca.relay.says('Yes.');
+  understood.push({ acts: ['interested', 'wants_person'] });
+  spoken.push('Great, connecting you now.');
+  await ca.relay.says("Yes, I'd like to order. Can I talk to someone?");
+  const caseyHandoff = await ca.relay.ended();
+  check('her "connecting you", and her action: a transfer', [ca.relay.said().trimEnd().endsWith('Great, connecting you now.'), JSON.parse(caseyHandoff).action], [
+    true, 'transfer_to_agent',
+  ]);
+  ca.relay.close();
+  const yes = await ca.after({ SessionStatus: 'ended', HandoffData: caseyHandoff });
+  check('Maya\'s browser rings, as a transfer - no step said yes to (B54) - and nothing she said is said again', [
+    yes.twiml.includes(`<Identity>agent-${maya}</Identity>`),
+    yes.twiml.includes('<Parameter name="reason" value="transfer"/>'),
+    yes.twiml.includes('<Parameter name="step"'),
+    yes.twiml.includes('connecting you'),
+  ], [true, true, false, false]);
+
+  const taken = await twilioAsks(attribute(yes.twiml, 'Client', 'url'), {
+    // Fixed ids in letters, never one the stub hands out (CA0...1, CA0...2, ...).
+    CallSid: `CA${'c'.repeat(32)}`,
+    ParentCallSid: caseyCall.sid,
+    To: `client:agent-${maya}`,
+    CallStatus: 'in-progress',
+  });
+  check('she accepts', taken.status, 200);
+  check('the lead is hers', (await getLeadDetail(casey))?.claimedBy?.name, 'Maya Chen');
+  check('and the call: taken', [(await robotCall(casey)).agent_id, (await robotCall(casey)).script_result], [maya, 'transferred']);
+  check('the queue says she is working it', (await listQueue({})).leads.find((l) => l.id === casey)?.tag, {
+    kind: 'working', agentId: maya, agentName: 'Maya Chen',
+  });
+
+  // They talk; the ring's end, then the call's.
+  await twilioAsks(attribute(yes.twiml, 'Dial', 'action'), { CallSid: caseyCall.sid, CallStatus: 'in-progress', DialCallStatus: 'completed', DialCallDuration: '95' });
+  check('the call ends', (await ca.over(130)).status, 204);
+  const caseyEnded = await robotCall(casey);
+  check('saved: answered, by a person, 130 seconds, ended', [caseyEnded.outcome, caseyEnded.answered_by, caseyEnded.duration_sec, caseyEnded.ended_at !== null], [
+    'answered', 'human', 130, true,
+  ]);
+  check('saved: transferred, her part ended with the transfer', await seriRecord(casey), { script_result: 'transferred', ai_ended_with: 'transfer_to_agent' });
+  const caseyLine = ((await getTimeline(casey)) ?? []).find((e) => e.kind === 'call')?.detail as {
+    scriptResult: string;
+    answers: unknown[];
+    seri: { turns: { who: string; text: string }[]; ended: { action: string } };
+  };
+  check('the timeline has the call, what Casey said to Seri, and no robot answers', [
+    caseyLine?.scriptResult,
+    caseyLine?.answers,
+    caseyLine?.seri.turns.filter((t) => t.who === 'lead').map((t) => t.text),
+    caseyLine?.seri.ended.action,
+  ], ['transferred', [], ['Yes.', "Yes, I'd like to order. Can I talk to someone?"], 'transfer_to_agent']);
+  const caseyRow = (await listAdminLeads({})).leads.find((l) => l.id === casey);
+  check('Admin > Leads: Working, its call taken', [caseyRow?.status, caseyRow?.call], ['working', 'transferred']);
+
+  // ------------------------------------------ 12. yes, and nobody takes it
+  step('12. Riley asks for a person, and nobody takes it');
+  const look2 = await dialDueLeads(dialler);
+  check('Maya is free again: the next look calls Riley', look2.placed, 1);
+  const ri = await answerSeri(riley);
+  const rileyCall = ri.call;
+  const rileyParams = { CallSid: rileyCall.sid, CallStatus: 'in-progress' };
+  understood.push({ acts: ['wants_person'] });
+  spoken.push('Great, connecting you now.');
+  await ri.relay.says('Can I just talk to a real person?');
+  const rileyHandoff = await ri.relay.ended();
+  ri.relay.close();
+  const rileyYes = await ri.after({ SessionStatus: 'ended', HandoffData: rileyHandoff });
+  check('her transfer rings Maya', [JSON.parse(rileyHandoff).action, rileyYes.twiml.includes(`<Identity>agent-${maya}</Identity>`)], ['transfer_to_agent', true]);
+
+  // Maya lets it ring out; nobody is on a call, so nobody is coming.
+  const rangOut = await twilioAsks(attribute(rileyYes.twiml, 'Dial', 'action'), { ...rileyParams, DialCallStatus: 'no-answer' });
+  check('Riley hears the busy line', rangOut.twiml.includes('An agent will call you back shortly'), true);
+  check('the call: a yes nobody took', await seriRecord(riley), { script_result: 'transfer_missed', ai_ended_with: 'transfer_to_agent' });
+  const switchedOff = await eventually(
+    async () => (await pool.query(`SELECT taking_calls, taking_calls_why FROM users WHERE id = $1`, [maya])).rows[0],
+    (row) => row.taking_calls === false
+  );
+  check('letting it ring out switched Maya off', [switchedOff.taking_calls, switchedOff.taking_calls_why], [false, 'missed_transfer']);
+  await ri.over(40);
+
+  const firstInQueue = (await listQueue({})).leads[0];
+  check('Riley is first in the queue, before every scored lead: Wants a call', [firstInQueue?.id, firstInQueue?.tag], [riley, { kind: 'wants_call' }]);
+  check('the card says so', (await getLeadDetail(riley))?.flags.missedYes, true);
+  check('and Admin > Leads', (await listAdminLeads({})).leads.find((l) => l.id === riley)?.call, 'transfer_missed');
+
+  // Maya picks Riley up and calls them back from the browser.
+  await claimLead(riley, maya);
+  const callBackSid = `CA${'b'.repeat(32)}`;
+  check('Maya calls Riley back', (await startCall({ callSid: callBackSid, leadId: riley, agentId: maya })).ok, true);
+  check('someone got back to them: no longer waiting on us', (await getLeadDetail(riley))?.flags.missedYes, false);
+  await finishCall({ callSid: callBackSid, outcome: 'answered', durationSec: 60 });
+  await releaseLead(riley, maya, false);
+
+  // --------------------------------------------------- 13. the link
+  step('13. Avery says no, then asks Seri for the link');
+  // Maya switches back on - nobody free, no call.
+  check('with nobody free nothing is placed', (await dialDueLeads(dialler)).placed, 0);
+  await browser.post('/api/calls/taking-calls').send({ on: true });
+  check('Maya back on: the next look calls Avery', (await dialDueLeads(dialler)).placed, 1);
+  const av = await answerSeri(avery);
+  await av.relay.says('Yes.');
+  understood.push({ acts: ['not_interested'] });
+  spoken.push('Okay. May I ask why not?');
+  // Not a bare "no", which is read without OpenAI: her brain asks it.
+  await av.relay.says("I'm not really interested right now.");
+  check('a no: she asks why', av.relay.said().trimEnd().endsWith('May I ask why not?'), true);
+  understood.push({ acts: ['wants_link'] });
+  spoken.push("Sure, I'll text you the link now. Have a great day!");
+  await av.relay.says('Can you just text me the link?');
+  const averyHandoff = await av.relay.ended();
+  av.relay.close();
+  const linkYes = await av.after({ SessionStatus: 'ended', HandoffData: averyHandoff });
+  check('then the link: her action, and the call ends - nothing said for her', [
+    JSON.parse(averyHandoff).action,
+    linkYes.twiml.includes('<Hangup/>'),
+    linkYes.twiml.includes('<Say'),
+  ], ['send_link', true, false]);
+  // Sent once Twilio has its answer - looked for until it is. EZ Texting
+  // takes the number without its "+".
+  const toAvery = (s: { to: string; body: string }) => s.to === AVERY.slice(1) && s.body.includes('anti-ez');
+  const linkText = await eventually(async () => sent.find(toAvery), (found) => found !== undefined);
+  check('the link is texted to Avery, once', [linkText !== undefined, sent.filter(toAvery).length], [true, 1]);
+  await av.over(25);
+  check('saved: link_sent', await seriRecord(avery), { script_result: 'link_sent', ai_ended_with: 'send_link' });
+  const averyRow = (await listAdminLeads({})).leads.find((l) => l.id === avery);
+  check('two tracks at once: still awaiting a text reply, and the link sent', [averyRow?.status, averyRow?.call], ['awaiting_reply', 'link_sent']);
+  check('Avery is not in the queue - nothing for an agent to do', (await listQueue({})).leads.some((l) => l.id === avery), false);
+
+  // Avery texts back. Having talked to Seri, a text is for a person, not an
+  // answer to the first question (STATE-MACHINE.md 2d).
+  const textsBefore = sent.length;
+  check('Avery texts "thanks" - the webhook takes it', await reply(AVERY, 'thanks'), 200);
+  check('nothing is sent back - no "Sorry, please reply 1 for Yes or 2 for No"', sent.length, textsBefore);
+  check('it waits for a person: Inbound reply', (await listQueue({})).leads.find((l) => l.id === avery)?.tag, { kind: 'inbound_reply' });
+  check('the card says a call stopped the questions', (await getLeadDetail(avery))?.conversation?.phoneTookOverAt !== null, true);
+  check('Twilio was asked only to place the three calls', twilioAsked.map((r) => r.method), ['POST', 'POST', 'POST']);
+
+  // ------------------------------------------------ 14. OpenAI down
+  step('14. OpenAI down: Seri\'s calls held back until it answers');
+  const seriNumbers: AutoCallNumbers = { only: new Set([DANA, ELI, FRAN, GIL, HAL, IVY]), invalid: 0 };
+  const seriOnly = [...seriNumbers.only!];
+  const seriDialler: DialDeps = {
+    ...dialler,
+    leadsToCall: (opts) => leadsToCall({ ...opts, only: seriOnly }),
+    stillDue: (opts) => stillDue({ ...opts, only: seriOnly }),
+    placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers: seriNumbers }),
+  };
+  /** A lead due for Seri's call, Maya's browser saying it can take one, and the look that calls them. */
   const seriCalls = async (phone: string, first: string) => {
     const id = await silentLead(phone, first, 61);
     await browser.post('/api/calls/ringable').send({ available: true });
@@ -916,22 +1002,6 @@ async function main(): Promise<void> {
   ]);
   openAiDown = false;
   check('OpenAI back: the next look calls Dana', (await dialDueLeads(seriDialler)).placed, 1);
-
-  /** One call to Seri: Twilio asks what to do, the verdict says a person, and the relay opens. */
-  const answerSeri = async (leadId: number) => {
-    const call = await robotCall(leadId);
-    const at = (path: string) => `/api/webhooks/twilio/auto/${path}?call=${call.id}`;
-    const answered = await twilioAsks(at('answer'), { CallSid: call.sid, CallStatus: 'in-progress' });
-    await twilioAsks(at('amd'), { CallSid: call.sid, AnsweredBy: 'human' });
-    const relay = await Relay.open(seriPort, answered.twiml, call.sid);
-    /** Twilio, once the session has ended: the action URL, then - when the call is over - its end. */
-    const after = (params: Record<string, string>) =>
-      twilioAsks(attribute(answered.twiml, 'Connect', 'action'), { CallSid: call.sid, CallStatus: 'in-progress', SessionId: `VX${call.id}`, ...params });
-    const over = (seconds: number) => twilioAsks(at('status'), { CallSid: call.sid, CallStatus: 'completed', CallDuration: String(seconds) });
-    return { call, at, answered, relay, after, over };
-  };
-  const seriRecord = async (leadId: number) =>
-    (await pool.query(`SELECT script_result, ai_ended_with FROM calls WHERE lead_id = $1 AND direction = 'automated'`, [leadId])).rows[0];
 
   // ------------------------------------------------ 15. a call back
   step('15. Dana talks to Seri, and books a call back');
@@ -1003,11 +1073,11 @@ async function main(): Promise<void> {
   const eliHandoff = await e.relay.ended();
   e.relay.close();
   const eliAfter = await e.after({ SessionStatus: 'ended', HandoffData: eliHandoff });
-  check('Maya\'s browser rings, as a yes to the offer - and nothing she said is said again', [
+  check('Maya\'s browser rings, as a transfer - no step said yes to (B54) - and nothing she said is said again', [
     eliAfter.twiml.includes(`<Identity>agent-${maya}</Identity>`),
-    eliAfter.twiml.includes('<Parameter name="step" value="Offer"/>'),
+    eliAfter.twiml.includes('<Parameter name="step"'),
     eliAfter.twiml.includes('connecting you'),
-  ], [true, true, false]);
+  ], [true, false, false]);
   const eliTaken = await twilioAsks(attribute(eliAfter.twiml, 'Client', 'url'), {
     CallSid: `CA${'e'.repeat(32)}`,
     ParentCallSid: e.call.sid,
@@ -1059,7 +1129,7 @@ async function main(): Promise<void> {
   ], ['opted_out', 'call_opt_out']);
 
   // ------------------------------------------------ 19. OpenAI fails
-  step('19. OpenAI fails on Hal\'s call: the script takes over');
+  step('19. OpenAI fails on Hal\'s call: a goodbye, and Hal first in the queue');
   const hal = await seriCalls(HAL, 'Hal');
   check('the next look calls Hal', (await dialDueLeads(seriDialler)).placed, 1);
   const h = await answerSeri(hal);
@@ -1069,20 +1139,37 @@ async function main(): Promise<void> {
   check('her part ends with the fallback, and why', JSON.parse(halHandoff), { action: 'fallback', why: 'model_failed' });
   h.relay.close();
   const halAfter = await h.after({ SessionStatus: 'ended', HandoffData: halHandoff });
-  check('sorry, then the script\'s first question - not its greeting', [
-    halAfter.twiml.includes('Sorry about that.'),
+  // Antibiotics' robot script is still in the database, switched off: nothing reads it (B54).
+  check('the goodbye, and the call ends - no script takes over, antibiotics\' own included (B54)', [
+    halAfter.twiml.includes(NO_SCRIPT_GOODBYE),
+    halAfter.twiml.includes('<Hangup/>'),
+    halAfter.twiml.includes('<Gather'),
     halAfter.twiml.includes('Are you interested in ordering?'),
-    halAfter.twiml.includes('Hi, this is Seri'),
-  ], [true, true, false]);
-  const halParams = { CallSid: h.call.sid, CallStatus: 'in-progress' };
-  const halNo = await twilioAsks(attribute(halAfter.twiml, 'Gather', 'action'), { ...halParams, SpeechResult: 'No thanks.', Confidence: '0.95' });
-  const halNoAgain = await twilioAsks(attribute(halNo.twiml, 'Gather', 'action'), { ...halParams, SpeechResult: 'No.', Confidence: '0.95' });
-  check('the script goes on as today: no, then no to the link', halNoAgain.twiml.includes('Thank you for your time'), true);
+  ], [true, true, false, false]);
   await h.over(50);
-  check('saved: the script\'s result, and her part a fallback - what the robot counts', await seriRecord(hal), {
-    script_result: 'not_interested',
+  check('saved: callback_booked, her part a fallback - what the dialler counts (A17)', await seriRecord(hal), {
+    script_result: 'callback_booked',
     ai_ended_with: 'fallback',
   });
+  check('logged: a call back booked because she failed', logged.filter((l) => l.event === 'auto_call.callback_booked' && l.callId === h.call.id).map((l) => l.because), [
+    'seri_failed',
+  ]);
+  // Due now by the api's clock, which may run a moment ahead of the database's -
+  // about 15 ms with Postgres in Docker on a laptop: due that moment later.
+  const halBooking = await eventually(
+    async () => (await pool.query(`SELECT agent_id, note, scheduled_at <= now() AS due FROM callbacks WHERE lead_id = $1`, [hal])).rows,
+    (rows) => rows[0]?.due === true
+  );
+  check('a call back, due now, nobody\'s, with its note', halBooking, [{ agent_id: null, note: DROPPED_CALLBACK_NOTE, due: true }]);
+  const queueAfterHal = (await listQueue({})).leads;
+  const halAt = queueAfterHal.findIndex((r) => r.id === hal);
+  check('first in the queue - behind only call backs due before it - a call back nobody has, due', [
+    halAt >= 0,
+    queueAfterHal.slice(0, halAt).every((r) => r.tag?.kind === 'callback' && r.tag.due === true),
+    queueAfterHal[halAt]?.tag?.kind,
+    queueAfterHal[halAt]?.tag?.due,
+    queueAfterHal[halAt]?.tag?.agentName,
+  ], [true, true, 'callback', true, undefined]);
 
   // ------------------------------------------------ 20. the api restarts mid-call
   step('20. The api restarts while Ivy talks to Seri: her call is picked back up where it was');
@@ -1157,7 +1244,7 @@ async function main(): Promise<void> {
   check('after it: the poller reported fine', (await getHealth()).checks.find((c) => c.name === 'poller')?.status, 'ok');
 
   // ------------------------------------------- 22. a second bucket (B43)
-  step('22. A second bucket - the test bucket, no robot script: the poller refuses to read');
+  step('22. A second bucket - the test bucket: the poller refuses to read');
   // Made as a migration adding a bucket would: its own lines - each starting
   // "E2E test: " - its flow, its calls on, its knowledge pack, then her switch.
   const test = await seedBucket(pool, { key: 'e2e_test', name: 'E2E test', calls: true });
@@ -1193,7 +1280,7 @@ async function main(): Promise<void> {
     await takeInContact(contactOf(phone, first, TEST_GROUP, minutesAgo), TEST_GROUP.name, test.bucketId, stats);
     return stats;
   };
-  /** Its open conversation's first question sent 61 minutes ago - due for the robot's call. */
+  /** Its open conversation's first question sent 61 minutes ago - due for Seri's call. */
   const textedAnHourAgo = (leadId: number) =>
     pool.query(`UPDATE conversations SET question_sent_at = now() - interval '61 minutes' WHERE lead_id = $1 AND status = 'open'`, [leadId]);
   /** The worker's look as Seri's, ringing only `phones`; Maya's browser saying first it can take a call. */
@@ -1240,7 +1327,7 @@ async function main(): Promise<void> {
     body: 'E2E test: Hi Sol, want to hear about our test offer? Reply 1 for Yes or 2 for No',
   });
   await textedAnHourAgo(sol);
-  check('an hour on, no reply: the next look calls Sol - the bucket has no script, and Seri is on for it', (await lookFor([SOL])).placed, 1);
+  check('an hour on, no reply: the next look calls Sol - Seri is on for the bucket, with its pack', (await lookFor([SOL])).placed, 1);
   const so = await answerSeri(sol);
   check('Twilio connects Sol to Seri', [
     so.answered.twiml.includes('<ConversationRelay'),
@@ -1272,19 +1359,64 @@ async function main(): Promise<void> {
   await so.over(40);
   check('saved: link_sent', await seriRecord(sol), { script_result: 'link_sent', ai_ended_with: 'send_link' });
 
+  // ------------------------------------- 25. Seri off for antibiotics (B54)
+  step('25. Seri off for antibiotics: Max is not called; on, his call placed, then off before he picks up - a goodbye, and a call back');
   check('Seri switched off for antibiotics', (await switchAiAgent(pool, antibioticsBucket, 'off'))?.changed, true);
   const max = await silentLead(MAX, 'Max', 61);
-  check('the next look calls Max, in antibiotics', (await lookFor([MAX])).placed, 1);
-  const maxCall = await robotCall(max);
-  const maxAnswered = await twilioAsks(`/api/webhooks/twilio/auto/answer?call=${maxCall.id}`, { CallSid: maxCall.sid, CallStatus: 'in-progress' });
-  check('his call the script\'s - its offer, not Seri: her switch is off there', [
-    maxAnswered.twiml.includes('Are you interested in ordering?'),
-    maxAnswered.twiml.includes('<ConversationRelay'),
-  ], [true, false]);
-  await twilioAsks(`/api/webhooks/twilio/auto/status?call=${maxCall.id}`, { CallSid: maxCall.sid, CallStatus: 'completed', CallDuration: '10' });
+  const maxOff = await lookFor([MAX]);
+  // Not even picked: no robot script calls in her place (B54) - the test bucket, hers, keeps the dialler going.
+  check('Max, waiting in antibiotics, is not due - not picked, not called: her switch is off there, and nothing calls in her place', [
+    maxOff.stopped,
+    maxOff.due,
+    maxOff.placed,
+    (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE lead_id = $1`, [max])).rows[0].n,
+  ], [null, 0, 0, 0]);
 
-  // --------------------------------------------------- 25. missed (B33)
-  step('25. Sol calls back, and nobody answers: the test bucket\'s missed-call line and text');
+  check('Seri on again for antibiotics: the next look calls Max', [
+    (await switchAiAgent(pool, antibioticsBucket, 'on'))?.changed,
+    (await lookFor([MAX])).placed,
+  ], [true, 1]);
+  const maxCall = await robotCall(max);
+  // Switched off while his phone rings: read when he picks up, so this call is no longer hers to take.
+  check('Seri switched off for antibiotics again, his phone still ringing', (await switchAiAgent(pool, antibioticsBucket, 'off'))?.changed, true);
+  const loggedBefore = logged.length;
+  const maxAnswered = await twilioAsks(`/api/webhooks/twilio/auto/answer?call=${maxCall.id}`, { CallSid: maxCall.sid, CallStatus: 'in-progress' });
+  check('he picks up: not Seri, no robot question - the goodbye, and the call ends', [
+    maxAnswered.status,
+    maxAnswered.twiml.includes('<ConversationRelay'),
+    maxAnswered.twiml.includes('<Gather'),
+    maxAnswered.twiml.includes(NO_SCRIPT_GOODBYE),
+    maxAnswered.twiml.includes('<Hangup/>'),
+  ], [200, false, false, true, true]);
+  check('logged: she could not take it, and a call back booked because of it', logged.slice(loggedBefore).filter((l) => l.callId === maxCall.id).map((l) => [l.event, l.level, l.because ?? null]), [
+    ['auto_call.seri_unavailable', 'warn', null],
+    ['auto_call.callback_booked', 'info', 'seri_unavailable'],
+  ]);
+  await twilioAsks(`/api/webhooks/twilio/auto/status?call=${maxCall.id}`, { CallSid: maxCall.sid, CallStatus: 'completed', CallDuration: '10' });
+  check('saved: callback_booked - her part never started', [
+    await seriRecord(max),
+    (await pool.query(`SELECT ai_started_at FROM calls WHERE id = $1`, [maxCall.id])).rows[0].ai_started_at,
+  ], [{ script_result: 'callback_booked', ai_ended_with: null }, null]);
+  const maxBooking = await eventually(
+    async () => (await pool.query(`SELECT agent_id, note, scheduled_at <= now() AS due FROM callbacks WHERE lead_id = $1`, [max])).rows,
+    (rows) => rows[0]?.due === true
+  );
+  check('a call back, due now, nobody\'s, with its note', maxBooking, [{ agent_id: null, note: DROPPED_CALLBACK_NOTE, due: true }]);
+  check('recorded, in the activity log, against his call', (
+    await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'callback.booked' AND lead_id = $1 AND (detail->>'callId')::int = $2`, [max, maxCall.id])
+  ).rows[0].n, 1);
+  const queueAfterMax = (await listQueue({})).leads;
+  const maxAt = queueAfterMax.findIndex((r) => r.id === max);
+  check('first in the queue - behind only call backs due before it - a call back nobody has, due', [
+    maxAt >= 0,
+    queueAfterMax.slice(0, maxAt).every((r) => r.tag?.kind === 'callback' && r.tag.due === true),
+    queueAfterMax[maxAt]?.tag?.kind,
+    queueAfterMax[maxAt]?.tag?.due,
+    queueAfterMax[maxAt]?.tag?.agentName,
+  ], [true, true, 'callback', true, undefined]);
+
+  // --------------------------------------------------- 26. missed (B33)
+  step('26. Sol calls back, and nobody answers: the test bucket\'s missed-call line and text');
   await browser.post('/api/calls/ringable').send({ available: true });
   const solRings = `CA${'d'.repeat(32)}`;
   const incoming = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: solRings, From: SOL, To: TWILIO.callerId, CallStatus: 'ringing' });
@@ -1295,8 +1427,8 @@ async function main(): Promise<void> {
   const missedText = await eventually(async () => sent.slice(textsBeforeMissed), (after) => after.length > 0);
   check('and is texted the test bucket\'s missed-call text, once', missedText.map((t) => [t.to, t.body.startsWith('E2E test: ')]), [[SOL.slice(1), true]]);
 
-  // ----------------------------------------------- 26. Seri fails (B51, B34)
-  step('26. OpenAI fails on Lou\'s call in the test bucket: a goodbye, and Lou first in the queue');
+  // ----------------------------------------------- 27. Seri fails (B51, B34)
+  step('27. OpenAI fails on Lou\'s call in the test bucket: a goodbye, and Lou first in the queue');
   await arrives(LOU, 'Lou', 70);
   const lou = await leadOf(LOU);
   await textedAnHourAgo(lou);
@@ -1309,7 +1441,7 @@ async function main(): Promise<void> {
   check('her part ends with the fallback, and why', JSON.parse(louHandoff), { action: 'fallback', why: 'model_failed' });
   lo.relay.close();
   const louAfter = await lo.after({ SessionStatus: 'ended', HandoffData: louHandoff });
-  check('no script to take over: the goodbye, and the call ends', [
+  check('the goodbye, and the call ends - as in antibiotics (step 19)', [
     louAfter.twiml.includes(NO_SCRIPT_GOODBYE),
     louAfter.twiml.includes('<Hangup/>'),
     louAfter.twiml.includes('Are you interested in ordering?'),
@@ -1344,7 +1476,7 @@ async function main(): Promise<void> {
   await textedAnHourAgo(nia);
   const niaLook = await lookFor([NIA]);
   // Not even picked: the look's own rule, before the lock that would refuse her too (`startAutomatedCall`).
-  check('Nia, waiting in the test bucket, is not due - not picked, not called: it has no script, and Seri is off for it - on for antibiotics', [
+  check('Nia, waiting in the test bucket, is not due - not picked, not called: Seri is off for it - on for antibiotics', [
     niaLook.due,
     niaLook.placed,
     (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE lead_id = $1`, [nia])).rows[0].n,
@@ -1353,8 +1485,8 @@ async function main(): Promise<void> {
   restarted.server.close();
   openAi.close();
 
-  // ------------------------------------------ 27. closed, then back (B22)
-  step('27. Closed in antibiotics, then added to the test bucket: Sold starts its questions, Wrong number nothing');
+  // ------------------------------------------ 28. closed, then back (B22)
+  step('28. Closed in antibiotics, then added to the test bucket: Sold starts its questions, Wrong number nothing');
   const closedAs = async (phone: string, first: string, reason: 'sold' | 'wrong_number'): Promise<number> => {
     const { leadId: id } = await seedLead(pool, {
       phone,
@@ -1383,8 +1515,8 @@ async function main(): Promise<void> {
   ]);
   check('Quinn has one conversation, antibiotics\'', (await pool.query(`SELECT count(*)::int AS n FROM conversations WHERE lead_id = $1`, [quinn])).rows[0].n, 1);
 
-  // ---------------------------------------------------------- 28. health
-  step('28. The system reports on itself');
+  // ---------------------------------------------------------- 29. health
+  step('29. The system reports on itself');
   const health = await getHealth();
   check('the database check passes', health.checks.find((c) => c.name === 'database')?.status, 'ok');
   // `info`, not `ok`: a webhook check is a number for a human, never an alarm,

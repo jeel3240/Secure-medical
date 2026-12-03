@@ -7,10 +7,9 @@
  * documentation of what we intended, but a window on the values the state
  * machine is actually using. ADMIN.md, "Configuration".
  *
- * And since T24 the automated call's: its script (`call_scripts`, `call_steps`,
- * `call_choices` - AUTO-CALL-SCRIPT.md, "The script") and the settings a call reads,
- * each through the reader the robot itself uses (`db/call-script.ts`), so a
- * missing or malformed value shows as the value the robot falls back to.
+ * And since T24 the automated call's: its bucket's call lines and the settings a
+ * call reads, each through the reader the call itself uses (`db/call-script.ts`),
+ * so a missing or malformed value shows as the value the call falls back to.
  *
  * Read-only: Jeel's decision, 2026-09-23. Changes go through a numbered
  * migration and a PR. There is no writer here and there should not be one.
@@ -19,8 +18,8 @@
  * (`ai/settings.ts`), the same for the command and the page's button.
  *
  * **One bucket at a time - B31.** What is a bucket's is the shown bucket's - its
- * flow and scoring, its texts and missed-call text, its call lines, its robot
- * script if it has one, its Seri switch; the first bucket unless the page picks
+ * flow and scoring, its texts and missed-call text, its call lines, its Seri
+ * switch; the first bucket unless the page picks
  * another. What every bucket shares is the same whichever is shown - the tiers,
  * the texts' settings, the robot's hours and limits, the longest first name.
  */
@@ -29,17 +28,15 @@ import { expiryDays } from './sql';
 import { loadFlow } from './flows';
 import { RECORDING_NOTICE } from '../core/calls';
 import { WEEKDAYS } from '../core/auto-dial';
-import type { CallLines, CallScript } from '../core/call-script';
+import type { CallLines } from '../core/call-script';
 import { questionShort } from '../core/questions';
 import { pool } from './pool';
 import { NAME_FALLBACK, SEGMENT_LIMIT } from '../core/messages';
 import {
   loadBucketLines,
-  loadBucketScript,
   readCallHours,
   readCallsPerPerson,
   readHoldMaxSeconds,
-  readMinConfidence,
   readOfferRingSeconds,
   readRingSeconds,
 } from './call-script';
@@ -82,9 +79,9 @@ export interface CallLine {
   when: string;
   /** As written: `{callback_number}` and `{place}` are filled in on the call. */
   body: string;
-  /** The key that picks it - a choice, and stop. Null for a line nobody picks. */
+  /** The key that picks it - stop's 9. Null for a line nobody picks. */
   press: string | null;
-  /** What may be said for it, found as whole words in the sentence (`matchSpokenChoice`). */
+  /** What may be said for it - stop's words, heard by the relay (`saysStop`). */
   words: string[];
 }
 
@@ -109,8 +106,6 @@ export interface CallSettings {
   offerRingSeconds: number;
   /** The hold line's safety stop. */
   holdMaxMinutes: number;
-  /** A spoken answer heard less surely than this is asked again. */
-  minConfidence: number;
   /** Calls going at once for each person free to take a "yes" (T29). */
   callsPerPerson: number;
   /** The number the voicemail asks them to call back - the calling number. Null with calling not set up. */
@@ -165,25 +160,21 @@ export interface AdminConfig {
    * note differently then, rather than showing "there" as if it were a name.
    */
   longestNameIsFallback: boolean;
-  /** The bucket's active robot script, every line in order - null when it has none (T24; the bucket's, B18). */
-  callScript: { key: string; name: string; voice: string; lines: CallLine[] } | null;
   /**
    * The bucket's own call lines (B50, B53) - the stop, the recording notice, hold,
    * busy and the voicemail, in the voice it says them in: what Seri's calls say
-   * word for word. In `callScript`'s lines too when it has a script; the Calls tab
-   * shows these for a bucket with none (B31).
+   * word for word, outside her own words (B31).
    */
   callLines: { voice: string; lines: CallLine[] };
   callSettings: CallSettings;
   /**
    * Seri's switch, which the Calls tab can change (Jeel, 2026-11-24) - the shown
    * bucket's (B35): which bucket, its switch as stored, whether the key she
-   * needs is set, whether it has a knowledge pack for her (B36), and a robot
-   * script to fall back on - without one, Seri off means none of its leads is
-   * called (B34). She takes its robot calls only with the switch, the key and
-   * the pack, and automated calls on.
+   * needs is set, and whether it has a knowledge pack for her (B36). She takes
+   * its calls only with the switch, the key and the pack, and automated calls
+   * on; with her off, none of its leads is called (B54).
    */
-  aiAgent: { bucket: { key: string; name: string }; on: boolean; keySet: boolean; packed: boolean; scripted: boolean };
+  aiAgent: { bucket: { key: string; name: string }; on: boolean; keySet: boolean; packed: boolean };
 }
 
 const segmentsFor = (length: number): number => Math.max(1, Math.ceil(length / SEGMENT_LIMIT));
@@ -219,55 +210,12 @@ const line = (key: string, name: string, when: string, body: string, press: stri
 });
 
 /**
- * Every line of the call script, in the order a lead can hear them: each
- * question, then each answer's reply and where it leads, then the question's
- * repeat line; then no response, and the bucket's own lines (`ownLines`) - stop,
- * the recording notice, the hold line, the busy line - and the voicemail, left
- * instead of all of it.
- */
-function callLines(script: CallScript, own: CallLines, recorded: boolean): CallLine[] {
-  const steps = [...script.steps].sort((a, b) => a.position - b.position);
-  const short = questionShort;
-  const ENDING: Record<string, string> = {
-    transfer: 'Then puts them through to a person',
-    send_link: 'Then texts the link, and ends',
-    declined: 'Then ends the call',
-  };
-
-  const lines: CallLine[] = [];
-  for (const step of steps) {
-    // Reached by the choice that leads to it; the first is asked on pick-up.
-    const from = steps.flatMap((s) => s.choices.map((c) => ({ step: s, choice: c }))).find((x) => x.choice.nextStepId === step.id);
-    const when =
-      step === steps[0] ? 'When the lead picks up' : from ? `After ${short(from.step)} · ${from.choice.label}` : 'No answer leads here';
-    lines.push(line(step.key, `${short(step)} · ${step.heading}`, when, step.body));
-    for (const choice of step.choices) {
-      const next = steps.find((s) => s.id === choice.nextStepId);
-      lines.push(
-        line(
-          `${step.key}_${choice.key}`,
-          `After ${short(step)} · ${choice.label}`,
-          next ? `Then ${short(next)}` : (ENDING[choice.ending ?? ''] ?? 'Then ends the call'),
-          choice.reply,
-          choice.key,
-          choice.words
-        )
-      );
-    }
-    lines.push(line(`repeat_${step.key}`, `Unclear · ${short(step)}`, 'Not understood, the first time', step.repeatBody));
-  }
-
-  lines.push(line('no_response', 'No response', 'Not understood twice - the call ends', script.noResponseBody));
-  return [...lines, ...ownLines(own, recorded)];
-}
-
-/**
- * The bucket's own lines, said on any of its calls - the robot's or Seri's (B50,
+ * The bucket's own lines, said on any of its calls outside Seri's own words (B50,
  * B53): stop, the recording notice, hold, busy and the voicemail.
  */
 function ownLines(own: CallLines, recorded: boolean): CallLine[] {
   const lines: CallLine[] = [];
-  lines.push(line('stop', 'Stop', 'On any question - the number is blocked', own.optOutBody, '9', own.optOutWords));
+  lines.push(line('stop', 'Stop', 'Any time on the call - the number is blocked', own.optOutBody, '9', own.optOutWords));
   // Said before anyone joins - a ring, or the hold line - when calls are recorded (T15a).
   if (recorded) lines.push(line('notice', 'Recording notice', 'After a yes, before a person joins', RECORDING_NOTICE));
   lines.push(line('hold', 'Hold', 'A yes nobody took yet, while someone is on a call', own.holdBody));
@@ -278,14 +226,13 @@ function ownLines(own: CallLines, recorded: boolean): CallLine[] {
   return lines;
 }
 
-/** The settings an automated call reads, as the robot reads them - fallbacks included. */
+/** The settings an automated call reads, as the call reads them - fallbacks included. */
 async function callSettings(calling: CallingContext): Promise<CallSettings> {
   // One at a time, as the page's other reads (review M18): eleven at once took more connections than the pool has.
   const hours = await readCallHours(pool);
   const ringSeconds = await readRingSeconds(pool);
   const offerRingSeconds = await readOfferRingSeconds(pool);
   const holdMaxSeconds = await readHoldMaxSeconds(pool);
-  const minConfidence = await readMinConfidence(pool);
   const callsPerPerson = await readCallsPerPerson(pool);
   return {
     on: calling.autoCalls,
@@ -297,7 +244,6 @@ async function callSettings(calling: CallingContext): Promise<CallSettings> {
     ringSeconds,
     offerRingSeconds,
     holdMaxMinutes: holdMaxSeconds / 60,
-    minConfidence,
     callsPerPerson,
     callbackNumber: calling.callbackNumber,
   };
@@ -320,12 +266,11 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING, bucke
   if (!shown) {
     throw new Error(bucketKey === undefined ? 'No bucket: the database has not run migration 026' : `No bucket "${bucketKey}"`);
   }
-  // The shown bucket's flow (B08) and robot script (B18).
+  // The shown bucket's flow (B08).
   const bucketId = shown.id;
   const activeFlow = await pool.query(`SELECT id, key, name FROM flows WHERE is_active AND bucket_id = $1`, [bucketId]);
   const tierRows = await pool.query(`SELECT name, min_score, max_score FROM tiers ORDER BY sort_order`);
   const name = await longestFirstName();
-  const script = await loadBucketScript(pool, bucketId);
   // Its call lines - the stop, the voicemail, the link (B50), hold, busy and the voice (B53) - are the bucket's.
   const bucketLines = await loadBucketLines(pool, bucketId);
   const call = await callSettings(calling);
@@ -398,9 +343,8 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING, bucke
   if (missedCall) {
     messages.push(message('missed_call', 'Missed call', 'A call to us nobody answered', missedCall));
   }
-  // A text too, so it is counted here with the others - T24, T14. The bucket's
-  // (B50), texted by the robot's script or by Seri, so listed with or without a
-  // script (B31): Seri texts it in a bucket that has none.
+  // A text too, so it is counted here with the others - T24, T14: the bucket's
+  // (B50), texted by Seri on a yes to the link.
   if (bucketLines) {
     messages.push(message('call_link', 'Call · link', 'A yes to the link, on the automated call', bucketLines.linkText));
   }
@@ -457,10 +401,6 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING, bucke
     },
     longestFirstName: name,
     longestNameIsFallback: name === NAME_FALLBACK,
-    callScript:
-      script && bucketLines
-        ? { key: script.key, name: script.name, voice: bucketLines.voice, lines: callLines(script, bucketLines, calling.recorded) }
-        : null,
     callLines: bucketLines ? { voice: bucketLines.voice, lines: ownLines(bucketLines, calling.recorded) } : { voice: '', lines: [] },
     callSettings: call,
     aiAgent: {
@@ -468,7 +408,6 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING, bucke
       on: seri.on,
       keySet: calling.openAiKeySet,
       packed: seri.packed,
-      scripted: script !== null,
     },
   };
 }

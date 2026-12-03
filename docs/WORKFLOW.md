@@ -165,8 +165,9 @@ lead), 032 (B18, one active robot script per bucket, no longer one in all), 033
 (B33, the missed-call text and line per bucket), 034 (B34, each bucket's robot
 calls switch), 035 (B50, the call lines per bucket), 036 (B53, the transfer's lines
 and the voice per bucket), 037 (B36, each bucket's knowledge pack), 038 (B28,
-the indexes for the queue's people held for a second bucket) and 039 (B35, Seri's
-switch per bucket). The next migration is 040.
+the indexes for the queue's people held for a second bucket), 039 (B35, Seri's
+switch per bucket) and 040 (B54, every robot script switched off - every call
+Seri's). The next migration is 041.
 
 **A rule the old code would break gets a bridge.** 030 requires a conversation on
 every automated call, which the code before it never writes; a trigger fills one in
@@ -184,6 +185,7 @@ the trigger (B13) - `SCHEMA.md`, `calls`.
 
 ## History
 
+- 2026-12-02 · 040 on `dev`, every robot script switched off; the next migration is 041 · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · 039 on `dev`: Seri's switch per bucket, antibiotics' copied from `settings.ai_agent`, the row kept for the old code until B13 · B35
 - 2026-12-01 · 038 on `dev`: two partial indexes, the held arrivals and the pick-ups, for the queue's people held for a second bucket · B28
 - 2026-11-30 · 037 on `dev`: each bucket's Seri knowledge pack, and the pack on each call of hers · B36

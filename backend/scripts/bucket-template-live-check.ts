@@ -156,7 +156,7 @@ async function main(): Promise<void> {
       (await pool.query(`SELECT ${callableBucketSql('true')} AS callable FROM buckets b WHERE b.id = $1`, [bucketId])).rows[0].callable;
     check('the robot does not call it', await callable(), false);
     await switchCalls(pool, bucketId, true);
-    check('nor with its calls switched on: no script, and Seri off for it', await callable(), false);
+    check('nor with its calls switched on: Seri off for it, so nobody to answer', await callable(), false);
     const packed = (await listBuckets(pool)).find((b) => b.id === bucketId)?.packed;
     check('her switch refuses it, with a key: it has no knowledge pack yet', switchRefusal('on', 'sk-test', packed ?? true), 'no_pack');
   }

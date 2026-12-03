@@ -3,7 +3,7 @@
  * docs/AI-AGENT.md section 6 - per bucket since B41.
  *
  * Each lead gets one robot call, so a call that reaches a broken Seri spends
- * it on the script's backup at best. Before a look that would place calls, for
+ * it on a goodbye at best. Before a look that would place calls, for
  * each bucket whose calls go to her - its calls on, her switch on for it, a
  * knowledge pack, her key (`seriBucketIds`, settings.ts):
  *
@@ -20,8 +20,7 @@
  *   back, as OpenAI is the same for all, and it is asked again a minute on.
  *
  * A bucket she is off for - or every bucket, without her key - none of this is
- * asked for: its calls get the script, which needs no OpenAI, and go on while
- * hers are held back. The worker wires it (`worker/index.ts`).
+ * asked for: none of its leads is called anyway. The worker wires it (`worker/index.ts`).
  */
 
 import OpenAI from 'openai';

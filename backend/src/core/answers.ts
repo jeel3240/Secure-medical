@@ -84,56 +84,19 @@ export function matchChoice<C extends MatchableChoice>(text: string, choices: re
 // Opt-out detection for SMS deliberately lives in api/webhooks.ts, not here.
 // It is already built there and the state machine is told the outcome via
 // `reply.optOut`, so there is only ever one keyword list. The automated call's
-// stop words are the script's own (`call_scripts.opt_out_words`) and are
+// stop words are its bucket's own (`buckets.opt_out_words`, B50) and are
 // matched below.
 
-// --- A spoken answer, on the automated call (T7, docs/AUTO-CALLS.md) ---------
+// --- A stop heard on the automated call (A11, docs/AI-AGENT.md) ---------------
 
-/** What Twilio sent back for one asking of a step. */
-export interface SpokenAnswer {
-  /** What Twilio heard - its `SpeechResult`. Empty or absent when nothing was said. */
-  heard?: string | null;
-  /** The keys pressed - its `Digits`. */
-  digits?: string | null;
-  /** How sure Twilio was of what it heard, 0 to 1. Absent when it sent no figure. */
-  confidence?: number | null;
-}
-
-/** A choice as far as a spoken answer goes: its key, and what may be said for it. */
-export interface SpeakableChoice {
-  /** '1', '2' - the key that picks it. */
-  key: string;
-  /** Found as whole words inside the sentence: `yes`, `not interested`. */
-  words: readonly string[];
-}
-
-export type SpokenMatch<C> =
-  | { result: 'choice'; choice: C }
-  /** Stop: the number is to be blocked. */
-  | { result: 'opt_out' }
-  /** Something was said or pressed, and it is not one answer - or Twilio was unsure. */
-  | { result: 'unclear' }
-  /** Nothing said, nothing pressed. */
-  | { result: 'silence' };
-
-/** A sentence longer than this is not an answer to a yes-or-no question. */
+/** A phrase longer than this is not a stop word. */
 const MAX_SPOKEN_LENGTH = 300;
-
-/**
- * A number said on its own, as Twilio may write it down: the word, or a word
- * that sounds the same - "to" for two, "won" for one. Only ever the whole
- * answer, so "I need to think" is never a 2.
- */
-const NUMBER_WORDS: Readonly<Record<string, string>> = {
-  zero: '0', one: '1', won: '1', two: '2', to: '2', too: '2', three: '3', four: '4',
-  five: '5', six: '6', seven: '7', eight: '8', nine: '9',
-};
 
 /**
  * Lowercase words, with everything that is not a letter or a digit a single
  * space - the same cleaning `normaliseReply` does, so "Don't text me!" and the
- * stored phrase "don't text" both become `don t text`. Empty when nothing was
- * said, or when it is too long to be an answer.
+ * stored phrase "don't text" both become `don t text`. Empty when there is
+ * nothing, or when it is too long to be a stop word.
  */
 export function normaliseSpeech(text: string | null | undefined): string {
   const raw = (text ?? '').trim();
@@ -145,9 +108,8 @@ export function normaliseSpeech(text: string | null | undefined): string {
 }
 
 /**
- * Which phrases occur in the sentence, longest first, each word used once: so
- * in "no I'm not interested" the No phrase `not interested` takes those two
- * words, and the Yes word `interested` finds nothing left to match.
+ * Which phrases occur in the sentence, longest first, each word used once - so
+ * a longer phrase is found before a word inside it.
  */
 function phrasesFound<T>(words: readonly string[], phrases: readonly { tokens: string[]; owner: T }[]): Set<T> {
   const used = words.map(() => false);
@@ -176,8 +138,8 @@ const AROUND_A_STOP = new Set(['please', 'just', 'it', 'now', 'ok', 'okay', 'no'
 /**
  * Whether the lead asked to stop, somewhere in what they said - the relay's
  * own check on every turn Seri hears, whatever she would answer (A11,
- * AI-AGENT.md section 2). The script's stop words, but read for a
- * conversation rather than an answer to a yes-or-no question: a phrase -
+ * AI-AGENT.md section 2): the bucket's stop words (B50), read for a
+ * conversation: a phrase -
  * "stop calling", "remove me" - counts anywhere in it; a single word - "stop",
  * "unsubscribe" - only said on its own, since "do I need to stop my other
  * medicine?" is a question for her, not a stop. Seri herself catches every
@@ -191,65 +153,4 @@ export function saysStop(said: string, optOutWords: readonly string[]): boolean 
   if (phrasesFound(words, phrases.filter((p) => p.tokens.length > 1)).size > 0) return true;
   const rest = [...new Set(words.filter((w) => !AROUND_A_STOP.has(w)))];
   return rest.length === 1 && phrases.some((p) => p.tokens.length === 1 && p.tokens[0] === rest[0]);
-}
-
-/**
- * What a spoken or keyed answer to one step means. Pure.
- *
- * In this order:
- *
- * 1. **A key pressed wins** - keys are never misheard. The stop key (9) is
- *    stop; a choice's key is that choice; any other key is unclear.
- * 2. **A number said on its own** - "one", "1" - counts as that key: the
- *    repeat line asks people to press one, and some say it instead.
- * 3. **Stop words win over anything else said** - "no, stop calling me" is
- *    stop. Even when Twilio is unsure: wrongly ending one call loses that
- *    call, while missing a real "stop" calls someone who asked not to be.
- * 4. **A doubtful hearing is unclear** - a confidence below `minConfidence`.
- *    The step is asked again, for keys. No figure, or 0, is not held against
- *    it: some speech models send none (AUTO-CALLS.md, "Understanding an
- *    answer").
- * 5. **The choices' words, found inside the sentence**, longest phrase first.
- *    Exactly one choice found is that choice; none, or two - "yes no" - is
- *    unclear.
- *
- * Unlike an SMS reply (`matchChoice`), a sentence is searched: people say
- * "yes I am" and "yeah sure", not "1".
- */
-export function matchSpokenChoice<C extends SpeakableChoice>(
-  answer: SpokenAnswer,
-  choices: readonly C[],
-  rules: { optOutWords: readonly string[]; optOutKey: string; minConfidence: number }
-): SpokenMatch<C> {
-  const byKey = (key: string): SpokenMatch<C> => {
-    if (key === rules.optOutKey) return { result: 'opt_out' };
-    const choice = choices.find((c) => c.key === key);
-    return choice ? { result: 'choice', choice } : { result: 'unclear' };
-  };
-
-  const digits = (answer.digits ?? '').trim();
-  if (digits) return byKey(digits);
-
-  const spoken = normaliseSpeech(answer.heard);
-  if (!spoken) return (answer.heard ?? '').trim() ? { result: 'unclear' } : { result: 'silence' };
-
-  const words = spoken.split(' ');
-  if (words.length === 1) {
-    const key = /^\d$/.test(words[0]) ? words[0] : NUMBER_WORDS[words[0]];
-    if (key) return byKey(key);
-  }
-
-  if (phrasesFound(words, toPhrases(rules.optOutWords, 'stop')).size > 0) return { result: 'opt_out' };
-
-  const { confidence } = answer;
-  if (typeof confidence === 'number' && confidence > 0 && confidence < rules.minConfidence) {
-    return { result: 'unclear' };
-  }
-
-  const found = phrasesFound(
-    words,
-    choices.flatMap((c) => toPhrases(c.words, c))
-  );
-  if (found.size !== 1) return { result: 'unclear' };
-  return { result: 'choice', choice: [...found][0] };
 }

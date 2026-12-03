@@ -4,8 +4,8 @@ The app takes in new leads from EZ Texting, the client's SMS platform, and texts
 each one a short qualification flow; it scores the answers and puts the leads who
 need a person in a priority queue, HOT, WARM or LOW. About ten call-center agents
 call those leads from the browser through Twilio. Leads who never reply get an
-automated call - the robot's script, or Seri, the AI agent - which puts a "yes"
-through to a person who is free. A superadmin sees everything, and the
+automated call - Seri, the AI agent - which puts a "yes" through to a person who
+is free. A superadmin sees everything, and the
 configuration read-only. The traffic is small and steady: 50-100 leads a day. No
 HIPAA. The code is one Node 20 TypeScript codebase in `backend/`, run as two
 processes, a React app in `frontend/`, and the compose files and `caddy/` at the
@@ -39,7 +39,7 @@ table of the doc that owns it.
 |---|---|
 | `backend/src/api/` | Routes and webhooks; `auth/`, `users/` and `admin/`; `app.ts` builds the app, `index.ts` starts it, `deps.ts` and `http.ts` are shared plumbing |
 | `backend/src/worker/` | The loop (`index.ts`) and its tasks |
-| `backend/src/core/` | The pure rules, with no database: the SMS state machine and answer matching, message rendering, the call script, the robot's timing and pace, call and disposition rules, the queue's tags |
+| `backend/src/core/` | The pure rules, with no database: the SMS state machine and answer matching, message rendering, the automated call's lines, transfer and voicemail rules, the robot's timing and pace, call and disposition rules, the queue's tags |
 | `backend/src/db/` | The SQL, a file per area; `migrations/`; `pool.ts` |
 | `backend/src/integrations/` | EZ Texting's client; everything asked of Twilio |
 | `backend/src/ai/` | Seri, every AI file (`AI-AGENT.md`) |
@@ -96,8 +96,8 @@ What leaves the server, and from where:
    (`INCOMING-CALLS.md`).
 4. A lead who never replied is called by the worker, an hour after the first text,
    inside the calling hours (`AUTO-CALLS.md`). Twilio asks the api what to say,
-   through the `/api/webhooks/twilio/auto/*` webhooks; with Seri on, Twilio opens
-   her WebSocket instead (`AI-AGENT.md`). A "yes" rings a person who is free
+   through the `/api/webhooks/twilio/auto/*` webhooks, and opens Seri's WebSocket
+   (`AI-AGENT.md`) - every call is hers. A "yes" rings a person who is free
    (`AUTO-CALL-TRANSFER.md`).
 
 Every status the lead passes through, drawn, is `LEAD-FLOW.md`.
@@ -107,7 +107,7 @@ Every status the lead passes through, drawn, is `LEAD-FLOW.md`.
 | Service | What for | How | Owner doc |
 |---|---|---|---|
 | EZ Texting | Leads and texts | REST API at `https://a.eztexting.com/v1` with Basic Auth: the worker polls the contacts of one group and both processes send; replies come in by webhook. The account behind the development credentials is a test account | `EZTEXTING-API.md` |
-| Twilio | Every call | Voice JS SDK (`@twilio/voice-sdk`) in the browser, and the `twilio` library on the server: Programmable Voice, voicemail detection, recordings and transcripts, and ConversationRelay for Seri. Through Twilio, Deepgram listens - to the robot's script and to Seri - and ElevenLabs is Seri's voice; the script speaks with Google's Chirp3-HD voice | `TWILIO.md`, `TWILIO-SETUP.md`, `AUTO-CALL-SCRIPT.md`, `AI-RELAY.md` |
+| Twilio | Every call | Voice JS SDK (`@twilio/voice-sdk`) in the browser, and the `twilio` library on the server: Programmable Voice, voicemail detection, recordings and transcripts, and ConversationRelay for Seri. Through Twilio, Deepgram listens to Seri's calls and ElevenLabs is her voice; the call's own lines - the voicemail, hold, busy - are said in the bucket's voice, antibiotics' Google Chirp3-HD | `TWILIO.md`, `TWILIO-SETUP.md`, `AUTO-CALLS.md`, `AI-RELAY.md` |
 | OpenAI | Seri's brain | The `openai` library: `gpt-5.4-mini` understands what the lead said, `gpt-4.1-mini` words her reply, and what she does next is decided in code between them | `AI-BRAIN.md` |
 | AWS | Hosting | One EC2 instance running Docker Compose; RDS Postgres; CloudWatch for the logs, log group `/leads-app` in `us-east-2`, one stream per service (`DEPLOY.md`); S3 for optional extra `pg_dump` copies | `DEPLOY.md` |
 
@@ -182,6 +182,7 @@ opposite:
 
 ## History
 
+- 2026-12-02 · Every automated call is Seri's: the robot's script, which Deepgram listened to and which spoke in Chirp3-HD, removed; `core/` holds the call's lines, transfer and voicemail rules, not a call script · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · `cli/bucket.ts`, a bucket's robot calls switched on the server · B34
 - 2026-11-27 · Written from `CLAUDE.md` §1-§4 and `docs/README.md`'s "Architecture", checked against the code and the compose files: no BullMQ, no Prisma, the Caddyfile in `caddy/`, Redis running unused, Seri's relay WebSocket, the two watchers in the api · D02
 - 2026-11-23 · The Caddyfile moved to `caddy/Caddyfile`, its folder mounted and Caddy run with `--watch`: mounted as one file, a pull swapped the file under it and Caddy kept the old one until recreated by hand · review Q11

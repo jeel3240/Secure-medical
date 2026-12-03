@@ -20,11 +20,11 @@ test account (groups `weightloss` and a second test group) and the dev number,
 - after the first finishes, the second starts; closed as Sold - starts; as Wrong
   number - nothing;
 - the switch-over on a test group holding old contacts - nobody texted;
-- a call per bucket: antibiotics' robot script with its Seri off; the second bucket
-  only through Seri, with its own link and voicemail; Seri failing on it - the goodbye
-  line and the lead first in the agents' queue;
+- a call per bucket, each Seri's with its own pack, link and voicemail; Seri failing
+  on a call - the goodbye line and the lead first in the agents' queue; Seri off for a
+  bucket - nobody in it called (B54: no robot script anywhere);
 - a missed call per bucket - the line and the text;
-- Seri on for one bucket only - her calls with that pack; the other on the script;
+- Seri on for one bucket only - her calls with that pack; the other bucket not called;
 - the texts, robot and Seri switches, from Admin;
 - a STOP in one bucket blocks both.
 

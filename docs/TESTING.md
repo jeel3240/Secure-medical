@@ -96,7 +96,7 @@ changes in one place, not in every check.
 |---|---|
 | `seedLead(db, { phone, ..., conversation })` | The lead - its names, source, `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival, both dated `received`: the conversation begins then, as the poller's (B14) |
 | `seedConversation(db, leadId, spec)` | A conversation for a lead made earlier, for a check that starts it later - after a call, say. With it the lead's arrival, unless it has one in that bucket: asking again is not arriving again. `startFlow` (`live-flow.ts`) starts through it |
-| `seedBucket(db, { key, name, script, calls })`, `bucketInsertSql(key, name)` | A bucket of the check's own - its missed-call text and line (B33), its stop line, voicemail and link text (B50) and its hold, place-in-line and busy lines (B53) antibiotics' with its name in front, its stop words and voice antibiotics'; `bucketInsertSql` is its row alone, as SQL, for a check inside a transaction of its own - for a check about several: its flow, active, with no questions - its conversations are given as rows - and, with `script: true`, its own robot script, antibiotics' copied with each line starting with the bucket's name, so a check can tell whose words a call speaks (B18); with `calls: true`, its robot calls on - off otherwise, as every new bucket's (B34) |
+| `seedBucket(db, { key, name, seri, calls })`, `bucketInsertSql(key, name)` | A bucket of the check's own - its missed-call text and line (B33), its stop line, voicemail and link text (B50) and its hold, place-in-line and busy lines (B53) antibiotics' with its name in front, its stop words and voice antibiotics'; `bucketInsertSql` is its row alone, as SQL, for a check inside a transaction of its own - for a check about several: its flow, active, with no questions - its conversations are given as rows - and, with `seri: true`, Seri's switch on for it with antibiotics' pack, the only one compiled in, so its calls are hers (B54); with `calls: true`, its robot calls on - off otherwise, as every new bucket's (B34) |
 | `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts, begun as it arrives), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as B24 will have. Written directly until B23 takes a person in |
 
 - **`conversation` is required:** `{ start: 'open' }` or `{ start: 'suppressed' }`
@@ -124,7 +124,12 @@ changes in one place, not in every check.
 **A robot call** a check starts by hand goes through `startRobotCall`
 (`scripts/robot-call.ts`): the real `startAutomatedCall`, for the lead's newest
 conversation, as the dialler names it - so the lead needs a conversation, as every
-lead the robot calls has (B15). A check about the conversation itself - an earlier
+lead the robot calls has (B15). Every call is Seri's (B54), so she is taken as
+reachable, and the call is placed only with her switched on for the lead's bucket:
+a fresh database has her off (039), so a check turns her on first with
+`seriOnFor(db, bucket)` - written directly, no activity record, a check's setting.
+A check about her not being reachable calls `startAutomatedCall` itself. A check
+about the conversation itself - an earlier
 one, another lead's - calls `startAutomatedCall` with the one it means. A robot
 call's row written by hand names it too, with `newestConversationOf` - never left to
 030's bridge, which only `calls-upgrade-check` relies on, and which B13 drops; every
@@ -204,15 +209,16 @@ DATABASE_URL=postgres://app:app@localhost:5433/speed JWT_SECRET=x EZT_USERNAME=x
 The whole system in one run (`backend/scripts/end-to-end.ts`): a lead arrives,
 answers the active flow's questions through the real webhook, is scored, reaches
 the queue, is claimed, worked, closed, and finally blocked. Then, with automated
-calls on, the robot calls leads who never replied, one at a time as one agent is
-free - its database's five calls at once for each person free set to one: a "yes"
-the agent takes, a "yes" nobody takes - first in the queue - and a "no", then yes
-to the link, which is texted; that lead's "thanks" afterwards goes to a person
-(`STATE-MACHINE.md`, rule 2d). Then Seri is switched on: the robot
-places nothing while OpenAI does not answer its check, then she takes calls
-through her real relay - a call back booked, a transfer taken, the link, a stop
-blocked without OpenAI being asked, and OpenAI failing mid-call with the script
-taking over - and the api restarting mid-call, the call picked back up.
+calls on, no robot script is active (B54): with Seri off nothing is placed
+(`no_caller`); switched on, she calls leads who never replied, through her real
+relay, one at a time as one agent is free - its database's five calls at once for
+each person free set to one: a transfer the agent takes, its ring with no step, a
+transfer nobody takes - first in the queue - and a "no", then the link, which is
+texted; that lead's "thanks" afterwards goes to a person (`STATE-MACHINE.md`, rule
+2d). The robot places nothing while OpenAI does not answer its check; then a call
+back booked, a stop blocked without OpenAI being asked, OpenAI failing mid-call -
+the goodbye and a call back due now, the lead first in the queue - and the api
+restarting mid-call, the call picked back up.
 
 Then two buckets (B43, `BUCKETS.md`). A lead arrives through the **real poller**,
 `pollOnce`, reading the group as EZ Texting lists it, and is texted antibiotics'
@@ -225,8 +231,9 @@ review · 2 buckets** in the queue and Needs review on Admin > Leads, until an a
 picks them up. A new person in the test bucket gets its first question; with no
 reply, Seri calls them with its pack - its brand and offer in her introduction and
 her brain's prompt, its key and version saved on the call - and the link she texts
-is its link text, while an antibiotics call with her switched off there is the
-script's. They ring back and nobody answers: its missed-call line and text. OpenAI
+is its link text. With her switched off in antibiotics, its lead waiting is not
+called; switched off while a call of hers rings, the answered call gets the goodbye
+and a call back due now (`auto_call.seri_unavailable`). They ring back and nobody answers: its missed-call line and text. OpenAI
 fails on another call there: the goodbye, the call ends, and a call back due now
 puts that lead first in the queue, behind only call backs due before it; with her
 switched off for the test bucket, its lead waiting is not even picked. Last,
@@ -351,6 +358,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-02 · Every call Seri's (B54): the end-to-end script 193 checks to 207 - Seri's calls in place of the script's, no ring step, her failing on antibiotics the goodbye and a call back, nobody called with her off, her switch turned off while a call rings; `seedBucket`'s `script` gone for `seri`; `startRobotCall` passes her as reachable and `seriOnFor` switches her on; `seri-only-upgrade-check` for 040 · B54
 - 2026-12-02 · `eventually` in `scripts/check.ts`, shared by the end-to-end script and the live checks; the Seri live check waits with it for a call back due now, which failed every run with the database's clock 14 ms behind · fix after B44
 - 2026-12-02 · The end-to-end script across two buckets, 144 checks to 193: the real poller, a test bucket with its own pack and no script - a person held for it, its words, Seri's call and her failing with no script, closed people arriving in it; "When it goes wrong", a run that never exits · B43
 - 2026-12-01 · The speed check: a log of real size, a second bucket with held people, a vacuumed database, and Admin > Configuration timed while there is one bucket · B28

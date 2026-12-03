@@ -24,8 +24,6 @@ export function parseBucketArgs(args: readonly string[]): BucketCommand | null {
 /** What the command needs to know of a bucket to say who takes its calls. */
 export interface CallsTaker {
   key: string;
-  /** A robot script active in it. */
-  scripted: boolean;
   /** Seri's switch for it (B35). */
   aiAgentOn: boolean;
   /** A knowledge pack named (B36). */
@@ -33,14 +31,13 @@ export interface CallsTaker {
 }
 
 /**
- * What the command adds when it switches on the calls of a bucket with no robot
- * script: since B53 such a bucket is called only through Seri - her switch on for
- * it, and a pack (`callableBucketSql`, db/auto-dial.ts) - so with her off, none of
- * its leads is called. Null for a bucket with a script. Her key is not looked at:
- * without it she is off whatever the switch says (`AI-AGENT.md`, section 7).
+ * What the command adds when it switches a bucket's calls on: every call is
+ * Seri's (B53, B54) - her switch on for it, and a pack (`callableBucketSql`,
+ * db/auto-dial.ts) - so with her off, none of its leads is called. Her key is
+ * not looked at: without it she is off whatever the switch says (`AI-AGENT.md`,
+ * section 7).
  */
-export function noScriptNote(bucket: CallsTaker): string | null {
-  if (bucket.scripted) return null;
-  if (bucket.aiAgentOn && bucket.packed) return "It has no robot script: its calls are Seri's, and her switch is on for it.";
-  return `It has no robot script, so none of its leads is called until Seri is switched on for it: npm run ai-agent -- ${bucket.key} on.`;
+export function seriNote(bucket: CallsTaker): string {
+  if (bucket.aiAgentOn && bucket.packed) return "Its calls are Seri's, and her switch is on for it.";
+  return `None of its leads is called until Seri is switched on for it: npm run ai-agent -- ${bucket.key} on.`;
 }

@@ -11,7 +11,8 @@
  * still going, and is nothing while a lead waits on hold; that two workers never dial at once;
  * and that a call that never reached Twilio is closed; and that a person back
  * for a new bucket is called for that conversation, whatever happened in the
- * first (B17); and that only a bucket with its calls on and a script is called,
+ * first (B17); and that only a bucket with its calls on and Seri on for it, with
+ * a pack, is called - an old robot script makes no bucket callable since B54 -
  * one switched on later keeping its backlog behind the others' new leads (B34).
  * Getting those wrong calls a lead who already replied, holds a
  * new lead up behind the backlog, rings more leads than anyone can take,
@@ -21,7 +22,7 @@
  * Run it with the others: scripts/live-checks.sh auto-dial
  */
 import { check, failureCount, verdict } from './check';
-import { newestConversationId, startRobotCall } from './robot-call';
+import { newestConversationId, seriOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead } from './seed';
 import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
 import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
@@ -93,12 +94,24 @@ async function person(email: string, free: boolean): Promise<number> {
   return rows[0].id;
 }
 
-/** The leads due, by id - each call's conversation is checked on its own ("the conversation it is for"). */
+/**
+ * Seri reachable - her key set, OpenAI answering - as the worker reads her
+ * (`readAiAgentOnAnywhere`): every automated call is hers since B54, so without
+ * it no bucket is called. A check about her unreachable leaves it out.
+ */
+const SERI = { seriOn: true } as const;
+
+/** The leads due, by id, Seri reachable - each call's conversation is checked on its own ("the conversation it is for"). */
 const due = async (opts: Partial<{ now: Date; since: Date; only: string[] | null; limit: number }> = {}) =>
-  (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only: null, limit: 100, ...opts })).map((call) => call.leadId);
+  (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only: null, limit: 100, ...SERI, ...opts })).map((call) => call.leadId);
+
+/** The room, Seri reachable. */
+const room = () => dialRoom(SERI);
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
+  // Antibiotics' calls are Seri's (B54): her switch on for it, as a fresh database has it off (039).
+  await seriOnFor(pool);
   const maya = await person('maya@example.com', false);
   // Conversation ids far from lead ids: in a fresh database each lead's one
   // conversation would share its lead's id, and a call naming the one for the
@@ -204,7 +217,7 @@ async function main(): Promise<void> {
     check('the new leads first, then the waiting ones, oldest first', await due({ only }), [newer, newest, oldest, older]);
     check('the room goes to the new leads first', await due({ only, limit: 2 }), [newer, newest]);
     check('and what is left to the waiting ones', await due({ only, limit: 3 }), [newer, newest, oldest]);
-    check('asked again just before its call: still due', (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: oldest })) !== null, true);
+    check('asked again just before its call: still due', (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: oldest, ...SERI })) !== null, true);
     await pool.query(`INSERT INTO messages (lead_id, direction, body) VALUES ($1, 'inbound', 'stop texting')`, [older]);
     await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [newest, maya]);
     check('the same rules as any lead: one who replied, one picked up - never', await due({ only }), [newer, oldest]);
@@ -221,7 +234,7 @@ async function main(): Promise<void> {
     };
     await notPlaced();
     check('refused for our account: still called - after a lead not tried, though older', await due({ only }), [fresh, tried]);
-    check('asked again just before its call: still due', (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: tried })) !== null, true);
+    check('asked again just before its call: still due', (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: tried, ...SERI })) !== null, true);
     await notPlaced();
     await notPlaced();
     check('three times: its call counts as used', await due({ only }), [fresh]);
@@ -246,7 +259,7 @@ async function main(): Promise<void> {
   {
     // The robot's call above, for the lead already called, is going: placed,
     // no end, nobody on it.
-    check('nobody free; one of the robot\'s calls going', await dialRoom(), {
+    check('nobody free; one of the robot\'s calls going', await room(), {
       free: 0,
       perPerson: 5,
       underway: 1,
@@ -276,7 +289,7 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET held_at = now() - interval '13 minutes' WHERE id = $1`, [callId]);
     check('on hold longer than the safety stop and two minutes: a call whose end never came - not counted', (await dialRoom()).onHold, false);
     await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now(), script_result = 'transfer_missed' WHERE id = $1`, [callId]);
-    check('ended: neither going nor on hold', await dialRoom(), {
+    check('ended: neither going nor on hold', await room(), {
       free: 2,
       perPerson: 5,
       underway: 1,
@@ -300,9 +313,15 @@ async function main(): Promise<void> {
     check('silent, but over an hour ago: no longer stops it', (await dialRoom()).silent, 0);
     await pool.query(`UPDATE calls SET outcome = 'completed', ended_at = now(), script_result = 'hung_up' WHERE id = $1`, [quietId]);
 
+    // Nobody to answer: every call is Seri's since B54.
+    await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE key = 'antibiotics'`);
+    check('Seri switched off for the one bucket: nobody to answer', (await room()).callable, false);
+    await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
+    check('its old robot script switched on again: still nobody - no script answers a call (B54)', (await room()).callable, false);
     await pool.query(`UPDATE call_scripts SET is_active = false`);
-    check('no call script active', (await dialRoom()).callable, false);
-    await pool.query(`UPDATE call_scripts SET is_active = true`);
+    await seriOnFor(pool);
+    check('her switch on, but her not reachable - no key, or OpenAI down: nobody', (await dialRoom({ seriOn: false })).callable, false);
+    check('reachable: callable again', (await room()).callable, true);
 
     // Twilio refusing our calls: one not placed, just now.
     const refusedLead = await lead({ sent: new Date(NOW.getTime() - minutes(90)) });
@@ -331,9 +350,11 @@ async function main(): Promise<void> {
       dialRoom,
       leadsToCall: (opts) => leadsToCall({ ...opts, only }),
       stillDue: (opts) => stillDue({ ...opts, only }),
+      // Seri reachable: her key set (B54 - every call hers).
+      seriOn: async () => true,
       // Twilio not asked: the row is what counts here.
-      placeAutoCall: async ({ leadId, conversationId }) => {
-        const started = await startAutomatedCall({ leadId, conversationId, mayRing: () => true });
+      placeAutoCall: async ({ leadId, conversationId, seriOn }) => {
+        const started = await startAutomatedCall({ leadId, conversationId, mayRing: () => true, seriOn });
         if (started.ok) placed.push(leadId);
         return started.ok ? { kind: 'placed', callId: started.callId } : { kind: 'refused', reason: started.reason };
       },
@@ -390,21 +411,21 @@ async function main(): Promise<void> {
   {
     const due = { now: NOW, since: SINCE, waitMinutes: 60, only: null };
     const ready = await lead({ sent: new Date(NOW.getTime() - minutes(70)) });
-    check('still due - for its newest conversation, which the call records (B15)', await stillDue({ ...due, leadId: ready }), {
+    check('still due - for its newest conversation, which the call records (B15)', await stillDue({ ...due, leadId: ready, ...SERI }), {
       leadId: ready,
       conversationId: await newestConversationId(pool, ready),
     });
     await pool.query(`INSERT INTO messages (lead_id, direction, body) VALUES ($1, 'inbound', 'call me later')`, [ready]);
-    check('replied meanwhile: no longer', await stillDue({ ...due, leadId: ready }), null);
+    check('replied meanwhile: no longer', await stillDue({ ...due, leadId: ready, ...SERI }), null);
     const picked = await lead({ sent: new Date(NOW.getTime() - minutes(70)) });
     await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [picked, maya]);
-    check('picked up meanwhile: no longer', await stillDue({ ...due, leadId: picked }), null);
+    check('picked up meanwhile: no longer', await stillDue({ ...due, leadId: picked, ...SERI }), null);
   }
 
   console.log('\nhow far back it looks');
   {
     const old = await lead({ sent: new Date(NOW.getTime() - minutes(70)), arrived: new Date('2026-09-20T12:00:00Z') });
-    const looked = await leadsToCall({ now: NOW, since: new Date('2026-01-01T00:00:00Z'), waitMinutes: 60, only: null, limit: 100 });
+    const looked = await leadsToCall({ now: NOW, since: new Date('2026-01-01T00:00:00Z'), waitMinutes: 60, only: null, limit: 100, ...SERI });
     check('a conversation begun over 30 days back is not looked at - none stays open that long', looked.some((call) => call.leadId === old), false);
   }
 
@@ -421,7 +442,7 @@ async function main(): Promise<void> {
       return backAgain({ phone: only[only.length - 1], began, sent, ...opts });
     };
     const robotCall = async (leadId: number, conversationId: number) => {
-      const s = await startAutomatedCall({ leadId, conversationId, mayRing: () => true });
+      const s = await startAutomatedCall({ leadId, conversationId, mayRing: () => true, ...SERI });
       if (!s.ok) throw new Error(`robot call refused: ${s.reason}`);
       return s.callId;
     };
@@ -509,16 +530,16 @@ async function main(): Promise<void> {
       picked,
       [sold.id, repliedBefore.id, calledBefore.id, notPlacedBefore.id, oldLead.id, triedOnce.id, waiting]
     );
-    check('each call for the second conversation', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100 })).slice(0, 3), [
+    check('each call for the second conversation', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...SERI })).slice(0, 3), [
       { leadId: sold.id, conversationId: sold.second },
       { leadId: repliedBefore.id, conversationId: repliedBefore.second },
       { leadId: calledBefore.id, conversationId: calledBefore.second },
     ]);
-    check('asked again just before its call: due, for the second', await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: calledBefore.id }), {
+    check('asked again just before its call: due, for the second', await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: calledBefore.id, ...SERI }), {
       leadId: calledBefore.id,
       conversationId: calledBefore.second,
     });
-    const secondCall = await startAutomatedCall({ leadId: calledBefore.id, conversationId: calledBefore.second, mayRing: () => true });
+    const secondCall = await startAutomatedCall({ leadId: calledBefore.id, conversationId: calledBefore.second, mayRing: () => true, ...SERI });
     check('placed - a second robot call for the person, the first for that conversation', secondCall.ok, true);
     check('both kept', (await pool.query(`SELECT conversation_id FROM calls WHERE lead_id = $1 AND direction = 'automated' ORDER BY id`, [calledBefore.id])).rows.map((r) => r.conversation_id), [
       calledBefore.first,
@@ -542,9 +563,10 @@ async function main(): Promise<void> {
       return leadId;
     };
     const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
-    const hair = await seedBucket(pool, { key: 'haircare', name: 'Hair care', script: true });
+    // Hair care and weight loss Seri's, their calls off; skin care's calls on, Seri off for it.
+    const hair = await seedBucket(pool, { key: 'haircare', name: 'Hair care', seri: true });
     const skin = await seedBucket(pool, { key: 'skincare', name: 'Skin care', calls: true });
-    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true });
+    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', seri: true });
 
     // Antibiotics, on from the start: one new - begun after SINCE - one waiting since before it.
     const antibioticsNew = await lead({ sent: at(16, 5), arrived: at(16), phone: phone() });
@@ -554,12 +576,12 @@ async function main(): Promise<void> {
     const weightWaiting = await inBucket(weight.bucketId, at(15), at(15, 5));
     const weightNew = await inBucket(weight.bucketId, at(17, 30), at(17, 35));
     const weightOld = await inBucket(weight.bucketId, new Date('2026-10-19T21:00:00Z'), new Date('2026-10-19T21:05:00Z'));
-    // Hair care, its calls off - as every new bucket starts; skin care on, with no script.
+    // Hair care, its calls off - as every new bucket starts; skin care on, with Seri off for it.
     const hairLead = await inBucket(hair.bucketId, at(16), at(16, 5));
     const skinLead = await inBucket(skin.bucketId, at(16), at(16, 5));
 
-    check('a new bucket\'s calls start off: none of its leads, nor of one with no script', await due({ only }), [antibioticsNew, antibioticsWaiting]);
-    check('asked again just before its call: not due', await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: weightNew }), null);
+    check('a new bucket\'s calls start off: none of its leads, nor of one with Seri off', await due({ only }), [antibioticsNew, antibioticsWaiting]);
+    check('asked again just before its call: not due', await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: weightNew, ...SERI }), null);
 
     await switchCalls(pool, weight.bucketId, true);
     await pool.query(`UPDATE buckets SET calls_since = $2 WHERE id = $1`, [weight.bucketId, at(17)]);
@@ -568,7 +590,7 @@ async function main(): Promise<void> {
       await due({ only }),
       [antibioticsNew, weightNew, antibioticsWaiting, weightOld, weightWaiting]
     );
-    check('asked again just before its call: due, for its conversation', (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: weightNew }))?.leadId, weightNew);
+    check('asked again just before its call: due, for its conversation', (await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: weightNew, ...SERI }))?.leadId, weightNew);
     await pool.query(`UPDATE buckets SET calls_since = '2026-10-01T00:00:00Z' WHERE id = $1`, [weight.bucketId]);
     check(
       'switched on before automated calls were: theirs is the start that counts - the later of the two',
@@ -578,28 +600,35 @@ async function main(): Promise<void> {
 
     await switchCalls(pool, antibiotics, false);
     check('antibiotics switched off: only weight loss is called', await due({ only }), [weightWaiting, weightNew, weightOld]);
-    check('still some bucket on, with a script', [(await dialRoom()).callsOn, (await dialRoom()).callable], [true, true]);
+    check('still some bucket on, with Seri', [(await room()).callsOn, (await room()).callable], [true, true]);
     await switchCalls(pool, weight.bucketId, false);
-    check('only skin care on - no script in any bucket on: nothing to say', [(await dialRoom()).callsOn, (await dialRoom()).callable], [true, false]);
+    check('only skin care on - Seri off in every bucket on: nobody to answer', [(await room()).callsOn, (await room()).callable], [true, false]);
     check('and none of its leads due', await due({ only }), []);
+    // A robot script active in it, as a bucket could hold before B54: it answers nothing now.
+    await pool.query(
+      `INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body, hold_body, hold_next_body, hold_place_body, link_text, is_active, bucket_id)
+       VALUES ('skincare', 'Skin care', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x', true, $1)`,
+      [skin.bucketId]
+    );
+    check('skin care with an old robot script active, Seri off: still nobody to answer (B54)', [(await room()).callable, await due({ only })], [false, []]);
+    await pool.query(`UPDATE call_scripts SET is_active = false WHERE bucket_id = $1`, [skin.bucketId]);
     await switchCalls(pool, skin.bucketId, false);
-    check('every bucket off: by decision, not for want of a script', [(await dialRoom()).callsOn, (await dialRoom()).callable], [false, false]);
+    check('every bucket off: by decision, not for want of Seri', [(await room()).callsOn, (await room()).callable], [false, false]);
     await switchCalls(pool, hair.bucketId, true);
-    check('hair care on, with its script: called', [(await dialRoom()).callable, await due({ only })], [true, [hairLead]]);
+    check('hair care on, with Seri: called', [(await room()).callable, await due({ only })], [true, [hairLead]]);
     await switchCalls(pool, antibiotics, true);
-    check('Seri off: nobody in skin care ever due - no script, nothing to say', (await due({ only })).includes(skinLead), false);
+    check('Seri off: nobody in skin care ever due - nobody to answer', (await due({ only })).includes(skinLead), false);
 
-    console.log('\n  with Seri on, a bucket with no script is called too (B53)');
-    const seri = { seriOn: true };
+    console.log('\n  Seri\'s switch and her pack, each bucket\'s own (B35, B36, B53)');
+    const seri = SERI;
     await switchCalls(pool, skin.bucketId, true);
     // No knowledge pack: she knows nothing of the bucket - not hers to call (B36).
-    check('skin care, no script and no pack: not due even with her', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
+    check('skin care, no pack: not due even with her reachable', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [skin.bucketId]);
-    // Her switch is the bucket's (B35): reachable, but switched on only in antibiotics, she takes none of skin care's.
-    await pool.query(`UPDATE buckets SET ai_agent_on = (id = $1)`, [antibiotics]);
-    check('skin care, a pack, but Seri switched on only in antibiotics: not due', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
+    // Her switch is the bucket's (B35): reachable, switched on in every other bucket but not skin care, she takes none of its.
+    check('skin care, a pack, but Seri switched on only in the other buckets: not due', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
     await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE id = $1`, [skin.bucketId]);
-    check('skin care, calls on, no script, a pack: due when she is on for it', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
+    check('skin care, calls on, a pack: due when she is on for it', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
     // Held back for Seri (B41): OpenAI down, or its calls of hers falling back - its leads not due; every other bucket's still are.
     const dueWith = async (held: number[]) => (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri, held })).map((c) => c.leadId);
     check('skin care held back for Seri: not due (B41)', (await dueWith([skin.bucketId])).includes(skinLead), false);

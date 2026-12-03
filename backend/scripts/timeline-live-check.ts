@@ -15,14 +15,14 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/timeline-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { startRobotCall } from './robot-call';
+import { seriOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { createCallback, updateCallback } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
 import { addNote } from '../src/db/notes';
 import { getTimeline } from '../src/db/timeline';
-import { failAutomatedCall, keepAnswer, linkAutomatedCall, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
+import { failAutomatedCall, linkAutomatedCall, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
 import { endAiCall, saveTurn, startAiCall } from '../src/ai/relay-store';
 import { replyAs } from './live-flow';
 
@@ -59,6 +59,8 @@ const events = (entries: { kind: string; detail: any }[]) =>
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
+  // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
+  await seriOnFor(pool);
   const maya = await makeUser('Maya');
 
   console.log('\na full conversation');
@@ -261,6 +263,8 @@ async function main(): Promise<void> {
     check('and the first conversation keeps its own (B12)', scored.length, 2);
   }
 
+  // A robot call on the script, as placed before B54: nothing places one now, but
+  // its answers are the record of what the lead said, and the timeline shows them.
   console.log('\nthe robot\'s call: how its script ended, and what the lead said (T21)');
   {
     const lead = await calledLead('+15550000307', '30 minutes');
@@ -272,8 +276,13 @@ async function main(): Promise<void> {
 
     const { rows: steps } = await pool.query(`SELECT id, key FROM call_steps ORDER BY position`);
     const q1 = { id: steps[0].id, key: steps[0].key };
+    /** One answer, as the robot's script kept it until B54 - written directly, as nothing writes one now. */
     const answer = (attempt: 1 | 2, spoken: { heard?: string; digits?: string }, record: { result: 'choice' | 'unclear'; choiceKey: string | null; choiceLabel: string | null }) =>
-      keepAnswer({ callId, step: q1, attempt, spoken: { confidence: 0.9, ...spoken }, record, result: null, blockNumber: false });
+      pool.query(
+        `INSERT INTO call_answers (call_id, lead_id, step_id, step_key, attempt, heard, confidence, digits, result, choice_key, choice_label)
+         SELECT id, lead_id, $2, $3, $4, $5, 0.9, $6, $7, $8, $9 FROM calls WHERE id = $1`,
+        [callId, q1.id, q1.key, attempt, spoken.heard ?? null, spoken.digits ?? null, record.result, record.choiceKey, record.choiceLabel]
+      );
     await answer(1, { heard: 'what is this' }, { result: 'unclear', choiceKey: null, choiceLabel: null });
     await answer(2, { digits: '1' }, { result: 'choice', choiceKey: '1', choiceLabel: 'Yes' });
     await takeTransfer(callId, maya);
@@ -451,7 +460,7 @@ async function main(): Promise<void> {
     // A robot call names its bucket - its own conversation's, not the newest's -
     // once the person has been in two, as the markers do (B16).
     const robotCallOf = async (leadId: number) => (await getTimeline(leadId))!.find((e) => e.kind === 'call' && e.detail.direction === 'automated');
-    const firstBucketsCall = await startAutomatedCall({ leadId: lead, conversationId: antibiotics!, mayRing: () => true });
+    const firstBucketsCall = await startAutomatedCall({ leadId: lead, conversationId: antibiotics!, mayRing: () => true, seriOn: true });
     if (!firstBucketsCall.ok) throw new Error(`the robot's call was refused: ${firstBucketsCall.reason}`);
     check('a robot call placed for the first bucket names it, though a second has begun since', (await robotCallOf(lead))?.detail.bucket, 'Antibiotics');
     const singleCall = await startRobotCall(single);

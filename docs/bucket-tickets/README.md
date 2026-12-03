@@ -106,12 +106,13 @@ below, is a suggested path through it.
 | B30 | [Lead page: the person's buckets](B30-lead-page-bucket-badges.md) | B09, B12 | S | Done 2026-12-01 - the person's buckets as badges, the SMS note naming the bucket, with more than one bucket |
 | B31 | [Admin > Configuration: a bucket picker](B31-config-bucket-picker.md) | B08, B18, B33, B35 | M | Done 2026-12-02 - one bucket at a time, the picker with more than one; each bucket's cards named; a bucket with no script its own call lines |
 | B32 | [Admin > Configuration: switches per bucket](B32-config-bucket-switches.md) | B26, B34 | M | Waits on the client |
-| | **F. Calls per bucket - Seri's for every new bucket** | | | |
+| | **F. Calls per bucket - every call Seri's** | | | |
 | B33 | [Missed-call text and line per bucket](B33-missed-call-per-bucket.md) | B07 | S | Done 2026-11-30 - each bucket's missed-call text and line; a neutral line for a number with no lead |
 | B34 | [Calls per bucket](B34-calls-per-bucket.md) | B17 | M | Done 2026-11-30 - each bucket's calls switch; called only switched on and with a script |
 | B50 | [The call lines per bucket](B50-call-lines-per-bucket.md) | B07, B18, B34 | M | Done 2026-11-30 - each call's stop line and words, voicemail and link text its bucket's |
 | B53 | [Seri calls a bucket with no robot script](B53-seri-calls-a-bucket-with-no-script.md) | B34, B50 | M | Done 2026-11-30 - a bucket with no script called when Seri is on; every line of her call the bucket's |
 | B51 | [Seri failing on a bucket with no script](B51-seri-fallback-with-no-script.md) | B15, B18, B35, B53 | S | Done 2026-12-02 - a goodbye and a call back due now, the lead first in the queue; the goodbye's words approved by Jeel |
+| B54 | [Every call Seri's: the robot's script removed](B54-seri-only.md) | B51, B53 | M | Done 2026-12-02 - antibiotics' script switched off (040) and the script's code removed; every call Seri's, her failing or unable the goodbye and a call back |
 | B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Waits on the Phase 8 deploy (B46) - split from B19, 2026-11-30 |
 | | **G. Seri per bucket** | | | |
 | B35 | [Seri's switch per bucket](B35-seri-switch-per-bucket.md) | B15, A22 | M | Done 2026-12-02 - a Seri switch per bucket, each call its bucket's; migration 039 |
@@ -141,8 +142,8 @@ below, is a suggested path through it.
   picker) are: before them a second bucket row stops the poller and Admin >
   Configuration (`MoreThanOneBucket`). `bucket-template-live-check` (B44) holds the
   poller's refusal, and that the page shows the bucket since B31.
-- **No calls for a second bucket** - they are Seri's, as it has no robot script - until
-  B35 to B41, B50, B51 and B53 are deployed.
+- **No calls for a second bucket** - they are Seri's, as every call is (B54) - until
+  B35 to B41, B50, B51, B53 and B54 are deployed.
 - **B24 and B25 reach production in the same deploy**: the two-group read without the
   switch-over would text every old contact in the group.
 
@@ -156,7 +157,8 @@ The suggested path, each group's tickets in number order:
 4. B35, B41 and B51 once A22 is done - started 2026-12-02 without waiting for Seri's first production calls (Jeel: she is live, and no new leads are arriving for now).
 5. D (B20-B26) once the client says yes to two groups. B28 and B29, planned with it, were built ahead of it, on B22 and B23's held people (2026-12-01).
 6. B13 and B52 in the deploy after B11, B14, B15, B23 and B04 are live - Phase 8 ships in one deploy at the end (Jeel, 2026-11-30), so after B46.
-7. H (B43-B46), then the second bucket (B47-B49) when its content arrives.
+7. B54 before B45 (Jeel, 2026-12-02): B45 walks the calls as they will ship, Seri's only.
+8. H (B43-B46), then the second bucket (B47-B49) when its content arrives.
 
 ## Waiting on
 

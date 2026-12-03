@@ -1,11 +1,10 @@
 /**
  * What follows Seri's part of the call - A14, docs/AI-AGENT.md section 3.
- * Pure: each action, with the lead on the line and gone; the script taking
- * over from her.
+ * Pure: each action, with the lead on the line and gone; her failing - a
+ * goodbye, and a person calls them back (B51, B54).
  */
-import { ANTIBIOTICS_CALL, OFFER_STEP } from '../core/call-script-fixtures';
 import type { Handoff } from './actions';
-import { afterSeri, DROPPED_CALLBACK_NOTE, FALLBACK_LINE, fallbackAsk, NO_SCRIPT_GOODBYE, sessionStatus } from './after';
+import { afterSeri, DROPPED_CALLBACK_NOTE, NO_SCRIPT_GOODBYE, sessionStatus } from './after';
 
 const end = (result: string | null, extra: Record<string, unknown> = {}) => ({
   kind: 'end',
@@ -35,15 +34,19 @@ describe('her action, the lead still on the line', () => {
     ['the wrong person: not_interested, the reason kept with her action', { action: 'end_call', reason: 'wrong_person' }, end('not_interested')],
     ['an emergency: the same', { action: 'end_call', reason: 'emergency' }, end('not_interested')],
     ['the three minutes up: the same', { action: 'end_call', reason: 'time_limit' }, end('not_interested')],
-    ['silent after "are you still there?": the script\'s no_response', { action: 'end_call', reason: 'no_response' }, end('no_response')],
-    ['she failed: the script', { action: 'fallback', why: 'model_slow' }, { kind: 'script' }],
+    ['silent after "are you still there?": no_response', { action: 'end_call', reason: 'no_response' }, end('no_response')],
+    [
+      'she failed: the goodbye, and a call back',
+      { action: 'fallback', why: 'model_slow' },
+      { kind: 'goodbye', say: [NO_SCRIPT_GOODBYE], note: DROPPED_CALLBACK_NOTE },
+    ],
   ])('%s', (_, handoff, expected) => {
     expect(afterSeri(handoff, false)).toEqual(expected);
   });
 });
 
 describe('the lead hung up', () => {
-  it('a stop, the link, a call back, a no: still carried out - as said while hanging up on the script', () => {
+  it('a stop, the link, a call back, a no: still carried out', () => {
     expect(afterSeri({ action: 'opt_out' }, true)).toEqual(end('opted_out', { blockNumber: true }));
     expect(afterSeri({ action: 'send_link' }, true)).toEqual(end('link_sent', { sendLink: true }));
     expect(afterSeri(callback, true)).toEqual(end('callback_booked', { callback }));
@@ -61,29 +64,11 @@ describe('the lead hung up', () => {
   });
 });
 
-describe('the script taking over from her', () => {
-  it('sorry, then the first step\'s question alone - not its greeting or offer, she has said hers', () => {
-    const ask = fallbackAsk(ANTIBIOTICS_CALL)!;
-    expect(ask).toMatchObject({ kind: 'ask', attempt: 1, say: [FALLBACK_LINE, 'Are you interested in ordering?'] });
-    expect(ask.kind === 'ask' && ask.step.id).toBe(OFFER_STEP);
-    expect(ask.say.join(' ')).not.toContain('Seri');
-  });
-
-  it('a step that is only a question: said whole', () => {
-    const script = { ...ANTIBIOTICS_CALL, steps: [{ ...ANTIBIOTICS_CALL.steps[0], body: 'Would you like to order?' }] };
-    expect(fallbackAsk(script)?.say).toEqual([FALLBACK_LINE, 'Would you like to order?']);
-  });
-
-  it('a script with no steps: nothing to ask', () => {
-    expect(fallbackAsk({ ...ANTIBIOTICS_CALL, steps: [] })).toBeNull();
-  });
-});
-
-describe('she failed in a bucket with no script to take the call (B51)', () => {
+describe('she failed (B51, B54)', () => {
   const failed: Handoff = { action: 'fallback', why: 'model_failed' };
 
   it('a goodbye, then the call ends with a call back - its note saying why', () => {
-    expect(afterSeri(failed, false, false)).toEqual({ kind: 'goodbye', say: [NO_SCRIPT_GOODBYE], note: DROPPED_CALLBACK_NOTE });
+    expect(afterSeri(failed, false)).toEqual({ kind: 'goodbye', say: [NO_SCRIPT_GOODBYE], note: DROPPED_CALLBACK_NOTE });
   });
 
   it('the goodbye: the same for every bucket - no brand - and no promise of a time', () => {
@@ -92,17 +77,7 @@ describe('she failed in a bucket with no script to take the call (B51)', () => {
     expect(DROPPED_CALLBACK_NOTE).toMatch(/Seri's call dropped/);
   });
 
-  it('with a script: the script\'s first question, as before', () => {
-    expect(afterSeri(failed, false, true)).toEqual({ kind: 'script' });
-    expect(afterSeri(failed, false)).toEqual({ kind: 'script' });
-  });
-
-  it('the lead gone: nothing, script or not - as a lead who hangs up on the script', () => {
-    expect(afterSeri(failed, true, false)).toEqual(end(null));
-  });
-
-  it('only a fallback: every other action is carried out as before, script or not', () => {
-    expect(afterSeri({ action: 'send_link' }, false, false)).toEqual(afterSeri({ action: 'send_link' }, false, true));
-    expect(afterSeri({ action: 'transfer_to_agent' }, false, false)).toEqual({ kind: 'transfer' });
+  it('the lead gone: nothing', () => {
+    expect(afterSeri(failed, true)).toEqual(end(null));
   });
 });

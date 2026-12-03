@@ -81,7 +81,7 @@ async function main(): Promise<void> {
   console.log('\nthe switch');
   {
     const { rows } = await pool.query(`SELECT ai_agent_on FROM buckets WHERE id = $1`, [antibiotics]);
-    check('starts off: every call gets the script', rows[0].ai_agent_on, false);
+    check('starts off: none of its leads is called - every call is hers (B54)', rows[0].ai_agent_on, false);
   }
 
   console.log('\nSeri\'s part of a call');
@@ -215,7 +215,7 @@ async function main(): Promise<void> {
     const resultLead = await makeLead();
     const withResult = await makeCall(resultLead, 'automated');
     await pool.query(`UPDATE calls SET script_result = 'voicemail_left' WHERE id = $1`, [withResult]);
-    check('a call the script has a result for: refused', await start(withResult, `CA-check-${resultLead}-automated`), {
+    check('a call with a result already: refused', await start(withResult, `CA-check-${resultLead}-automated`), {
       ok: false,
       reason: 'over',
     });
@@ -380,7 +380,7 @@ async function main(): Promise<void> {
     const withResult = await makeCall(resultLead, 'automated');
     await startAiCall(pool, { callId: withResult, callSid: `CA-check-${resultLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await pool.query(`UPDATE calls SET script_result = 'link_sent' WHERE id = $1`, [withResult]);
-    check('a call the script has a result for: refused', await resume(withResult, `CA-check-${resultLead}-automated`), { ok: false, reason: 'over' });
+    check('a call with a result already: refused', await resume(withResult, `CA-check-${resultLead}-automated`), { ok: false, reason: 'over' });
     check('nothing recorded for a refusal', (await records(over)).length + (await records(withResult)).length + (await records(agentCall)).length, 0);
   }
 
@@ -412,8 +412,8 @@ async function main(): Promise<void> {
   console.log('\neach call its bucket\'s pack (B40)');
   {
     const store = pgRelayStore(pool);
-    // A bucket with a script and no pack yet - as a new bucket is until its Seri is written (B49).
-    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true, calls: true });
+    // A bucket with no pack yet - as a new bucket is until its Seri is written (B49).
+    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', calls: true });
     const antibioticsLead = await makeLead();
     const antibioticsCall = await makeCall(antibioticsLead, 'automated');
     const weightLead = await makeLead(weight.bucketId);
@@ -428,22 +428,22 @@ async function main(): Promise<void> {
     await switchAiAgent(pool, antibiotics, 'on');
     await switchAiAgent(pool, weight.bucketId, 'on');
     check('Seri on in both: the antibiotics call is hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
-    check('Seri on in both: the call in the bucket with no pack is the script\'s', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    check('Seri on in both: the call in the bucket with no pack is not hers - a goodbye and a call back (B51, B54)', await seriGreeting(pool, weightCall, 'sk-test'), null);
 
     await pool.query(`UPDATE buckets SET knowledge_key = 'acme' WHERE id = $1`, [weight.bucketId]);
     check('its bucket names a pack: that one', await packOf(weightCall), 'acme');
-    check('a pack this build lacks: still the script\'s - never another pack', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    check('a pack this build lacks: still not hers - never another pack', await seriGreeting(pool, weightCall, 'sk-test'), null);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [weight.bucketId]);
     check('a pack the build has: hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
 
     // Two buckets, Seri on in one (B35): each call follows its own bucket's switch.
     await switchAiAgent(pool, weight.bucketId, 'off');
-    check('Seri off in weight loss, on in antibiotics: the weight-loss call is the script\'s, pack or not', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    check('Seri off in weight loss, on in antibiotics: the weight-loss call is not hers, pack or not', await seriGreeting(pool, weightCall, 'sk-test'), null);
     check('and the antibiotics call still hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
     await switchAiAgent(pool, antibiotics, 'off');
     await switchAiAgent(pool, weight.bucketId, 'on');
     check('the other way round: the weight-loss call hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
-    check('and the antibiotics call the script\'s', await seriGreeting(pool, antibioticsCall, 'sk-test'), null);
+    check('and the antibiotics call not hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), null);
     await switchAiAgent(pool, weight.bucketId, 'off');
 
     // Each call saves the pack and version it was taken with - what the relay passes from the pack it chose.
@@ -477,13 +477,13 @@ async function main(): Promise<void> {
     const nameless = await makeCall(await makeLead(), 'automated');
 
     await switchAiAgent(pool, antibiotics, 'off');
-    check('switched off: the script', await seriGreeting(pool, call, 'sk-test'), null);
+    check('switched off: not hers - a goodbye and a call back (B54)', await seriGreeting(pool, call, 'sk-test'), null);
     await switchAiAgent(pool, antibiotics, 'on');
     check('switched on, with a key: her, greeting the lead by name', await seriGreeting(pool, call, 'sk-test'), 'Hi, is this Dana?');
     check('a lead with no first name: "Hi there!"', await seriGreeting(pool, nameless, 'sk-test'), 'Hi there!');
-    check('switched on, no key: the script', await seriGreeting(pool, call, ''), null);
+    check('switched on, no key: not hers', await seriGreeting(pool, call, ''), null);
     await switchAiAgent(pool, antibiotics, 'off');
-    check('switched off again: the script, at once', await seriGreeting(pool, call, 'sk-test'), null);
+    check('switched off again: not hers, at once', await seriGreeting(pool, call, 'sk-test'), null);
   }
 
   console.log('\nafter her part (A14)');
@@ -520,7 +520,7 @@ async function main(): Promise<void> {
     const { rows: phone } = await pool.query(`SELECT phone FROM leads WHERE id = $1`, [stopLead]);
     await keepCallResult({ callId: stopCall, result: 'opted_out', blockNumber: true });
     check(
-      'a stop: opted_out, and the number blocked as a stop on the script blocks it',
+      'a stop: opted_out, and the number blocked - call_opt_out',
       (await pool.query(`SELECT reason FROM dnc_list WHERE phone = $1 AND released_at IS NULL`, [phone[0].phone])).rows.map((r) => r.reason),
       ['call_opt_out']
     );
@@ -554,14 +554,15 @@ async function main(): Promise<void> {
       callbackId: null,
     });
 
-    const { rows: first } = await pool.query(
-      `SELECT s.id FROM call_steps s JOIN call_scripts sc ON sc.id = s.script_id WHERE sc.is_active ORDER BY s.position LIMIT 1`
-    );
-    const seriCall = await makeCall(await makeLead(), 'automated');
-    const scriptCall = await makeCall(await makeLead(), 'automated');
+    // Her transfer rings as a yes from the lead - no robot script's step to name since B54.
+    const seriLead = await makeLead();
+    const seriCall = await makeCall(seriLead, 'automated');
     await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [seriCall]);
-    check('her transfer rings as a yes to the offer, the script\'s first step', (await transferContext(seriCall))?.yesStep?.id, first[0].id);
-    check('a script call with no answer yet: none, as before', (await transferContext(scriptCall))?.yesStep ?? null, null);
+    const { rows: seriPhone } = await pool.query(`SELECT phone FROM leads WHERE id = $1`, [seriLead]);
+    check('her transfer rings with the lead, nobody holding them - no script step (B54)', await transferContext(seriCall), {
+      lead: { id: seriLead, name: '', phone: seriPhone[0].phone },
+      heldBy: null,
+    });
   }
 
   console.log('\nthe call backs she books (A15)');
@@ -721,10 +722,10 @@ async function main(): Promise<void> {
     const silent = await onCall([]);
     check('a machine, nothing said to her: the voicemail message', (await actOnVerdict(silent, 'machine', takesOver))?.action, 'voicemail');
     const greeted = await onCall(["John isn't available right now."]);
-    check('a machine, no beep, after words she heard - the greeting, or a person: carry on, as on the script', (await actOnVerdict(greeted, 'machine', takesOver))?.action, 'carry_on');
+    check('a machine, no beep, after words she heard - the greeting, or a person: carry on', (await actOnVerdict(greeted, 'machine', takesOver))?.action, 'carry_on');
     const beeped = await onCall(["John isn't available. Leave a message after the tone."]);
     check('the beep, after the greeting she heard: the voicemail message - the beep decides', (await actOnVerdict(beeped, 'beep', takesOver))?.action, 'voicemail');
-    check('kept as on the script', await result(beeped), 'voicemail_left');
+    check('kept: voicemail_left', await result(beeped), 'voicemail_left');
     const pressed = await onCall(['(pressed 1)']);
     check('a key pressed while she talked: a person, whatever Twilio says', (await actOnVerdict(pressed, 'beep', takesOver))?.action, 'carry_on');
 
@@ -736,9 +737,10 @@ async function main(): Promise<void> {
     check('no such call: not held', await verdictState(pool, 999999), 'in');
   }
 
-  // Seri failing in a bucket with no script (B51): what /auto/ai-after keeps -
-  // her fallback recorded, then the result and a call back, in one transaction.
-  console.log('\nshe failed in a bucket with no script: a call back, due now, open to everyone (B51)');
+  // Seri failing (B51) - in any bucket, none has a robot script to take the call
+  // since B54: what /auto/ai-after keeps - her fallback recorded, then the result
+  // and a call back, in one transaction.
+  console.log('\nshe failed: a call back, due now, open to everyone (B51)');
   {
     const bare = (await seedBucket(pool, { key: 'haircare', name: 'Hair care' })).bucketId;
     const lead = await makeLead(bare);

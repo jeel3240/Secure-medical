@@ -6,14 +6,15 @@
  * agent and its `call.started` record, before anything rings; that every
  * refusal - unknown lead, blocked number, a second call, its bucket's calls
  * switched off (B34) - read under the lead's lock, so a switch made after the
- * dialler looked still holds - no script, a number that is not one of ours -
+ * dialler looked still holds - nobody to answer it (Seri off for its bucket,
+ * whatever robot script it once had - B54), a number that is not one of ours -
  * writes no row and leaves its record; that a
  * webhook can only ever be linked to the row it names and to one Twilio call;
  * that a call Twilio refused is ended once, as failed; that the end is saved
  * as every call's is; that two placements racing for one lead place one
- * call; that an answer is kept once however often Twilio sends it, a result
- * is never overwritten, and a stop blocks the number once; and that a call's
- * end gives an unfinished script its result; and that a transfer goes to whoever
+ * call; that how a call ended is kept once however often Twilio sends it, a
+ * result is never overwritten, and a stop blocks the number once; and that a
+ * call's end gives a call with no result its result; and that a transfer goes to whoever
  * took it - the lead taken over from any holder, recorded - once, and never to
  * a second person or a deactivated one (T15a); and that a lead on hold keeps
  * its place in line, first on hold first, is seen waiting until it leaves, and
@@ -26,18 +27,19 @@
  * Run it with the others: scripts/live-checks.sh auto-calls
  */
 import { check, failureCount, verdict } from './check';
-import { newestConversationOf, startRobotCall } from './robot-call';
+import { newestConversationId, newestConversationOf, seriOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead, type ConversationSpec } from './seed';
-import { pgRelayStore } from '../src/ai/relay-store';
+import { keyTurn } from '../src/ai/relay-messages';
+import { pgRelayStore, saveTurn } from '../src/ai/relay-store';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
-import { loadCallLines, loadScriptForCall } from '../src/db/call-script';
+import { loadCallLines } from '../src/db/call-script';
 import {
   actOnVerdict,
   callsOnHold,
   failAutomatedCall,
   holdCall,
   holdState,
-  keepAnswer,
+  keepCallResult,
   linkAutomatedCall,
   missTransfer,
   settleAutomatedCall,
@@ -117,6 +119,8 @@ async function lastRecord(leadId: number | null) {
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
+  // Every automated call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
+  await seriOnFor(pool);
 
   console.log('\nplacing one');
   let callId = 0;
@@ -184,14 +188,26 @@ async function main(): Promise<void> {
       sortedKeys({ reason: 'not_found', direction: 'automated', leadId: 999999 })
     );
 
-    const scriptless = await makeLead('+15550000505');
-    await pool.query(`UPDATE call_scripts SET is_active = false`);
-    check('no active script, and Seri not taking it - nothing to say', await startRobotCall(scriptless), {
+    const unanswered = await makeLead('+15550000505');
+    await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE key = 'antibiotics'`);
+    check('Seri switched off for its bucket - nobody to answer it', await startRobotCall(unanswered), {
       ok: false,
       reason: 'no_caller',
     });
+    // As it was before 040 switched it off: a script answers no call since B54.
     await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
-    check('no row for it', await automatedCalls(scriptless), 0);
+    check('its old robot script switched on again: still refused (B54)', await startRobotCall(unanswered), {
+      ok: false,
+      reason: 'no_caller',
+    });
+    await pool.query(`UPDATE call_scripts SET is_active = false`);
+    await seriOnFor(pool);
+    check(
+      'her switch on, but her not reachable - no key, or OpenAI down: refused',
+      await startAutomatedCall({ leadId: unanswered, conversationId: (await newestConversationId(pool, unanswered))!, mayRing: ANY }),
+      { ok: false, reason: 'no_caller' }
+    );
+    check('no row for it', await automatedCalls(unanswered), 0);
   }
 
   console.log('\nlinking Twilio\'s call to the row');
@@ -317,56 +333,32 @@ async function main(): Promise<void> {
     check('one row', await automatedCalls(sam), 1);
   }
 
-  const q1 = (await pool.query(`SELECT id, key FROM call_steps WHERE key = 'q1'`)).rows[0] as { id: number; key: string };
-
-  console.log('\nkeeping an answer (T13)');
+  console.log('\nkeeping how it ended - once, never overwritten (T13, A14)');
   {
     const { callId, leadId } = await placedCall('+15550000508', 'CA-ANS-1');
-    const yes = {
-      callId,
-      step: q1,
-      attempt: 1 as const,
-      spoken: { heard: '  Yes please ', confidence: 0.91234, digits: null },
-      record: { result: 'choice' as const, choiceKey: '1', choiceLabel: 'Yes' },
-      result: 'transfer_missed' as const,
-      blockNumber: false,
-    };
-    check('kept, naming the call\'s lead', await keepAnswer(yes), { kept: true, leadId, takenByVerdict: false });
-    const { rows } = await pool.query(
-      `SELECT step_key, attempt, heard, confidence::text, digits, result, choice_key, choice_label
-       FROM call_answers WHERE call_id = $1`,
-      [callId]
-    );
-    check('as heard, how sure, and what it meant', rows, [
-      { step_key: 'q1', attempt: 1, heard: 'Yes please', confidence: '0.912', digits: null, result: 'choice', choice_key: '1', choice_label: 'Yes' },
-    ]);
+    const missed = { callId, result: 'transfer_missed' as const, blockNumber: false };
+    check('saved, naming the call\'s lead', await keepCallResult(missed), { saved: true, leadId, takenByVerdict: false, callbackId: null });
     check('the call\'s result saved', await scriptResult(callId), 'transfer_missed');
 
-    check('the same request again keeps nothing new', await keepAnswer(yes), { kept: false, leadId, takenByVerdict: false });
-    const { rows: count } = await pool.query(`SELECT count(*)::int AS n FROM call_answers WHERE call_id = $1`, [callId]);
-    check('still one answer', count[0].n, 1);
+    check('the same request again saves nothing new', await keepCallResult(missed), { saved: false, leadId, takenByVerdict: false, callbackId: null });
 
-    await keepAnswer({ ...yes, attempt: 2, record: { result: 'silence', choiceKey: null, choiceLabel: null }, result: 'no_response' });
+    await keepCallResult({ ...missed, result: 'no_response' });
     check('a result is never overwritten', await scriptResult(callId), 'transfer_missed');
 
     const { callId: quiet, leadId: quietLead } = await placedCall('+15550000509', 'CA-ANS-2');
-    check('a hang-up with nothing said: nothing kept', await keepAnswer({ ...yes, callId: quiet, record: null, result: null }), {
-      kept: false,
+    check('a hang-up with nothing decided: nothing kept', await keepCallResult({ callId: quiet, result: null, blockNumber: false }), {
+      saved: false,
       leadId: quietLead,
       takenByVerdict: false,
+      callbackId: null,
     });
-    const { rows: none } = await pool.query(`SELECT count(*)::int AS n FROM call_answers WHERE call_id = $1`, [quiet]);
-    check('no answer row, no result', [none[0].n, await scriptResult(quiet)], [0, null]);
+    check('no result', await scriptResult(quiet), null);
 
-    const { callId: long } = await placedCall('+15550000510', 'CA-ANS-3');
-    await keepAnswer({ ...yes, callId: long, spoken: { heard: 'a'.repeat(900) }, record: { result: 'unclear', choiceKey: null, choiceLabel: null }, result: null });
-    const heard = (await pool.query(`SELECT length(heard) AS n, confidence FROM call_answers WHERE call_id = $1`, [long])).rows[0];
-    check('a very long hearing is kept to 500 characters; no figure is kept as none', [heard.n, heard.confidence], [500, null]);
-
-    check('an agent\'s call is not an automated call\'s to keep answers on', await keepAnswer({ ...yes, callId: 999999 }), {
-      kept: false,
+    check('a row that is not an automated call\'s: nothing kept', await keepCallResult({ ...missed, callId: 999999 }), {
+      saved: false,
       leadId: null,
       takenByVerdict: false,
+      callbackId: null,
     });
   }
 
@@ -374,16 +366,8 @@ async function main(): Promise<void> {
   {
     // Still waiting on the first text's question, as most leads the robot calls are.
     const { leadId, callId } = await placedCall('+15550000511', 'CA-STOP-1');
-    const stop = {
-      callId,
-      step: q1,
-      attempt: 1 as const,
-      spoken: { heard: 'stop calling me', confidence: 0.8 },
-      record: { result: 'opt_out' as const, choiceKey: null, choiceLabel: null },
-      result: 'opted_out' as const,
-      blockNumber: true,
-    };
-    await keepAnswer(stop);
+    const stop = { callId, result: 'opted_out' as const, blockNumber: true };
+    await keepCallResult(stop);
     const block = (await pool.query(`SELECT reason, released_at FROM dnc_list WHERE phone = '+15550000511'`)).rows[0];
     check('blocked, as said on the automated call', [block.reason, block.released_at], ['call_opt_out', null]);
     check('the call\'s result', await scriptResult(callId), 'opted_out');
@@ -399,7 +383,7 @@ async function main(): Promise<void> {
       'call_opt_out',
     ]);
 
-    await keepAnswer(stop);
+    await keepCallResult(stop);
     const blocks = async (phone: string) =>
       (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'dnc.blocked' AND detail->>'phone' = $1`, [phone]))
         .rows[0].n;
@@ -408,22 +392,22 @@ async function main(): Promise<void> {
     const { leadId: finishedLead, callId: finishedCall } = await placedCall('+15550000520', 'CA-STOP-3', {
       status: 'completed', step: 30, score: 60, tier: 'WARM', completedAt: 'now',
     });
-    await keepAnswer({ ...stop, callId: finishedCall });
+    await keepCallResult({ ...stop, callId: finishedCall });
     check('a conversation already finished keeps its status', await conversations(finishedLead), ['completed']);
 
     const { callId: already } = await placedCall('+15550000512', 'CA-STOP-2');
     await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15550000512', 'sms_stop')`);
-    await keepAnswer({ ...stop, callId: already });
+    await keepCallResult({ ...stop, callId: already });
     const kept = (await pool.query(`SELECT reason FROM dnc_list WHERE phone = '+15550000512'`)).rows[0];
     check('a number already blocked keeps its block and its reason', [kept.reason, await blocks('+15550000512')], ['sms_stop', 0]);
   }
 
-  console.log('\nthe end of a call gives an unfinished script its result (T13)');
+  console.log('\nthe end of a call gives a call with no result its result (T13)');
   {
     const { callId: answered } = await placedCall('+15550000513', 'CA-END-1');
     await finishCall({ callSid: 'CA-END-1', outcome: 'answered', durationSec: 9 });
     await settleAutomatedCall(answered);
-    check('answered, script never finished: hung_up', await scriptResult(answered), 'hung_up');
+    check('answered, nothing decided: hung_up', await scriptResult(answered), 'hung_up');
 
     const { callId: rang } = await placedCall('+15550000514', 'CA-END-2');
     await finishCall({ callSid: 'CA-END-2', outcome: 'no_answer', durationSec: 0 });
@@ -431,18 +415,10 @@ async function main(): Promise<void> {
     check('never answered: unanswered', await scriptResult(rang), 'unanswered');
 
     const { callId: finished } = await placedCall('+15550000515', 'CA-END-3');
-    await keepAnswer({
-      callId: finished,
-      step: q1,
-      attempt: 1,
-      spoken: { digits: '2' },
-      record: { result: 'choice', choiceKey: '2', choiceLabel: 'No' },
-      result: 'not_interested',
-      blockNumber: false,
-    });
+    await keepCallResult({ callId: finished, result: 'not_interested', blockNumber: false });
     await finishCall({ callSid: 'CA-END-3', outcome: 'answered', durationSec: 20 });
     await settleAutomatedCall(finished);
-    check('a script that reached its own end keeps its result', await scriptResult(finished), 'not_interested');
+    check('a call that reached its own end keeps its result', await scriptResult(finished), 'not_interested');
 
     const { callId: going } = await placedCall('+15550000516', 'CA-END-4');
     await settleAutomatedCall(going);
@@ -473,11 +449,9 @@ async function main(): Promise<void> {
 
     const { leadId, callId } = await placedCall('+15550000521', 'CA-XFER-1');
     await pool.query(`UPDATE leads SET first_name = 'Priya', last_name = 'Sharma', assigned_to = $2, assigned_at = now() WHERE id = $1`, [leadId, sam]);
-    check('what a ring says: the lead, and who holds them - rung first if free (T15b)', await transferContext(callId), {
+    check('what a ring says: the lead, and who holds them - rung first if free (T15b) - no step since B54', await transferContext(callId), {
       lead: { id: leadId, name: 'Priya Sharma', phone: '+15550000521' },
       heldBy: sam,
-      // No answer kept in this check: no step said yes (T17 shows its heading on a ring from hold).
-      yesStep: null,
     });
 
     check('Maya accepts: hers, taken over from Sam', await takeTransfer(callId, maya), { ok: true, leadId, tookOverFrom: sam });
@@ -609,21 +583,16 @@ async function main(): Promise<void> {
       asked.push([action, callSid]);
       return ok;
     };
-    const answer = (callId: number, digits: string | null, choice: boolean) =>
-      keepAnswer({
-        callId,
-        step: q1,
-        attempt: 1,
-        spoken: { heard: choice ? 'No' : 'hello', confidence: 0.9, digits },
-        record: choice
-          ? { result: 'choice', choiceKey: '2', choiceLabel: 'No' }
-          : { result: 'unclear', choiceKey: null, choiceLabel: null },
-        result: null,
-        blockNumber: false,
-      });
+    /** Seri taking the call - every automated call is hers since B54 - and the lead's words or key to her, as her relay keeps them. */
+    const seriOn = (callId: number) =>
+      pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v', ai_knowledge_key = 'antibiotics' WHERE id = $1`, [callId]);
+    const leadSays = (callId: number, text: string) => saveTurn(pool, { callId, who: 'lead', text });
+    /** How her part ended, as /auto/ai-after keeps it: here a "no" she ended on. */
+    const ended = (callId: number) => keepCallResult({ callId, result: 'not_interested', blockNumber: false });
 
     const { callId: quiet } = await placedCall('+15550000901', 'CA-VM-1');
-    check('a machine, nothing answered: the message', await actOnVerdict(quiet, 'machine', twilioTakes(true)), {
+    await seriOn(quiet);
+    check('a machine, nothing said to her: the message', await actOnVerdict(quiet, 'machine', twilioTakes(true)), {
       action: 'voicemail',
       tookOver: true,
     });
@@ -632,14 +601,14 @@ async function main(): Promise<void> {
       'voicemail_left',
       true,
     ]);
-    check('an answer Twilio sends after it is not kept', await answer(quiet, null, true), {
-      kept: false,
+    check('how her part ended, sent after it, is not kept', await ended(quiet), {
+      saved: false,
       leadId: (await pool.query(`SELECT lead_id FROM calls WHERE id = $1`, [quiet])).rows[0].lead_id,
       takenByVerdict: true,
+      callbackId: null,
     });
-    const { rows: none } = await pool.query(`SELECT count(*)::int AS n FROM call_answers WHERE call_id = $1`, [quiet]);
-    check('no answer row', none[0].n, 0);
-    check('a second verdict: the script has its result - nothing more', await actOnVerdict(quiet, 'beep', twilioTakes(true)), {
+    check('still the message\'s result', await scriptResult(quiet), 'voicemail_left');
+    check('a second verdict: the call has its result - nothing more', await actOnVerdict(quiet, 'beep', twilioTakes(true)), {
       action: 'carry_on',
       tookOver: false,
     });
@@ -654,8 +623,9 @@ async function main(): Promise<void> {
     check('saves nothing: the call\'s end gives it its result', [await scriptResult(over), await takenByVerdict(over)], [null, false]);
 
     const { callId: said } = await placedCall('+15550000903', 'CA-VM-3');
-    await answer(said, null, true);
-    check('a machine with no beep, after the lead answered (call 24): carries on, Twilio not asked', await actOnVerdict(said, 'machine', twilioTakes(true)), {
+    await seriOn(said);
+    await leadSays(said, 'No');
+    check('a machine with no beep, after the lead said something to her (call 24): carries on, Twilio not asked', await actOnVerdict(said, 'machine', twilioTakes(true)), {
       action: 'carry_on',
       tookOver: false,
     });
@@ -667,7 +637,8 @@ async function main(): Promise<void> {
     asked.length = 0;
 
     const { callId: keyed } = await placedCall('+15550000904', 'CA-VM-4');
-    await answer(keyed, '5', false);
+    await seriOn(keyed);
+    await leadSays(keyed, keyTurn('5'));
     check('a key pressed - any key: a person, beep or not', await actOnVerdict(keyed, 'beep', twilioTakes(true)), {
       action: 'carry_on',
       tookOver: false,
@@ -708,9 +679,10 @@ async function main(): Promise<void> {
     check('a row that is not an automated call of ours', await actOnVerdict(999999, 'beep', twilioTakes(true)), null);
     check('Twilio never asked for it', asked.length, 0);
 
-    // The call is locked while the verdict decides: an answer arriving while
-    // Twilio is being asked waits, then finds the message has the call.
+    // The call is locked while the verdict decides: how her part ended, arriving
+    // while Twilio is being asked, waits, then finds the message has the call.
     const { callId: race } = await placedCall('+15550000907', 'CA-VM-7');
+    await seriOn(race);
     let release: () => void = () => undefined;
     const slowTwilio = async () => {
       await new Promise<void>((resolve) => (release = resolve));
@@ -718,10 +690,10 @@ async function main(): Promise<void> {
     };
     const verdict = actOnVerdict(race, 'beep', slowTwilio);
     await new Promise((resolve) => setTimeout(resolve, 100));
-    const late = answer(race, null, true);
+    const late = ended(race);
     await new Promise((resolve) => setTimeout(resolve, 100));
     release();
-    check('an answer kept at the same moment waits for the verdict', (await verdict)?.action, 'voicemail');
+    check('a result kept at the same moment waits for the verdict', (await verdict)?.action, 'voicemail');
     check('then is not kept: the message has the call', (await late).takenByVerdict, true);
 
     // Two verdicts at once - Twilio sending it twice: one takeover.
@@ -761,19 +733,19 @@ async function main(): Promise<void> {
       conversation: { status: 'completed', step: 30, score: 60, tier: 'WARM', completedAt: { ago: '9 days' } },
     });
     await seedArrival(pool, back, { result: 'started', at: { ago: '1 day' }, conversation: { start: 'open' } });
-    const named = await startAutomatedCall({ leadId: back, conversationId: first!, mayRing: ANY });
+    const named = await startAutomatedCall({ leadId: back, conversationId: first!, mayRing: ANY, seriOn: true });
     check('named for an earlier conversation, it keeps that one', named.ok ? await conversationOfCall(named.callId) : named.reason, first);
     // The new conversation has its own call (B17): one for the first does not use it.
     const newest = await startRobotCall(back);
     check('the newest has its own call - the person\'s second', newest.ok ? await conversationOfCall(newest.callId) : newest.reason, (await conversationsOf(back))[1]);
     check('and only one: a third, for it, refused as already called', await startRobotCall(back), { ok: false, reason: 'already_called' });
-    check('as is one more for the first', await startAutomatedCall({ leadId: back, conversationId: first!, mayRing: ANY }), { ok: false, reason: 'already_called' });
+    check('as is one more for the first', await startAutomatedCall({ leadId: back, conversationId: first!, mayRing: ANY, seriOn: true }), { ok: false, reason: 'already_called' });
 
     const other = await makeLead('+15550000632');
     const stranger = await makeLead('+15550000633');
     let foreign = '';
     try {
-      await startAutomatedCall({ leadId: stranger, conversationId: (await conversationsOf(other))[0], mayRing: ANY });
+      await startAutomatedCall({ leadId: stranger, conversationId: (await conversationsOf(other))[0], mayRing: ANY, seriOn: true });
     } catch (err) {
       foreign = (err as Error).message;
     }
@@ -799,38 +771,27 @@ async function main(): Promise<void> {
     check('after one Twilio never placed, the conversation can be called', await refusal(pool, second, [una, unaConversation]), '');
   }
 
-  console.log('\neach call speaks its own bucket\'s script (B18)');
+  console.log('\neach call speaks its own bucket\'s lines (B18, B50, B53)');
   {
-    // Two buckets with a script each, a third with none - as every new bucket.
+    // A bucket of Seri's, and one with her off - as every new bucket starts.
     // Their calls on: whether a bucket's calls are on is B34's, below.
-    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true, calls: true });
-    const noScript = await seedBucket(pool, { key: 'skincare', name: 'Skin care', calls: true });
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', seri: true, calls: true });
+    const noSeri = await seedBucket(pool, { key: 'skincare', name: 'Skin care', calls: true });
     const open: ConversationSpec = { status: 'open', step: 10 };
     const antibioticsCall = await placedCall('+15550000650', 'CA-B18-A');
     const weightlossCall = await placedCall('+15550000651', 'CA-B18-W', open, weightloss.bucketId);
-    // The script's questions; its voicemail and stop line its bucket's since B50.
+    // Its voicemail and stop line, its bucket's since B50.
     const said = async (callId: number) => {
-      const [s, lines] = [await loadScriptForCall(pool, callId), await loadCallLines(pool, callId)];
-      return s && { key: s.key, first: s.steps[0].body, voicemail: lines?.voicemailBody, stop: lines?.optOutBody };
+      const lines = await loadCallLines(pool, callId);
+      return lines && { voicemail: lines.voicemailBody, stop: lines.optOutBody };
     };
     const antibiotics = await said(antibioticsCall.callId);
-    check('a call in antibiotics: antibiotics\' script', antibiotics?.key, 'antibiotics');
-    check('a call in weight loss: its own - its first question, voicemail and stop line',
+    check('a call in antibiotics: antibiotics\' lines', antibiotics?.stop, 'Okay, we will not call you again. Goodbye.');
+    check('a call in weight loss: its own - its voicemail and stop line',
       await said(weightlossCall.callId), {
-        key: 'weightloss',
-        first: `Weight loss: ${antibiotics?.first}`,
         voicemail: `Weight loss: ${antibiotics?.voicemail}`,
         stop: `Weight loss: ${antibiotics?.stop}`,
       });
-
-    // A call Seri took, with no answer on the script: the ring shows its own script's first step (A14).
-    await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = ANY($1)`, [[antibioticsCall.callId, weightlossCall.callId]]);
-    const firstStep = async (scriptKey: string) =>
-      (await pool.query(`SELECT s.id FROM call_steps s JOIN call_scripts c ON c.id = s.script_id WHERE c.key = $1 ORDER BY s.position LIMIT 1`, [scriptKey])).rows[0].id;
-    check('a transfer from Seri: the offer is its own script\'s first step',
-      [(await transferContext(antibioticsCall.callId))?.yesStep?.id, (await transferContext(weightlossCall.callId))?.yesStep?.id],
-      [await firstStep('antibiotics'), await firstStep('weightloss')]);
-    check('and its heading, read with it - the ring needs no script (B53)', (await transferContext(antibioticsCall.callId))?.yesStep?.heading, 'Offer');
 
     // Back for weight loss after an antibiotics call: each call keeps its own.
     const back = await makeLead('+15550000652');
@@ -839,32 +800,30 @@ async function main(): Promise<void> {
     await seedArrival(pool, back, { result: 'started', at: 'now', bucket: weightloss.bucketId, conversation: open });
     const second = await startRobotCall(back);
     check('a person in both: the first call still antibiotics\', the second weight loss\'',
-      [first.ok && (await said(first.callId))?.key, second.ok && (await said(second.callId))?.key], ['antibiotics', 'weightloss']);
+      [first.ok && (await said(first.callId))?.stop, second.ok && (await said(second.callId))?.stop], [antibiotics?.stop, `Weight loss: ${antibiotics?.stop}`]);
 
-    // A bucket with no script: nothing to say, so no call.
-    const { leadId: none } = await seedLead(pool, { phone: '+15550000653', firstName: 'Pat', bucket: noScript.bucketId, conversation: open });
-    check('a bucket with no script, Seri off: refused, nothing to say - never another bucket\'s', await startRobotCall(none), { ok: false, reason: 'no_caller' });
+    // A bucket with Seri off: nobody to answer, so no call (B54).
+    const { leadId: none } = await seedLead(pool, { phone: '+15550000653', firstName: 'Pat', bucket: noSeri.bucketId, conversation: open });
+    check('a bucket with Seri off and no pack, her reachable: refused, nobody to answer - never another bucket\'s', await startRobotCall(none), { ok: false, reason: 'no_caller' });
     check('recorded as refused', (await lastRecord(none)).detail.reason, 'no_caller');
-    // Seri taking it (B53): no script needed - what she says outside her words is the bucket's.
+    // What she says outside her words is the bucket's (B53); she needs her switch and a pack.
     const { conversationId: noneConversation } = (await pool.query(`SELECT id AS "conversationId" FROM conversations WHERE lead_id = $1`, [none])).rows[0];
-    check('Seri on, but no knowledge pack for the bucket: refused - not hers to call (B36)',
+    await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE id = $1`, [noSeri.bucketId]);
+    check('her switch on, but no knowledge pack for the bucket: refused - not hers to call (B36)',
       await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true }), { ok: false, reason: 'no_caller' });
-    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [noScript.bucketId]);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics', ai_agent_on = false WHERE id = $1`, [noSeri.bucketId]);
     check('Seri reachable, a pack, but her switch off for the bucket: refused (B35)',
       await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true }), { ok: false, reason: 'no_caller' });
-    await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE id = $1`, [noScript.bucketId]);
+    await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE id = $1`, [noSeri.bucketId]);
     check('her switch on for it, but not reachable - no key, or OpenAI down: refused',
       await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: false }), { ok: false, reason: 'no_caller' });
     const withSeri = await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true });
-    check('Seri on for it, reachable, with a pack: placed, with no script (B53)', withSeri.ok, true);
+    check('Seri on for it, reachable, with a pack: placed (B53)', withSeri.ok, true);
     if (withSeri.ok) {
-      await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [withSeri.callId]);
-      check('her transfer rings as a yes to no step - there is none', (await transferContext(withSeri.callId))?.yesStep, null);
       check('and its lines are its bucket\'s', (await loadCallLines(pool, withSeri.callId))?.busyBody, `Skin care: ${(await loadCallLines(pool, antibioticsCall.callId))?.busyBody}`);
     }
-    check('and no script for a row that is not a robot call', await loadScriptForCall(pool, 999999), null);
 
-    console.log('\neach call\'s lines are its bucket\'s - script or no script (B50)');
+    console.log('\neach call\'s lines are its bucket\'s (B50)');
     const lines = async (callId: number) => {
       const l = await loadCallLines(pool, callId);
       return l && [l.optOutBody, l.voicemailBody, l.linkText, l.optOutWords.length];
@@ -873,15 +832,15 @@ async function main(): Promise<void> {
     check('Seri\'s settings for each call: her stop line and words its bucket\'s',
       [(await pgRelayStore(pool).callSettings(antibioticsCall.callId)).lines?.optOutBody, (await pgRelayStore(pool).callSettings(weightlossCall.callId)).lines?.optOutBody],
       [ab.optOutBody, `Weight loss: ${ab.optOutBody}`]);
-    // A robot call in the bucket with no script - written by hand, as the robot places none there yet (B53).
-    const { leadId: bare, conversationId: bareConversation } = await seedLead(pool, { phone: '+15550000654', firstName: 'Pat', bucket: noScript.bucketId, conversation: open });
+    // A robot call in skin care - written by hand, a call placed there before her switch went off.
+    const { leadId: bare, conversationId: bareConversation } = await seedLead(pool, { phone: '+15550000654', firstName: 'Pat', bucket: noSeri.bucketId, conversation: open });
     const bareCall = (await pool.query(`INSERT INTO calls (lead_id, conversation_id, direction, started_at) VALUES ($1, $2, 'automated', now()) RETURNING id`, [bare, bareConversation])).rows[0].id;
-    check('a call in a bucket with no script: no script, but its lines',
-      [await loadScriptForCall(pool, bareCall), await lines(bareCall)],
-      [null, [`Skin care: ${ab.optOutBody}`, `Skin care: ${ab.voicemailBody}`, `Skin care: ${ab.linkText}`, ab.optOutWords.length]]);
-    // The script's own four, kept while 035 deploys, are not what is read.
-    await pool.query(`UPDATE call_scripts SET opt_out_body = 'old', voicemail_body = 'old', link_text = 'old' WHERE key = 'weightloss'`);
-    check('the script\'s own four changed: the call\'s lines still its bucket\'s', (await lines(weightlossCall.callId))?.[0], `Weight loss: ${ab.optOutBody}`);
+    check('a call in another bucket: its lines',
+      await lines(bareCall),
+      [`Skin care: ${ab.optOutBody}`, `Skin care: ${ab.voicemailBody}`, `Skin care: ${ab.linkText}`, ab.optOutWords.length]);
+    // Antibiotics' old script's own four, kept since 035 and switched off by 040, are not what is read.
+    await pool.query(`UPDATE call_scripts SET opt_out_body = 'old', voicemail_body = 'old', link_text = 'old' WHERE key = 'antibiotics'`);
+    check('the old script\'s own four changed: the call\'s lines still its bucket\'s', (await lines(antibioticsCall.callId))?.[0], ab.optOutBody);
     const theirs = (await pool.query(`INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'CA-B50-IN', 'inbound', now()) RETURNING id`, [bare, bareConversation])).rows[0].id;
     check('no lines for a call that is not the robot\'s, nor for none', [await loadCallLines(pool, theirs), await loadCallLines(pool, 999999)], [null, null]);
   }
@@ -889,8 +848,8 @@ async function main(): Promise<void> {
   console.log('\na bucket\'s calls switched off - refused under the lead\'s lock (B34)');
   {
     const open: ConversationSpec = { status: 'open', step: 10 };
-    // A new bucket's calls start off, script or no script.
-    const haircare = await seedBucket(pool, { key: 'haircare', name: 'Hair care', script: true });
+    // A new bucket's calls start off, Seri on for it or not.
+    const haircare = await seedBucket(pool, { key: 'haircare', name: 'Hair care', seri: true });
     const { leadId: inOff } = await seedLead(pool, { phone: '+15550000660', firstName: 'Pat', bucket: haircare.bucketId, conversation: open });
     check('a bucket whose calls are off: refused', await startRobotCall(inOff), { ok: false, reason: 'bucket_off' });
     check('recorded, why', (await lastRecord(inOff)).detail, { reason: 'bucket_off', direction: 'automated' });
@@ -907,10 +866,10 @@ async function main(): Promise<void> {
     await switchCalls(pool, antibiotics, true);
     check('on again: placed', (await startRobotCall(late)).ok, true);
 
-    // Off and no script: off is said - switching on is the first thing it needs.
+    // Off and Seri off: off is said - switching on is the first thing it needs.
     const bare = await seedBucket(pool, { key: 'eyecare', name: 'Eye care' });
     const { leadId: inBare } = await seedLead(pool, { phone: '+15550000662', firstName: 'Pat', bucket: bare.bucketId, conversation: open });
-    check('off, and no script: refused as off', await startRobotCall(inBare), { ok: false, reason: 'bucket_off' });
+    check('off, and Seri off too: refused as off', await startRobotCall(inBare), { ok: false, reason: 'bucket_off' });
     // Blocked, in a bucket switched off: blocked is said - it outlasts any switch.
     const { leadId: blockedOff } = await seedLead(pool, { phone: '+15550000663', firstName: 'Pat', bucket: bare.bucketId, conversation: open });
     await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15550000663', 'sms_stop')`);

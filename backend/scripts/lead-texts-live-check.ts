@@ -3,9 +3,9 @@
  * call, and the link a lead said yes to on the automated call (T14,
  * docs/AUTO-CALLS.md).
  *
- * What a mock cannot show: that the link's words are the call's own script's
- * row - its bucket's (B18) - and the missed-call text the lead's bucket's
- * (B33), as the lead reads them; that
+ * What a mock cannot show: that the link's words are the call's own bucket's
+ * (B18, B50), whatever its old robot script holds, and the missed-call text the
+ * lead's bucket's (B33), as the lead reads them; that
  * each lands on the lead's thread as a sent message; that a blocked number gets
  * neither and leaves no row; and that missing words send nothing.
  *
@@ -17,7 +17,7 @@
  * Run it with the others: scripts/live-checks.sh lead-texts
  */
 import { check, failureCount, verdict } from './check';
-import { startRobotCall } from './robot-call';
+import { seriOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead } from './seed';
 import axios from 'axios';
 
@@ -65,7 +65,9 @@ async function thread(leadId: number) {
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
-  // The bucket's since 035 (B50); its script's own copy is kept only while 035 deploys.
+  // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
+  await seriOnFor(pool);
+  // The bucket's since 035 (B50); its old script's own copy is not read.
   const linkText = (await pool.query(`SELECT link_text FROM buckets WHERE key = 'antibiotics'`)).rows[0].link_text as string;
   const missedTemplate = (await pool.query(`SELECT missed_call_text FROM buckets WHERE key = 'antibiotics'`)).rows[0]
     .missed_call_text as string;
@@ -75,7 +77,7 @@ async function main(): Promise<void> {
     const { leadId: pat, callId: patCall } = await calledLead('+15550000601', 'Pat');
     sent = [];
     check('sent', await sendCallLinkText(pat, patCall), true);
-    check('to the lead, in the script\'s own words', sent, [{ to: ['15550000601'], body: linkText }]);
+    check('to the lead, in its bucket\'s own words', sent, [{ to: ['15550000601'], body: linkText }]);
     check('the anti-ez link, and how to stop', [linkText.includes('https://www.edrugstore.com/anti-ez'), /STOP/.test(linkText)], [true, true]);
     // Sent, as every automated text is marked: EZ Texting's id kept, no `sending` or `failed` left.
     check('on the lead\'s thread, as sent', await thread(pat), [
@@ -115,12 +117,10 @@ async function main(): Promise<void> {
   console.log('\nmissing words send nothing');
   {
     const { leadId: kim, callId: kimCall } = await calledLead('+15550000604', 'Kim');
-    await pool.query(`UPDATE call_scripts SET is_active = false`);
     sent = [];
-    // The words are the bucket's, not the script's (B50): a yes to the link is answered.
+    // The words are the bucket's, not the script's (B50) - which 040 switched off (B54): a yes to the link is answered.
     check('no active script for the call\'s bucket: the link all the same - its bucket\'s', [await sendCallLinkText(kim, kimCall), sent.map((s) => s.body)], [true, [linkText]]);
     sent = [];
-    await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
 
     const noConversation = await makeLead('+15550000607', 'Noa');
     check('a lead with no conversation is in no bucket: no missed-call text', await sendMissedCallText(noConversation), false);
@@ -131,19 +131,19 @@ async function main(): Promise<void> {
 
   console.log('\nthe link is the call\'s own bucket\'s (B18, B50)');
   {
-    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', script: true, calls: true });
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', seri: true, calls: true });
     const ann = await calledLead('+15550000605', 'Ann');
     const wes = await calledLead('+15550000606', 'Wes', weightloss.bucketId);
     sent = [];
     check('both sent', [await sendCallLinkText(ann.leadId, ann.callId), await sendCallLinkText(wes.leadId, wes.callId)], [true, true]);
-    check('each in its own script\'s words', sent.map((s) => s.body), [linkText, `Weight loss: ${linkText}`]);
+    check('each in its own bucket\'s words', sent.map((s) => s.body), [linkText, `Weight loss: ${linkText}`]);
     sent = [];
     check('another lead\'s call: nothing', await sendCallLinkText(ann.leadId, wes.callId), false);
     check('nothing reached EZ Texting', sent, []);
-    // The words are the bucket's (B50): the script's own copy changed, the text is not.
-    await pool.query(`UPDATE call_scripts SET link_text = 'old link' WHERE key = 'weightloss'`);
-    await sendCallLinkText(wes.leadId, wes.callId);
-    check('the script\'s own link changed: the text is still the bucket\'s', sent.map((s) => s.body), [`Weight loss: ${linkText}`]);
+    // The words are the bucket's (B50): antibiotics' old script's own copy changed, the text is not.
+    await pool.query(`UPDATE call_scripts SET link_text = 'old link' WHERE key = 'antibiotics'`);
+    await sendCallLinkText(ann.leadId, ann.callId);
+    check('the old script\'s own link changed: the text is still the bucket\'s', sent.map((s) => s.body), [linkText]);
     sent = [];
 
     // The missed-call text is the lead's bucket's too (B33): Wes is in weight loss.

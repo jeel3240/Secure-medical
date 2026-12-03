@@ -329,7 +329,7 @@ exactly like one blocked another:
 | A STOP reply, or EZ Texting's `optOut` flag on one | `api/webhooks.ts` (`STATE-MACHINE.md` rule 1) | `sms_stop` |
 | The poller finding a contact already opted out on EZ Texting's side | `worker/poller.ts` (`POLLER.md`) | `ezt_opt_out` |
 | An agent's DNC outcome | `db/dispositions.ts` | `agent_disposition` |
-| A stop said, or 9 pressed, on the automated call - the script's or Seri's | `db/auto-calls.ts` (`AUTO-CALLS.md`) | `call_opt_out` |
+| A stop said, or 9 pressed, on the automated call - Seri's | `db/auto-calls.ts` (`AI-AGENT.md`, section 3) | `call_opt_out` |
 
 A blocked number leaves the queue, `sendMessage` refuses it with
 `BlockedNumberError`, the robot does not call it, the lead card raises the DNC
@@ -621,6 +621,7 @@ action recorded.
 
 ## History
 
+- 2026-12-02 · A stop on the automated call is Seri's: the robot's script, whose stop it also was, removed · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · The person's buckets on the lead card (`buckets`, `bucketCount`), as badges under the header's phone line and as the timeline page's Buckets row, a held one marked; the message box's warning names the bucket whose questions a text would stop. Only with more than one bucket - with one, the page as it was · B30
 - 2026-11-30 · A Closed applies to the conversation it names (B19); the reason becomes required in B52, after Phase 8's one deploy, not in B19
 - 2026-11-28 · The card's age and source are the newest arrival that made the person new, not `ezt_added_at` and `leads.source` (`QUEUE.md`, "When a lead was received") · Jeel, decision 3 · B11

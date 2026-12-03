@@ -15,9 +15,9 @@ the only one so far.
   test cases (`evals/<key>/`, B42): a pack compiled in without them fails the tests
   (`evals/sets.test.ts`).
 - **Named by its bucket.** `buckets.knowledge_key` (`SCHEMA.md`); empty, the bucket
-  has no pack, and Seri never calls it (`AUTO-CALLS.md`, "When a lead is called") -
-  a call the script places there goes to the script when answered, her switch on or
-  not (`seriGreeting`, B40).
+  has no pack, and none of its leads is called (`AUTO-CALLS.md`, "When a lead is
+  called") - a call answered there all the same gets a goodbye and a call back due
+  now, her switch on or not (`seriGreeting`, B40, B54).
 - **Checked at start-up, every one** (`loadPacks`): the first broken pack stops the
   api, named with its every problem (decision 7, `BUCKETS.md`); a key not written as
   one, or in the registry twice, stops it too. Then every bucket's key must be a pack
@@ -149,6 +149,7 @@ Crawled through a browser from the site's sitemap, blog posts left out. Two page
 
 ## History
 
+- 2026-12-02 · A bucket with no pack is not called at all - it said a call the script places there goes to the script; the robot's script is removed · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · Each pack has its own test cases beside the shared ones, run by naming it (`npm run ai:eval:speak -- <pack>`); a pack compiled in without them fails the tests · B42
 - 2026-12-01 · Each call gets its bucket's pack; `loadKnowledge()` - antibiotics' for every call - gone, the tests and evals naming it (`pack('antibiotics')`), and `checkKnowledge` given the key every time; a test pack, never registered (`pack-fixtures.ts`); `api.started` names each pack and its version · B40
 - 2026-12-01 · Safety and the policy read the campaign: `offer_percentage` the one percentage she may say on the pack's calls, `product_objection` the no to the product; every pack must have the ids the code names (`REQUIRED_IDS`), or the api refuses to start · B39

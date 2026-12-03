@@ -185,7 +185,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run
 
 Locally it is `docker compose exec api npm run dev:bucket -- calls antibiotics off`.
 A key it does not know lists the buckets there are. Each change is recorded as
-`bucket.switched` (`AUDIT.md`). A call already going goes on. Its texts' switch comes
+`bucket.switched` (`AUDIT.md`). A call already going goes on. Switched on, it says
+whether the bucket's calls are Seri's: with her off for it, none is placed. Its texts' switch comes
 with B26 (`BUCKETS.md`, "Switching a bucket on").
 
 ## Seri, the AI agent
@@ -210,8 +211,11 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run
 Locally it is `docker compose exec api npm run dev:ai-agent -- antibiotics on`. `on`
 is refused without `OPENAI_API_KEY`, or for a bucket with no knowledge pack; a key no
 bucket has lists the buckets. Each change is recorded as `ai_agent.switched`
-(`AUDIT.md`). Switched off, a call already with her finishes and the bucket's next
-one gets its script (`AI-AGENT.md`, "Switches and rollout"). Until the deploy that
+(`AUDIT.md`). Switched off, a call already with her finishes, and none of the
+bucket's leads is called until she is on again - every call is hers (B54;
+`AI-AGENT.md`, "Switches and rollout"). While migration 040 runs, the old code finds
+no robot script active: it places no new call, and a robot call still going ends at
+its next question. Until the deploy that
 brings migration 039, the server's code takes the old form, `npm run ai-agent --
 on|off`; **do not switch her during that deploy** - 039 copies the switch when it
 runs, and a change the old code makes after that is not carried over.
@@ -336,11 +340,12 @@ absence of activity as well as on errors - the first three rows.
 | `self signed certificate in certificate chain` | The app connected to RDS without `NODE_ENV=production` | The compose override sets it; check the service runs with `docker-compose.prod.yml` |
 | Calls stopped and `auto_call.webhooks_silent` in the worker's log | Twilio's reports are not reaching the api: `PUBLIC_URL` wrong, the api down, or `AUTO_CALLS` changed for the worker only | Recreate both containers with the same `.env` (`up -d api worker`); check `PUBLIC_URL` |
 | `auto_call.twilio_refusing` | Twilio refused a call for our account's reasons - the key, the account, a limit; the robot pauses 15 minutes and tries one call again | Check the Twilio account; no lead's call is used up (`AUTO-CALLS.md`, "When Twilio refuses") |
-| Admin says automated calls are On, and nothing is called | Nobody has Taking calls on, it is outside the hours, nobody is due, or the worker has them off | The worker's `worker.started` line; someone switched on; the hours on Admin > Configuration > Calls |
+| Admin says automated calls are On, and nothing is called | Nobody has Taking calls on, it is outside the hours, nobody is due, the worker has them off, or Seri is off for every bucket whose calls are on (`auto_call.no_caller`) | The worker's `worker.started` line; someone switched on; the hours and Seri's card on Admin > Configuration > Calls |
 | Calling is Degraded on Admin > Overview, or leads who call ring nobody | The number or the TwiML App points elsewhere | `TWILIO-SETUP.md`, "When it goes wrong" |
 
 ## History
 
+- 2026-12-02 · Seri switched off for a bucket means none of its leads is called - it said the next call "gets its script"; what the old code does while 040 runs; Seri off as a reason nothing is called · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Seri's switch per bucket: the command names the bucket, `npm run ai-agent -- antibiotics on`; not to be switched during the deploy that brings 039 · B35
 - 2026-11-30 · The api refuses to start on a bucket naming a knowledge pack not compiled in; a broken pack named · B36
 - 2026-11-30 · A bucket's robot calls switched with `npm run bucket -- calls <key> on|off` · B34

@@ -186,7 +186,7 @@ Twilio posts its verdict to `POST /api/webhooks/twilio/answered-by`.
 
 The automated call acts on the verdict - it leaves a message after the beep -
 and is saved as `voicemail` only when the verdict took the call over:
-`AUTO-CALL-SCRIPT.md`, "Voicemail".
+`AUTO-CALLS.md`, "Voicemail".
 
 ### Recordings and transcripts
 
@@ -264,7 +264,7 @@ take `dev-agent-21` for user 21, nor a laptop `agent-21`.
 
 With calling not set up, every Twilio webhook route answers 404.
 
-**The automated call's webhooks** (`/auto/answer`, `/auto/gather`,
+**The automated call's webhooks** (`/auto/answer`,
 `/auto/status`, `/auto/amd`, `/auto/claim`, `/auto/after`, `/auto/hold`,
 `/auto/offer`, `/auto/ai-after`) are checked the same way, and name their
 call's row in the address (`?call=<id>`), which is part of what Twilio signs:
@@ -448,6 +448,7 @@ in `LOGGING.md`.
 
 ## History
 
+- 2026-12-02 · `/auto/gather` gone with the robot's script; the voicemail rule is `AUTO-CALLS.md`'s again · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · `WORKED_SQL` renamed: the traces are `workedSinceSql`'s · B19
 - 2026-11-27 · Rewritten to the area template: a lead calling us moved to `INCOMING-CALLS.md`; the account, settings, `twilio:configure`, local testing and deploying moved to `TWILIO-SETUP.md`; the browser's name given with its prefix (`identityFor`); the notice's own words, Twilio's prices and the legal reason for the notice taken out - they are the client's to state, and the words stay in `core/calls.ts` · the docs standard · D38, D39
 - 2026-11-23 · The lead's call refreshes the page once, and once more, never twice over · a failed call followed by Twilio's `disconnect` ended it again - two refreshes and two more; `useLeadCall` had no test and got them · review Q7
