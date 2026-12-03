@@ -17,10 +17,15 @@
  * Seri's switch, which the page can change since 2026-11-24, is only read here
  * (`aiAgent`, the shown bucket's since B35); it is written by `switchAiAgent`
  * (`ai/settings.ts`), the same for the command and the page's button.
+ *
+ * **One bucket at a time - B31.** What is a bucket's is the shown bucket's - its
+ * flow and scoring, its texts and missed-call text, its call lines, its robot
+ * script if it has one, its Seri switch; the first bucket unless the page picks
+ * another. What every bucket shares is the same whichever is shown - the tiers,
+ * the texts' settings, the robot's hours and limits, the longest first name.
  */
 
 import { expiryDays } from './sql';
-import { onlyBucket } from './buckets';
 import { loadFlow } from './flows';
 import { RECORDING_NOTICE } from '../core/calls';
 import { WEEKDAYS } from '../core/auto-dial';
@@ -126,6 +131,10 @@ const NO_CALLING: CallingContext = { autoCalls: false, callbackNumber: null, rec
 
 
 export interface AdminConfig {
+  /** The bucket shown - what every per-bucket part below is (B31). */
+  bucket: { key: string; name: string };
+  /** Every bucket, oldest first - the picker's choices, shown with more than one. */
+  buckets: { key: string; name: string }[];
   messages: ConfiguredMessage[];
   scoring: {
     awards: { code: string; label: string | null; points: number }[];
@@ -156,8 +165,15 @@ export interface AdminConfig {
    * note differently then, rather than showing "there" as if it were a name.
    */
   longestNameIsFallback: boolean;
-  /** The bucket's active robot script, every line in order - null when it has none (T24; the one bucket's, B18). */
+  /** The bucket's active robot script, every line in order - null when it has none (T24; the bucket's, B18). */
   callScript: { key: string; name: string; voice: string; lines: CallLine[] } | null;
+  /**
+   * The bucket's own call lines (B50, B53) - the stop, the recording notice, hold,
+   * busy and the voicemail, in the voice it says them in: what Seri's calls say
+   * word for word. In `callScript`'s lines too when it has a script; the Calls tab
+   * shows these for a bucket with none (B31).
+   */
+  callLines: { voice: string; lines: CallLine[] };
   callSettings: CallSettings;
   /**
    * Seri's switch, which the Calls tab can change (Jeel, 2026-11-24) - the shown
@@ -192,24 +208,26 @@ async function longestFirstName(): Promise<string> {
   return longest.length > NAME_FALLBACK.length ? longest : NAME_FALLBACK;
 }
 
+/** One line of a call, as the page lists it. */
+const line = (key: string, name: string, when: string, body: string, press: string | null = null, words: readonly string[] = []): CallLine => ({
+  key,
+  name,
+  when,
+  body,
+  press,
+  words: [...words],
+});
+
 /**
  * Every line of the call script, in the order a lead can hear them: each
  * question, then each answer's reply and where it leads, then the question's
- * repeat line; then the lines every question shares, as the call goes on - no
- * response, stop, the recording notice, the hold line, the busy line - and the
- * voicemail, left instead of all of it.
+ * repeat line; then no response, and the bucket's own lines (`ownLines`) - stop,
+ * the recording notice, the hold line, the busy line - and the voicemail, left
+ * instead of all of it.
  */
 function callLines(script: CallScript, own: CallLines, recorded: boolean): CallLine[] {
   const steps = [...script.steps].sort((a, b) => a.position - b.position);
   const short = questionShort;
-  const line = (key: string, name: string, when: string, body: string, press: string | null = null, words: readonly string[] = []): CallLine => ({
-    key,
-    name,
-    when,
-    body,
-    press,
-    words: [...words],
-  });
   const ENDING: Record<string, string> = {
     transfer: 'Then puts them through to a person',
     send_link: 'Then texts the link, and ends',
@@ -240,6 +258,15 @@ function callLines(script: CallScript, own: CallLines, recorded: boolean): CallL
   }
 
   lines.push(line('no_response', 'No response', 'Not understood twice - the call ends', script.noResponseBody));
+  return [...lines, ...ownLines(own, recorded)];
+}
+
+/**
+ * The bucket's own lines, said on any of its calls - the robot's or Seri's (B50,
+ * B53): stop, the recording notice, hold, busy and the voicemail.
+ */
+function ownLines(own: CallLines, recorded: boolean): CallLine[] {
+  const lines: CallLine[] = [];
   lines.push(line('stop', 'Stop', 'On any question - the number is blocked', own.optOutBody, '9', own.optOutWords));
   // Said before anyone joins - a ring, or the hold line - when calls are recorded (T15a).
   if (recorded) lines.push(line('notice', 'Recording notice', 'After a yes, before a person joins', RECORDING_NOTICE));
@@ -280,13 +307,21 @@ async function callSettings(calling: CallingContext): Promise<CallSettings> {
  * `calling` is what only the api knows - whether automated calls are on, the
  * calling number, whether calls are recorded. Without it: off, no number, not
  * recorded.
+ *
+ * `bucketKey`: the bucket to show (B31) - the first, oldest, when not given. The
+ * route has checked it is one (`parseBucket`); one that is not throws.
  */
-export async function getAdminConfig(calling: CallingContext = NO_CALLING): Promise<AdminConfig> {
+export async function getAdminConfig(calling: CallingContext = NO_CALLING, bucketKey?: string): Promise<AdminConfig> {
   // One read at a time: eleven at once, with the call settings', took more than the pool's ten connections on a page
   // polled every 5 seconds (review M18, 2026-11-22). Each is quick.
   const settingsRows = await pool.query(`SELECT key, value FROM settings`);
-  // The one bucket's flow (B08) and robot script (B18) - a bucket picker in its place is B31.
-  const bucketId = await onlyBucket(pool);
+  const buckets = (await pool.query<{ id: number; key: string; name: string }>(`SELECT id, key, name FROM buckets ORDER BY id`)).rows;
+  const shown = bucketKey === undefined ? buckets[0] : buckets.find((b) => b.key === bucketKey);
+  if (!shown) {
+    throw new Error(bucketKey === undefined ? 'No bucket: the database has not run migration 026' : `No bucket "${bucketKey}"`);
+  }
+  // The shown bucket's flow (B08) and robot script (B18).
+  const bucketId = shown.id;
   const activeFlow = await pool.query(`SELECT id, key, name FROM flows WHERE is_active AND bucket_id = $1`, [bucketId]);
   const tierRows = await pool.query(`SELECT name, min_score, max_score FROM tiers ORDER BY sort_order`);
   const name = await longestFirstName();
@@ -357,14 +392,16 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
     }
     messages.push(message('review', 'Review', 'Second unclear reply', flow.reviewBody));
   }
-  // The one bucket's (B33) - a picker in its place is B31.
+  // The bucket's (B33).
   const missedCall: string | null =
     (await pool.query(`SELECT missed_call_text FROM buckets WHERE id = $1`, [bucketId])).rows[0]?.missed_call_text ?? null;
   if (missedCall) {
     messages.push(message('missed_call', 'Missed call', 'A call to us nobody answered', missedCall));
   }
-  // A text too, so it is counted here with the others - T24, T14.
-  if (script && bucketLines) {
+  // A text too, so it is counted here with the others - T24, T14. The bucket's
+  // (B50), texted by the robot's script or by Seri, so listed with or without a
+  // script (B31): Seri texts it in a bucket that has none.
+  if (bucketLines) {
     messages.push(message('call_link', 'Call · link', 'A yes to the link, on the automated call', bucketLines.linkText));
   }
 
@@ -403,6 +440,8 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
   };
 
   return {
+    bucket: { key: shown.key, name: shown.name },
+    buckets: buckets.map((b) => ({ key: b.key, name: b.name })),
     messages,
     scoring: { awards, questions, maxScore },
     flow: flowRow ? { key: flowRow.key, name: flowRow.name } : null,
@@ -422,6 +461,7 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING): Prom
       script && bucketLines
         ? { key: script.key, name: script.name, voice: bucketLines.voice, lines: callLines(script, bucketLines, calling.recorded) }
         : null,
+    callLines: bucketLines ? { voice: bucketLines.voice, lines: ownLines(bucketLines, calling.recorded) } : { voice: '', lines: [] },
     callSettings: call,
     aiAgent: {
       bucket: { key: seri.key, name: seri.name },

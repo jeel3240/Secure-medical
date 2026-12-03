@@ -1,20 +1,37 @@
 /**
  * Seri's switch on Admin > Configuration's Calls tab - Jeel, 2026-11-24, the
  * shown bucket's since B35: what the card says in each state, and that the
- * button asks first, then switches that bucket and shows the new state.
+ * button asks first, then switches that bucket and shows the new state. And
+ * the bucket picker (B31): hidden with one bucket; with more, picking one changes
+ * every card that is the bucket's, Seri's with them.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { AxiosError, type AxiosResponse } from 'axios';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminConfig } from '../../api/admin';
 
 let config: AdminConfig;
+/** Each bucket's configuration, by key - for the picker's tests; null: every request gets `config`. */
+let byBucket: Record<string, AdminConfig> | null = null;
 const setAiAgent = vi.fn(async (_bucketKey: string, on: boolean) => {
   config = { ...config, aiAgent: { ...config.aiAgent, on } };
   return { on, changed: true };
 });
+/** The server's refusal of a bucket that is not one. */
+const invalidBucket = () =>
+  new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    status: 400,
+    data: { error: 'invalid_bucket', message: 'Bucket must be one of: antibiotics, haircare.' },
+  } as AxiosResponse);
+const getConfig = vi.fn(async (bucket?: string): Promise<AdminConfig> => {
+  if (!byBucket) return config;
+  if (bucket === undefined) return Object.values(byBucket)[0];
+  if (!byBucket[bucket]) throw invalidBucket();
+  return byBucket[bucket];
+});
 vi.mock('../../api/admin', () => ({
-  getConfig: async () => config,
+  getConfig: (bucket?: string) => getConfig(bucket),
   setAiAgent: (bucketKey: string, on: boolean) => setAiAgent(bucketKey, on),
 }));
 
@@ -32,6 +49,8 @@ const { ConfigPage, seriState } = await import('./ConfigPage');
 
 function makeConfig(aiAgent: AdminConfig['aiAgent'], autoCalls = true): AdminConfig {
   return {
+    bucket: aiAgent.bucket,
+    buckets: [aiAgent.bucket],
     messages: [],
     scoring: { awards: [], questions: [], maxScore: 0 },
     flow: null,
@@ -40,6 +59,7 @@ function makeConfig(aiAgent: AdminConfig['aiAgent'], autoCalls = true): AdminCon
     longestFirstName: 'there',
     longestNameIsFallback: true,
     callScript: null,
+    callLines: { voice: 'Google.en-US-Chirp3-HD-Kore', lines: [] },
     callSettings: {
       on: autoCalls,
       startMinute: 660,
@@ -67,6 +87,8 @@ const showCalls = () =>
 
 beforeEach(() => {
   setAiAgent.mockClear();
+  getConfig.mockClear();
+  byBucket = null;
 });
 
 describe("what Seri's card says", () => {
@@ -138,3 +160,117 @@ describe("Seri's switch on the Calls tab", () => {
     expect(screen.getByRole('dialog').textContent).toMatch(/Weight loss has no robot script, so none of its leads is called until she is on again/);
   });
 });
+
+describe('the bucket picker (B31)', () => {
+  const ANTIBIOTICS = { key: 'antibiotics', name: 'Antibiotics' };
+  const HAIR = { key: 'haircare', name: 'Hair care' };
+  const BOTH = [ANTIBIOTICS, HAIR];
+  const line = (key: string, body: string) => ({ key, name: key, when: 'When', body, press: null, words: [] });
+  const message = (key: string, body: string) => ({
+    key, name: key, when: 'When', body, length: body.length, worstCaseLength: body.length, segments: 1, costsExtraSegment: false, personalised: false,
+  });
+
+  /** Antibiotics with its script and pack; hair care with neither - as every new bucket. */
+  function twoBuckets(): Record<string, AdminConfig> {
+    const antibiotics = makeConfig(seri({}));
+    const hair = makeConfig(seri({ bucket: HAIR, packed: false, scripted: false }));
+    return {
+      antibiotics: {
+        ...antibiotics, buckets: BOTH, flow: { key: 'antibiotics', name: 'eDrugstore antibiotics' },
+        messages: [message('missed_call', 'eDrugstore: Sorry we missed your call.')],
+        scoring: { awards: [], questions: [], maxScore: 100 },
+        callScript: { key: 'antibiotics', name: 'Antibiotics call', voice: 'Google.en-US-Chirp3-HD-Kore', lines: [line('q1', 'The robot asks')] },
+      },
+      haircare: {
+        ...hair, buckets: BOTH, flow: { key: 'haircare', name: 'Hair care offer' },
+        messages: [message('missed_call', 'Hair care: Sorry we missed your call.')],
+        scoring: { awards: [], questions: [], maxScore: 50 },
+        callLines: { voice: 'Google.en-US-Chirp3-HD-Kore', lines: [line('voicemail', 'Hair care: please call us back.')] },
+      },
+    };
+  }
+
+  /** Where the page has put the address. */
+  function Address() {
+    const location = useLocation();
+    return <output data-testid="address">{location.search}</output>;
+  }
+  const open = (address: string) =>
+    render(
+      <MemoryRouter initialEntries={[address]}>
+        <ConfigPage />
+        <Address />
+      </MemoryRouter>
+    );
+  const titles = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+
+  it('one bucket: no picker, and no card names it - the page as it was', async () => {
+    config = makeConfig(seri({}));
+    open('/admin/config');
+    await screen.findByText('Messages');
+    expect(screen.queryByRole('combobox', { name: 'Bucket' })).toBeNull();
+    expect(titles()).toEqual(['Messages', 'Settings']);
+    expect(screen.queryByText('Every bucket')).toBeNull();
+  });
+
+  it('two: the picker shows the first, each card that is the bucket\'s names it, the shared ones say so', async () => {
+    byBucket = twoBuckets();
+    open('/admin/config');
+    const picker = (await screen.findByRole('combobox', { name: 'Bucket' })) as HTMLSelectElement;
+    expect(picker.value).toBe('antibiotics');
+    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Antibiotics', 'Hair care']);
+    expect(titles()).toEqual(['Messages · Antibiotics', 'Settings']);
+    expect(screen.getByText('Every bucket')).toBeTruthy();
+    expect(screen.getByText('eDrugstore: Sorry we missed your call.')).toBeTruthy();
+    expect(getConfig).toHaveBeenCalledWith(undefined);
+  });
+
+  it('picking another changes every card that is the bucket\'s, and keeps it in the address beside the tab', async () => {
+    byBucket = twoBuckets();
+    open('/admin/config?tab=scoring');
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Bucket' }), { target: { value: 'haircare' } });
+    await screen.findByText('Scoring · Hair care');
+    expect(getConfig).toHaveBeenLastCalledWith('haircare');
+    expect(screen.getByTestId('address').textContent).toBe('?tab=scoring&bucket=haircare');
+    expect(screen.getByText('50')).toBeTruthy();
+    expect(screen.getByText('Score bands · every bucket')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Texts' }));
+    await screen.findByText('Messages · Hair care');
+    expect(screen.getByText('Hair care: Sorry we missed your call.')).toBeTruthy();
+    expect(screen.getByTestId('address').textContent).toBe('?bucket=haircare');
+  });
+
+  it('on Calls: its own lines in place of a script, and Seri\'s switch the picked bucket\'s', async () => {
+    byBucket = twoBuckets();
+    byBucket.haircare.aiAgent = { ...byBucket.haircare.aiAgent, packed: true };
+    open('/admin/config?tab=calls&bucket=haircare');
+    expect(await screen.findByText('Call lines · Hair care')).toBeTruthy();
+    expect(screen.getByText('No robot script · said on its calls')).toBeTruthy();
+    expect(screen.getByText('Hair care: please call us back.')).toBeTruthy();
+    expect(screen.getByText('Seri · Hair care')).toBeTruthy();
+    expect(screen.getByText('The automated call · every bucket')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch on' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Switch on')!);
+    await waitFor(() => expect(setAiAgent).toHaveBeenCalledWith('haircare', true));
+  });
+
+  it('picking the first again gives the plain address', async () => {
+    byBucket = twoBuckets();
+    open('/admin/config?bucket=haircare');
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Bucket' }), { target: { value: 'antibiotics' } });
+    await screen.findByText('Messages · Antibiotics');
+    expect(screen.getByTestId('address').textContent).toBe('');
+  });
+
+  it('an old link to a bucket there is not: the first shown, and the address put right', async () => {
+    byBucket = twoBuckets();
+    open('/admin/config?tab=scoring&bucket=skincare');
+    await screen.findByText('Scoring · Antibiotics');
+    await waitFor(() => expect(screen.getByTestId('address').textContent).toBe('?tab=scoring'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+

@@ -15,7 +15,7 @@ const getAdminConfig = jest.fn();
 const getOverview = jest.fn();
 const listDnc = jest.fn();
 
-jest.mock('../../db/admin-config', () => ({ getAdminConfig: (calling: unknown) => getAdminConfig(calling) }));
+jest.mock('../../db/admin-config', () => ({ getAdminConfig: (calling: unknown, bucket: unknown) => getAdminConfig(calling, bucket) }));
 jest.mock('../../db/admin-overview', () => ({ getOverview: (p: unknown) => getOverview(p) }));
 jest.mock('../../db/admin-dnc', () => ({ listDnc: (q: unknown) => listDnc(q) }));
 const switchAiAgent = jest.fn();
@@ -128,19 +128,59 @@ describe('Configuration', () => {
   it('tells the read model whether automated calls are on, the calling number, and whether calls are recorded', async () => {
     const { boss } = await setup({ twilio: { ...TWILIO, transcriptionServiceSid: `GA${'4'.repeat(32)}` }, autoCalls: true });
     expect((await boss.get('/api/admin/config')).status).toBe(200);
-    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: false });
+    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: false }, undefined);
   });
 
   it('calling set up, automated calls off, nothing recorded', async () => {
     const { boss } = await setup({ twilio: TWILIO, autoCalls: false });
     await boss.get('/api/admin/config');
-    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: false, callbackNumber: '+14805308582', recorded: false, openAiKeySet: false });
+    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: false, callbackNumber: '+14805308582', recorded: false, openAiKeySet: false }, undefined);
   });
 
   it('calling not set up: off, no number', async () => {
     const { boss } = await setup();
     await boss.get('/api/admin/config');
-    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: false, callbackNumber: null, recorded: false, openAiKeySet: false });
+    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: false, callbackNumber: null, recorded: false, openAiKeySet: false }, undefined);
+  });
+
+  describe('one bucket at a time (B31)', () => {
+    const calling = { autoCalls: false, callbackNumber: null, recorded: false, openAiKeySet: false };
+
+    it('no bucket asked for: the first, and the buckets are not read', async () => {
+      const { boss } = await setup();
+      listBuckets.mockReset().mockResolvedValue(BUCKETS);
+      expect((await boss.get('/api/admin/config')).status).toBe(200);
+      expect((await boss.get('/api/admin/config?bucket=')).status).toBe(200);
+      expect(getAdminConfig.mock.calls).toEqual([
+        [calling, undefined],
+        [calling, undefined],
+      ]);
+      expect(listBuckets).not.toHaveBeenCalled();
+    });
+
+    it('?bucket= picks one, in any case', async () => {
+      const { boss } = await setup();
+      listBuckets.mockReset().mockResolvedValue(BUCKETS);
+      expect((await boss.get('/api/admin/config?bucket=WeightLoss')).status).toBe(200);
+      expect(getAdminConfig).toHaveBeenCalledWith(calling, 'weightloss');
+    });
+
+    it('one that is not a bucket is refused, naming the buckets there are - nothing read', async () => {
+      const { boss } = await setup();
+      listBuckets.mockReset().mockResolvedValue(BUCKETS);
+      const res = await boss.get('/api/admin/config?bucket=skincare');
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: 'invalid_bucket', message: 'Bucket must be one of: antibiotics, weightloss.' });
+      expect(getAdminConfig).not.toHaveBeenCalled();
+    });
+
+    it('more than one - a list, or given twice - is refused: the page shows one', async () => {
+      const { boss } = await setup();
+      listBuckets.mockReset().mockResolvedValue(BUCKETS);
+      expect((await boss.get('/api/admin/config?bucket=antibiotics,weightloss')).body.error).toBe('invalid_bucket');
+      expect((await boss.get('/api/admin/config?bucket=antibiotics&bucket=weightloss')).body.error).toBe('invalid_bucket');
+      expect(getAdminConfig).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -154,7 +194,7 @@ describe("Seri's switch on Configuration (Jeel, 2026-11-24) - a bucket's, since 
   it('tells the read model whether the key is set', async () => {
     const { boss } = await setup({ openAiKey: 'sk-test' });
     await boss.get('/api/admin/config');
-    expect(getAdminConfig).toHaveBeenCalledWith(expect.objectContaining({ openAiKeySet: true }));
+    expect(getAdminConfig).toHaveBeenCalledWith(expect.objectContaining({ openAiKeySet: true }), undefined);
   });
 
   it('turns away anyone not signed in, and an agent', async () => {

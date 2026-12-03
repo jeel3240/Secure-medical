@@ -6,6 +6,10 @@
  * settings (T24), and Seri's switch, so the screen shows what the system is
  * actually using rather than a copy kept in the frontend.
  *
+ * One bucket at a time (B31): `?bucket=<key>` picks which - the first when
+ * absent; one that is not a bucket is refused, 400 `invalid_bucket`
+ * (`parseBucket`). The answer names the bucket shown and lists them all.
+ *
  * Read-only - Jeel's decision of 2026-09-23, ADMIN.md - with one exception,
  * his of 2026-11-24: Seri's switch, a bucket's since B35 -
  * `POST /api/admin/config/buckets/:key/ai-agent`. It changes nothing she says,
@@ -16,6 +20,7 @@
 import { Router } from 'express';
 import { requireAuth, requirePasswordChanged, requireRole } from '../auth/middleware';
 import type { AppDeps } from '../deps';
+import { parseBucket } from '../filters';
 import { asyncHandler, HttpError } from '../http';
 import { log } from '../../lib/log';
 
@@ -25,22 +30,26 @@ export function adminConfigRouter(deps: AppDeps): Router {
 
   router.get(
     '/',
-    asyncHandler(async (_req, res) => {
+    asyncHandler(async (req, res) => {
       // Loaded lazily: ../../db/admin-config pulls in the pool, which pulls in
       // config, which exits the process when an env var is missing - that would
       // break the tests, which build the app without a full environment.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const db = require('../../db/admin-config') as typeof import('../../db/admin-config');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { listBuckets } = require('../../db/buckets') as typeof import('../../db/buckets');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { pool } = require('../../db/pool') as typeof import('../../db/pool');
 
+      const bucket = await parseBucket(req.query.bucket, async () => (await listBuckets(pool)).map((b) => b.key));
       // What only the api knows about calls - AUTO-CALLS.md, T24.
-      res.json(
-        await db.getAdminConfig({
-          autoCalls: deps.autoCalls,
-          callbackNumber: deps.twilio?.callerId ?? null,
-          recorded: Boolean(deps.twilio?.transcriptionServiceSid),
-          openAiKeySet: Boolean(deps.openAiKey?.trim()),
-        })
-      );
+      const calling = {
+        autoCalls: deps.autoCalls,
+        callbackNumber: deps.twilio?.callerId ?? null,
+        recorded: Boolean(deps.twilio?.transcriptionServiceSid),
+        openAiKeySet: Boolean(deps.openAiKey?.trim()),
+      };
+      res.json(await db.getAdminConfig(calling, bucket));
     })
   );
 

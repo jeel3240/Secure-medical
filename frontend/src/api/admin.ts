@@ -26,6 +26,10 @@ export interface ConfiguredMessage {
 }
 
 export interface AdminConfig {
+  /** The bucket shown - what every per-bucket part is (B31). */
+  bucket: { key: string; name: string };
+  /** Every bucket, oldest first: the picker's choices, shown with more than one. */
+  buckets: { key: string; name: string }[];
   messages: ConfiguredMessage[];
   scoring: {
     awards: { code: string; label: string | null; points: number }[];
@@ -50,6 +54,8 @@ export interface AdminConfig {
   longestNameIsFallback: boolean;
   /** The automated call's active script, every line in order; null when none is active (T24). */
   callScript: { key: string; name: string; voice: string; lines: CallLine[] } | null;
+  /** The bucket's own call lines - stop, the notice, hold, busy, the voicemail - said on any of its calls (B31). */
+  callLines: { voice: string; lines: CallLine[] };
   callSettings: CallSettings;
   /**
    * Seri's switch as stored - the shown bucket's (B35) - whether her key is set
@@ -91,8 +97,9 @@ export interface CallSettings {
   callbackNumber: string | null;
 }
 
-export async function getConfig(): Promise<AdminConfig> {
-  const { data } = await api.get<AdminConfig>('/admin/config');
+/** Admin > Configuration for the bucket `bucket` - the first when not given (B31). */
+export async function getConfig(bucket?: string): Promise<AdminConfig> {
+  const { data } = await api.get<AdminConfig>('/admin/config', { params: bucket ? { bucket } : undefined });
   return data;
 }
 
