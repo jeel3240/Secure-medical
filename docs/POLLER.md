@@ -406,7 +406,7 @@ in `ENVIRONMENT.md`.
 | `backend/src/worker/send-waiting-openers.ts` | The resend after an outage |
 | `backend/src/core/resend-args.ts` | Its arguments, pure |
 | `backend/src/cli/send-waiting-openers.ts` | Its command |
-| `backend/src/integrations/ezt-client.ts` | `listContacts`, `isInGroup`, `toE164`, `sendMessage` - 30-second timeouts |
+| `backend/src/integrations/ezt-client.ts` | `listContacts`, `isInGroup`, `toE164`, `sendMessage` - 30-second timeouts; a 429 thrown as `EztRateLimitError`. `listGroups`, `createGroup` and `moveContact` are the two-group read's, not called yet (B21, B24; `EZTEXTING-API.md`, "Groups") |
 | `backend/src/db/sql.ts` | `pollIntervalSeconds`, `DEFAULT_POLL_INTERVAL_SECONDS`; `pastExpirySql`, the deadline the sweep and `takeIn` share |
 | `backend/src/db/locks.ts` | `withTryLock` |
 
@@ -463,6 +463,7 @@ in `ENVIRONMENT.md`.
 
 ## History
 
+- 2026-12-02 · The EZ Texting client's group calls and its 429, for the two-group read; the poller unchanged · B20
 - 2026-12-02 · Run by the end-to-end script: the real `pollOnce`, EZ Texting's group read at its HTTP edge, and its refusal with a second bucket; `takeInContact` exported for that bucket's contacts until B24 · B43
 - 2026-12-01 · Each contact taken in by `takeIn` (`db/take-in.ts`), one transaction - the lead locked or saved, skipped when already arrived in the bucket and not moved, what happens `decideArrival`'s, a stale conversation expired first; `insertLead` and the do-not-call check gone from the poller; `returned` and `noted` on `poll.tick`. With one bucket every phone we hold is still skipped · B23
 - 2026-11-29 · The retry and the resend look at the open conversation, not the lead's whole past: replies, texts, failed attempts and a person's work since it began, the day and the window from the person's arrival for it. Until then a person back for a second bucket, who had replied to the first, would never have had a failed first question retried; and a held arrival for another bucket would have restarted the day of a question already late. Timed at 50,000 leads with 183 waiting, the code before and after on the same laptop: the retry's read 1.9 ms before, 2.0 after; the resend's 1.8 and 2.1 · B14

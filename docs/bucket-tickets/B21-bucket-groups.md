@@ -9,8 +9,9 @@ dev and production use different groups. EZ Texting ignores `filters[groupId]`
 (`EZTEXTING-API.md`), so the poller filters by name - a renamed group must be noticed,
 not silently read as empty.
 
-**Depends on:** B07, B20 · **Size:** M · **Status:** Waits on the client's OK for two
-groups · **Deploy note:** additive; outside the robot's hours until B02 is in.
+**Depends on:** B07, B20 · **Size:** M · **Status:** To do - the client said yes to two
+groups (2026-12-02); its second group's name settled with Jeel first, as "Antibiotics
+- Added to app" is over EZ Texting's 25 characters (B20) · **Deploy note:** additive; outside the robot's hours until B02 is in.
 
 ## Build
 

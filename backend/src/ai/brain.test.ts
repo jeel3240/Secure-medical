@@ -470,7 +470,7 @@ describe('the call closing while she thinks', () => {
 });
 
 describe('when OpenAI fails', () => {
-  it('the understand step failing: the script takes the call, as when OpenAI fails today (A12)', async () => {
+  it('the understand step failing: the fallback - a goodbye and a call back (A12, B51)', async () => {
     await says('Yes.');
     understand.answers.push(new Error('OpenAI 500'));
     conversation.heard('How much is it?');

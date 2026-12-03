@@ -16,7 +16,8 @@ A runbook in this ticket, filled in as it is done:
 - which migrations are new on production, from `schema_migrations`;
 - B02's order: build, migrate, then `up -d`;
 - B13's columns drop only in a deploy after B11's, B14's and B23's - checked;
-- the client's OK for the "- taken" group, on record;
+- the client's OK for the "- taken" group, on record (`BUCKETS.md`, Decisions,
+  2026-12-02);
 - watched: `bucket.switched_over` - the counts moved and taken in; the Antibiotics
   group empty of old contacts; the first new lead taken in, texted and moved; health
   green; the queue and Admin > Leads as before;

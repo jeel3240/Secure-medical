@@ -44,7 +44,7 @@ export const config = {
   /**
    * Seri, the AI agent on the automated call - AI-AGENT.md section 7. Not in
    * `required`: without a key the AI agent is off, whatever its switch says
-   * (ai/settings.ts), and every call gets today's script.
+   * (ai/settings.ts), and no bucket is called - every call is hers (B54).
    */
   openai: {
     apiKey: (process.env.OPENAI_API_KEY ?? '').trim(),

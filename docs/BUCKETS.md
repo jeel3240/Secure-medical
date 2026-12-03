@@ -136,7 +136,7 @@ nothing on it moves: its `createdAt` stays as it was and there is no `updatedAt`
 (`EZTEXTING-API.md`, "One contact per phone number"). The poller finds new contacts
 by `createdAt`, so it would never see a known person join a bucket.
 
-**The plan - waiting for the client's OK ("Not done").** Each bucket has two groups:
+**The plan - the client said yes, 2026-12-02.** Each bucket has two groups:
 
 1. **Antibiotics** - the partner adds new leads here, as today.
 2. **Antibiotics - taken** - the app moves each person here once it has taken them
@@ -147,9 +147,10 @@ Every cycle, for each bucket, the poller:
 1. reads **everyone** in the bucket's main group - only people not yet taken in,
    since the rest were moved out - with no date cutoff;
 2. takes each one in by the rules above, writing the lead and conversation first;
-3. moves them to "- taken" (`POST /v1/contacts` with `groupIdsAdd` and
-   `groupIdsRemove` - the add has been tried on the test account, the remove not
-   yet).
+3. moves them to "- taken": added there, then removed from the main group, through
+   the group endpoints - both tried on the test account (B20, `moveContact`;
+   `EZTEXTING-API.md`, "Groups"). A move is two of the account's 200 requests a
+   minute (`EZTEXTING-API.md`, "Rate limit").
 
 A person arriving in two buckets in one read goes to the older bucket - the lower
 id; the other holds them.
@@ -294,8 +295,9 @@ shows the bucket. Locally and in the checks, a second bucket is fine.
    path of the flow through the real reply code, as `bucket-template-live-check.ts`
    walks the template's. That check runs the template as it is, so a change to the
    database the template no longer fits fails there first.
-3. **Its EZ Texting groups** - its main group and its "- taken" group: B21, not built,
-   waiting on the client ("Not done"). This step is written when B21 is built.
+3. **Its EZ Texting groups** - its main group and its "- taken" group: B21, not built;
+   the second group's name is open ("Not done"). This step is written when B21 is
+   built.
 4. **Its Seri pack**, in `backend/src/ai/` (`AI-KNOWLEDGE.md`, "Packs"):
    - a folder, `knowledge/<key>/`: antibiotics' four files copied, then every brand,
      offer, answer and product made the client's, with a version of its own -
@@ -449,21 +451,17 @@ calls per bucket - Seri's for every new bucket - then Seri per bucket.
 
 The tracker has every ticket's state. Beyond Part 1's tickets:
 
-- **Waiting on the client: two groups per bucket.** Is it OK for the app to move
-  leads into a "- taken" group once it has taken them in? Is a bucket's main group
-  used for anything else, such as campaigns? When this starts, may everyone already
-  in the Antibiotics group be moved to "Antibiotics - taken" without a text? This is
-  proposed, not decided; the intake tickets wait on it. **If the client says no:**
-  the poller reads each bucket's whole group every few minutes and skips people it
-  already has. It changes nothing on EZ Texting, but the groups only grow - at about
-  100 leads a day a group holds some 36,000 contacts after a year, about 180 requests
-  at 200 a page for each read of each bucket.
+- **Waiting on Jeel: the second group's name.** Jeel chose "<Bucket> - Added to app"
+  (2026-12-02), so anyone looking at the groups understands it - but EZ Texting takes
+  a group name of 25 characters at most, and "Antibiotics - Added to app" is 26
+  (`EZTEXTING-API.md`, "Groups"). Settled before B21, which creates the group; the
+  docs say "- taken" until then.
 - **Waiting on the client: the rest.** The tracker's "Waiting on" says which tickets
   each blocks.
-  - *Staff and hours:* will the same call center staff handle every bucket, or each
-    bucket its own team? Should automated calls for every bucket use today's hours,
-    11 AM to 5 PM Arizona time, Monday to Friday? A team per bucket means the queue,
-    the transfers and who is free are all split by bucket.
+  - *Staff:* will the same call center staff handle every bucket, or each bucket its
+    own team? A team per bucket means the queue, the transfers and who is free are all
+    split by bucket. The calling hours are the same for every bucket (Jeel,
+    2026-12-02).
   - *Calling number:* one phone number for all buckets, or one each? A number per
     bucket means more setup.
   - *Brand:* is every bucket the eDrugstore brand? A different brand needs a
@@ -567,6 +565,9 @@ only, and is decided when Part 3 starts.
 | A person arriving in two buckets in one read goes to the older bucket (the lower id); the other holds them | Jeel | 2026-11-27 |
 | A broken knowledge pack stops the API, as today - packs are compiled in and checked by the tests before any merge, so a broken one never reaches the server | Jeel | 2026-11-27 |
 | The app creates each bucket's "- taken" group itself, once, then reuses it - only after the client's OK | Jeel | 2026-11-27 |
+| Two groups per bucket: the app moves each person it has taken in from the bucket's main group to its second group | Client | 2026-12-02 |
+| At the switch-over, everyone already in the Antibiotics group moves to its second group without a text - old contacts the app never texted too; no question for the client | Jeel | 2026-12-02 |
+| Automated calls keep today's hours for every bucket | Jeel | 2026-12-02 |
 | No bucket keeps a robot script - antibiotics' goes too, replacing "Antibiotics keeps its robot script" of 2026-11-27: it was a second way of making the same call. Every call is Seri's; with her off a bucket is not called; when she fails, or cannot take an answered call, a goodbye and the lead first in the agents' queue. The script's code is deleted in one commit, so a revert brings it back (B54) | Jeel | 2026-12-02 |
 
 The queue's order - tier first, then newest, after the promised calls - was decided
@@ -574,6 +575,8 @@ while planning this phase but is not bucket work: it is `QUEUE.md`'s decision, b
 on its own by B01.
 
 ## History
+
+- 2026-12-02 · The client said yes to two groups per bucket; the switch-over and the same calling hours for every bucket decided by Jeel. The EZ Texting client lists and creates groups and moves a contact - add, then remove - tried on the test account: the remove works, and nothing else on the contact changes. Found: a group name is at most 25 characters, so the name Jeel chose for the second group, "Antibiotics - Added to app", 26, is open again; a move is two of the account's 200 requests a minute · B20
 
 - 2026-12-02 · Every call Seri's: antibiotics' robot script switched off (migration 040) and the script's code removed - no question asked, no answer matched or kept, no script fallback when she fails; she fails or cannot take an answered call, a goodbye and a call back due now (B51); a bucket is called only with Seri on and its pack; the ring no longer names the step said yes to. The tables and past answers kept as the record. Decided by Jeel the same day · B54
 - 2026-12-02 · Admin > Configuration one bucket at a time: a Bucket picker with more than one, kept in the address beside the tab; `?bucket=`, refused when not one; each card that is the bucket's names it, the shared ones say so; the first bucket when none is picked. Built beyond the ticket: a bucket with no robot script shows its own call lines in the script's place - what Seri's calls say - and its link text is listed with the texts, as Seri texts it; until now neither showed without a script. The B44 template check's Admin > Configuration refusal now checks it shows the bucket · B31
