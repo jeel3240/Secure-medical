@@ -33,8 +33,8 @@ and password - no API key - from `EZT_USERNAME` and `EZT_PASSWORD`. The legacy A
 | `GET`, `POST /v1/webhooks/subscriptions`; `DELETE /v1/webhooks/subscriptions/{id}` | List, register and remove inbound-webhook subscriptions. API-only: there is no settings page | By hand - `RUNNING.md`, "Registering the subscription" |
 | `GET /v1/contacts/{phoneNumber}` | One contact | Not by the app - the tests |
 | `POST /v1/contacts` | Create a contact - or, for a number already there, update it; `groupIdsAdd` adds groups | Not by the app - the tests |
-| `GET /v1/contact-groups` | A page of the account's groups | `listGroups` - not called yet (B21) |
-| `POST /v1/contact-groups` | Create a group: `{ "name": "...", "note": "..." }` | `createGroup` - not called yet (B21) |
+| `GET /v1/contact-groups` | A page of the account's groups | `listGroups` - the worker's look at the buckets' groups, every cycle, and `npm run bucket -- group` (B21) |
+| `POST /v1/contact-groups` | Create a group: `{ "name": "...", "note": "..." }` | `createGroup` - a bucket's in-app group, by `ensureInAppGroup` (B21), first called by the switch-over (B25) |
 | `POST /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Add contacts to a group | `moveContact`, its first step - not called yet (B24) |
 | `DELETE /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Remove contacts from a group | `moveContact`, its second step - not called yet (B24) |
 | `DELETE /v1/contacts/{phoneNumber}`, `DELETE /v1/contact-groups/{id}` | Delete a contact, a group | Never by the app - the tests' clean-up of what they made |
@@ -139,8 +139,8 @@ the client's job, not our code's; the poller tolerates a contact moving between 
 two groups.
 
 The account holds about forty groups in all (2026-12-02), the client's own among
-them. The app reads only the group it is given, and from B21 creates each bucket's
-second group ("Groups") - never touching the rest.
+them. The app reads only the groups its buckets hold, and creates each bucket's
+second group, "<main group> - In app" ("Groups") - never touching the rest.
 
 ## Sending
 
@@ -236,14 +236,17 @@ proves nothing.
 ## Groups
 
 The two-group read (`BUCKETS.md`, "Finding people: two groups per bucket") lists the
-account's groups, creates a bucket's second group, and moves each person taken in
-from the main group to it. The client - `listGroups`, `createGroup`, `moveContact` -
-is B20's; nothing calls it yet (B21, B24).
+account's groups, creates a bucket's second group, "<main group> - In app" (Jeel,
+2026-12-03), and moves each person taken in from the main group to it. The client -
+`listGroups`, `createGroup`, `moveContact` - is B20's. `listGroups` is called by the
+worker every cycle and by the bucket command, and `createGroup` by
+`ensureInAppGroup`, first from the switch-over (B21, B25); `moveContact` by nothing
+yet (B24).
 
 | Call | Behaviour |
 |---|---|
 | `GET /v1/contact-groups?page=0&size=200` | Paged as contacts are: `size` one of 10, 20, 50, 100, 200 - anything else a 400 - default 20; `content`, `last`, `totalElements`. Each group has `id`, `name`, `note`, `contactsCount` - **`contactsCount` is not a count to trust**: one of the account's groups shows -173. `listGroups` reads every page and keeps `id` and `name` |
-| `POST /v1/contact-groups` | 201, `{ "id": "47658723003" }` - the id a string. **A name is 1 to 25 characters**: 26 is a 400, "size must be between 1 and 25" - so "Antibiotics - Added to app", 26, cannot be a group's name (`BUCKETS.md`, "Not done"). **Names are unique**: a name already on the account is a 400, `Contact list with name "..." already exists`. `note` is kept with the group, read back by the list. `createGroup` refuses a name over `GROUP_NAME_MAX` before calling |
+| `POST /v1/contact-groups` | 201, `{ "id": "47658723003" }` - the id a string. **A name is 1 to 25 characters**: 26 is a 400, "size must be between 1 and 25" - so "Antibiotics - Added to app", 26, cannot be a group's name; the second group is "<main group> - In app" instead, and a main group 16 characters at most (`BUCKETS.md`, "Finding people"). **Names are unique**: a name already on the account is a 400, `Contact list with name "..." already exists`. `note` is kept with the group, read back by the list. `createGroup` refuses a name over `GROUP_NAME_MAX` before calling |
 | `POST /v1/contact-groups/{id}/contacts?phoneNumbers=14805550144` | 200, the numbers added: `["14805550144"]`. The same for a contact already in the group. **For a number the account does not hold, it creates a contact** - source `API`, no name, `createdAt` that moment - and adds it |
 | `DELETE /v1/contact-groups/{id}/contacts?phoneNumbers=14805550144` | 200, `["14805550144"]` - the same for a contact not in the group; `[]` for a number that is no contact |
 | Either, with a group id that is not there | **400**, not 404: "Contact group not found" |
@@ -287,10 +290,13 @@ one (`db/outbound.ts`, `isUnconfirmed`).
 **A 429 has not been seen**, on purpose: the limit is the whole account's, and the
 account also holds a group named Antibiotics and production's webhook subscription
 ("Subscriptions") - so a test never spends the minute's requests to see one, and
-runs no loop against the account. B20's script makes about twenty-five.
+runs no loop against the account. B20's script makes about twenty-five; B21's run
+on the account, twelve (2026-12-03).
 
 What it means for the poller: each cycle's reads are one request per 200 contacts,
-each person taken in two more for the move, each text one. At 50 to 100 leads a day
+each person taken in two more for the move, each text one - and the look at the
+buckets' groups, one a cycle while a bucket holds a group (B21): two a minute at the
+30-second interval. At 50 to 100 leads a day
 that is a few requests a cycle, far inside the limit; a backlog - a bucket switched
 on with hundreds waiting - is where B24 has to stop on a 429 and go on next cycle.
 
@@ -344,6 +350,8 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 | A contact moves between groups by the group endpoints, the remove `DELETE /v1/contact-groups/{id}/contacts`; nothing else on it changes | "Moving a contact" - `dev-ezt-groups.ts`, 20 checks | 2026-12-02 |
 | Adding to a group a number the account does not hold creates a contact; removing one returns `[]`; a group id not there is a 400 | The probe before the script, a second made-up number, deleted | 2026-12-02 |
 | `X-Rate-Limit-Remaining` on every reply, falling by one a request from 200 | Every call of the day's tests | 2026-12-02 |
+| A group's note of 84 characters is kept - the note `ensureInAppGroup` gives the in-app group it creates | B21's run: "zzb21-... - In app" created through `ensureInAppGroup`, its note read back from the list as given, then deleted | 2026-12-03 |
+| A group deleted on the account is gone from `GET /v1/contact-groups` at once - what the worker's look marks missing | B21's run: the next `listGroups` after the delete did not list it | 2026-12-03 |
 
 ## Decisions
 
@@ -361,6 +369,7 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 
 ## History
 
+- 2026-12-03 · `listGroups` called every cycle by the worker's look at the buckets' groups and by the bucket command, `createGroup` by `ensureInAppGroup`; the second group's name "<main group> - In app"; B21's run on the account, twelve requests · B21
 - 2026-12-02 · Groups and moving a contact, tested and built into the client: `listGroups`, `createGroup`, `moveContact` (add, then remove) - names 1 to 25 characters and unique, the remove endpoint, a number the account lacks created by an add; the rate limit, 200 a minute for the account, and `EztRateLimitError` for a 429 on every call; `dev-ezt-groups.ts`, the test · B20
 - 2026-11-27 · Rewritten as a reference: endpoints, filters, field map, webhook fields, and findings with evidence and date; the account's rules kept here, as the one owner; the poller sketch (every 45 s, an enqueued opener job) handed to `POLLER.md`, which has the real cycle; STOP's effects and the dedupe left to `STATE-MACHINE.md` and `WEBHOOKS.md`; the "unchecked" `createdAt` question closed by the day's test · D12
 - 2026-11-27 · Four findings from the real-phone walks of the antibiotics flow (2026-10-05, 2026-10-06), until then told only in `FLOWS.md` and `STATE-MACHINE.md`: HELP and INFO answered by EZ Texting, "Learn more" passed through, a long text arriving as one, two texts delivered together; the subscription and tunnel links pointed at `RUNNING.md` · D14, D23

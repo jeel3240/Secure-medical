@@ -1,23 +1,35 @@
 /**
  * The `bucket` command's arguments - `cli/bucket.ts`, docs/BUCKETS.md: a bucket's
- * switches, changed on the server. Only its robot calls so far (B34); its texts
- * follow (B26).
+ * settings, changed on the server. Its robot calls (B34) and its EZ Texting main
+ * group (B21); its texts follow (B26).
  */
 
-export const USAGE = 'Usage: npm run bucket -- calls <bucket key> on|off';
+export const USAGE = [
+  'Usage: npm run bucket -- calls <bucket key> on|off',
+  '       npm run bucket -- group <bucket key> "<EZ Texting group name>"',
+].join('\n');
 
-export type BucketCommand = { which: 'calls'; key: string; on: boolean };
+export type BucketCommand =
+  | { which: 'calls'; key: string; on: boolean }
+  | { which: 'group'; key: string; groupName: string };
 
 /**
- * `calls <key> on|off`, or null for anything else - the usage is printed. The
- * key is taken in lower case, as the buckets' keys are written; whether there
- * is such a bucket is the database's to say.
+ * `calls <key> on|off` or `group <key> "<group name>"`, or null for anything
+ * else - the usage is printed. The key is taken in lower case, as the buckets'
+ * keys are written; the group's name as given, its ends trimmed - a name of
+ * several words is one argument, in quotes. Whether there is such a bucket, or
+ * such a group, is the database's and the account's to say.
  */
 export function parseBucketArgs(args: readonly string[]): BucketCommand | null {
-  if (args.length !== 3 || args[0] !== 'calls') return null;
+  if (args.length !== 3) return null;
   const key = args[1].trim().toLowerCase();
+  if (key === '') return null;
+  if (args[0] === 'group') {
+    const groupName = args[2].trim();
+    return groupName === '' ? null : { which: 'group', key, groupName };
+  }
   const to = args[2];
-  if (key === '' || (to !== 'on' && to !== 'off')) return null;
+  if (args[0] !== 'calls' || (to !== 'on' && to !== 'off')) return null;
   return { which: 'calls', key, on: to === 'on' };
 }
 

@@ -1,7 +1,7 @@
 # B25 · The switch-over, and `EZT_GROUP` retired
 
 **Goal:** the first time a bucket is read the new way, everyone already in its main
-group is moved to "- taken" **without a text**, and the old date-based settings and
+group is moved to "- In app" **without a text**, and the old date-based settings and
 `EZT_GROUP` go.
 
 **Why:** the antibiotics group holds every lead the app has ever taken in, and older
@@ -15,8 +15,9 @@ switch-over".
 
 - **Migration:** `buckets.switched_over_at` (empty until done).
 - In `pollOnce`, before a bucket's normal read, while its `switched_over_at` is empty:
-  - `ensureTakenGroup` (B21) - the taken group is made here, after the client's OK;
-  - every contact in the main group is moved to "- taken" without a text, except a
+  - `ensureInAppGroup` (B21) - "Antibiotics - In app" is made here, after the
+    client's OK;
+  - every contact in the main group is moved to "- In app" without a text, except a
     contact newer than the old `ezt_poll_checkpoint` - that one is taken in as usual,
     so nobody arriving at that moment is lost;
   - every arrival in the bucket from before has its `moved_at` filled - otherwise an
@@ -29,7 +30,9 @@ switch-over".
   `ezt_poll_checkpoint` and `poll_overlap_minutes` rows deleted.
 - `EZT_GROUP` retired: `backend/src/config.ts`'s required list; `docker-compose.yml`;
   `.env.example`; `scripts/live-checks.sh`; `scripts/activity-live-check.ts`. B21's
-  `fillGroupsFromEnv` is removed once every environment's antibiotics group is set.
+  filling of antibiotics' main group from `EZT_GROUP` (`checkBucketGroups`' `envGroup`,
+  `ENV_GROUP_BUCKET`, `bucket.group_not_filled`) is removed once every environment's
+  antibiotics group is set.
 
 ## Done when
 

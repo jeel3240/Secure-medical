@@ -1,7 +1,7 @@
 # B24 · The two-group read
 
 **Goal:** the poller reads everyone in each bucket's main group, takes each one in, and
-moves them to the "- taken" group - finding people by group membership, never by date.
+moves them to the "- In app" group - finding people by group membership, never by date.
 
 **Why:** a contact already on EZ Texting keeps its `createdAt` when it joins another
 group (tested 2026-11-27, `EZTEXTING-API.md`), so the date-based poller can never see
@@ -16,13 +16,16 @@ contact in the antibiotics group.
 
 `backend/src/worker/poller.ts`, `pollOnce`, rewritten:
 
-- for each bucket with its groups set, in bucket id order (decision 6: when one person
+- for each bucket with its main group set and not missing (B21: `ezt_group_id`, and
+  `ezt_group_missing_since` empty - the cycle's look at the groups runs first, so the
+  name read is the account's now), in bucket id order (decision 6: when one person
   arrives in two buckets in one read, the lower id takes them and the other holds
   them, because the first `takeIn` has already started a conversation):
   1. read every contact in the main group - all pages at 200, the source filter as
      today, membership re-checked by the group's **id** (`groups[]`);
   2. per contact, isolated (B06): `takeIn`; the first question if owed; then
-     `moveContact` to the taken group and `moved_at` filled;
+     `moveContact` to the in-app group - from `ensureInAppGroup` (B21), found or
+     created once, before the first move - and `moved_at` filled;
   3. a contact still in the main group whose arrival in this bucket is unmoved: only
      the move is retried - never a second arrival, never a second text;
   4. a 429 ends the moves for this cycle; the rest go next time.

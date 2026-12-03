@@ -558,7 +558,7 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 | `backend/src/worker/index.ts` | Runs the look last on each tick; records the switch-on at start (`recordAutoCallsSwitch`); logs each stop once |
 | `backend/src/db/auto-dial.ts` | `leadsToCall`, `stillDue` - each due call with its conversation, by that conversation's rules (B17), in a bucket that places calls (`callableBucketSql`, B34, B54); `dialRoom`, `closeUnplacedCalls`, `withDialLock`, `recordAutoCallsSwitch`, `autoCallsSince` |
 | `backend/src/db/buckets.ts` | A bucket's switch: `switchCalls`, `listBuckets`; `conversationCallsOnSql`, read under the lead's lock (B34) |
-| `backend/src/cli/bucket.ts`, `backend/src/core/bucket-args.ts` | `npm run bucket -- calls <key> on\|off` and its arguments (B34) |
+| `backend/src/cli/bucket.ts`, `backend/src/core/bucket-args.ts` | `npm run bucket -- calls <key> on\|off` and its arguments (B34); the same command's `group`, a bucket's EZ Texting group, is `BUCKETS.md`'s (B21) |
 | `backend/src/db/lead-state.ts` | The rules' parts the look shares: `workedSinceSql`, `sinceConversationSql`, `isNewestConversationSql` |
 | `backend/src/core/auto-dial.ts` | Pure: `insideCallHours`, `callsToPlace`, `refusedForTheNumber`, `UNDER_WAY_MINUTES`; `DueCall`, a lead and the conversation its call is for |
 | `backend/src/worker/place-auto-call.ts` | `placeAutoCall` - the row, then Twilio, then its answer; whose refusal it is |

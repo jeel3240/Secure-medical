@@ -236,7 +236,7 @@ async function arrivalOn(q: PoolClient, leadId: number, arrival: SeedArrival): P
   const bucketId = await bucketOf(q, arrival.bucket);
   const at = await moment(q, arrival.at);
   // A person arrives in a bucket again only once their arrival before has been
-  // moved to its "- taken" group (`bucket_arrivals_one_unmoved`, B24): moved here.
+  // moved to its "- In app" group (`bucket_arrivals_one_unmoved`, B24): moved here.
   await q.query(
     `UPDATE bucket_arrivals SET moved_at = $3 WHERE lead_id = $1 AND bucket_id = $2 AND moved_at IS NULL`,
     [leadId, bucketId, at]

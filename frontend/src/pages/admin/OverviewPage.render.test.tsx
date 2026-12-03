@@ -1,4 +1,4 @@
-/** Admin > Overview on screen - the Sold total and the agents' Sold column (B05). */
+/** Admin > Overview on screen - the Sold total and the agents' Sold column (B05); a bucket's groups in the system checks (B21). */
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -42,5 +42,18 @@ describe('Overview - sold', () => {
     const cells = (name: string) => within(screen.getByText(name).closest('tr') as HTMLElement).getAllByRole('cell').map((c) => c.textContent);
     expect(cells('Nora').slice(2, 4)).toEqual(['6', '3']);
     expect(cells('Sam').slice(2, 4)).toEqual(['3', '-']);
+  });
+});
+
+describe('Overview - system checks', () => {
+  it('names the buckets\' groups check, and says what is wrong with them (B21)', async () => {
+    HEALTH.status = 'degraded';
+    HEALTH.checks = [
+      { name: 'groups', status: 'degraded', message: 'Antibiotics: no EZ Texting group set.', detail: { buckets: [] } },
+    ];
+    render(<MemoryRouter><OverviewPage /></MemoryRouter>);
+    expect(await screen.findByText('EZ Texting groups')).toBeDefined();
+    expect(screen.getByText('Antibiotics: no EZ Texting group set.')).toBeDefined();
+    expect(screen.getByText('Needs attention')).toBeDefined();
   });
 });

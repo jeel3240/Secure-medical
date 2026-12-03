@@ -22,6 +22,8 @@ import { check, failureCount, verdict } from './check';
 import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { getHealth, type HealthCheck } from '../src/db/health';
+import { setMainGroup } from '../src/db/bucket-groups';
+import { bucketByKey } from '../src/db/buckets';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -68,6 +70,16 @@ async function main(): Promise<void> {
     check('the poller is degraded', poller?.status, 'degraded');
     check('and says it may never have run', poller?.message?.includes('never'), true);
     check('so the whole report is degraded', health.status, 'degraded');
+  }
+
+  // In depth in bucket-groups-live-check; here, that it counts in the report.
+  console.log('\nthe buckets\' EZ Texting groups (B21)');
+  {
+    const groups = named((await getHealth()).checks, 'groups');
+    check('degraded while antibiotics has no group', [groups?.status, groups?.message], ['degraded', 'Antibiotics: no EZ Texting group set.']);
+    const abx = (await bucketByKey(pool, 'antibiotics'))!;
+    await setMainGroup(pool, abx, 'weightloss', { list: async () => [{ id: '8', name: 'weightloss' }] });
+    check('ok once it has one', named((await getHealth()).checks, 'groups')?.status, 'ok');
   }
 
   console.log('\na poller that just ran');

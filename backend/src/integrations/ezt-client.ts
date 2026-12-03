@@ -5,6 +5,14 @@
  */
 import axios from 'axios';
 import { config } from '../config';
+import { GROUP_NAME_MAX } from '../core/bucket-groups';
+
+/**
+ * The longest group name EZ Texting accepts: a longer one is a 400, "size must
+ * be between 1 and 25" (EZTEXTING-API.md, "Groups", 2026-12-02). Kept with the
+ * buckets' group rules (`core/bucket-groups.ts`), which build a name from it.
+ */
+export { GROUP_NAME_MAX };
 
 const BASE_URL = 'https://a.eztexting.com/v1';
 
@@ -19,12 +27,6 @@ const TIMEOUT_MS = 30_000;
 
 // size outside this set returns 400 - for contacts and for groups alike.
 const ALLOWED_PAGE_SIZES = [10, 20, 50, 100, 200];
-
-/**
- * The longest group name EZ Texting accepts: a longer one is a 400, "size must
- * be between 1 and 25" (EZTEXTING-API.md, "Groups", 2026-12-02).
- */
-export const GROUP_NAME_MAX = 25;
 
 /**
  * A stop for `listGroups`' paging: 10,000 groups at 200 a page. The account

@@ -12,12 +12,14 @@ import {
   stillDue,
   withDialLock,
 } from '../db/auto-dial';
+import { checkBucketGroups, type GroupsLook } from '../db/bucket-groups';
 import { readCallHours } from '../db/call-script';
 import { withTryLock } from '../db/locks';
 import { pool } from '../db/pool';
 import { DEFAULT_POLL_INTERVAL_SECONDS, pollIntervalSeconds } from '../db/sql';
 import { dialDueLeads, holdChanges, stopChange, worthLogging, type DialDeps, type DialLook } from './auto-calls';
 import { expireStaleConversations } from './expiry';
+import { groupsLogLines } from './groups';
 import { placeAutoCall } from './place-auto-call';
 import { pollOnce } from './poller';
 import { errText, log } from '../lib/log';
@@ -110,11 +112,27 @@ function noteHolds(look: DialLook): void {
 /** The advisory lock that keeps the worker to one cycle at a time, however many run. */
 const WORKER_LOCK = 'worker_cycle';
 
+/** What the last look found not filled - so `bucket.group_not_filled` is logged once, not every cycle. */
+let groupNotFilled: GroupsLook['notFilled'] = null;
+
 /**
- * One cycle: the poll, the expiry sweep, the opener retry, transcripts and the
- * robot's calls - each apart, so one failing never stops the rest.
+ * One cycle: the buckets' groups, the poll, the expiry sweep, the opener retry,
+ * transcripts and the robot's calls - each apart, so one failing never stops the
+ * rest.
  */
 async function cycle(): Promise<void> {
+  // The buckets' EZ Texting groups, first, so a read sees them as they are now
+  // (B21, `checkBucketGroups`): antibiotics' main group filled from EZT_GROUP
+  // while it is empty, a rename followed, a gone group marked. The poll still
+  // reads EZT_GROUP until B24.
+  try {
+    const look = await checkBucketGroups(pool, { envGroup: config.ezt.group });
+    for (const line of groupsLogLines(look, groupNotFilled)) log[line.level](line.event, line.fields);
+    groupNotFilled = look.notFilled;
+  } catch (err) {
+    log.error('bucket.groups_check_failed', { err: errText(err) });
+  }
+
   try {
     const stats = await pollOnce();
     log.info('poll.tick', {
