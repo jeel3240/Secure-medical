@@ -12,7 +12,9 @@
  * refused for a name over 16 characters (its in-app group, " - In app" after
  * it, would be over EZ Texting's 25), a name not on the account, or a group
  * another bucket holds. Recorded `bucket.group_set`. The worker reads it from its
- * next cycle; antibiotics' is filled from `EZT_GROUP` by the worker by itself.
+ * next cycle. Antibiotics' is filled from `EZT_GROUP` by the worker by itself
+ * where that is set - production's server, until B55; everywhere else, and for
+ * every other bucket, this command sets it.
  *
  * The dialler reads the switch at every look, and again as each call is placed,
  * so the next call follows it with no restart; a call already going goes on.

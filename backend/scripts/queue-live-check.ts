@@ -11,7 +11,7 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE queue_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/queue_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/queue_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/queue-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/queue-live-check.ts
  *
  * Re-running needs a fresh database: DROP and re-migrate - or
  * `scripts/live-checks.sh queue`.

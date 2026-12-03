@@ -97,8 +97,9 @@ below, is a suggested path through it.
 | B22 | [Who an arrival is](B22-decide-arrival.md) | B04, B19 | S | Done 2026-12-01 - `decideArrival`, every row and decision a unit test |
 | B23 | [Taking a person in](B23-taking-a-person-in.md) | B08, B09, B22 | M | Done 2026-12-01 - `takeIn`, one transaction, the poller's insert replaced |
 | B24 | [The two-group read](B24-two-group-read.md) | B06, B14, B17, B20, B21, B23, B28, B33, B34 | M | Done 2026-12-03 - every bucket's main group read whole, everyone taken in, texted when owed and moved; a failed move retried alone; settling; a 429 stops the poll; the e2e reads both buckets. **Deploys with B25** |
-| B25 | [The switch-over, and `EZT_GROUP` retired](B25-switch-over.md) | B24 | S | To do - deploys with B24 |
+| B25 | [The switch-over](B25-switch-over.md) | B24 | S | Done 2026-12-03 - antibiotics' group from before moved without a text, 25 a cycle, only contacts newer than the old checkpoint taken in; recorded with the checkpoint (042); `EZT_GROUP` optional - its removal and the checkpoint's are B55. **Deploys with B24** |
 | B26 | [Texts switch per bucket](B26-texts-switch-per-bucket.md) | B24 | S | To do |
+| B55 | [`EZT_GROUP` and the old checkpoint retired](B55-retire-ezt-group-and-checkpoint.md) | B25, B46 | S | Waits on the Phase 8 deploy (B46) - split from B25, 2026-12-03 (Jeel) |
 | | **E. Screens** | | | |
 | B27 | [Queue: Bucket column and filter](B27-queue-bucket-column.md) | B07 | M | Done 2026-11-30 - each lead's bucket, the filter and counts, shown with more than one bucket |
 | B28 | [Queue: Needs review · 2 buckets](B28-queue-two-buckets-tag.md) | B09, B23 | S | Done 2026-12-01 - held people in the queue, tagged until picked up; migration 038 |
@@ -146,7 +147,11 @@ below, is a suggested path through it.
 - **No calls for a second bucket** - they are Seri's, as every call is (B54) - until
   B35 to B41, B50, B51, B53 and B54 are deployed.
 - **B24 and B25 reach production in the same deploy**: the two-group read without the
-  switch-over would text every old contact in the group.
+  switch-over would text every old contact in the group. Both are on `dev` since
+  2026-12-03.
+- **B55 only in a deploy after B46**, once production's switch-over is done and
+  antibiotics' group set: the first cycle fills it from `EZT_GROUP`, and the
+  switch-over reads the old checkpoint until it finishes.
 
 ## The order
 
@@ -157,7 +162,7 @@ The suggested path, each group's tickets in number order:
 3. E's B27, F (B33, B34, B50, B53), G (B36-B40, B42) - in any order once their dependencies are in.
 4. B35, B41 and B51 once A22 is done - started 2026-12-02 without waiting for Seri's first production calls (Jeel: she is live, and no new leads are arriving for now).
 5. D (B20-B26) - the client said yes to two groups on 2026-12-02, and Jeel named the second "<main group> - In app" on 2026-12-03. B28 and B29, planned with it, were built ahead of it, on B22 and B23's held people (2026-12-01).
-6. B13 and B52 in the deploy after B11, B14, B15, B23 and B04 are live - Phase 8 ships in one deploy at the end (Jeel, 2026-11-30), so after B46.
+6. B13 and B52 in the deploy after B11, B14, B15, B23 and B04 are live - Phase 8 ships in one deploy at the end (Jeel, 2026-11-30), so after B46; B55 too, once the switch-over is seen done.
 7. B54 before B45 (Jeel, 2026-12-02): B45 walks the calls as they will ship, Seri's only.
 8. H (B43-B46), then the second bucket (B47-B49) when its content arrives.
 

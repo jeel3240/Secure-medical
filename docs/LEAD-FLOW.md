@@ -51,7 +51,8 @@ connect".
 A lead arrives when the partner adds them to a bucket's group on EZ Texting: the
 poller reads the group, takes them in, sends question 1, and moves them to the
 bucket's "- In app" group, so the group holds only people not yet taken in
-(`POLLER.md`, "A cycle"; B24, on `dev` until the switch-over, B25). Added back
+(`POLLER.md`, "A cycle"; B24, on `dev` until Phase 8's deploy, which runs the
+switch-over first - B25). Added back
 later, they are read again. A lead's "Received" date is its newest arrival in a
 bucket that made them new - someone who comes back counts as new from that day
 (`QUEUE.md`, "When a lead was received").
@@ -142,6 +143,7 @@ order".
 
 ## History
 
+- 2026-12-03 · The two-group read reaches production in Phase 8's deploy, the switch-over first · B25
 - 2026-12-03 · How a lead arrives: read from its bucket's group, taken in, texted, moved to "- In app"; added back, read again · B24
 - 2026-12-02 · Seri takes every robot call - "with her switch on" and "when switched on" read as if the robot's script took the rest; `AUTO-CALL-SCRIPT.md`, a record now, out of the table · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · And on Admin > Leads under Needs review, until picked up · decision 1 · B29

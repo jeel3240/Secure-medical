@@ -15,7 +15,7 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE health_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/health_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/health_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x EZT_SEND_GROUP=x \
+ *     EZT_USERNAME=x EZT_PASSWORD=x EZT_SEND_GROUP=x \
  *     npx ts-node --transpile-only scripts/health-live-check.ts
  */
 import { check, failureCount, verdict } from './check';

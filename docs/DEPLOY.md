@@ -206,6 +206,20 @@ It refuses a name over 16, one not on the account, or a group another bucket hol
 and says the group it replaced. A group renamed on the account is followed by
 itself; one deleted makes the check Degraded, naming it, until another is set.
 
+**`EZT_GROUP` stays in the server's `.env` until B55.** Optional since B25 and
+read by the worker alone, it is what fills antibiotics' group on that first
+cycle; B55 removes it, in a deploy after the switch-over.
+
+**The switch-over** (B25; `POLLER.md`, "The switch-over"). In the deploy that
+brings 042, once antibiotics' group is filled, the worker's cycles move everyone
+already in it to "<group> - In app" **without a text** - 25 a cycle - and take in
+only contacts newer than the old poller's checkpoint. Nothing to run: watch it.
+The worker's log has a `poll.tick` with `switchingOver: true` and `fromBefore`
+each cycle, then one `bucket.switched_over` line with its totals; the activity
+log keeps a `bucket.switch_over_moved` per cycle and one `bucket.switched_over`
+with the old checkpoint's value. A `poll.move_failed` meanwhile is retried the
+next cycle, and the switch-over finishes only once everyone from before is moved.
+
 ## Seri, the AI agent
 
 **Her key.** `OPENAI_API_KEY` goes in the server's `.env` before the deploy that
@@ -362,6 +376,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-03 · Each bucket's group: `EZT_GROUP` kept on the server until B55; the switch-over and what to watch · B25
 - 2026-12-03 · When it goes wrong: the two-group read's lines - `poll.bucket_failed`, `poll.move_failed`, `poll.rate_limited`; `MoreThanOneBucket` gone · B24
 - 2026-12-03 · A bucket's EZ Texting group: antibiotics' filled by the worker after the deploy; `npm run bucket -- group <key> "<name>"` for a new bucket's · B21
 - 2026-12-02 · Seri switched off for a bucket means none of its leads is called - it said the next call "gets its script"; what the old code does while 040 runs; Seri off as a reason nothing is called · Jeel: no bucket keeps a robot script · B54

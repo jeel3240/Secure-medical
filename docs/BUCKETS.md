@@ -148,7 +148,9 @@ by `createdAt`, so it would never see a known person join a bucket.
    (B25).
 
 Each bucket holds both groups by id and name (`SCHEMA.md`, `buckets`; B21).
-Antibiotics' main group is filled from `EZT_GROUP` by the worker, by itself, once; any
+Antibiotics' main group is filled from `EZT_GROUP` by the worker, by itself, once -
+production's, at the first cycle after Phase 8's deploy; optional since B25, and
+retired with that fill by B55; any
 bucket's is set with `npm run bucket -- group` ("How to add a bucket"). At the start
 of every cycle the worker looks at the account's groups - one request - and matches
 each group a bucket holds by id: a renamed group is followed, a gone one marked
@@ -156,7 +158,8 @@ missing, which health shows, and the read skips that bucket until a group is set
 again (`POLLER.md`, "The worker cycle").
 
 Every cycle, for each bucket, in bucket id order, the poller - built by B24
-(`POLLER.md`, "A cycle"), reaching production only with the switch-over (B25):
+(`POLLER.md`, "A cycle"), reaching production with the switch-over (B25), in Phase
+8's deploy:
 
 1. reads **everyone** in the bucket's main group - only people not yet taken in,
    since the rest were moved out - with no date cutoff, every page before anyone
@@ -187,11 +190,15 @@ Example, two buckets, so four groups:
   not yet moved - and only moves them. After every whole read, an unmoved arrival of
   someone no longer in the group is marked moved, so a later return is never taken
   for a move to retry (`POLLER.md`, "Why each piece is there").
-- **The switch-over.** When the new poller first runs, everyone already in the
-  Antibiotics group is moved to "Antibiotics - In app" without a text: the leads the
-  app has already taken in, and older contacts it never took in. Only a contact newer
-  than the old poller's last checkpoint is taken in as usual, so nobody arriving at
-  that moment is lost. Only people added after that are new.
+- **The switch-over** - built by B25 (`POLLER.md`, "The switch-over"). When the
+  new poller first runs, everyone already in the Antibiotics group is moved to
+  "Antibiotics - In app" without a text: the leads the app has already taken in,
+  and older contacts it never took in. Only a contact newer than the old poller's
+  last checkpoint is taken in as usual, so nobody arriving at that moment is lost.
+  Only people added after that are new. It moves 25 a cycle, half the account's
+  requests a minute; it runs once, while `buckets.switched_over_at` is empty -
+  antibiotics only, on a database with a past (042) - and is recorded each cycle
+  and when it finishes, with the old checkpoint's value.
 - **What it also fixes.** A number the partner sends again lands in the main group
   again and is seen - the repeat-leads check (`STATE-MACHINE.md`, "A number that
   comes back") is answered by this. So is review R12 (`POLLER.md`): a contact moved
@@ -293,7 +300,7 @@ in this order - B44.
 poller (`MoreThanOneBucket`) and Admin > Configuration. On `dev` the two-group read
 (B24) reads every bucket whose main group is set - a new bucket is read once a
 person sets its group (step 3), never before - and the page picks a bucket (B31).
-They reach production with the switch-over, B25. The tracker's gate
+They reach production with the switch-over (B25), in Phase 8's deploy. The tracker's gate
 ([`bucket-tickets/README.md`](bucket-tickets/README.md), "The gate") lists all it
 waits on. `scripts/bucket-template-live-check.ts` holds that a new bucket is not read
 with no group set, and that Admin > Configuration shows it. Locally and in the
@@ -394,6 +401,7 @@ first reads it.
 | Column | What |
 |---|---|
 | `ezt_group_id`, `ezt_group_name`, `ezt_in_app_group_id`, `ezt_in_app_group_name` | Its main group and its in-app group by id and name, with when each was found gone - built by B21 (041, `SCHEMA.md`, `buckets`) |
+| `switched_over_at` | When its switch-over finished - built by B25 (042, `SCHEMA.md`, `buckets`); empty only for antibiotics on a database with a past, until its switch-over is done; a new bucket's filled when it is made |
 | `knowledge_key` | Seri's pack, the folder `backend/src/ai/knowledge/<key>/`. Her knowledge stays in the repo, changed by a reviewed PR. Built by B36 (`SCHEMA.md`, `buckets`); empty, no pack, and Seri never calls the bucket |
 | `missed_call_text`, `missed_call_speech` | Copied from `settings.message_missed_call` and the code's line - built by B33 (`SCHEMA.md`, `buckets`); the settings row deleted by B13 |
 | `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent`. `calls_on` built by B34, with `calls_since`, when it was last switched on; `ai_agent_on` by B35, antibiotics' copied (039) (`SCHEMA.md`, `buckets`) |
@@ -441,8 +449,8 @@ by the migration that adds it.
 
 | Area | Today | With buckets |
 |---|---|---|
-| Which group is read | Each bucket's main group, from the database, kept by the worker's look every cycle - built by B21 and B24 (`db/bucket-groups.ts`); `EZT_GROUP` fills antibiotics' once, until B25 retires it | Unchanged |
-| How new people are found | Everyone in each bucket's main group, then moved to "- In app" - built by B24 (`POLLER.md`); on production, `createdAt` newer than a checkpoint until it deploys with the switch-over (B25) | Unchanged |
+| Which group is read | Each bucket's main group, from the database, kept by the worker's look every cycle - built by B21 and B24 (`db/bucket-groups.ts`); `EZT_GROUP`, optional since B25, fills antibiotics' once, on production's first cycle; B55 retires it | Unchanged |
+| How new people are found | Everyone in each bucket's main group, then moved to "- In app" - built by B24 (`POLLER.md`), after antibiotics' switch-over, once (B25); on production, `createdAt` newer than a checkpoint until Phase 8's deploy | Unchanged |
 | Which contacts count | Only the source in `EZT_SOURCE` - `API` in production | Unchanged; a contact of another source is left where it is |
 | `leads` | One per phone (`phone` unique, 001) | Unchanged |
 | `conversations` | One open per lead (001) | Unchanged; its bucket comes from its flow |
@@ -475,6 +483,7 @@ calls per bucket - Seri's for every new bucket - then Seri per bucket.
 | Two buckets end to end: a held person, each bucket's words, calls only where on, every call Seri's | `npm run e2e`, across a test bucket - built by B43 (`TESTING.md`, "The end-to-end script"); the real poller reading both buckets' groups from a stand-in account, each person moved - since B24 |
 | The template a new bucket's migration is copied from: run as it is, everything off, a lead walked to 100 through its flow; not read with no group set | `scripts/bucket-template-live-check.ts` - built by B44 ("How to add a bucket") |
 | The two-group read on a real database: taken in, texted, moved; a failed move retried alone; a return held or started; two buckets in one read; settling; a 429; a bucket whose group is gone not read | `scripts/poller-live-check.ts`, `src/worker/poller.test.ts` - built by B24 |
+| The switch-over: old leads and contacts never taken in moved without a text, one newer than the checkpoint taken in, 25 a cycle, every old arrival moved, finished and recorded once; 042 leaving antibiotics to switch over only on a database with a past | `scripts/poller-live-check.ts`, `src/worker/poller.test.ts`, `scripts/switch-over-upgrade-check.ts` - built by B25 |
 | Each bucket's two groups: 041's rules; antibiotics' main group filled from `EZT_GROUP` once, by exact name, and not again; the command's group and its refusals; the in-app group held, found or created once; a rename followed, a gone group marked and found, health's `groups` check; a failed look writing nothing | `scripts/bucket-groups-live-check.ts`, the rules `src/core/bucket-groups.test.ts` - built by B21, and run once on the test account (B21's As built) |
 | Every path on the test account | B45 |
 | The antibiotics bucket exactly as today, before each step goes live | The gates in the tracker, "The rules every ticket keeps" |
@@ -597,6 +606,7 @@ only, and is decided when Part 3 starts.
 | Automated calls keep today's hours for every bucket | Jeel | 2026-12-02 |
 | The second group is "<main group> - In app", "Antibiotics - In app" - in place of "<Bucket> - Added to app", chosen 2026-12-02, which EZ Texting refuses: "Antibiotics - Added to app" is 26 characters, over its 25. A main group is 16 characters at most | Jeel | 2026-12-03 |
 | No bucket keeps a robot script - antibiotics' goes too, replacing "Antibiotics keeps its robot script" of 2026-11-27: it was a second way of making the same call. Every call is Seri's; with her off a bucket is not called; when she fails, or cannot take an answered call, a goodbye and the lead first in the agents' queue. The script's code is deleted in one commit, so a revert brings it back (B54) | Jeel | 2026-12-02 |
+| `EZT_GROUP`, the old checkpoint and the overlap setting go in B55, a deploy after the switch-over, not with it (B25): production's first cycle fills antibiotics' group from `EZT_GROUP`, and the switch-over reads the checkpoint until it finishes. B25 makes `EZT_GROUP` optional | Jeel | 2026-12-03 |
 
 The queue's order - tier first, then newest, after the promised calls - was decided
 while planning this phase but is not bucket work: it is `QUEUE.md`'s decision, built
@@ -604,6 +614,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-03 · The switch-over built: while `buckets.switched_over_at` is empty - antibiotics', on a database with a past (042) - everyone in its group from before moved without a text, 25 a cycle, only a contact newer than the old checkpoint taken in; recorded each cycle and once at the end with the checkpoint's value. `EZT_GROUP` optional; it, the checkpoint and the overlap setting go in B55 (Jeel) · B25
 - 2026-12-03 · The two-group read built: each bucket's main group read whole, everyone taken in, texted when owed, then moved to its in-app group; a failed move retried alone; unmoved arrivals of people no longer in the group settled; a new bucket read once its group is set, in place of the poller refusing a second bucket. Not on production until B25 · B24
 - 2026-12-03 · The second group named "<main group> - In app" (Jeel), in place of "- Added to app", over EZ Texting's 25 characters. Each bucket's two groups held by id and name (041); antibiotics' main group filled from `EZT_GROUP` by the worker, once; any bucket's set by `npm run bucket -- group`; the in-app group found or created, once; renames followed and gone groups marked every cycle, health degraded for a bucket with no group or a gone one. "How to add a bucket" step 3 written · B21
 - 2026-12-02 · The client said yes to two groups per bucket; the switch-over and the same calling hours for every bucket decided by Jeel. The EZ Texting client lists and creates groups and moves a contact - add, then remove - tried on the test account: the remove works, and nothing else on the contact changes. Found: a group name is at most 25 characters, so the name Jeel chose for the second group, "Antibiotics - Added to app", 26, is open again; a move is two of the account's 200 requests a minute · B20

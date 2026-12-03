@@ -167,8 +167,8 @@ calls switch), 035 (B50, the call lines per bucket), 036 (B53, the transfer's li
 and the voice per bucket), 037 (B36, each bucket's knowledge pack), 038 (B28,
 the indexes for the queue's people held for a second bucket), 039 (B35, Seri's
 switch per bucket), 040 (B54, every robot script switched off - every call
-Seri's) and 041 (B21, each bucket's two EZ Texting groups). The next migration is
-042.
+Seri's), 041 (B21, each bucket's two EZ Texting groups) and 042 (B25, when a
+bucket's switch-over finished). The next migration is 043.
 
 **A rule the old code would break gets a bridge.** 030 requires a conversation on
 every automated call, which the code before it never writes; a trigger fills one in
@@ -186,6 +186,7 @@ the trigger (B13) - `SCHEMA.md`, `calls`.
 
 ## History
 
+- 2026-12-03 · 042 on `dev`, the switch-over; the next migration is 043 · B25
 - 2026-12-03 · 041 on `dev`, each bucket's EZ Texting groups; the next migration is 042 · B21
 - 2026-12-02 · 040 on `dev`, every robot script switched off; the next migration is 041 · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · 039 on `dev`: Seri's switch per bucket, antibiotics' copied from `settings.ai_agent`, the row kept for the old code until B13 · B35

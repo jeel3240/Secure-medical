@@ -13,12 +13,17 @@
  * group's name but not in it by its id, or of another source, left alone; a
  * bucket whose group is gone not read.
  *
+ * And first, the switch-over (B25), as production meets it: a group holding the
+ * leads the old poller took in, contacts it never took in, and contacts newer
+ * than its checkpoint - only the new one texted; everyone moved, in two cycles;
+ * every old arrival moved; `switched_over_at` filled and the record kept, once.
+ *
  * It writes rows, so it refuses to run against a database that holds any:
  *
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE poller_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/poller_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/poller_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/poller-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/poller-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
 import { FakeEzt } from './fake-ezt';
@@ -29,6 +34,7 @@ import { checkBucketGroups, readBucketGroups, setMainGroup } from '../src/db/buc
 import { setDisposition } from '../src/db/dispositions';
 import { EztRateLimitError } from '../src/integrations/ezt-client';
 import { pollOnce, type BucketPoll } from '../src/worker/poller';
+import { SWITCH_OVER_BATCH } from '../src/core/switch-over';
 
 async function refuseIfNotEmpty(): Promise<void> {
   const { rows } = await pool.query(`SELECT (SELECT count(*) FROM leads)::int AS leads, (SELECT count(*) FROM users)::int AS users`);
@@ -46,7 +52,22 @@ const counts = (b: BucketPoll | undefined) => {
   const { durationMs: _ms, ...rest } = b;
   return rest;
 };
-const none = { fetched: 0, inserted: 0, returned: 0, noted: 0, skipped: 0, suppressed: 0, openersSent: 0, moved: 0, settled: 0, failed: 0, whole: true };
+const none = {
+  fetched: 0,
+  inserted: 0,
+  returned: 0,
+  noted: 0,
+  skipped: 0,
+  suppressed: 0,
+  openersSent: 0,
+  moved: 0,
+  settled: 0,
+  failed: 0,
+  whole: true,
+  switchingOver: false,
+  fromBefore: 0,
+  switchedOver: null,
+};
 
 /** A person's arrivals, oldest first: bucket key, result, moved. */
 async function arrivals(phone: string) {
@@ -68,19 +89,88 @@ async function main(): Promise<void> {
   ezt.group('Antibiotics - sent');
   check('antibiotics given its main group by the command', (await setMainGroup(pool, abx, 'Antibiotics', { list: ezt.listGroups })).result, 'set');
 
+  console.log('\nthe switch-over - B25, as production meets it');
+  {
+    check('none to run on a database with no past: 042 filled antibiotics\' in', (await pool.query(`SELECT switched_over_at IS NOT NULL AS done FROM buckets WHERE id = $1`, [abx])).rows[0].done, true);
+    // Production's past: the old poller's checkpoint, half an hour ago, and
+    // 042 leaving antibiotics' switch-over to run.
+    const checkpoint = new Date(Date.now() - 30 * 60_000).toISOString();
+    await pool.query(`INSERT INTO settings (key, value) VALUES ('ezt_poll_checkpoint', $1)`, [checkpoint]);
+    await pool.query(`UPDATE buckets SET switched_over_at = NULL WHERE id = $1`, [abx]);
+    const daysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    const minuteAgo = new Date(Date.now() - 60_000).toISOString();
+    // Leads the old poller took in - each with its arrival, unmoved, as 028 backfilled it.
+    await seedLead(pool, { phone: '+15550000301', firstName: 'Old', received: { ago: '2 days' }, conversation: { status: 'completed', score: 40, tier: 'WARM', completedAt: { ago: '2 days' } } });
+    await seedLead(pool, { phone: '+15550000302', firstName: 'Mid', received: { ago: '1 hour' }, conversation: { start: 'open' } });
+    // One no longer in the group - taken out by hand, say: settled when it finishes.
+    await seedLead(pool, { phone: '+15550000303', firstName: 'Gone', received: { ago: '3 days' }, conversation: { status: 'completed', score: 10, tier: 'LOW', completedAt: { ago: '3 days' } } });
+    // One newer than the checkpoint the old poller had taken in all the same - behind a contact that failed.
+    await seedLead(pool, { phone: '+15550000304', firstName: 'Late', received: { ago: '2 minutes' }, conversation: { start: 'open' } });
+    ezt.add(main, '+15550000301', { firstName: 'Old', createdAt: daysAgo });
+    ezt.add(main, '+15550000302', { firstName: 'Mid', createdAt: daysAgo });
+    ezt.add(main, '+15550000304', { firstName: 'Late', createdAt: minuteAgo });
+    // Contacts it never took in - older than its first look back, or before the app.
+    const neverTaken = Array.from({ length: SWITCH_OVER_BATCH }, (_, i) => `+1555000${String(3100 + i)}`);
+    for (const phone of neverTaken) ezt.add(main, phone, { createdAt: daysAgo });
+    // And one the partner added after the old poller's last read: a lead to take in.
+    ezt.add(main, '+15550000399', { firstName: 'New', createdAt: minuteAgo });
+    const fromBefore = 2 + neverTaken.length;
+
+    const first = await pollOnce();
+    check(`the first cycle: ${SWITCH_OVER_BATCH} from before moved without a text; New taken in, texted, moved; Late only moved`, counts(first.buckets[0]), {
+      ...none,
+      bucketId: abx,
+      fetched: fromBefore + 2,
+      inserted: 1,
+      openersSent: 1,
+      moved: 2,
+      whole: true,
+      switchingOver: true,
+      fromBefore: SWITCH_OVER_BATCH,
+    });
+    check('not finished: some from before still in the group', [ezt.inGroup(main).length, (await pool.query(`SELECT switched_over_at FROM buckets WHERE id = $1`, [abx])).rows[0].switched_over_at], [fromBefore - SWITCH_OVER_BATCH, null]);
+
+    const second = await pollOnce();
+    check('the second: the rest moved, and finished - its totals, and Gone\'s arrival settled', [second.buckets[0]?.fromBefore, second.buckets[0]?.switchedOver], [
+      fromBefore - SWITCH_OVER_BATCH,
+      { moved: fromBefore, takenIn: 1, settled: 1 },
+    ]);
+    const inApp = ezt.idOf('Antibiotics - In app');
+    check('the in-app group made on the account, "Antibiotics - In app", and held by the bucket', [inApp !== undefined, (await readBucketGroups(pool)).find((b) => b.bucketId === abx)?.inApp?.id], [true, inApp]);
+    check('everyone moved: the main group empty, all of them in the in-app group', [ezt.inGroup(main), ezt.inGroup(inApp!).length], [[], fromBefore + 2]);
+    check('only New texted', ezt.sent.map((t) => t.to), [['+15550000399']]);
+    check('every old arrival moved; New\'s and Late\'s their only one', [
+      await arrivals('+15550000301'), await arrivals('+15550000302'), await arrivals('+15550000303'), await arrivals('+15550000304'), await arrivals('+15550000399'),
+    ], [
+      [['antibiotics', 'started', true]], [['antibiotics', 'started', true]], [['antibiotics', 'started', true]], [['antibiotics', 'started', true]], [['antibiotics', 'started', true]],
+    ]);
+    check('nobody it never took in made a lead', (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = ANY($1)`, [neverTaken])).rows[0].n, 0);
+    check('Mid\'s questions still open, untouched', (await pool.query(`SELECT c.status FROM conversations c JOIN leads l ON l.id = c.lead_id WHERE l.phone = '+15550000302'`)).rows, [{ status: 'open' }]);
+    check('switched_over_at filled', (await pool.query(`SELECT switched_over_at IS NOT NULL AS done FROM buckets WHERE id = $1`, [abx])).rows[0].done, true);
+    const records = (await pool.query(`SELECT action, detail FROM activity_log WHERE action LIKE 'bucket.switch%' ORDER BY id`)).rows;
+    check('recorded: each cycle\'s moves, then the end - with the old checkpoint, the only record of it', records, [
+      { action: 'bucket.switch_over_moved', detail: { bucketId: abx, moved: SWITCH_OVER_BATCH, takenIn: 1, fromGroupId: main, toGroupId: inApp } },
+      { action: 'bucket.switch_over_moved', detail: { bucketId: abx, moved: fromBefore - SWITCH_OVER_BATCH, takenIn: 0, fromGroupId: main, toGroupId: inApp } },
+      { action: 'bucket.switched_over', detail: { bucketId: abx, checkpoint, moved: fromBefore, takenIn: 1, settled: 1 } },
+    ]);
+
+    const third = await pollOnce();
+    check('once: the next cycle is a read like any - nothing of the switch-over', counts(third.buckets[0]), { ...none, bucketId: abx });
+    check('and nothing more recorded', (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action LIKE 'bucket.switch%'`)).rows[0].n, 3);
+  }
+
   console.log('\na new contact: taken in, texted, moved');
   {
+    const sentBefore = ezt.sent.length;
     ezt.add(main, '+15550000401', { firstName: 'Ann' });
     const stats = await pollOnce();
     check('one bucket read: Ann new, texted, moved', counts(stats.buckets[0]), { ...none, bucketId: abx, fetched: 1, inserted: 1, openersSent: 1, moved: 1 });
-    check('texted antibiotics\' question 1, with her name', textsTo('+15550000401').length === 1 && ezt.sent[0].message.includes('Ann'), true);
-    const inApp = ezt.idOf('Antibiotics - In app');
-    check('the in-app group made on the account, "Antibiotics - In app"', inApp !== undefined, true);
-    check('and held by the bucket', (await readBucketGroups(pool)).find((b) => b.bucketId === abx)?.inApp?.id, inApp);
-    check('Ann out of the main group, in the in-app group', [ezt.inGroup(main), ezt.inGroup(inApp!)], [[], ['+15550000401']]);
+    check('texted antibiotics\' question 1, with her name', textsTo('+15550000401').length === 1 && ezt.sent.at(-1)!.message.includes('Ann'), true);
+    const inApp = ezt.idOf('Antibiotics - In app')!;
+    check('Ann out of the main group, in the in-app group', [ezt.inGroup(main), ezt.inGroup(inApp).includes('+15550000401')], [[], true]);
     check('her arrival: started, moved', await arrivals('+15550000401'), [['antibiotics', 'started', true]]);
     const again = await pollOnce();
-    check('the next poll: the group empty, nothing done, nothing more texted', [counts(again.buckets[0]), ezt.sent.length], [{ ...none, bucketId: abx }, 1]);
+    check('the next poll: the group empty, nothing done, nothing more texted', [counts(again.buckets[0]), ezt.sent.length - sentBefore], [{ ...none, bucketId: abx }, 1]);
   }
 
   console.log('\na move that failed - retried, no second arrival, no text');

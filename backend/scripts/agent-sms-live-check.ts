@@ -13,7 +13,7 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE sms_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/sms_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/sms_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x EZT_SEND_GROUP=x \n *     npx ts-node --transpile-only scripts/agent-sms-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x EZT_SEND_GROUP=x \n *     npx ts-node --transpile-only scripts/agent-sms-live-check.ts
  *
  * EZT_SEND_GROUP must be set because the real sendMessage runs - only its HTTP
  * call is stubbed.

@@ -11,7 +11,7 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE speed'
  *   DATABASE_URL=postgres://app:app@localhost:5433/speed node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/speed JWT_SECRET=x EZT_USERNAME=x \
- *     EZT_PASSWORD=x EZT_GROUP=weightloss EZT_SEND_GROUP=weightloss npm run speed -- 50000
+ *     EZT_PASSWORD=x EZT_SEND_GROUP=weightloss npm run speed -- 50000
  *
  * It writes rows, so it refuses a database that already holds leads. Nothing
  * is sent anywhere. The numbers depend on the machine: compare runs on the
