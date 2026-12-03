@@ -303,7 +303,10 @@ buckets' groups, one a cycle while a bucket holds a group (B21): two a minute at
 30-second interval. At 50 to 100 leads a day
 that is a few requests a cycle, far inside the limit; a backlog - a bucket switched
 on with hundreds waiting - is where the poller stops on a 429 and goes on next cycle
-(B24, `POLLER.md`, "Why each piece is there").
+(B24, `POLLER.md`, "Why each piece is there"). The switch-over moves 25 a cycle -
+50 requests every 30 seconds, about 100 a minute with a page read: half the
+account's, so production's texts and reads go on beside it (B25, `POLLER.md`, "The
+switch-over").
 
 ## STOP handling
 
@@ -374,6 +377,7 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 
 ## History
 
+- 2026-12-03 · The switch-over's pace against the rate limit: 25 moves a cycle, about half the account's minute · B25
 - 2026-12-03 · The poller's calls: every bucket's main group read whole, 200 a page; `moveContact` for each person taken in; a 429 stops the poll · B24
 - 2026-12-03 · `listGroups` called every cycle by the worker's look at the buckets' groups and by the bucket command, `createGroup` by `ensureInAppGroup`; the second group's name "<main group> - In app"; B21's run on the account, twelve requests · B21
 - 2026-12-02 · Groups and moving a contact, tested and built into the client: `listGroups`, `createGroup`, `moveContact` (add, then remove) - names 1 to 25 characters and unique, the remove endpoint, a number the account lacks created by an add; the rate limit, 200 a minute for the account, and `EztRateLimitError` for a 429 on every call; `dev-ezt-groups.ts`, the test · B20

@@ -123,8 +123,9 @@ let groupNotFilled: GroupsLook['notFilled'] = null;
 async function cycle(): Promise<void> {
   // The buckets' EZ Texting groups, first, so the poll reads them as they are
   // now (B21, `checkBucketGroups`): antibiotics' main group filled from
-  // EZT_GROUP while it is empty, a rename followed, a gone group marked - and
-  // a bucket whose group is gone not read (B24).
+  // EZT_GROUP while it is empty - when it is set: production's, at the first
+  // cycle after Phase 8's deploy; optional since B25, gone in B55 - a rename
+  // followed, a gone group marked, and a bucket whose group is gone not read (B24).
   try {
     const look = await checkBucketGroups(pool, { envGroup: config.ezt.group });
     for (const line of groupsLogLines(look, groupNotFilled)) log[line.level](line.event, line.fields);
@@ -151,8 +152,11 @@ async function cycle(): Promise<void> {
         settled: b.settled,
         failed: b.failed,
         whole: b.whole,
+        // A switch-over's read (B25): how many from before were moved without a text.
+        ...(b.switchingOver ? { switchingOver: true, fromBefore: b.fromBefore } : {}),
         ms: b.durationMs,
       });
+      if (b.switchedOver) log.info('bucket.switched_over', { bucketId: b.bucketId, ...b.switchedOver });
     }
     if (stats.rateLimited) log.warn('poll.rate_limited', { ms: stats.durationMs });
   } catch (err) {
@@ -224,8 +228,9 @@ async function cycle(): Promise<void> {
   }
 }
 
-// Serialised on purpose: one cycle at a time, so the checkpoint can't be
-// advanced by two overlapping runs - and, since 2026-11-22, one cycle at a time
+// Serialised on purpose: one cycle at a time, so two overlapping runs never
+// read, take in and move the same people (the checkpoint, before B24) - and,
+// since 2026-11-22, one cycle at a time
 // whatever runs it (review M14): a second worker on the same database, by
 // mistake, polled and retried alongside the first, and sent a retried first
 // question twice. A cycle another worker holds is skipped, said once.

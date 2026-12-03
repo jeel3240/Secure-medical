@@ -7,9 +7,15 @@
  * account keeps its `createdAt` when it joins another group, so a date could
  * never show a returning person. Whoever is in a main group has not been taken
  * in there yet - the rest were moved out.
+ *
+ * But for a bucket's switch-over, once, before its first such read (B25,
+ * `switchOverBucket`): its group holds, from before, everyone the date-based
+ * read took in and never moved out.
  */
 import { ensureInAppGroup, readBucketGroups, type BucketGroups } from '../db/bucket-groups';
 import { markArrivalMoved, settleArrivals } from '../db/arrivals';
+import { bucketsSwitchingOver, finishSwitchOver, markMovedFromBefore, readOldCheckpoint, recordSwitchOverCycle, type SwitchOverDone } from '../db/switch-over';
+import { checkpointTime, fromBefore, SWITCH_OVER_BATCH } from '../core/switch-over';
 import { openingQuestion } from '../db/flows';
 import { markEztRead } from '../db/poll-state';
 import { pool } from '../db/pool';
@@ -53,6 +59,12 @@ export interface BucketPoll {
   failed: number;
   /** Every page read: a whole read, so the settling ran. */
   whole: boolean;
+  /** This read was the bucket's switch-over (B25): people from before moved, not taken in. */
+  switchingOver: boolean;
+  /** People from before the two-group read, moved to the in-app group without a text (B25). */
+  fromBefore: number;
+  /** The switch-over finished in this read: its totals, as `bucket.switched_over` keeps them. Else null. */
+  switchedOver: Omit<SwitchOverDone, 'finished'> | null;
   /** How long the bucket took. */
   durationMs: number;
 }
@@ -78,6 +90,9 @@ const emptyBucketPoll = (bucketId: number): BucketPoll => ({
   settled: 0,
   failed: 0,
   whole: false,
+  switchingOver: false,
+  fromBefore: 0,
+  switchedOver: null,
   durationMs: 0,
 });
 
@@ -232,6 +247,104 @@ async function pollBucket(bucket: BucketGroups, stats: BucketPoll): Promise<void
 }
 
 /**
+ * One cycle of a bucket's switch-over - B25, in place of its read while
+ * `buckets.switched_over_at` is empty: antibiotics, on a database the date-based
+ * read ran on (migration 042; docs/POLLER.md, "The switch-over").
+ *
+ * Its main group is read a page at a time, newest first, until more people from
+ * before are found than one cycle moves (`SWITCH_OVER_BATCH`), or the group ends.
+ * A contact created after the old checkpoint is one the date-based read had not
+ * read: taken in and moved as on any read (`takeInAndMove`), texted when owed -
+ * nobody arriving at the switch-over is lost. Everyone else is from before: up
+ * to `SWITCH_OVER_BATCH` of them moved to the in-app group without a text, and
+ * the arrival of each the app holds marked moved. What the cycle did is recorded
+ * (`bucket.switch_over_moved`), a 429 or not.
+ *
+ * Finished (`finishSwitchOver`) when the read reached the group's end and
+ * everyone from before it found was moved: the rest of the bucket's old arrivals
+ * settled, `switched_over_at` filled, `bucket.switched_over` recorded. From the
+ * next cycle, the bucket's read is `pollBucket`'s. A 429 is thrown, as on any read.
+ */
+async function switchOverBucket(bucket: BucketGroups, stats: BucketPoll, checkpointValue: string | null): Promise<void> {
+  const main = bucket.main!;
+  const checkpoint = checkpointTime(checkpointValue);
+  stats.switchingOver = true;
+
+  const newer: EztContact[] = [];
+  const before: EztContact[] = [];
+  const seen = new Set<string>();
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const result = await listContacts({ groupName: main.name, page, size: PAGE_SIZE, source: config.ezt.source });
+    stats.fetched += result.content.length;
+    for (const contact of result.content) {
+      // Confirmed by the group's id, and each phone once - as `pollBucket`.
+      if (!groupWithId(contact, main.id) || seen.has(contact.phoneNumber)) {
+        stats.skipped += 1;
+        continue;
+      }
+      seen.add(contact.phoneNumber);
+      (fromBefore(contact.createdAt, checkpoint) ? before : newer).push(contact);
+    }
+    if (result.last || result.content.length === 0) {
+      stats.whole = true;
+      break;
+    }
+    if (before.length > SWITCH_OVER_BATCH) break;
+  }
+
+  /** Read in the group, and still there: taken in, but not moved. Their arrivals stay unmoved, for the next read to retry. */
+  const stillInGroup: string[] = [];
+  let beforeFailed = 0;
+  if (newer.length + before.length > 0) {
+    const inApp = await ensureInAppGroup(pool, bucket.bucketId);
+    const moved: string[] = [];
+    try {
+      for (const contact of newer) {
+        const movedSoFar = stats.moved;
+        try {
+          await takeInAndMove(contact, bucket, inApp.group.id, stats);
+        } catch (err) {
+          if (err instanceof EztRateLimitError) throw err;
+          stats.failed += 1;
+          log.error('poll.contact_failed', { bucketId: bucket.bucketId, createdAt: contact.createdAt, err: errText(err) });
+        }
+        if (stats.moved === movedSoFar) stillInGroup.push(toE164(contact.phoneNumber));
+      }
+      for (const contact of before.slice(0, SWITCH_OVER_BATCH)) {
+        const phone = toE164(contact.phoneNumber);
+        try {
+          await moveContact(phone, main.id, inApp.group.id);
+          moved.push(phone);
+        } catch (err) {
+          if (err instanceof EztRateLimitError) throw err;
+          beforeFailed += 1;
+          stats.failed += 1;
+          log.error('poll.move_failed', { bucketId: bucket.bucketId, createdAt: contact.createdAt, err: errText(err) });
+        }
+      }
+    } finally {
+      // Whoever was moved is marked and recorded, though a 429 stopped the rest.
+      stats.fromBefore = moved.length;
+      await markMovedFromBefore(pool, bucket.bucketId, moved);
+      await recordSwitchOverCycle(pool, {
+        bucketId: bucket.bucketId,
+        moved: moved.length,
+        takenIn: stats.inserted + stats.returned + stats.noted + stats.suppressed,
+        fromGroupId: main.id,
+        toGroupId: inApp.group.id,
+      });
+    }
+  }
+
+  if (!stats.whole || before.length > SWITCH_OVER_BATCH || beforeFailed > 0) return;
+  const done = await finishSwitchOver(pool, bucket.bucketId, { checkpoint: checkpointValue, stillInGroup });
+  if (done.finished) {
+    stats.settled = done.settled;
+    stats.switchedOver = { moved: done.moved, takenIn: done.takenIn, settled: done.settled };
+  }
+}
+
+/**
  * One poll: every bucket whose main group is set and on the account (B21 - the
  * cycle's look at the groups runs first, so its name is the account's now), in
  * bucket id order - when one person arrives in two buckets in one read, the
@@ -244,6 +357,9 @@ async function pollBucket(bucket: BucketGroups, stats: BucketPoll): Promise<void
  * for the minute are spent, for every bucket - the rest are read next cycle,
  * where they still are.
  *
+ * A bucket whose switch-over is to run or running (B25) has that in place of its
+ * read: `switchOverBucket`, the old checkpoint read once for the poll.
+ *
  * Recorded as a read of EZ Texting (`markEztRead`, what health and "Synced" call
  * the last poll) when a bucket's group was read, or there was no bucket to read -
  * the worker is alive either way, and health's `groups` check says why nobody is
@@ -253,13 +369,16 @@ export async function pollOnce(): Promise<PollStats> {
   const startedAt = Date.now();
   const stats: PollStats = { buckets: [], rateLimited: false, durationMs: 0 };
   const buckets = (await readBucketGroups(pool)).filter((b) => b.main !== null && b.main.missingSince === null);
+  const switching = await bucketsSwitchingOver(pool);
+  const checkpoint = buckets.some((b) => switching.has(b.bucketId)) ? await readOldCheckpoint(pool) : null;
 
   for (const bucket of buckets) {
     const b = emptyBucketPoll(bucket.bucketId);
     stats.buckets.push(b);
     const bucketStarted = Date.now();
     try {
-      await pollBucket(bucket, b);
+      if (switching.has(bucket.bucketId)) await switchOverBucket(bucket, b, checkpoint);
+      else await pollBucket(bucket, b);
     } catch (err) {
       if (err instanceof EztRateLimitError) stats.rateLimited = true;
       else log.error('poll.bucket_failed', { bucketId: bucket.bucketId, err: errText(err) });

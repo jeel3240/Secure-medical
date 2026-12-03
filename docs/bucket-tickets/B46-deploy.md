@@ -22,10 +22,13 @@ A runbook in this ticket, filled in as it is done:
   main group from `EZT_GROUP` - `bucket.group_set` in the activity log, `via:
   'environment'`; a `bucket.group_not_filled` in the log means the server's
   `EZT_GROUP` names no group of exactly that name;
-- watched: `bucket.switched_over` - the counts moved and taken in; the Antibiotics
-  group empty of old contacts; the first new lead taken in, texted and moved; health
+- watched (`DEPLOY.md`, "The switch-over"): `poll.tick` with `switchingOver` and
+  `fromBefore` each cycle, then `bucket.switched_over` - the counts moved and taken
+  in, and in the activity log the old checkpoint's value; the Antibiotics group
+  empty of old contacts; the first new lead taken in, texted and moved; health
   green; the queue and Admin > Leads as before;
-- `EZT_GROUP` removed from the server's `.env` once the switch-over is done;
+- `EZT_GROUP` left in the server's `.env`: B55 removes it, with the checkpoint and
+  the overlap setting, in the deploy after this one;
 - no second bucket row until the gate is met (the tracker).
 
 ## Done when

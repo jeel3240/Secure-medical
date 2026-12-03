@@ -183,7 +183,7 @@ same line as for any check. By hand, on a database of its own:
 docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE upgrade_check'
 cd backend
 DATABASE_URL=postgres://app:app@localhost:5433/upgrade_check JWT_SECRET=x EZT_USERNAME=x \
-  EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/harness-upgrade-check.ts
+  EZT_PASSWORD=x npx ts-node --transpile-only scripts/harness-upgrade-check.ts
 ```
 
 `migrate.js --to` takes a number of three digits and refuses anything else, a
@@ -208,7 +208,7 @@ docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE speed'
 cd backend
 DATABASE_URL=postgres://app:app@localhost:5433/speed node scripts/migrate.js
 DATABASE_URL=postgres://app:app@localhost:5433/speed JWT_SECRET=x EZT_USERNAME=x \
-  EZT_PASSWORD=x EZT_GROUP=weightloss EZT_SEND_GROUP=weightloss npm run speed -- 50000
+  EZT_PASSWORD=x EZT_SEND_GROUP=weightloss npm run speed -- 50000
 ```
 
 ## The end-to-end script
@@ -228,10 +228,13 @@ the goodbye and a call back due now, the lead first in the queue - and the api
 restarting mid-call, the call picked back up.
 
 Then two buckets (B43, `BUCKETS.md`). The worker's look fills antibiotics' group
-from `EZT_GROUP` (B21); a lead added to it arrives through the **real poller**,
-`pollOnce` - the group read whole, from a stand-in account (`scripts/fake-ezt.ts`)
-at EZ Texting's HTTP edge - is texted antibiotics' first question, and is moved to
-"weightloss - In app", which the app makes (B24); the health check says the poller
+from a name, as production's first cycle will from `EZT_GROUP` (B21) - the script
+runs without the variable (B25); with no past on its database there is no
+switch-over to run (042). A lead added to the group arrives through the **real
+poller**, `pollOnce` - the group read whole, from a stand-in account
+(`scripts/fake-ezt.ts`) at EZ Texting's HTTP edge - is texted antibiotics' first
+question, and is moved to "Antibiotics - In app", which the app makes (B24); the
+health check says the poller
 never ran before it, and is fine after. A test bucket is added as a migration
 adding one would - its own flow and lines, each starting "E2E test: ", its calls
 on, a knowledge pack of its own and no robot script - its group set, and the poller
@@ -371,6 +374,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-03 · Every check, the speed check and the end-to-end script run without `EZT_GROUP`; `switch-over-upgrade-check`, new; `poller-live-check` opens with the switch-over; the end-to-end script 214 checks to 215 - no switch-over on its database (042) · B25
 - 2026-12-03 · `fake-ezt.ts`, the stand-in EZ Texting account, for every check that runs the real poller and the end-to-end script; `poller-live-check`, new; the end-to-end script 207 checks to 214 - both buckets read by the real poll and their people moved; `fake-ezt.ts` copied into the api container with it · B24
 - 2026-12-02 · Every call Seri's (B54): the end-to-end script 193 checks to 207 - Seri's calls in place of the script's, no ring step, her failing on antibiotics the goodbye and a call back, nobody called with her off, her switch turned off while a call rings; `seedBucket`'s `script` gone for `seri`; `startRobotCall` passes her as reachable and `seriOnFor` switches her on; `seri-only-upgrade-check` for 040 · B54
 - 2026-12-02 · `eventually` in `scripts/check.ts`, shared by the end-to-end script and the live checks; the Seri live check waits with it for a call back due now, which failed every run with the database's clock 14 ms behind · fix after B44

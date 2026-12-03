@@ -10,9 +10,10 @@ loop `backend/src/worker/index.ts`; sending question 1 is
 `backend/src/worker/opener.ts`, shared with the opener retry. The EZ Texting
 behaviour it depends on is in `EZTEXTING-API.md`.
 
-**Not on production yet, and never without the switch-over (B25):** the
-antibiotics group holds every lead the app has ever taken in, and older contacts
-it never took in - the first read without the switch-over would text them all.
+**Not on production yet:** it reaches production in Phase 8's one deploy (B46),
+the switch-over first - the antibiotics group holds every lead the app has ever
+taken in, and older contacts it never took in, so its first read moves them
+without a text ("The switch-over", B25).
 
 ## How it works
 
@@ -25,7 +26,9 @@ that a failure in one never stops the others:
    `db/bucket-groups.ts`, B21; `BUCKETS.md`, "Finding people"). One `listGroups`
    - none when no bucket holds a group and none is to be filled: antibiotics' main
    group filled from `EZT_GROUP` while it is empty - the group of exactly that
-   name, once - and every group a bucket holds matched by id, a rename followed,
+   name, once; optional since B25, set only on production's server for its first
+   cycle after Phase 8's deploy, retired in B55 - and every group a bucket holds
+   matched by id, a rename followed,
    a gone group marked missing, which health shows. Each change is in the
    activity log (`AUDIT.md`). The poll then reads the groups as they are now, and
    leaves out a bucket whose group is gone.
@@ -78,7 +81,9 @@ never taken in (review R12).
 ### A cycle
 
 For each bucket whose main group is set and on the account (B21's columns, kept by
-the cycle's look) - in bucket id order (`pollOnce`, `pollBucket`):
+the cycle's look) - in bucket id order (`pollOnce`, `pollBucket`) - but a bucket
+whose switch-over is to run, which has that in place of this read ("The
+switch-over"):
 
 1. **Read the main group whole** (`readGroup`): every page, 200 a page, by the
    group's name and `EZT_SOURCE` (`listContacts`) - all of it before anyone is
@@ -128,10 +133,49 @@ the cycle's look) - in bucket id order (`pollOnce`, `pollBucket`):
    why nobody is read. Not when every read failed. It is what the health check and
    Admin > Leads' "Synced" call the last poll (`LAST_READ_AT_SQL`).
 
-**The old checkpoint is neither read nor written.** `ezt_poll_checkpoint` keeps the
-last value the date-based read wrote - the switch-over reads it (B25), so a contact
-newer than it is taken in as usual - and `poll_overlap_minutes` is unread; B25
-deletes both.
+### The switch-over
+
+Once, before a bucket's first two-group read, while its `switched_over_at` is
+empty (B25, migration 042): antibiotics', on a database the date-based read ran
+on - one holding a lead or the old checkpoint. Every other bucket is filled in by
+042 or the column's default, and so is antibiotics on a database with no past: a
+new bucket's group, or a new server's, holds only people never taken in.
+
+The date-based read found people by `createdAt` and took nobody out of the group,
+so antibiotics' group holds everyone it took in and older contacts it never did.
+Each cycle, in place of the bucket's read (`switchOverBucket`, `worker/poller.ts`):
+
+1. **Read a page at a time**, newest first, until more people from before are found
+   than one cycle moves - 25, `SWITCH_OVER_BATCH` - or the group ends. Each kept by
+   the group's id, and once, as on any read.
+2. **A contact created after the old checkpoint** - `ezt_poll_checkpoint` as the
+   date-based read last wrote it (`fromBefore`, `core/switch-over.ts`) - is one it
+   had not read: taken in, texted when owed and moved, as on any read
+   (`takeInAndMove`), so nobody arriving at the switch-over is lost. One it had
+   taken in all the same, the checkpoint held back behind a contact that failed,
+   still has its backfilled arrival unmoved, so is only moved.
+3. **Everyone else is from before**: up to 25 moved to the in-app group - made here
+   the first time (`ensureInAppGroup`) - **without a text**, never taken in; the
+   arrival of each the app holds marked moved (`markMovedFromBefore`,
+   `db/switch-over.ts`). The cycle is recorded, `bucket.switch_over_moved`
+   (`AUDIT.md`), a 429 or not.
+4. **Finished** when the read reached the group's end and everyone from before it
+   found was moved (`finishSwitchOver`), in one transaction: every other unmoved
+   arrival in the bucket settled - but those of people just taken in whose move
+   failed, which the next read retries; `switched_over_at` filled; and
+   `bucket.switched_over` recorded with the cycles' totals and the old checkpoint's
+   value - its only record once the row goes (B55). From the next cycle, the
+   bucket's ordinary read.
+
+**25 a cycle** is 50 of the account's 200 requests a minute every 30 seconds - 100
+a minute with a page read, half the account's, so production's texts and reads go
+on beside it (`EZTEXTING-API.md`, "Rate limit"); 5,000 people from before take 200
+cycles, under two hours. A 429 stops the poll as on any read, and the next cycle
+goes on. **With no checkpoint**, or one that is not a time, everyone is from
+before: the switch-over takes nobody in.
+
+`ezt_poll_checkpoint` is read by nothing else since B24, and `poll_overlap_minutes`
+by nothing; B55 deletes both rows, in a deploy after the switch-over is seen done.
 
 ### Why each piece is there
 
@@ -262,14 +306,17 @@ bucket to read:
 | `moved` | Moved to the in-app group - just taken in, or a move retried |
 | `settled` | Unmoved arrivals of people no longer in the main group, marked moved |
 | `failed` | People not taken in, or not moved, each with its `poll.contact_failed` or `poll.move_failed` line; read again next poll |
-| `whole` | Every page read - false only past the 50-page stop |
+| `whole` | Every page read - false only past the 50-page stop; in a switch-over, every page to the group's end |
+| `switchingOver`, `fromBefore` | Only in a switch-over's read (B25): `true`, and how many from before were moved without a text |
 | `ms` | How long the bucket took |
 
 In steady state a bucket's line is all zeros but `whole`: its main group holds only
 people not yet taken in, and the last cycle moved them. `moved` above `inserted`,
 `returned`, `noted` and `suppressed` together means moves were retried. A
 `poll.rate_limited` line means the poll stopped on a 429 - the buckets after the
-last `poll.tick` were not read this cycle.
+last `poll.tick` were not read this cycle. A `bucket.switched_over` line, once,
+means the bucket's switch-over finished: its totals, `moved`, `takenIn` and
+`settled`.
 
 ### Retrying a failed opener
 
@@ -415,8 +462,9 @@ out.
     poller or in SQL; `takeIn` gathers the facts and does what it says, and a
     person we hold who is not started gets the arrival only, never a conversation
     row (B23).
-11. **Never on production without the switch-over (B25)**, which moves everyone
-    already in the antibiotics group without a text.
+11. **The switch-over first, once** (B25): everyone in antibiotics' group from
+    before the two-group read moved without a text, only a contact newer than the
+    old checkpoint taken in - then the ordinary read, for good.
 
 ## Data
 
@@ -430,11 +478,13 @@ arrival's `moved_at` (`markArrivalMoved`, `settleArrivals`). On EZ Texting: each
 person it takes in moved to the bucket's in-app group, and that group created once
 (`bucket.in_app_group_created`). In `settings`: `ezt_last_read_at` (written every
 poll that read EZ Texting) and `poll_interval_seconds` (read every cycle);
-`ezt_poll_checkpoint` and `poll_overlap_minutes` neither read nor written since
-B24 - their seeds and fallbacks are in `SCHEMA.md`, "`settings` rows". The
-variables it reads - `EZT_SOURCE`, `EZT_SEND_GROUP` - are in `ENVIRONMENT.md`;
-`EZT_GROUP` only the look at the groups reads, for antibiotics' main group, once.
-The look writes the buckets' group columns and their `activity_log` rows.
+`ezt_poll_checkpoint` read only by the switch-over, and `poll_overlap_minutes` not
+at all, since B24 - their seeds and fallbacks are in `SCHEMA.md`, "`settings`
+rows". The switch-over writes `buckets.switched_over_at` and its `activity_log`
+rows (B25). The variables it reads - `EZT_SOURCE`, `EZT_SEND_GROUP` - are in
+`ENVIRONMENT.md`; `EZT_GROUP`, optional, only the look at the groups reads, for
+antibiotics' main group, once. The look writes the buckets' group columns and
+their `activity_log` rows.
 
 ## Code
 
@@ -444,7 +494,9 @@ The look writes the buckets' group columns and their `activity_log` rows.
 | `backend/src/db/bucket-groups.ts` | `checkBucketGroups` - the look at the buckets' groups; `setMainGroup`; `readBucketGroups` - the buckets the poll reads; `ensureInAppGroup` - before a bucket's first move (B21) |
 | `backend/src/core/bucket-groups.ts` | The groups' rules, pure: `inAppGroupName`, `mainGroupNameRefusal`, `groupChanges`, `groupNamed`, `heldElsewhere` |
 | `backend/src/worker/groups.ts` | `groupsLogLines` - what the look logs, each change once |
-| `backend/src/worker/poller.ts` | `pollOnce` - every bucket in id order; `pollBucket` - one bucket's read; `readGroup` - every page; `takeInAndMove` - one person; `openLead` (B24) |
+| `backend/src/worker/poller.ts` | `pollOnce` - every bucket in id order; `pollBucket` - one bucket's read; `readGroup` - every page; `takeInAndMove` - one person; `openLead` (B24); `switchOverBucket` - a cycle of the switch-over (B25) |
+| `backend/src/db/switch-over.ts` | `bucketsSwitchingOver`, `readOldCheckpoint`, `markMovedFromBefore`, `recordSwitchOverCycle`, `finishSwitchOver` - the switch-over's rows (B25) |
+| `backend/src/core/switch-over.ts` | `SWITCH_OVER_BATCH`, `checkpointTime`, `fromBefore` - its rules, pure (B25) |
 | `backend/src/db/take-in.ts` | `takeIn` - taking a person into a bucket, one transaction; `arrivalFacts` (B23) |
 | `backend/src/core/arrivals.ts` | `decideArrival` - what happens to a person arriving, pure (B22) |
 | `backend/src/db/poll-state.ts` | `markEztRead`, `LAST_READ_AT_SQL`, the two keys - when EZ Texting was last read |
@@ -465,6 +517,8 @@ The look writes the buckets' group columns and their `activity_log` rows.
 | What | Where |
 |---|---|
 | The two-group read with everything mocked (B24): what each person is handed to `takeIn` as, in their bucket; who is texted - a person started, new or returning, never one blocked, held, a wrong number or mid-flow; the order - taken in, texted, moved, marked; everyone moved; one not in the group by its id, or listed twice, skipped; every page read before anyone is moved; settling after a whole read, not after one cut short at 50 pages; the in-app group asked for once, not for an empty group; a refused move logged and retried next poll alone; a 429 on a read, a move or the in-app group stopping the poll; only buckets with a group on the account, in id order; one bucket's failing read, or in-app group, never stopping the next; a failed, refused, timed-out or blocked first question; when the read is recorded | `backend/src/worker/poller.test.ts` |
+| The switch-over with everything mocked (B25): a contact newer than the checkpoint taken in, texted and moved, everyone from before only moved; no checkpoint - everyone from before; at most 25 a cycle, finished on the cycle that finds none beyond them, the next cycle an ordinary read; only the pages needed read; a move from before refused - not finished; a newer one's refused - finished, its arrival left; a 429 - who was moved marked and recorded; an empty group finished at once; only the bucket switching over, the checkpoint read once, and not at all with none | `backend/src/worker/poller.test.ts`, "the switch-over"; its rules `backend/src/core/switch-over.test.ts` |
+| The switch-over against a real database, as production meets it: old leads, contacts never taken in, one newer than the checkpoint taken in and texted, one newer already taken in only moved; two cycles; every old arrival moved, one no longer in the group settled; `switched_over_at` filled, each cycle and the end recorded with the checkpoint; once only. And 042: antibiotics left to switch over on a database with a past, every other bucket and a later one not, nothing else changed; filled in on one with none | `backend/scripts/poller-live-check.ts`, first section; `backend/scripts/switch-over-upgrade-check.ts` |
 | The real poll against a real database, from a stand-in account (`backend/scripts/fake-ezt.ts`): a new contact taken in, texted and moved to an in-app group the app made; a failed move retried the next cycle, no second arrival or text; a returning person mid-flow, and one closed as Sold started again; an unmoved arrival settled; a contact of the name's other case, or another source, left alone; two buckets in one read - the lower takes them, the higher holds them, both move them; a bucket whose group is gone not read; a 429 stopping the poll, the rest taken in next cycle | `backend/scripts/poller-live-check.ts` |
 | The real poll's arrivals on a real database, and what the table refuses; taking a person in (B23) - every decision of B22's end to end, the rows written and nothing else: a new person started, on the DNC list, released, opted out; someone we hold opted out, suppressed before, closed as each reason, a wrong number since followed by another conversation, finished, expired, answering this bucket's or another's, held by an agent - one since deactivated not - a callback open or done, in review, a review since followed, this bucket in hand; a stale conversation expired then started, or left for the sweep when they are held; the skip; two buckets in one read; two takes of one phone racing, new or known - one lead, one conversation, one arrival | `backend/scripts/arrivals-live-check.ts` |
 | One person failing - taking them in refused: the others taken in, texted and moved, `failed` 1, the log line without phone or name, they left in the group; the next poll taking them in | `backend/src/worker/poller.test.ts`, "one person never stops the rest" |
@@ -478,11 +532,14 @@ The look writes the buckets' group columns and their `activity_log` rows.
 
 ## Not done
 
-- **The switch-over (B25).** Until it is built and deployed with this, the first
-  read of a group that holds old contacts takes every one in and texts them. B25
-  moves everyone already in the antibiotics group without a text, takes in only a
-  contact newer than the old checkpoint, deletes the checkpoint and the overlap
-  setting, and retires `EZT_GROUP`.
+- **Someone added back during the switch-over is moved without a text.** A
+  contact already on the account keeps its `createdAt`, older than the checkpoint,
+  so the switch-over takes it for one from before. Only while it runs - under two
+  hours for 5,000 - and production's leads are paused for the deploy (B46).
+- **The checkpoint, the overlap setting and `EZT_GROUP` stay until B55**, a deploy
+  after the switch-over is seen done: the switch-over reads the checkpoint until it
+  finishes, and production's first cycle fills antibiotics' group from
+  `EZT_GROUP`.
 - **A contact that fails every time is read again every poll, for ever** - logged
   each time, never given up on. Nothing after it waits on it; the fix is its cause.
 - **A contact of another source stays in the main group**: the read filters by
@@ -508,6 +565,7 @@ The look writes the buckets' group columns and their `activity_log` rows.
 
 ## History
 
+- 2026-12-03 · The switch-over: while a bucket's `switched_over_at` is empty - antibiotics', on a database with a past (042) - everyone in its group from before moved without a text, 25 a cycle, only a contact newer than the old checkpoint taken in; finished in one transaction with its record and the checkpoint's value. `EZT_GROUP` optional; the checkpoint, the overlap setting and `EZT_GROUP` go in B55 · B25
 - 2026-12-03 · Rewritten for the two-group read: each bucket's main group read whole, everyone taken in, texted when owed, then moved to its in-app group; a move retried alone, unmoved arrivals of people no longer in the group settled after a whole read; a 429 stops the poll; one `poll.tick` per bucket. The checkpoint, the overlap, `assertNewestFirst` and the one-bucket refusal gone - its Not done on returning leads and late contacts fixed by it · B24
 - 2026-12-03 · The cycle's first task: a look at the buckets' EZ Texting groups - antibiotics' filled from `EZT_GROUP` once, renames followed, gone groups marked; the poll still reads `EZT_GROUP` until B24 · B21
 - 2026-12-02 · The EZ Texting client's group calls and its 429, for the two-group read; the poller unchanged · B20

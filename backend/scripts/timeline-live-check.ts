@@ -12,7 +12,7 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE timeline_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/timeline_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/timeline_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/timeline-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/timeline-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
 import { seriOnFor, startRobotCall } from './robot-call';

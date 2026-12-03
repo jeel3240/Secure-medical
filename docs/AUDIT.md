@@ -52,6 +52,8 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `bucket.group_renamed` | The worker's look found one of a bucket's groups under a new name on the account, matched by id, and the bucket follows it - the old name overwritten, so kept here | None | `bucketId`, `which`, `groupId`, `from`, `to` |
 | `bucket.group_missing` | The look found one of a bucket's groups gone from the account - its id no longer listed; `*_missing_since` set, health degraded | None | `bucketId`, `which`, `groupId`, `groupName` |
 | `bucket.group_found` | A group recorded gone listed again; `*_missing_since` cleared | None | `bucketId`, `which`, `groupId`, `groupName`, `missingSince` |
+| `bucket.switch_over_moved` | A cycle of a bucket's switch-over (B25, `POLLER.md`, "The switch-over") moved people in its main group from before the two-group read to its in-app group, on the client's EZ Texting account, without a text - or took in a contact newer than the old checkpoint. Who they were is not kept: most the app never took in; those it did have their arrival marked moved. Only for a cycle that moved or took in someone | None | `bucketId`, `moved`, `takenIn`, `fromGroupId`, `toGroupId` |
+| `bucket.switched_over` | A bucket's switch-over finished - once, in the transaction that fills `buckets.switched_over_at` and settles the bucket's other old arrivals. It keeps the old poller's last checkpoint, whose row B55 deletes | None | `bucketId`, `checkpoint` (null when there was none), `moved` and `takenIn` (the cycles' totals), `settled` |
 | `ai_agent.started` | Seri took an automated call: Twilio's relay connected and named the call. In the transaction that writes `calls.ai_started_at`, once per call. What was said is in `call_ai_turns`, never here | None | `callId`, `knowledgeKey` (the pack, B36), `knowledgeVersion` |
 | `ai_agent.reconnected` | The line to our server dropped on a call of Seri's - the api restarting, or the network - and Twilio opened the relay again: the call was picked back up where it was (`AI-AGENT.md`, "When the line drops"). In the transaction that reads the call's turns. Up to five per call | None | `callId`, `attempt` (Twilio's count, or null), `ended` - she had already chosen her action, which was carried out |
 | `ai_agent.ended` | How Seri's part ended - one of her five actions, or `fallback` - in the transaction that writes `calls.ai_ended_with`, once per call. Also when the relay ends her part itself: `end_call` for silence or the time limit, `fallback` when she failed - what the robot counts before pausing. A call back's time and reason are in the `action` turn of `call_ai_turns` | None | `callId`, `action`; `reason` for `end_call` (`no_response`, `time_limit`, or hers); `why` for `fallback` - `model_failed`, `model_slow`, `socket_error`, `relay_failed`, `twilio_failed` (Twilio's side failed before the relay recorded anything, written by `/auto/ai-after`), or, for an end Twilio hands back that cannot be read, `no_handoff`, `unreadable_handoff`, `unknown_action` (`fromHandoff`, `ai/actions.ts`) |
@@ -169,6 +171,7 @@ reset possible. It needs the table owner's rights. Never run it on production.
 | `auto_calls.switched_on`; `call.ended` with `no_webhook` | `scripts/auto-dial-live-check.ts` |
 | `calls.availability_changed` | `scripts/presence-live-check.ts` |
 | A bucket's groups: each of the five recorded by nobody, the command's too; a look whose write fails records none of its changes | `scripts/activity-live-check.ts`; each `detail` in depth, `scripts/bucket-groups-live-check.ts` |
+| The switch-over: each cycle's `bucket.switch_over_moved` and the one `bucket.switched_over`, with the old checkpoint, by nobody; none on a cycle after it | `scripts/poller-live-check.ts` |
 | `callback.taken` | `scripts/queue-live-check.ts` |
 | Seri's part: `ai_agent.started`, `ai_agent.ended`, `ai_agent.reconnected`, her `callback.booked` | `scripts/ai-agent-live-check.ts`, and `npm run e2e` |
 | The claim race still holds with the record in the statement | `scripts/claims-live-check.ts` |
@@ -217,6 +220,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-03 · `bucket.switch_over_moved`, `bucket.switched_over`: the switch-over, and the old checkpoint kept · B25
 - 2026-12-03 · `bucket.group_set`, `bucket.in_app_group_created`, `bucket.group_renamed`, `bucket.group_missing`, `bucket.group_found`: a bucket's EZ Texting groups · B21
 - 2026-12-02 · `call_answers` holds the answers of past robot calls only - nothing writes it since the robot's script was removed; `no_caller` means Seri is not taking the call · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · `ai_agent.switched` names its bucket, `bucketId`: Seri's switch is per bucket · B35

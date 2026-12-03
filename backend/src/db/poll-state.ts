@@ -12,7 +12,8 @@
  *
  * The two read the checkpoint row's `updated_at` before B06. That told a
  * poll that read the account but kept its checkpoint back from a stopped
- * worker only by accident, and the checkpoint itself goes in B25.
+ * worker only by accident. The checkpoint is read since B24 only by the
+ * switch-over (B25, `db/switch-over.ts`), and goes in B55.
  */
 import { pool } from './pool';
 

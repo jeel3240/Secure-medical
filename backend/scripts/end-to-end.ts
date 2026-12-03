@@ -50,7 +50,7 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE e2e'
  *   DATABASE_URL=postgres://app:app@localhost:5433/e2e node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/e2e JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=weightloss EZT_SEND_GROUP=weightloss \
+ *     EZT_USERNAME=x EZT_PASSWORD=x EZT_SEND_GROUP=weightloss \
  *     npx ts-node --transpile-only scripts/end-to-end.ts
  *
  * It sets the calling hours of that database to every hour of every day, so it
@@ -1232,15 +1232,18 @@ async function main(): Promise<void> {
   check('before it: the poller honestly reported as never run', (await getHealth()).checks.find((c) => c.name === 'poller')?.status, 'degraded');
   check('and antibiotics has no EZ Texting group yet', (await getHealth()).checks.find((c) => c.name === 'groups')?.status, 'degraded');
   check('the test pack is in the registry beside antibiotics\' - put there before anything loaded it', [...loadPacks().keys()], ['antibiotics', TEST_PACK]);
-  const ABX_GROUP = { id: account.group(config.ezt.group), name: config.ezt.group };
-  const groupsLook = await checkBucketGroups(pool, { envGroup: config.ezt.group });
+  // Its name as production's EZT_GROUP would give it, at the first cycle after Phase 8's deploy (optional since B25).
+  const ABX_NAME = 'Antibiotics';
+  const ABX_GROUP = { id: account.group(ABX_NAME), name: ABX_NAME };
+  const groupsLook = await checkBucketGroups(pool, { envGroup: ABX_NAME });
   check('the worker\'s look fills antibiotics\' group from EZT_GROUP, by its id (B21)', groupsLook.filled?.groupId, ABX_GROUP.id);
+  check('no switch-over to run: this database never read a group the old way (042, B25)', (await pool.query(`SELECT switched_over_at IS NOT NULL AS done FROM buckets WHERE key = 'antibiotics'`)).rows[0].done, true);
   partnerAdds(ABX_GROUP, KIT, 'Kit', 2);
   const firstPoll = await pollOnce();
   const abxPoll = firstPoll.buckets[0];
-  check('one poll: Kit read, taken in, texted, moved - nothing failed', [abxPoll?.fetched, abxPoll?.inserted, abxPoll?.openersSent, abxPoll?.moved, abxPoll?.failed], [1, 1, 1, 1, 0]);
-  check('EZ Texting read as the poller reads it: the group\'s name, the source, 200 a page', [eztRead[0]?.['filters[groupName][like]'], eztRead[0]?.['filters[source][eq]'], eztRead[0]?.size], [config.ezt.group, config.ezt.source, 200]);
-  const ABX_IN_APP = account.idOf(`${config.ezt.group} - In app`)!;
+  check('one poll, a read like any: Kit read, taken in, texted, moved - nothing failed', [abxPoll?.switchingOver, abxPoll?.fetched, abxPoll?.inserted, abxPoll?.openersSent, abxPoll?.moved, abxPoll?.failed], [false, 1, 1, 1, 1, 0]);
+  check('EZ Texting read as the poller reads it: the group\'s name, the source, 200 a page', [eztRead[0]?.['filters[groupName][like]'], eztRead[0]?.['filters[source][eq]'], eztRead[0]?.size], [ABX_NAME, config.ezt.source, 200]);
+  const ABX_IN_APP = account.idOf(`${ABX_NAME} - In app`)!;
   check('Kit moved: out of antibiotics\' group, into "- In app", which the app made', [account.inGroup(ABX_GROUP.id), account.inGroup(ABX_IN_APP)], [[], [KIT]]);
   check('the leads seeded before her, none in the group, settled: no arrival left waiting for a move', [
     (abxPoll?.settled ?? 0) > 0,

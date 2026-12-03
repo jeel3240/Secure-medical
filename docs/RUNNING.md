@@ -100,9 +100,19 @@ text your own phone:
 
 1. In the EZ Texting dashboard, add your phone as a new contact in the
    `weightloss` group. Contacts added by hand arrive with source `WebInterface`.
-2. In `.env`, set `EZT_GROUP=weightloss`, `EZT_SOURCE=WebInterface` and
-   `EZT_SEND_GROUP=weightloss`.
-3. Recreate the two containers, so they read the new values:
+2. Give antibiotics that group, once - each bucket's group is kept in the database
+   (`BUCKETS.md`, "How to add a bucket"):
+
+   ```bash
+   docker compose exec api npm run dev:bucket -- group antibiotics weightloss
+   ```
+
+   On a local database that already holds leads, the worker's first cycle is then
+   antibiotics' switch-over (`POLLER.md`, "The switch-over"): everyone already in
+   the group is moved to "weightloss - In app" without a text, and only a contact
+   newer than the old checkpoint - yours, just added - is taken in.
+3. In `.env`, set `EZT_SOURCE=WebInterface` and `EZT_SEND_GROUP=weightloss`.
+4. Recreate the two containers, so they read the new values:
 
    ```bash
    docker compose up -d worker api
@@ -186,7 +196,8 @@ switch locally is `docker compose exec api npm run dev:ai-agent -- antibiotics o
 
 | What you see | What it means | What to do |
 |---|---|---|
-| The worker exits as soon as it starts | A required variable is missing - the message names it. `EZT_GROUP` is easy to forget | Set it in `.env` (`ENVIRONMENT.md`), then `docker compose up -d` |
+| The worker exits as soon as it starts | A required variable is missing - the message names it | Set it in `.env` (`ENVIRONMENT.md`), then `docker compose up -d` |
+| The worker runs, but nobody is taken in, and health's `groups` check is degraded | No bucket has an EZ Texting group yet - `EZT_GROUP` no longer sets one, locally (B25) | `docker compose exec api npm run dev:bucket -- group antibiotics weightloss` ("Sending texts locally") |
 | `npm error Missing script` | The container runs a stale image | `docker compose build worker api`, then `docker compose up -d` |
 | Sign-in fails with a server error after pulling | The local database was made before `users.session_version` and `users.last_login_at` were added to `001_init.sql` | Rebuild the database, or run the two `ALTER TABLE` lines in `SCHEMA.md`'s History (2026-09-14) |
 | `/api` requests return the page's HTML on :5173 | The Vite dev server restarted without its config - `vite.config.ts` briefly disappeared, for example while switching branches | Stop it and run `npm run dev` again |
@@ -197,6 +208,7 @@ switch locally is `docker compose exec api npm run dev:ai-agent -- antibiotics o
 
 ## History
 
+- 2026-12-03 · `EZT_GROUP` no longer set locally: antibiotics' group given with `npm run dev:bucket -- group`, and the switch-over on a local database with leads · B25
 - 2026-12-02 · Seri's switch locally names the bucket · B35
 - 2026-11-28 · The sample `poll.tick` line carries `failed`, as the worker logs it since B06 · review of B01-B06
 - 2026-11-27 · Written from `docs/README.md`'s quick start, "Sending" and troubleshooting, `CLAUDE.md` §7, and the how-to parts of `AUTH.md` (the first superadmin), `WEBHOOKS.md` (the subscription, real replies, posting by hand) and `FRONTEND.md` (the frontend's commands, port 3000) · D06, D13, D15, D29

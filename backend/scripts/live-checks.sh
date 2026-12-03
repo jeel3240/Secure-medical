@@ -37,7 +37,7 @@ for name in "${names[@]}"; do
     docker exec "$PG" psql -U app -d postgres -qc "DROP DATABASE $db" >/dev/null 2>&1
     continue
   fi
-  out=$(DATABASE_URL=$url JWT_SECRET=x EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=weightloss EZT_SEND_GROUP=weightloss \
+  out=$(DATABASE_URL=$url JWT_SECRET=x EZT_USERNAME=x EZT_PASSWORD=x EZT_SEND_GROUP=weightloss \
     npx ts-node --transpile-only "scripts/$sc.ts" 2>&1 | grep -v '^{')
   verdict=$(echo "$out" | grep -E 'passed|FAILED|Refusing' | tail -1)
   printf "%-28s %3s ok | %s\n" "$sc" "$(echo "$out" | grep -cE '^ *ok ')" "${verdict:-DID NOT FINISH}"

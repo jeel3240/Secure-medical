@@ -7,7 +7,10 @@
  * against a real database by scripts/poller-live-check.ts. Here: which buckets
  * are read and in what order, what each is handed, who is texted and moved and
  * in what order, a move retried, one failure never stopping the rest, a 429
- * stopping the poll, and when the read is recorded.
+ * stopping the poll, and when the read is recorded. And a bucket's switch-over
+ * (B25) in place of its read: who is moved without a text, who is taken in, how
+ * many a cycle, and when it is finished - against a real database by the same
+ * live check.
  */
 
 const fakeConfig = {
@@ -76,6 +79,30 @@ jest.mock('../db/arrivals', () => ({
   markArrivalMoved: (...a: unknown[]) => markArrivalMoved(...(a as [unknown, number, number])),
 }));
 
+/** Buckets whose switch-over is to run (B25), and the old checkpoint as stored. */
+let switching: Set<number>;
+let checkpointValue: string | null;
+const readOldCheckpoint = jest.fn(async () => checkpointValue);
+const markMovedFromBefore = jest.fn(async (_q: unknown, _bucketId: number, phones: string[]) => {
+  order.push(`mark from before ${phones.join(' ')}`);
+  return phones.length;
+});
+const recordSwitchOverCycle = jest.fn(async (_q: unknown, cycle: { moved: number; takenIn: number }) => {
+  order.push(`record ${cycle.moved} moved, ${cycle.takenIn} taken in`);
+});
+const finishSwitchOver = jest.fn(async (_pool: unknown, bucketId: number, _done: { checkpoint: string | null; stillInGroup: string[] }) => {
+  order.push('finish');
+  switching.delete(bucketId);
+  return { finished: true, moved: 7, takenIn: 1, settled: 2 };
+});
+jest.mock('../db/switch-over', () => ({
+  bucketsSwitchingOver: async () => new Set(switching),
+  readOldCheckpoint: () => readOldCheckpoint(),
+  markMovedFromBefore: (...a: unknown[]) => markMovedFromBefore(...(a as [unknown, number, string[]])),
+  recordSwitchOverCycle: (...a: unknown[]) => recordSwitchOverCycle(...(a as [unknown, { moved: number; takenIn: number }])),
+  finishSwitchOver: (...a: unknown[]) => finishSwitchOver(...(a as [unknown, number, { checkpoint: string | null; stillInGroup: string[] }])),
+}));
+
 interface Recorded {
   sql: string;
   values?: unknown[];
@@ -134,6 +161,7 @@ markArrivalMoved.mockImplementation(async (_q, leadId, bucketId) => {
 
 import * as logModule from '../lib/log';
 import { pollOnce } from './poller';
+import { SWITCH_OVER_BATCH } from '../core/switch-over';
 
 const GROUP = { id: '46383471003', name: 'Antibiotics' };
 const bucket = (bucketId: number, main: { id: string; name: string } | null = GROUP, missing = false): Bucket => ({
@@ -191,6 +219,12 @@ beforeEach(() => {
   unmoved = new Map();
   decided = new Map();
   takeIn.mockClear();
+  switching = new Set();
+  checkpointValue = null;
+  readOldCheckpoint.mockClear();
+  markMovedFromBefore.mockClear();
+  recordSwitchOverCycle.mockClear();
+  finishSwitchOver.mockClear();
 });
 
 describe('each person in the main group: taken in, texted when owed, moved (B24)', () => {
@@ -219,7 +253,24 @@ describe('each person in the main group: taken in, texted when owed, moved (B24)
     expect(order).toEqual(['read Antibiotics', 'take +15551230001', 'text +15551230001', 'move +15551230001', 'mark 1']);
     expect(moveContact).toHaveBeenCalledWith('+15551230001', GROUP.id, 'inapp-1');
     expect(stats.buckets).toEqual([
-      { bucketId: 1, fetched: 1, inserted: 1, returned: 0, noted: 0, skipped: 0, suppressed: 0, openersSent: 1, moved: 1, settled: 0, failed: 0, whole: true, durationMs: expect.any(Number) },
+      {
+        bucketId: 1,
+        fetched: 1,
+        inserted: 1,
+        returned: 0,
+        noted: 0,
+        skipped: 0,
+        suppressed: 0,
+        openersSent: 1,
+        moved: 1,
+        settled: 0,
+        failed: 0,
+        whole: true,
+        switchingOver: false,
+        fromBefore: 0,
+        switchedOver: null,
+        durationMs: expect.any(Number),
+      },
     ]);
     // The reply window starts when the opener goes out.
     expect(sqlOf()).toMatch(/SET expires_at = now\(\)/i);
@@ -540,5 +591,163 @@ describe('when the opener cannot be sent', () => {
     await pollOnce();
 
     expect(sqlOf()).not.toMatch(/'failed'/);
+  });
+});
+
+describe('the switch-over - B25, once, in place of a bucket\'s read', () => {
+  const CHECKPOINT = '2026-12-03T09:00:00.000Z';
+  /** People from before the checkpoint, and one after it - newest first, as EZ Texting lists them. */
+  const group = () => [
+    contact('15551230003', { createdAt: '2026-12-03T10:00:00Z' }),
+    contact('15551230002', { createdAt: CHECKPOINT }),
+    contact('15551230001', { createdAt: '2026-11-01T08:00:00Z' }),
+  ];
+  /** A move as the account makes it: out of the main group, so the next read does not list them. */
+  const movesOut = () =>
+    moveContact.mockImplementation(async (phone: string) => {
+      order.push(`move ${phone}`);
+      listed.set(GROUP.name, (listed.get(GROUP.name) ?? []).filter((c) => `+${(c as { phoneNumber: string }).phoneNumber}` !== phone));
+    });
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => contact(`1555124${String(i).padStart(4, '0')}`, { createdAt: '2026-11-01T08:00:00Z' }));
+
+  beforeEach(() => {
+    switching = new Set([1]);
+    checkpointValue = CHECKPOINT;
+    listed.set(GROUP.name, group());
+  });
+
+  it('a contact newer than the old checkpoint is taken in, texted and moved as on any read; everyone from before only moved - no text, never taken in', async () => {
+    const [b] = (await pollOnce()).buckets;
+
+    expect(order).toEqual([
+      'read Antibiotics',
+      'take +15551230003',
+      'text +15551230003',
+      'move +15551230003',
+      'mark 3',
+      'move +15551230002',
+      'move +15551230001',
+      'mark from before +15551230002 +15551230001',
+      'record 2 moved, 1 taken in',
+      'finish',
+    ]);
+    expect(takeIn.mock.calls.map(([c]) => c.phone)).toEqual(['+15551230003']);
+    expect(moveContact.mock.calls.slice(1)).toEqual([
+      ['+15551230002', GROUP.id, 'inapp-1'],
+      ['+15551230001', GROUP.id, 'inapp-1'],
+    ]);
+    expect(b).toMatchObject({ switchingOver: true, fromBefore: 2, inserted: 1, openersSent: 1, moved: 1, failed: 0, whole: true, settled: 2, switchedOver: { moved: 7, takenIn: 1, settled: 2 } });
+    expect(finishSwitchOver).toHaveBeenCalledWith(expect.anything(), 1, { checkpoint: CHECKPOINT, stillInGroup: [] });
+    expect(settleArrivals).not.toHaveBeenCalled();
+  });
+
+  it('with no checkpoint, everyone is from before: nobody taken in, nobody texted', async () => {
+    checkpointValue = null;
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(takeIn).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(b).toMatchObject({ fromBefore: 3, inserted: 0 });
+    expect(finishSwitchOver).toHaveBeenCalledWith(expect.anything(), 1, { checkpoint: null, stillInGroup: [] });
+  });
+
+  it(`at most ${SWITCH_OVER_BATCH} from before a cycle; finished on the cycle that finds none left beyond them`, async () => {
+    checkpointValue = null;
+    listed.set(GROUP.name, many(SWITCH_OVER_BATCH + 5));
+    movesOut();
+
+    const [first] = (await pollOnce()).buckets;
+    expect([first.fromBefore, first.switchedOver, finishSwitchOver.mock.calls.length]).toEqual([SWITCH_OVER_BATCH, null, 0]);
+
+    const [second] = (await pollOnce()).buckets;
+    expect([second.fromBefore, second.switchingOver, finishSwitchOver.mock.calls.length]).toEqual([5, true, 1]);
+
+    order = [];
+    const [third] = (await pollOnce()).buckets;
+    expect([third.switchingOver, order]).toEqual([false, ['read Antibiotics']]);
+  });
+
+  it('reads only the pages it needs: stops once more from before are found than a cycle moves - not whole, so not finished', async () => {
+    checkpointValue = null;
+    pageSize = 10;
+    listed.set(GROUP.name, many(60));
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(listContacts).toHaveBeenCalledTimes(3);
+    expect([b.fetched, b.whole, b.fromBefore]).toEqual([30, false, SWITCH_OVER_BATCH]);
+    expect(finishSwitchOver).not.toHaveBeenCalled();
+  });
+
+  it('a move of someone from before that fails: logged without phone or name, counted, not finished - the next cycle moves them', async () => {
+    moveContact.mockImplementation(async (phone: string) => {
+      order.push(`move ${phone}`);
+      if (phone === '+15551230001') throw new Error('Request failed with status code 500');
+    });
+    const errors = logged('error');
+
+    const [b] = (await pollOnce()).buckets;
+    errors.restore();
+
+    expect(b).toMatchObject({ fromBefore: 1, failed: 1 });
+    expect(errors.lines).toEqual([['poll.move_failed', { bucketId: 1, createdAt: '2026-11-01T08:00:00Z', err: 'Request failed with status code 500' }]]);
+    expect(finishSwitchOver).not.toHaveBeenCalled();
+  });
+
+  it('someone newer whose move fails stays in the group: finished all the same, their arrival left unmoved for the next read', async () => {
+    moveContact.mockImplementation(async (phone: string) => {
+      order.push(`move ${phone}`);
+      if (phone === '+15551230003') throw new Error('down');
+    });
+
+    await pollOnce();
+
+    expect(finishSwitchOver).toHaveBeenCalledWith(expect.anything(), 1, { checkpoint: CHECKPOINT, stillInGroup: ['+15551230003'] });
+  });
+
+  it('a 429: the poll stops; who was moved is marked and recorded; not finished', async () => {
+    moveContact.mockImplementation(async (phone: string) => {
+      order.push(`move ${phone}`);
+      if (phone === '+15551230001') throw new FakeRateLimit();
+    });
+
+    const stats = await pollOnce();
+
+    expect(stats.rateLimited).toBe(true);
+    expect(order.slice(-3)).toEqual(['move +15551230001', 'mark from before +15551230002', 'record 1 moved, 1 taken in']);
+    expect(finishSwitchOver).not.toHaveBeenCalled();
+  });
+
+  it('an empty group: finished at once - no in-app group made, nobody moved', async () => {
+    listed.set(GROUP.name, []);
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(ensureInAppGroup).not.toHaveBeenCalled();
+    expect(moveContact).not.toHaveBeenCalled();
+    expect(finishSwitchOver).toHaveBeenCalledWith(expect.anything(), 1, { checkpoint: CHECKPOINT, stillInGroup: [] });
+    expect(b.switchedOver).toEqual({ moved: 7, takenIn: 1, settled: 2 });
+  });
+
+  it('only the bucket switching over: the others read as always, and the checkpoint read once', async () => {
+    buckets = [bucket(1), bucket(2, { id: '50', name: 'Weight loss' })];
+    listed.set('Weight loss', [contact('15551230009', { groups: [{ id: '50', name: 'Weight loss' }], createdAt: '2026-01-01T00:00:00Z' })]);
+
+    const stats = await pollOnce();
+
+    expect(stats.buckets.map((b) => [b.bucketId, b.switchingOver, b.inserted])).toEqual([[1, true, 1], [2, false, 1]]);
+    expect(settleArrivals.mock.calls.map(([, bucketId]) => bucketId)).toEqual([2]);
+    expect(readOldCheckpoint).toHaveBeenCalledTimes(1);
+  });
+
+  it('no bucket switching over: the checkpoint not read at all', async () => {
+    switching = new Set();
+
+    await pollOnce();
+
+    expect(readOldCheckpoint).not.toHaveBeenCalled();
+    expect(finishSwitchOver).not.toHaveBeenCalled();
   });
 });

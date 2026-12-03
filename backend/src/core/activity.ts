@@ -124,6 +124,23 @@ export const ACTIVITY_ACTIONS = [
    */
   'bucket.group_found',
   /**
+   * A cycle of a bucket's switch-over (B25, POLLER.md "The switch-over"): people
+   * in its main group from before the two-group read moved to its in-app group
+   * without a text - `detail.bucketId`, `moved`, `takenIn` (contacts newer than
+   * the old checkpoint taken in as on any read), `fromGroupId`, `toGroupId`.
+   * Who they were is not kept: most the app never took in. The system's doing;
+   * only for a cycle that moved or took in someone.
+   */
+  'bucket.switch_over_moved',
+  /**
+   * A bucket's switch-over finished, once - `detail.bucketId`, `checkpoint` (the
+   * old poller's last `ezt_poll_checkpoint`, null when there was none - the
+   * only record of it once that row goes, B55), `moved` and `takenIn` (its
+   * cycles' totals) and `settled` (old arrivals of people no longer in the
+   * group, marked moved). With `buckets.switched_over_at`. The system's doing.
+   */
+  'bucket.switched_over',
+  /**
    * Seri took an automated call: the relay's `setup` - `detail.callId` and
    * `knowledgeVersion`, the version of her knowledge files (A10, AI-AGENT.md
    * section 9). The system's doing. Once per call.
