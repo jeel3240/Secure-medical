@@ -1,7 +1,7 @@
 /**
  * Retries openers that never went out.
  *
- * Phase 3 task 27. `POLLER.md`, "Retrying a failed opener".
+ * Phase 3 task 27. `OPENERS.md`, "Retrying a failed opener".
  *
  * **Why this exists.** When EZ Texting refuses or is unreachable, the poller
  * records the failure and moves on - the lead is in the database, scored

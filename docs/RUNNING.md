@@ -101,7 +101,7 @@ text your own phone:
 1. In the EZ Texting dashboard, add your phone as a new contact in the
    `weightloss` group. Contacts added by hand arrive with source `WebInterface`.
 2. Give antibiotics that group, once - each bucket's group is kept in the database
-   (`BUCKETS.md`, "How to add a bucket"):
+   (`ADD-A-BUCKET.md`):
 
    ```bash
    docker compose exec api npm run dev:bucket -- group antibiotics weightloss
@@ -120,10 +120,10 @@ text your own phone:
 
 Within a poll interval the contact is a lead and gets the first question;
 `openers` in the `poll.tick` line counts them (`POLLER.md`). Every send is checked
-again against `dnc_list` just before it goes. The poller skips a phone it already
-holds, and a contact that shows up more than 5 minutes after it was created is
-never taken in (`POLLER.md`, "Not done"); to walk the questions again with the
-same phone, `TESTING.md`, "Testing a flow with one phone".
+again against `dnc_list` just before it goes. A phone the app already holds is
+taken in by the rules for a returning person - mid-flow, it is only noted, never
+texted again (`POLLER.md`, "A cycle"); to walk the questions again with the same
+phone, `TESTING.md`, "Testing a flow with one phone".
 
 ## Registering the subscription
 
@@ -203,11 +203,12 @@ switch locally is `docker compose exec api npm run dev:ai-agent -- antibiotics o
 | `/api` requests return the page's HTML on :5173 | The Vite dev server restarted without its config - `vite.config.ts` briefly disappeared, for example while switching branches | Stop it and run `npm run dev` again |
 | Sign-in fails locally with nothing wrong in this app | Something else listens on port 3000 - another project's dev server on `[::1]:3000` once took every `/api` call. The proxy names `127.0.0.1` to avoid it (`frontend/vite.config.ts`) | See what holds the port: `lsof -nP -iTCP:3000 -sTCP:LISTEN` |
 | Cannot connect to Postgres on `localhost:5433` | A native PostgreSQL service is bound to the same port and winning | Use `docker compose exec postgres psql`, or change the host port in `docker-compose.yml` |
-| A contact added in EZ Texting never becomes a lead | Its source is not `EZT_SOURCE`, its phone is already a lead, or it showed up more than 5 minutes after it was created | Check `EZT_SOURCE=WebInterface` for a contact added by hand; `POLLER.md`, "Not done" |
+| A contact added in EZ Texting never becomes a lead | Its source is not `EZT_SOURCE`, antibiotics has no EZ Texting group set, or its phone is already a lead - then taken in by the rules for a returning person, which may only note it (`POLLER.md`, "A cycle") | Check `EZT_SOURCE=WebInterface` for a contact added by hand; set the group ("Sending texts locally") |
 | A new lead gets no first text | `EZT_SEND_GROUP` is unset | "Sending texts locally" |
 
 ## History
 
+- 2026-12-03 · A phone already held, and a contact listed late, as the two-group read takes them - it read as the date-based read's skip and 5-minute window, gone since B24 · docs split
 - 2026-12-03 · `EZT_GROUP` no longer set locally: antibiotics' group given with `npm run dev:bucket -- group`, and the switch-over on a local database with leads · B25
 - 2026-12-02 · Seri's switch locally names the bucket · B35
 - 2026-11-28 · The sample `poll.tick` line carries `failed`, as the worker logs it since B06 · review of B01-B06

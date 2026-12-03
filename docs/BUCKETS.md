@@ -151,7 +151,7 @@ Each bucket holds both groups by id and name (`SCHEMA.md`, `buckets`; B21).
 Antibiotics' main group is filled from `EZT_GROUP` by the worker, by itself, once -
 production's, at the first cycle after Phase 8's deploy; optional since B25, and
 retired with that fill by B55; any
-bucket's is set with `npm run bucket -- group` ("How to add a bucket"). At the start
+bucket's is set with `npm run bucket -- group` (`ADD-A-BUCKET.md`). At the start
 of every cycle the worker looks at the account's groups - one request - and matches
 each group a bucket holds by id: a renamed group is followed, a gone one marked
 missing, which health shows, and the read skips that bucket until a group is set
@@ -215,7 +215,7 @@ Example, two buckets, so four groups:
 While a bucket's texts are off, the poller leaves its group alone and people wait
 there. Switching texts on takes in everyone waiting, as on any read: each gets the
 first question, however long ago they arrived. Switching on is a person's decision,
-like the resend after an outage (`POLLER.md`, "Resending after an outage"); the
+like the resend after an outage (`OPENERS.md`, "Resending after an outage"); the
 24-hour limit stays for what the app does by itself, the opener retry. The rules
 above still hold for each: a blocked number gets nothing, and someone active in
 another bucket is held.
@@ -279,92 +279,10 @@ answers and a round of testing before her switch goes on - its own test cases, r
 with the ones every pack shares (`npm run ai:eval:speak -- <pack>`, `ai:eval:understand`)
 - built by B42 (`AI-BRAIN.md`, "Tests").
 
-### What each new bucket needs from the client
+### Adding a bucket
 
-- [ ] The EZ Texting group its leads arrive in
-- [ ] The text questions, the answer choices, the reply to each, what is sent for a reply that is none of them, and the points - the best answers reaching 100
-- [ ] The voicemail message, the link to text and the stop wording
-- [ ] The missed-call text, and what a caller hears when nobody answers
-- [ ] For Seri: the brand and offer, approved answers to the questions people ask, and the product list
-
-Waiting for this content usually takes longer than the building, so it is asked for
-early.
-
-### How to add a bucket
-
-Until Part 3's screens, a bucket is added by a reviewed change, as a flow is
-(`FLOWS.md`, "How to add one"): a migration, a knowledge pack, then the switches,
-in this order - B44.
-
-**Not on production yet.** On production's code a second bucket row stops the
-poller (`MoreThanOneBucket`) and Admin > Configuration. On `dev` the two-group read
-(B24) reads every bucket whose main group is set - a new bucket is read once a
-person sets its group (step 3), never before - and the page picks a bucket (B31).
-They reach production with the switch-over (B25), in Phase 8's deploy. The tracker's gate
-([`bucket-tickets/README.md`](bucket-tickets/README.md), "The gate") lists all it
-waits on. `scripts/bucket-template-live-check.ts` holds that a new bucket is not read
-with no group set, and that Admin > Configuration shows it. Locally and in the
-checks, a second bucket is fine.
-
-1. **The content, in writing** - every item of "What each new bucket needs from the
-   client", above.
-2. **The migration.** Copy [`templates/BUCKET-MIGRATION.sql`](templates/BUCKET-MIGRATION.sql)
-   to the next numbered migration (`WORKFLOW.md`, "Migrations") and put the client's
-   words in place of its made-up "Example" bucket's. It only inserts rows:
-   - the bucket: its key and name, its missed-call text and line, and its call lines -
-     the voicemail, the link text, the stop words and line; the hold and busy lines
-     and the voice are antibiotics', with no brand in them;
-   - its flow, questions and choices, its best answers reaching exactly 100 - every
-     rule and check in `FLOWS.md`, "How to add one";
-   - everything off, no knowledge pack.
-
-   Every live check runs every migration on a new database (`TESTING.md`, "Live
-   checks"), so a migration that does not apply fails them all. Walk a lead down each
-   path of the flow through the real reply code, as `bucket-template-live-check.ts`
-   walks the template's. That check runs the template as it is, so a change to the
-   database the template no longer fits fails there first.
-3. **Its EZ Texting groups** - built by B21. On each environment - dev and
-   production read different groups, and a migration cannot know them:
-   - its main group, made by the client on the account and named 16 characters at
-     most, set by name on the server:
-     `npm run bucket -- group <key> "<group name>"` (`cli/bucket.ts`). The name is
-     matched exactly and kept with the group's id; refused for a name over 16, a
-     group not on the account, or one another bucket holds. Recorded
-     `bucket.group_set`;
-   - its in-app group, "<main group> - In app" - nothing to do: the app finds or
-     creates it before it first moves anyone (`ensureInAppGroup`, B24).
-
-   Until its main group is set, health's `groups` check is degraded for the bucket
-   (`LOGGING.md`, "Health endpoint"), and from B24 nobody is taken in for it.
-4. **Its Seri pack**, in `backend/src/ai/` (`AI-KNOWLEDGE.md`, "Packs"):
-   - a folder, `knowledge/<key>/`: antibiotics' four files copied, then every brand,
-     offer, answer and product made the client's, with a version of its own -
-     `AI-KNOWLEDGE.md`, "The campaign" and "The rules the files keep", say what each
-     must hold;
-   - its line in `PACKS` (`knowledge.ts`);
-   - its own test cases, `evals/<key>/`, and their line in `OWN_CASES`
-     (`evals/sets.ts`) - a pack without them fails the tests;
-   - then a migration setting the bucket's `knowledge_key`, in the same deploy as the
-     pack or a later one: the api refuses to start while a bucket names a pack it was
-     not built with.
-5. **Tested before each switch.**
-   - Texts: a contact added to its group on the EZ Texting test account gets its first
-     question, and each path scores as written - read by the two-group read once its
-     group is set (B24); B45 does it for the test bucket.
-   - Seri: her test sets pass for the pack - `npm run ai:eval:speak -- <key>` and
-     `npm run ai:eval:understand -- <key>` (`AI-BRAIN.md`, "Tests") - then calls on the
-     dev number, (480) 530-8582: she says the bucket's brand and offer, never another's.
-6. **The switches, one at a time** - each a person's, each change in the activity log;
-   on production by the commands in `DEPLOY.md`:
-   - **Texts:** B26, not built.
-   - **Seri, then calls:** `npm run ai-agent -- <key> on`, then
-     `npm run bucket -- calls <key> on`. Seri's also on Admin > Configuration, the
-     bucket picked at the top (B31); calls' there with B32. Seri first: every call
-     is hers, so calls switched on first place nothing - the command says so. Switched on last,
-     the calls switch's time is when its calls begin, and its leads already waiting are
-     called after every bucket's new ones (`AUTO-CALLS.md`, "A bucket's switch").
-     Seri's is refused without a knowledge pack or her key.
-   - **To stop its calls**, either goes off; a call already going goes on.
+What the client gives for a new bucket, and the steps that add it - the migration,
+its groups, its Seri pack, the tests and the switches - are `ADD-A-BUCKET.md`.
 
 ## Rules
 
@@ -481,7 +399,7 @@ calls per bucket - Seri's for every new bucket - then Seri per bucket.
 | A migration that fills in existing rows, on a copy of today's data | The upgrade check (B03) |
 | Each row of the arrival tables above | Unit tests on `decideArrival`, one per row and per decision, and the order when several hold - built by B22 (`src/core/arrivals.test.ts`, every branch covered) |
 | Two buckets end to end: a held person, each bucket's words, calls only where on, every call Seri's | `npm run e2e`, across a test bucket - built by B43 (`TESTING.md`, "The end-to-end script"); the real poller reading both buckets' groups from a stand-in account, each person moved - since B24 |
-| The template a new bucket's migration is copied from: run as it is, everything off, a lead walked to 100 through its flow; not read with no group set | `scripts/bucket-template-live-check.ts` - built by B44 ("How to add a bucket") |
+| The template a new bucket's migration is copied from: run as it is, everything off, a lead walked to 100 through its flow; not read with no group set | `scripts/bucket-template-live-check.ts` - built by B44 (`ADD-A-BUCKET.md`) |
 | The two-group read on a real database: taken in, texted, moved; a failed move retried alone; a return held or started; two buckets in one read; settling; a 429; a bucket whose group is gone not read | `scripts/poller-live-check.ts`, `src/worker/poller.test.ts` - built by B24 |
 | The switch-over: old leads and contacts never taken in moved without a text, one newer than the checkpoint taken in, 25 a cycle, every old arrival moved, finished and recorded once; 042 leaving antibiotics to switch over only on a database with a past | `scripts/poller-live-check.ts`, `src/worker/poller.test.ts`, `scripts/switch-over-upgrade-check.ts` - built by B25 |
 | Each bucket's two groups: 041's rules; antibiotics' main group filled from `EZT_GROUP` once, by exact name, and not again; the command's group and its refusals; the in-app group held, found or created once; a rename followed, a gone group marked and found, health's `groups` check; a failed look writing nothing | `scripts/bucket-groups-live-check.ts`, the rules `src/core/bucket-groups.test.ts` - built by B21, and run once on the test account (B21's As built) |
@@ -503,7 +421,7 @@ The tracker has every ticket's state. Beyond Part 1's tickets:
   - *Brand:* is every bucket the eDrugstore brand? A different brand needs a
     different introduction for Seri, and maybe a different name.
   - *The next bucket:* which comes next, and when can the client send its content
-    ("What each new bucket needs from the client")?
+    (`ADD-A-BUCKET.md`, "Before you start")?
 - **Part 2: upload a list and call it - paused.** Part 1 comes first; what follows
   records the client's answers so far, for when it is picked up.
 - **Part 3: easy setup - later.**
@@ -614,6 +532,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-03 · Split: what each new bucket needs from the client and how to add a bucket, to `ADD-A-BUCKET.md` - this doc had passed 600 lines (`DOCS.md`, rule 7) · docs split
 - 2026-12-03 · The switch-over built: while `buckets.switched_over_at` is empty - antibiotics', on a database with a past (042) - everyone in its group from before moved without a text, 25 a cycle, only a contact newer than the old checkpoint taken in; recorded each cycle and once at the end with the checkpoint's value. `EZT_GROUP` optional; it, the checkpoint and the overlap setting go in B55 (Jeel) · B25
 - 2026-12-03 · The two-group read built: each bucket's main group read whole, everyone taken in, texted when owed, then moved to its in-app group; a failed move retried alone; unmoved arrivals of people no longer in the group settled; a new bucket read once its group is set, in place of the poller refusing a second bucket. Not on production until B25 · B24
 - 2026-12-03 · The second group named "<main group> - In app" (Jeel), in place of "- Added to app", over EZ Texting's 25 characters. Each bucket's two groups held by id and name (041); antibiotics' main group filled from `EZT_GROUP` by the worker, once; any bucket's set by `npm run bucket -- group`; the in-app group found or created, once; renames followed and gone groups marked every cycle, health degraded for a bucket with no group or a gone one. "How to add a bucket" step 3 written · B21

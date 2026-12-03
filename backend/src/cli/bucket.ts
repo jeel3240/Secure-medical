@@ -1,7 +1,7 @@
 /**
  * A bucket's settings on the server: its robot calls on or off - B34,
  * docs/AUTO-CALLS.md "When a lead is called" - and its EZ Texting main group -
- * B21, docs/BUCKETS.md "How to add a bucket".
+ * B21, docs/ADD-A-BUCKET.md.
  *
  *   docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- calls antibiotics off
  *   docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- group weightloss "Weight loss"

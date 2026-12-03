@@ -100,7 +100,7 @@ arrival's: `RECEIVED_SQL` and `SOURCE_SQL`, `db/lead-state.ts` - B11, decision 3
 `BUCKETS.md`. It was `leads.ezt_added_at`, EZ Texting's `createdAt`, which never
 moves, and `leads.source`. The opener retry's 24 hours and the resend's window
 read it until B14; they count from the arrival that started the conversation
-waiting (`POLLER.md`, "Retrying a failed opener"), which a later held arrival does
+waiting (`OPENERS.md`, "Retrying a failed opener"), which a later held arrival does
 not move.
 
 | The lead's arrivals | "Received" and source |

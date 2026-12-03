@@ -259,10 +259,10 @@ only in `call_ai_turns`, never in the logs.
 ## Resending after an outage
 
 After EZ Texting has been down for longer than the opener retry waits, the leads
-that arrived meanwhile never get their first question by themselves (`POLLER.md`,
+that arrived meanwhile never get their first question by themselves (`OPENERS.md`,
 "Retrying a failed opener"). `npm run openers:send-waiting` sends it to them, by
 hand, once a person has looked at the list - which leads, and how it sends, is
-`POLLER.md`, "Resending after an outage".
+`OPENERS.md`, "Resending after an outage".
 
 Run it on the server, in the worker container, which has EZ Texting's credentials -
 during the day, once EZ Texting is working again:

@@ -168,7 +168,7 @@ shows each text as sent, with its segment count (`ADMIN.md`, "Configuration").
 
 A flow is added by a **migration that only inserts rows**. No table, no column,
 no code. A new bucket's first flow comes in the migration that adds the bucket -
-`BUCKETS.md`, "How to add a bucket", and its template,
+`ADD-A-BUCKET.md`, and its template,
 `templates/BUCKET-MIGRATION.sql`; what follows is every flow's.
 
 1. Insert the flow into `flows`, with `is_active = false` and its bucket's

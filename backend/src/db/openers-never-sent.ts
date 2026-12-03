@@ -3,7 +3,7 @@
  * opener retry (`worker/retry-openers.ts`) and by the resend after an outage
  * (`worker/send-waiting-openers.ts`). Until 2026-10-16 it lived inside the
  * retry; two copies of a rule like this drift, and the price of a drift is a
- * lead texted twice or never. `POLLER.md`, "Retrying a failed opener".
+ * lead texted twice or never. `OPENERS.md`, "Retrying a failed opener".
  *
  * **Per conversation** (B14): every test is on the open conversation alone -
  * the lead's replies, texts and failed attempts since it began
