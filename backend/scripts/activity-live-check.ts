@@ -18,7 +18,7 @@ import { bucketInsertSql, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { readAiAgentOnAnywhere, switchAiAgent } from '../src/ai/settings';
 import { archiveWebhook, recordActivity } from '../src/db/activity';
-import { bucketByKey, switchCalls } from '../src/db/buckets';
+import { bucketByKey, switchCalls, switchTexts } from '../src/db/buckets';
 import { checkBucketGroups, ensureInAppGroup, setMainGroup } from '../src/db/bucket-groups';
 import { createCallback, updateCallback } from '../src/db/callbacks';
 import { finishCall, startCall } from '../src/db/calls';
@@ -370,6 +370,30 @@ async function main(): Promise<void> {
     check('from the website: the superadmin who clicked', (await switchCalls(pool, antibiotics, true, { via: 'website', userId: boss }))?.changed, true);
     check('recorded as by them', [(await records())[3].actor_id, (await records())[3].detail.via], [boss, 'website']);
     check('no such bucket: nothing switched, nothing recorded', [await switchCalls(pool, 999999, true), (await records()).length], [null, 4]);
+  }
+
+  console.log('\na bucket\'s texts switched on and off (B26)');
+  {
+    const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
+    const records = async () =>
+      (await pool.query(`SELECT actor_id, lead_id, detail FROM activity_log WHERE action = 'bucket.switched' AND detail->>'which' = 'texts' ORDER BY id`)).rows;
+    const textsOn = async () => (await pool.query(`SELECT texts_on FROM buckets WHERE id = $1`, [antibiotics])).rows[0].texts_on;
+
+    check('migration 043 leaves antibiotics\' texts on', await textsOn(), true);
+    check('on again changes nothing', await switchTexts(pool, antibiotics, true), { from: true, to: true, changed: false });
+    check('and records nothing', (await records()).length, 0);
+    check('switched off', await switchTexts(pool, antibiotics, false), { from: true, to: false, changed: true });
+    check(
+      'recorded once, by nobody signed in, with no lead',
+      (await records()).map((r) => [r.actor_id, r.lead_id, r.detail]),
+      [[null, null, { bucketId: antibiotics, which: 'texts', from: true, to: false, via: 'command' }]]
+    );
+    const both = await Promise.all([switchTexts(pool, antibiotics, true), switchTexts(pool, antibiotics, true)]);
+    check('two at once take turns: one switches, the other finds it done', [both.map((r) => r?.changed).sort(), (await records()).length], [[false, true], 2]);
+    check('from the website: the superadmin who clicked', (await switchTexts(pool, antibiotics, false, { via: 'website', userId: boss }))?.changed, true);
+    check('recorded as by them', [(await records())[2].actor_id, (await records())[2].detail.via], [boss, 'website']);
+    check('no such bucket: nothing switched, nothing recorded', [await switchTexts(pool, 999999, true), (await records()).length], [null, 3]);
+    await switchTexts(pool, antibiotics, true);
   }
 
   // Each action's detail in depth is bucket-groups-live-check's; here, that each

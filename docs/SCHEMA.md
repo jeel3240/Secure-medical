@@ -532,6 +532,7 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `created_at` | | not null, default now() | 026 |
 | `missed_call_text` | The text a lead whose call nobody answered is sent (`INCOMING-CALLS.md`, "A missed call"); `{first_name}` filled in. Antibiotics' copied from `settings.message_missed_call` | not null | 033 |
 | `missed_call_speech` | The line that lead hears before the call ends. Antibiotics' the words the code spoke before 033 | not null | 033 |
+| `texts_on` | Its texts switched on: the poller reads its main group only then, and the first-question retry and the resend take its conversations only then (`POLLER.md`, "A cycle"; `OPENERS.md`). Off, its people wait in its group; switched on, the next read takes in and texts them all. Changed by `npm run bucket -- texts <key> on\|off`, each change in `activity_log` (`bucket.switched`). Antibiotics' on; every other bucket's off until switched on (B26) | not null, default false | 043 |
 | `calls_on` | Its robot calls switched on: the dialler calls its leads only then, and only with Seri on for it, with a pack (`callableBucketSql`; `AUTO-CALLS.md`, "A bucket's switch"). Changed by `npm run bucket -- calls <key> on\|off`, each change in `activity_log` (`bucket.switched`). Antibiotics' on | not null, default false | 034 |
 | `calls_since` | When its calls were last switched on: its leads whose conversation began before it are called after every bucket's new ones - the later of it and `settings.auto_calls_since` counts. Antibiotics' copied from `auto_calls_since`, or null when that was missing or not a time as the worker writes it; overwritten at each switch-on, the time it replaced kept in `bucket.switched` | | 034 |
 | `opt_out_words`, `opt_out_body` | Its call lines (B50): the words that stop a call - or the key 9 - and the line said then. Antibiotics' copied from its active script | not null | 035 |
@@ -670,6 +671,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-03 · `buckets.texts_on` (043): antibiotics' on, every other bucket's off · B26
 - 2026-12-03 · `buckets.switched_over_at` (042): antibiotics left to switch over on a database with a past; `ezt_poll_checkpoint` read by the switch-over until it is done, it and `poll_overlap_minutes` deleted in B55; an arrival from before marked moved by the switch-over · B25
 - 2026-12-03 · `bucket_arrivals.moved_at` filled by the two-group read - moved, or settled after a whole read without them; `ezt_poll_checkpoint` and `poll_overlap_minutes` no longer read or written · B24
 - 2026-12-03 · Migration 041: each bucket's two EZ Texting groups by id and name, and when each was found gone - all empty until set; additive · B21

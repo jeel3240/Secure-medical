@@ -334,19 +334,26 @@ export interface SeedBucket {
    * no `calls_since`. Off when not given, as every new bucket.
    */
   calls?: boolean;
+  /**
+   * Its texts switched on (`buckets.texts_on`, B26): the poller reads its group,
+   * the opener retry and the resend take its conversations. Off when not given,
+   * as every new bucket.
+   */
+  texts?: boolean;
 }
 
 /**
  * Makes a bucket, as a migration adding one would: its own missed-call text and
  * line and call lines (`bucketInsertSql`), its own flow, active, holding no
  * questions - a check gives that bucket's conversations as rows - and, when
- * asked, Seri on for it and its calls on. Never a robot script: no bucket has one
+ * asked, its texts on, Seri on for it and its calls on. Never a robot script: no bucket has one
  * since B54. Returns their ids.
  */
 export function seedBucket(db: Pool | PoolClient, bucket: SeedBucket): Promise<{ bucketId: number; flowId: number }> {
   return inTransaction(db, async (q) => {
     const bucketId: number = (await q.query(`${bucketInsertSql(bucket.key, bucket.name)} RETURNING id`)).rows[0].id;
     if (bucket.calls) await q.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [bucketId]);
+    if (bucket.texts) await q.query(`UPDATE buckets SET texts_on = true WHERE id = $1`, [bucketId]);
     if (bucket.seri) await q.query(`UPDATE buckets SET ai_agent_on = true, knowledge_key = 'antibiotics' WHERE id = $1`, [bucketId]);
     const flowId: number = (
       await q.query(

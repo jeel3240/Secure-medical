@@ -38,6 +38,7 @@ let stubId = 0;
 };
 
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
+import { switchTexts } from '../src/db/buckets';
 import { pool } from '../src/db/pool';
 import { retryFailedOpeners } from '../src/worker/retry-openers';
 import { resendWaitingOpeners, type ResendDeps, type ResendReport } from '../src/worker/send-waiting-openers';
@@ -296,7 +297,7 @@ async function main(): Promise<void> {
 
   console.log('\na person back for a second bucket (B14)');
   {
-    const { bucketId: second, flowId: flow } = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+    const { bucketId: second, flowId: flow } = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', texts: true });
     await pool.query(
       `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
        VALUES ($1, 'q1', 10, 'Hi {first_name}, you asked about weight loss. Reply 1 or 2', 'Reply 1 or 2', 'Interest')`,
@@ -348,8 +349,13 @@ async function main(): Promise<void> {
     );
     await seedArrival(pool, heldLater, { bucket: second, result: 'held', at: { ago: '1 hour' }, source: 'API' });
 
+    // Its bucket's texts switched off (B26): nobody of it listed.
+    await switchTexts(pool, second, false);
+    check('its bucket\'s texts off: nobody of it listed', ids(await resend({ dryRun: true })), []);
+    await switchTexts(pool, second, true);
+
     const dry = await resend({ dryRun: true });
-    check('listed: worked, answered and texted in the first bucket, waiting in the second', ids(dry), [back]);
+    check('switched on again, listed: worked, answered and texted in the first bucket, waiting in the second', ids(dry), [back]);
     check('and given up on by the retry for the second\'s own attempts', dry.waiting.map((l) => [l.why, l.attempts]), [['abandoned', 5]]);
     check('not listed: worked since the second began', ids(dry).includes(workedSince), false);
     check('not listed: arrived for its conversation before the window, though held inside it since', ids(dry).includes(heldLater), false);

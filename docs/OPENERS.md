@@ -31,6 +31,11 @@ called - but if it did, a sent one would count as a text of ours that went out
 and end the retries, and a refused one would count as an attempt. Oldest lead
 first: they have been silent the longest.
 
+**Only a bucket whose texts are on** (`buckets.texts_on`, B26): with them off,
+its people are left alone - the poller does not read its group, and a first
+question that never went out waits too, retried once they are on again if still
+inside its day. The resend lists none of its people either.
+
 **All of it is the open conversation's** (B14): the lead's replies, our texts and
 the failed attempts since it began (`sinceConversationSql`, `db/lead-state.ts`).
 `messages` carries no conversation, so "since it began" is how a row is told to be
@@ -143,6 +148,8 @@ out.
    given up on.
 5. **All of it is the open conversation's** (B14): the replies, texts and attempts
    since it began, its day from the person's arrival for it.
+6. **Never a bucket whose texts are off** (B26): its conversations wait, as its
+   people do in its group.
 
 ## Data
 
@@ -174,6 +181,7 @@ through `db/outbound.ts`, and the conversation's reply window once it goes out
 | The backoff and the three must-nots; a person back for a second bucket - retried with its own first question, the first bucket's reply, sent text and five refused attempts not counted, an attempt at the instant it began counted; a reply since it began still stopping it; its day from its own arrival, not a later held one's; with no arrival, from when the conversation began (B14) | `backend/scripts/retry-openers-live-check.ts` |
 | The resend: the leads it takes and those it must not, never twice across runs, the pace, stopping and carrying on, a lead that changes while it runs, one run at a time; a person back for a second bucket, worked in the first - listed and sent its first question, but not once worked since, nor when its own arrival is before the window though a held one is inside it; the second expired without one, listed apart (B14) | `backend/scripts/send-waiting-openers-live-check.ts` |
 | The resend's arguments | `backend/src/core/resend-args.test.ts` |
+| A bucket with its texts off (B26): its failed first question not a candidate, not retried, and its people not listed by the resend; switched on again, retried and listed | `backend/scripts/retry-openers-live-check.ts`, `backend/scripts/send-waiting-openers-live-check.ts`, "a person back for a second bucket" |
 
 ## Decisions
 
@@ -184,4 +192,5 @@ through `db/outbound.ts`, and the conversation's reply window once it goes out
 
 ## History
 
+- 2026-12-03 · Never a conversation of a bucket with its texts off - the retry and the resend alike, in their one definition · B26
 - 2026-12-03 · Written: split from `POLLER.md`, which had passed 600 lines (`DOCS.md`, rule 7) - the retry and the resend word for word, with their code, tests and decisions; the retry's place in the cycle corrected, the fourth task since B21. Their history stays in `POLLER.md`'s · docs split

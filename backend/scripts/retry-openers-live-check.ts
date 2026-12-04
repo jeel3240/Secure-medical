@@ -43,6 +43,7 @@ import { pool } from '../src/db/pool';
 import { retryFailedOpeners, retryGaveUp } from '../src/worker/retry-openers';
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
 import { findOpenersNeverSent } from '../src/db/openers-never-sent';
+import { switchTexts } from '../src/db/buckets';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -339,7 +340,7 @@ async function main(): Promise<void> {
   console.log('\na person back for a second bucket (B14)');
   {
     // A second bucket, whose flow asks a first question of its own.
-    const { bucketId: second, flowId: flow } = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+    const { bucketId: second, flowId: flow } = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', texts: true });
     await pool.query(
       `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
        VALUES ($1, 'q1', 10, 'Hi {first_name}, you asked about weight loss. Reply 1 or 2', 'Reply 1 or 2', 'Interest')`,
@@ -381,8 +382,15 @@ async function main(): Promise<void> {
     );
     const arrivedAt: Date = (await pool.query(`SELECT arrived_at FROM bucket_arrivals WHERE id = $1`, [arrivalId])).rows[0].arrived_at;
 
+    // Its bucket's texts switched off (B26): left alone - not a candidate, not retried.
+    await switchTexts(pool, second, false);
+    check('its bucket\'s texts off: not a candidate', await neverSent(back), undefined);
+    await retryFailedOpeners();
+    check('and not retried', sent.filter((x) => x.to[0] === '15550000920'), []);
+    await switchTexts(pool, second, true);
+
     const found = await neverSent(back);
-    check('found, though they replied to the first bucket and its first question went out', found !== undefined, true);
+    check('switched on again, found - though they replied to the first bucket and its first question went out', found !== undefined, true);
     check('one attempt - the first bucket\'s five refused texts are not its', found?.attempts, 1);
     check('its day runs from the second arrival', found?.arrivedAt.getTime(), arrivedAt.getTime());
     await retryFailedOpeners();

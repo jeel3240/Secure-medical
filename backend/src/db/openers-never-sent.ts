@@ -12,6 +12,10 @@
  * so a person back for a second bucket, who had replied to the first, would
  * never have had a failed first question retried.
  *
+ * **Only a bucket whose texts are on** (B26): with them off, the bucket's
+ * people are left alone - the poller does not read its group, and neither the
+ * retry nor the resend sends its first questions.
+ *
  * **How a failed opener is recognised.** `worker/opener.ts` sets `expires_at`
  * only once the opener is actually accepted, so a conversation that is still
  * `open` with `expires_at IS NULL` never had one go out. That is the signature;
@@ -105,6 +109,12 @@ export async function findOpenersNeverSent(
        -- not text. sendMessage checks again anyway.
        AND NOT EXISTS (
          SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL
+       )
+       -- Its bucket's texts switched off (B26): its people wait, and so does a
+       -- first question that never went out - sent once they are on again.
+       AND EXISTS (
+         SELECT 1 FROM flows tf JOIN buckets tb ON tb.id = tf.bucket_id
+         WHERE tf.id = c.flow_id AND tb.texts_on
        )
        ${narrow ? `AND (${narrow.where})` : ''}
      ORDER BY ar.arrived_at, l.id`,

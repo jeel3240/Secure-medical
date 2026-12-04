@@ -212,13 +212,18 @@ Example, two buckets, so four groups:
 
 ### Switching a bucket on
 
-While a bucket's texts are off, the poller leaves its group alone and people wait
-there. Switching texts on takes in everyone waiting, as on any read: each gets the
-first question, however long ago they arrived. Switching on is a person's decision,
+Built by B26 (`POLLER.md`, "Why each piece is there"). While a bucket's texts are
+off, the poller leaves its group alone and people wait there; the first-question
+retry and the resend leave its conversations alone too (`OPENERS.md`). Switching
+texts on - `npm run bucket -- texts <key> on`, each change in the activity log -
+takes in everyone waiting at the next read, as on any read: each gets the first
+question, however long ago they arrived. Switching on is a person's decision,
 like the resend after an outage (`OPENERS.md`, "Resending after an outage"); the
 24-hour limit stays for what the app does by itself, the opener retry. The rules
 above still hold for each: a blocked number gets nothing, and someone active in
-another bucket is held.
+another bucket is held. Switching off stops people being taken in; a conversation
+already going goes on, its replies answered, as a call already going goes on when
+its bucket's calls are switched off.
 
 This is not the switch-over of the antibiotics group (above): that group holds every
 lead the app has already taken in, so they are moved to "- In app" without a text. A
@@ -322,7 +327,7 @@ first reads it.
 | `switched_over_at` | When its switch-over finished - built by B25 (042, `SCHEMA.md`, `buckets`); empty only for antibiotics on a database with a past, until its switch-over is done; a new bucket's filled when it is made |
 | `knowledge_key` | Seri's pack, the folder `backend/src/ai/knowledge/<key>/`. Her knowledge stays in the repo, changed by a reviewed PR. Built by B36 (`SCHEMA.md`, `buckets`); empty, no pack, and Seri never calls the bucket |
 | `missed_call_text`, `missed_call_speech` | Copied from `settings.message_missed_call` and the code's line - built by B33 (`SCHEMA.md`, `buckets`); the settings row deleted by B13 |
-| `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent`. `calls_on` built by B34, with `calls_since`, when it was last switched on; `ai_agent_on` by B35, antibiotics' copied (039) (`SCHEMA.md`, `buckets`) |
+| `texts_on`, `calls_on`, `ai_agent_on` | Its three switches, each change in `activity_log`; `ai_agent_on` moved from `settings.ai_agent`. `texts_on` built by B26 (043); `calls_on` by B34, with `calls_since`, when it was last switched on; `ai_agent_on` by B35, antibiotics' copied (039) (`SCHEMA.md`, `buckets`) |
 | `voicemail_body`, `link_text`, `opt_out_body`, `opt_out_words` | Its call lines, read by Seri's calls - one place for every bucket. Built by B50 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
 | `hold_body`, `hold_next_body`, `hold_place_body`, `busy_body`, `voice` | Her transfer's lines and the voice, so every call says its own bucket's. Built by B53 (`SCHEMA.md`, `buckets`): copied from each bucket's script; the script's copy dropped by B13 |
 
@@ -532,6 +537,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-03 · Each bucket's texts switch built (043): off, its group is not read and its first questions not retried or resent; switched on, everyone waiting taken in and texted; antibiotics' on, every other bucket's off; `npm run bucket -- texts` · B26
 - 2026-12-03 · Split: what each new bucket needs from the client and how to add a bucket, to `ADD-A-BUCKET.md` - this doc had passed 600 lines (`DOCS.md`, rule 7) · docs split
 - 2026-12-03 · The switch-over built: while `buckets.switched_over_at` is empty - antibiotics', on a database with a past (042) - everyone in its group from before moved without a text, 25 a cycle, only a contact newer than the old checkpoint taken in; recorded each cycle and once at the end with the checkpoint's value. `EZT_GROUP` optional; it, the checkpoint and the overlap setting go in B55 (Jeel) · B25
 - 2026-12-03 · The two-group read built: each bucket's main group read whole, everyone taken in, texted when owed, then moved to its in-app group; a failed move retried alone; unmoved arrivals of people no longer in the group settled; a new bucket read once its group is set, in place of the poller refusing a second bucket. Not on production until B25 · B24

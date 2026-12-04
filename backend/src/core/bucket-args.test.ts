@@ -1,6 +1,11 @@
 import { parseBucketArgs, seriNote } from './bucket-args';
 
-describe('parseBucketArgs - the bucket command (B34, B21)', () => {
+describe('parseBucketArgs - the bucket command (B34, B21, B26)', () => {
+  it('reads texts on and off for a bucket (B26)', () => {
+    expect(parseBucketArgs(['texts', 'weightloss', 'on'])).toEqual({ which: 'texts', key: 'weightloss', on: true });
+    expect(parseBucketArgs(['texts', 'Weightloss', 'off'])).toEqual({ which: 'texts', key: 'weightloss', on: false });
+  });
+
   it('reads calls on and off for a bucket', () => {
     expect(parseBucketArgs(['calls', 'antibiotics', 'on'])).toEqual({ which: 'calls', key: 'antibiotics', on: true });
     expect(parseBucketArgs(['calls', 'antibiotics', 'off'])).toEqual({ which: 'calls', key: 'antibiotics', on: false });
@@ -23,7 +28,9 @@ describe('parseBucketArgs - the bucket command (B34, B21)', () => {
       ['calls', 'antibiotics', 'ON'],
       ['calls', 'antibiotics', 'yes'],
       ['calls', ' ', 'on'],
-      ['texts', 'antibiotics', 'on'],
+      ['texts', 'antibiotics', 'ON'],
+      ['texts', 'antibiotics'],
+      ['text', 'antibiotics', 'on'],
       ['calls', 'antibiotics', 'on', 'now'],
       ['group', 'antibiotics'],
       ['group', 'antibiotics', '  '],

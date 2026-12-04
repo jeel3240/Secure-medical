@@ -98,7 +98,7 @@ below, is a suggested path through it.
 | B23 | [Taking a person in](B23-taking-a-person-in.md) | B08, B09, B22 | M | Done 2026-12-01 - `takeIn`, one transaction, the poller's insert replaced |
 | B24 | [The two-group read](B24-two-group-read.md) | B06, B14, B17, B20, B21, B23, B28, B33, B34 | M | Done 2026-12-03 - every bucket's main group read whole, everyone taken in, texted when owed and moved; a failed move retried alone; settling; a 429 stops the poll; the e2e reads both buckets. **Deploys with B25** |
 | B25 | [The switch-over](B25-switch-over.md) | B24 | S | Done 2026-12-03 - antibiotics' group from before moved without a text, 25 a cycle, only contacts newer than the old checkpoint taken in; recorded with the checkpoint (042); `EZT_GROUP` optional - its removal and the checkpoint's are B55. **Deploys with B24** |
-| B26 | [Texts switch per bucket](B26-texts-switch-per-bucket.md) | B24 | S | To do |
+| B26 | [Texts switch per bucket](B26-texts-switch-per-bucket.md) | B24 | S | Done 2026-12-03 - each bucket's texts switch (043): off, its group not read and its first questions not retried or resent; switched on, everyone waiting taken in; `npm run bucket -- texts` |
 | B55 | [`EZT_GROUP` and the old checkpoint retired](B55-retire-ezt-group-and-checkpoint.md) | B25, B46 | S | Waits on the Phase 8 deploy (B46) - split from B25, 2026-12-03 (Jeel) |
 | | **E. Screens** | | | |
 | B27 | [Queue: Bucket column and filter](B27-queue-bucket-column.md) | B07 | M | Done 2026-11-30 - each lead's bucket, the filter and counts, shown with more than one bucket |

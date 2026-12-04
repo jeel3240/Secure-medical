@@ -14,6 +14,7 @@
  */
 import { ensureInAppGroup, readBucketGroups, type BucketGroups } from '../db/bucket-groups';
 import { markArrivalMoved, settleArrivals } from '../db/arrivals';
+import { bucketsWithTextsOff } from '../db/buckets';
 import { bucketsSwitchingOver, finishSwitchOver, markMovedFromBefore, readOldCheckpoint, recordSwitchOverCycle, type SwitchOverDone } from '../db/switch-over';
 import { checkpointTime, fromBefore, SWITCH_OVER_BATCH } from '../core/switch-over';
 import { openingQuestion } from '../db/flows';
@@ -345,9 +346,9 @@ async function switchOverBucket(bucket: BucketGroups, stats: BucketPoll, checkpo
 }
 
 /**
- * One poll: every bucket whose main group is set and on the account (B21 - the
- * cycle's look at the groups runs first, so its name is the account's now), in
- * bucket id order - when one person arrives in two buckets in one read, the
+ * One poll: every bucket whose texts are on (B26) and whose main group is set and
+ * on the account (B21 - the cycle's look at the groups runs first, so its name is
+ * the account's now), in bucket id order - when one person arrives in two buckets in one read, the
  * lower id takes them and the other holds them, the first `takeIn` having started
  * a conversation (BUCKETS.md, decision 6).
  *
@@ -356,6 +357,10 @@ async function switchOverBucket(bucket: BucketGroups, stats: BucketPoll, checkpo
  * people wait in its group. **A 429 stops the poll**: the account's requests
  * for the minute are spent, for every bucket - the rest are read next cycle,
  * where they still are.
+ *
+ * **A bucket with its texts off is not read at all**: its people wait in its
+ * group, and the read after it is switched on takes them all in, however long
+ * they waited (BUCKETS.md, "Switching a bucket on").
  *
  * A bucket whose switch-over is to run or running (B25) has that in place of its
  * read: `switchOverBucket`, the old checkpoint read once for the poll.
@@ -368,7 +373,8 @@ async function switchOverBucket(bucket: BucketGroups, stats: BucketPoll, checkpo
 export async function pollOnce(): Promise<PollStats> {
   const startedAt = Date.now();
   const stats: PollStats = { buckets: [], rateLimited: false, durationMs: 0 };
-  const buckets = (await readBucketGroups(pool)).filter((b) => b.main !== null && b.main.missingSince === null);
+  const textsOff = await bucketsWithTextsOff(pool);
+  const buckets = (await readBucketGroups(pool)).filter((b) => b.main !== null && b.main.missingSince === null && !textsOff.has(b.bucketId));
   const switching = await bucketsSwitchingOver(pool);
   const checkpoint = buckets.some((b) => switching.has(b.bucketId)) ? await readOldCheckpoint(pool) : null;
 
