@@ -189,7 +189,7 @@ async function main(): Promise<void> {
       callbackNumber: null,
     });
 
-    const live = await getAdminConfig({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true });
+    const live = await getAdminConfig({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true, textsSending: true });
     check('on, with the number the voicemail gives', [live.callSettings.on, live.callSettings.callbackNumber], [true, '+14805308582']);
     // Seri's switch, as stored - the shown bucket's (B35) - whether her key is set (Jeel, 2026-11-24), and its pack.
     check("Seri's switch: antibiotics', off as 039 copies it, the key set, its pack there", live.aiAgent, {
@@ -201,6 +201,22 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE key = 'antibiotics'`);
     check('the old settings row is not read - the bucket\'s switch is', (await getAdminConfig()).aiAgent.on, false);
     await pool.query(`UPDATE settings SET value = 'off' WHERE key = 'ai_agent'`);
+    // Its texts and calls switches, as stored (B32): both on, as 043 and 034 leave antibiotics; its group not set yet.
+    check("the texts switch: antibiotics', on as 043 leaves it, no group yet, this server sending", live.texts, {
+      on: true, group: null, groupMissing: false, sending: true,
+    });
+    check('the calls switch: on, as 034 leaves it', live.calls, { on: true });
+    check('sending off on the server: the card is told', (await getAdminConfig()).texts.sending, false);
+    await pool.query(`UPDATE buckets SET texts_on = false, calls_on = false, ezt_group_id = 'g-1', ezt_group_name = 'Antibiotics' WHERE key = 'antibiotics'`);
+    const flipped = await getAdminConfig();
+    check('switched off, with its group set: shown at once, the group by name', [flipped.texts, flipped.calls], [
+      { on: false, group: 'Antibiotics', groupMissing: false, sending: false }, { on: false },
+    ]);
+    await pool.query(`UPDATE buckets SET ezt_group_missing_since = now() WHERE key = 'antibiotics'`);
+    check('its group missing on the account: the card is told', (await getAdminConfig()).texts.groupMissing, true);
+    await pool.query(
+      `UPDATE buckets SET texts_on = true, calls_on = true, ezt_group_id = NULL, ezt_group_name = NULL, ezt_group_missing_since = NULL WHERE key = 'antibiotics'`
+    );
     check('recorded: the notice, after a yes and before anyone joins', live.callLines.lines.map((l) => l.key).slice(0, 3), ['stop', 'notice', 'hold']);
 
     await pool.query(`UPDATE settings SET value = '30' WHERE key = 'auto_call_ring_seconds'`);
@@ -437,7 +453,7 @@ async function main(): Promise<void> {
        VALUES ($1, $2, '1', 'Yes', 40, 'Great!', 'completed'), ($1, $2, '2', 'No', 0, 'No problem.', 'declined')`,
       [hair.flowId, q]
     );
-    const calling = { autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true };
+    const calling = { autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true, textsSending: true };
     const first = await getAdminConfig(calling);
     const haircare = await getAdminConfig(calling, 'haircare');
     const skincare = await getAdminConfig(calling, 'skincare');
@@ -458,6 +474,9 @@ async function main(): Promise<void> {
     check('the missed-call text: each bucket\'s own', [body(first, 'missed_call')?.startsWith('eDrugstore:'), body(haircare, 'missed_call')?.startsWith('Hair care: ')], [true, true]);
     check('the link text: its own - Seri texts it', body(haircare, 'call_link')?.startsWith('Hair care: '), true);
     check('Seri off and no pack: her card says so', [haircare.aiAgent.on, haircare.aiAgent.packed], [false, false]);
+    check('its texts and calls: off, as every new bucket - its own, not antibiotics\'', [haircare.texts.on, haircare.calls.on, first.texts.on, first.calls.on], [
+      false, false, true, true,
+    ]);
     check('its call lines, in its voice, word for word its own: stop, the notice, hold, busy, the voicemail',
       [haircare.callLines.lines.map((l) => l.key), haircare.callLines.lines.filter((l) => l.key !== 'notice').every((l) => l.body.startsWith('Hair care: '))],
       [['stop', 'notice', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail'], true]);

@@ -3,7 +3,8 @@
  * shown bucket's since B35: what the card says in each state, and that the
  * button asks first, then switches that bucket and shows the new state. And
  * the bucket picker (B31): hidden with one bucket; with more, picking one changes
- * every card that is the bucket's, Seri's with them.
+ * every card that is the bucket's, Seri's with them. The texts and calls
+ * switches beside hers (B32) are ConfigSwitches.test.tsx's.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, type AxiosResponse } from 'axios';
@@ -33,6 +34,8 @@ const getConfig = vi.fn(async (bucket?: string): Promise<AdminConfig> => {
 vi.mock('../../api/admin', () => ({
   getConfig: (bucket?: string) => getConfig(bucket),
   setAiAgent: (bucketKey: string, on: boolean) => setAiAgent(bucketKey, on),
+  setBucketTexts: vi.fn(),
+  setBucketCalls: vi.fn(),
 }));
 
 /** Antibiotics, with its pack - as production has it. */
@@ -72,8 +75,13 @@ function makeConfig(aiAgent: AdminConfig['aiAgent'], autoCalls = true): AdminCon
       callbackNumber: null,
     },
     aiAgent,
+    texts: { on: true, group: 'Antibiotics', groupMissing: false, sending: true },
+    calls: { on: true },
   };
 }
+
+/** Seri's card - the Calls tab has the bucket's Calls card beside it, with its own button (B32). */
+const seriCard = async () => (await screen.findByRole('heading', { name: /^Seri/ })).closest('section') as HTMLElement;
 
 const showCalls = () =>
   render(
@@ -121,7 +129,7 @@ describe("Seri's switch on the Calls tab", () => {
   it('asks first, then switches her on and shows it', async () => {
     config = makeConfig(seri({ on: false }));
     showCalls();
-    fireEvent.click(await screen.findByRole('button', { name: 'Switch on' }));
+    fireEvent.click(within(await seriCard()).getByRole('button', { name: 'Switch on' }));
     expect(screen.getByText('Switch Seri on?')).toBeTruthy();
     expect(setAiAgent).not.toHaveBeenCalled();
 
@@ -129,14 +137,14 @@ describe("Seri's switch on the Calls tab", () => {
     fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Switch on')!);
     // The shown bucket's switch (B35).
     await waitFor(() => expect(setAiAgent).toHaveBeenCalledWith('antibiotics', true));
-    await screen.findByRole('button', { name: 'Switch off' });
+    await waitFor(async () => within(await seriCard()).getByRole('button', { name: 'Switch off' }));
     expect(screen.getByText('Its automated calls go to Seri.')).toBeTruthy();
   });
 
   it('Cancel changes nothing', async () => {
     config = makeConfig(seri({ on: true }));
     showCalls();
-    fireEvent.click(await screen.findByRole('button', { name: 'Switch off' }));
+    fireEvent.click(within(await seriCard()).getByRole('button', { name: 'Switch off' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(setAiAgent).not.toHaveBeenCalled();
     expect(screen.queryByText('Switch Seri off?')).toBeNull();
@@ -145,13 +153,13 @@ describe("Seri's switch on the Calls tab", () => {
   it('with no key, Switch on cannot be pressed', async () => {
     config = makeConfig(seri({ keySet: false }));
     showCalls();
-    expect(((await screen.findByRole('button', { name: 'Switch on' })) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(await seriCard()).getByRole('button', { name: 'Switch on' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('switching her off says its leads stop being called', async () => {
     config = makeConfig(seri({ on: true, bucket: { key: 'weightloss', name: 'Weight loss' } }));
     showCalls();
-    fireEvent.click(await screen.findByRole('button', { name: 'Switch off' }));
+    fireEvent.click(within(await seriCard()).getByRole('button', { name: 'Switch off' }));
     expect(screen.getByRole('dialog').textContent).toMatch(/None of the Weight loss leads is called until she is on again/);
   });
 });
@@ -203,7 +211,7 @@ describe('the bucket picker (B31)', () => {
     open('/admin/config');
     await screen.findByText('Messages');
     expect(screen.queryByRole('combobox', { name: 'Bucket' })).toBeNull();
-    expect(titles()).toEqual(['Messages', 'Settings']);
+    expect(titles()).toEqual(['Messages', 'Texts', 'Settings']);
     expect(screen.queryByText('Every bucket')).toBeNull();
   });
 
@@ -213,7 +221,7 @@ describe('the bucket picker (B31)', () => {
     const picker = (await screen.findByRole('combobox', { name: 'Bucket' })) as HTMLSelectElement;
     expect(picker.value).toBe('antibiotics');
     expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Antibiotics', 'Hair care']);
-    expect(titles()).toEqual(['Messages · Antibiotics', 'Settings']);
+    expect(titles()).toEqual(['Messages · Antibiotics', 'Texts · Antibiotics', 'Settings']);
     expect(screen.getByText('Every bucket')).toBeTruthy();
     expect(screen.getByText('eDrugstore: Sorry we missed your call.')).toBeTruthy();
     expect(getConfig).toHaveBeenCalledWith(undefined);
@@ -245,7 +253,7 @@ describe('the bucket picker (B31)', () => {
     expect(screen.getByText('Seri · Hair care')).toBeTruthy();
     expect(screen.getByText('The automated call · every bucket')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Switch on' }));
+    fireEvent.click(within(await seriCard()).getByRole('button', { name: 'Switch on' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Switch on')!);
     await waitFor(() => expect(setAiAgent).toHaveBeenCalledWith('haircare', true));

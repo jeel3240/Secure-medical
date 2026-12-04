@@ -4,8 +4,9 @@
  * what is under test. The SQL is proved by scripts/admin-live-check.ts.
  *
  * Read-only is a decision, not an omission (Jeel, 2026-09-23), so these tests
- * also pin that no writer exists - but one: Seri's switch on Configuration
- * (Jeel, 2026-11-24), its own route, tested below.
+ * also pin that no writer exists - but a bucket's switches on Configuration,
+ * each its own route, tested below: Seri's (Jeel, 2026-11-24), its texts and
+ * its calls (B32).
  */
 import request from 'supertest';
 import type { TwilioSettings } from '../../twilio-settings';
@@ -25,15 +26,27 @@ jest.mock('../../ai/settings', () => ({
 }));
 jest.mock('../../db/pool', () => ({ pool: { name: 'the pool' } }));
 const listBuckets = jest.fn();
+const switchTexts = jest.fn();
+const switchCalls = jest.fn();
 jest.mock('../../db/buckets', () => ({
   ...jest.requireActual('../../db/buckets'),
   listBuckets: (...a: unknown[]) => listBuckets(...a),
+  switchTexts: (...a: unknown[]) => switchTexts(...a),
+  switchCalls: (...a: unknown[]) => switchCalls(...a),
 }));
+const readBucketGroups = jest.fn();
+jest.mock('../../db/bucket-groups', () => ({ readBucketGroups: (...a: unknown[]) => readBucketGroups(...a) }));
 
 /** The buckets as `listBuckets` lists them: antibiotics with its pack, weight loss with none. */
 const BUCKETS = [
-  { id: 1, key: 'antibiotics', name: 'Antibiotics', callsOn: true, aiAgentOn: false, packed: true },
-  { id: 2, key: 'weightloss', name: 'Weight loss', callsOn: false, aiAgentOn: false, packed: false },
+  { id: 1, key: 'antibiotics', name: 'Antibiotics', textsOn: true, callsOn: true, aiAgentOn: false, packed: true },
+  { id: 2, key: 'weightloss', name: 'Weight loss', textsOn: false, callsOn: false, aiAgentOn: false, packed: false },
+];
+
+/** Their groups as `readBucketGroups` reads them: antibiotics' main group set, weight loss's not yet. */
+const GROUPS = [
+  { bucketId: 1, key: 'antibiotics', main: { id: 'g-1', name: 'Antibiotics', missingSince: null }, inApp: null },
+  { bucketId: 2, key: 'weightloss', main: null, inApp: null },
 ];
 
 const PASSWORD = 'correct-horse-battery';
@@ -50,7 +63,7 @@ beforeEach(() => {
   });
 });
 
-async function setup(opts: { twilio?: TwilioSettings | null; autoCalls?: boolean; openAiKey?: string } = {}) {
+async function setup(opts: { twilio?: TwilioSettings | null; autoCalls?: boolean; openAiKey?: string; textsSending?: boolean } = {}) {
   const { app, users } = await buildApp(opts);
   await seedUser(users, { email: 'maya@example.com', name: 'Maya', password: PASSWORD });
   const bossUser = await seedUser(users, {
@@ -128,23 +141,29 @@ describe('Configuration', () => {
   it('tells the read model whether automated calls are on, the calling number, and whether calls are recorded', async () => {
     const { boss } = await setup({ twilio: { ...TWILIO, transcriptionServiceSid: `GA${'4'.repeat(32)}` }, autoCalls: true });
     expect((await boss.get('/api/admin/config')).status).toBe(200);
-    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: false }, undefined);
+    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: false, textsSending: false }, undefined);
   });
 
   it('calling set up, automated calls off, nothing recorded', async () => {
     const { boss } = await setup({ twilio: TWILIO, autoCalls: false });
     await boss.get('/api/admin/config');
-    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: false, callbackNumber: '+14805308582', recorded: false, openAiKeySet: false }, undefined);
+    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: false, callbackNumber: '+14805308582', recorded: false, openAiKeySet: false, textsSending: false }, undefined);
+  });
+
+  it('whether this server sends texts, for the Texts card (B32)', async () => {
+    const { boss } = await setup({ textsSending: true });
+    await boss.get('/api/admin/config');
+    expect(getAdminConfig).toHaveBeenCalledWith(expect.objectContaining({ textsSending: true }), undefined);
   });
 
   it('calling not set up: off, no number', async () => {
     const { boss } = await setup();
     await boss.get('/api/admin/config');
-    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: false, callbackNumber: null, recorded: false, openAiKeySet: false }, undefined);
+    expect(getAdminConfig).toHaveBeenCalledWith({ autoCalls: false, callbackNumber: null, recorded: false, openAiKeySet: false, textsSending: false }, undefined);
   });
 
   describe('one bucket at a time (B31)', () => {
-    const calling = { autoCalls: false, callbackNumber: null, recorded: false, openAiKeySet: false };
+    const calling = { autoCalls: false, callbackNumber: null, recorded: false, openAiKeySet: false, textsSending: false };
 
     it('no bucket asked for: the first, and the buckets are not read', async () => {
       const { boss } = await setup();
@@ -194,7 +213,7 @@ describe("Seri's switch on Configuration (Jeel, 2026-11-24) - a bucket's, since 
   it('tells the read model whether the key is set', async () => {
     const { boss } = await setup({ openAiKey: 'sk-test' });
     await boss.get('/api/admin/config');
-    expect(getAdminConfig).toHaveBeenCalledWith(expect.objectContaining({ openAiKeySet: true }), undefined);
+    expect(getAdminConfig).toHaveBeenCalledWith(expect.objectContaining({ openAiKeySet: true, textsSending: false }), undefined);
   });
 
   it('turns away anyone not signed in, and an agent', async () => {
@@ -268,6 +287,113 @@ describe("Seri's switch on Configuration (Jeel, 2026-11-24) - a bucket's, since 
     const { boss } = await setup({ openAiKey: 'sk-test' });
     expect((await boss.post(PATH).send(body)).status).toBe(400);
     expect(switchAiAgent).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A bucket's texts and calls switches on Configuration (B32) - as Seri's: superadmin
+ * only, `{ on }`, the bucket by its key, refused where switching on could do
+ * nothing, and switched as by whoever clicked.
+ */
+describe.each([
+  {
+    which: 'texts',
+    switcher: switchTexts,
+    // Weight loss has no group yet: there is nobody to text.
+    refusal: [409, 'no_group', 'Weight loss has no EZ Texting group yet, so there is nobody to text. It is set on the server: npm run bucket -- group.'],
+  },
+  {
+    which: 'calls',
+    switcher: switchCalls,
+    // Weight loss has no pack: Seri, who makes every call, cannot take its calls.
+    refusal: [409, 'no_pack', "Weight loss has no knowledge pack: its calls are Seri's, and she cannot take them without one."],
+  },
+])("a bucket's $which switch on Configuration (B32)", ({ which, switcher, refusal }) => {
+  const path = (key: string) => `/api/admin/config/buckets/${key}/${which}`;
+  beforeEach(() => {
+    switcher.mockReset().mockResolvedValue({ from: false, to: true, changed: true });
+    listBuckets.mockReset().mockResolvedValue(BUCKETS);
+    readBucketGroups.mockReset().mockResolvedValue(GROUPS);
+  });
+
+  it('turns away anyone not signed in, and an agent', async () => {
+    const { app, agent } = await setup();
+    expect((await request(app).post(path('antibiotics')).send({ on: true })).status).toBe(401);
+    expect((await agent.post(path('antibiotics')).send({ on: true })).status).toBe(403);
+    expect(switcher).not.toHaveBeenCalled();
+  });
+
+  it("switches the bucket's, recorded as by this superadmin, from the website", async () => {
+    const { boss, bossId } = await setup();
+    const res = await boss.post(path('antibiotics')).send({ on: true });
+    expect([res.status, res.body]).toEqual([200, { on: true, changed: true }]);
+    expect(switcher).toHaveBeenCalledWith({ name: 'the pool' }, 1, true, { via: 'website', userId: bossId });
+  });
+
+  it('already so: 200, changed false - nothing recorded is the switch\'s to say', async () => {
+    const { boss } = await setup();
+    switcher.mockResolvedValue({ from: true, to: true, changed: false });
+    expect((await boss.post(path('antibiotics')).send({ on: true })).body).toEqual({ on: true, changed: false });
+  });
+
+  it("takes the bucket's key in any case", async () => {
+    const { boss } = await setup();
+    expect((await boss.post(path('Antibiotics')).send({ on: true })).status).toBe(200);
+    expect(switcher.mock.calls[0][1]).toBe(1);
+  });
+
+  it('no such bucket: 404, nothing switched', async () => {
+    const { boss } = await setup();
+    const res = await boss.post(path('skincare')).send({ on: true });
+    expect([res.status, res.body.error]).toEqual([404, 'not_found']);
+    expect(switcher).not.toHaveBeenCalled();
+  });
+
+  it('the bucket gone as it is switched: 404', async () => {
+    const { boss } = await setup();
+    switcher.mockResolvedValue(null);
+    expect((await boss.post(path('antibiotics')).send({ on: false })).status).toBe(404);
+  });
+
+  it('refuses on where it could do nothing, and changes nothing', async () => {
+    const { boss } = await setup();
+    const res = await boss.post(path('weightloss')).send({ on: true });
+    expect([res.status, res.body.error, res.body.message]).toEqual(refusal);
+    expect(switcher).not.toHaveBeenCalled();
+  });
+
+  it('off is never refused - a bucket can always be stopped', async () => {
+    const { boss, bossId } = await setup();
+    switcher.mockResolvedValue({ from: true, to: false, changed: true });
+    expect((await boss.post(path('weightloss')).send({ on: false })).status).toBe(200);
+    expect(switcher).toHaveBeenCalledWith({ name: 'the pool' }, 2, false, { via: 'website', userId: bossId });
+  });
+
+  it.each([[{}], [{ on: 'on' }], [{ on: 1 }], [{ on: null }]])('refuses a body that is not on or off: %j', async (body) => {
+    const { boss } = await setup();
+    const res = await boss.post(path('antibiotics')).send(body);
+    expect([res.status, res.body.error]).toEqual([400, 'invalid_body']);
+    expect(switcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("the texts switch's group (B32)", () => {
+  beforeEach(() => {
+    switchTexts.mockReset().mockResolvedValue({ from: false, to: true, changed: true });
+    listBuckets.mockReset().mockResolvedValue(BUCKETS);
+  });
+
+  it('a group missing on the account still lets texts on - they start when it is back', async () => {
+    readBucketGroups.mockReset().mockResolvedValue([{ ...GROUPS[0], main: { ...GROUPS[0].main!, missingSince: new Date() } }, GROUPS[1]]);
+    const { boss } = await setup();
+    expect((await boss.post('/api/admin/config/buckets/antibiotics/texts').send({ on: true })).status).toBe(200);
+  });
+
+  it('off does not read the groups at all', async () => {
+    readBucketGroups.mockReset();
+    const { boss } = await setup();
+    expect((await boss.post('/api/admin/config/buckets/weightloss/texts').send({ on: false })).status).toBe(200);
+    expect(readBucketGroups).not.toHaveBeenCalled();
   });
 });
 

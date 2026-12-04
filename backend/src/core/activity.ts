@@ -85,7 +85,8 @@ export const ACTIVITY_ACTIONS = [
   /**
    * A bucket's switch changed - `detail.bucketId`, `which` (`calls`, B34, or
    * `texts`, B26), `from` and `to`, and `via`: `command` - run on the server, so
-   * no actor - or `website`. Switching calls on overwrites `buckets.calls_since`,
+   * no actor - or `website`, Admin > Configuration (B32), by the superadmin who
+   * clicked. Switching calls on overwrites `buckets.calls_since`,
    * so `since` and `previousSince` keep both (AUTO-CALLS.md, "When a lead is
    * called"). Only when it really changed.
    */

@@ -77,13 +77,14 @@ usually takes longer than the building.
      dev number, (480) 530-8582: she says the bucket's brand and offer, never another's.
 6. **The switches, one at a time** - each a person's, each change in the activity log;
    on production by the commands in `DEPLOY.md`:
-   - **Texts:** `npm run bucket -- texts <key> on` (B26), once its group is set:
+   - **Texts:** `npm run bucket -- texts <key> on` (B26), or the Texts card on
+     Admin > Configuration (B32), once its group is set - the card refuses before:
      the next cycle takes in and texts everyone already waiting in its group,
      however long ago they were added - so it goes on when the client means its
-     people to be asked. Its switch on Admin > Configuration comes with B32.
+     people to be asked.
    - **Seri, then calls:** `npm run ai-agent -- <key> on`, then
-     `npm run bucket -- calls <key> on`. Seri's also on Admin > Configuration, the
-     bucket picked at the top (B31); calls' there with B32. Seri first: every call
+     `npm run bucket -- calls <key> on`. Both also on Admin > Configuration's Calls
+     tab, the bucket picked at the top (B31, B32). Seri first: every call
      is hers, so calls switched on first place nothing - the command says so. Switched on last,
      the calls switch's time is when its calls begin, and its leads already waiting are
      called after every bucket's new ones (`AUTO-CALLS.md`, "A bucket's switch").
@@ -104,5 +105,6 @@ usually takes longer than the building.
 
 ## History
 
+- 2026-12-04 · Step 6: the texts and calls switches also on Admin > Configuration · B32
 - 2026-12-03 · Step 6's texts: the command, built by B26 · B26
 - 2026-12-03 · Written: split from `BUCKETS.md`, which had passed 600 lines (`DOCS.md`, rule 7) - what each new bucket needs from the client and how to add a bucket (B44), word for word; "When it goes wrong" gathered from the steps · docs split

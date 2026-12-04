@@ -346,6 +346,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-04 · Configuration's Texts and Calls cards, the bucket's switches beside Seri's, each behind `ConfirmDialog`; the three one `SwitchCard`, their words from pure functions; the shared call settings card "Call settings" (`ADMIN.md`, "The texts and calls switches") · B32
 - 2026-12-02 · Configuration's Bucket picker, only with more than one bucket, the bucket kept in the address beside the tab; an unknown one shows the first and the address is put right; each card that is the bucket's names it (`ADMIN.md`, "One bucket at a time") · B31
 - 2026-12-01 · Admin > Leads' Bucket column and select, only with more than one bucket, the bucket in the address checked against the buckets the server lists - held back from the first request, whose answer is not shown (`ADMIN-LEADS.md`, "The page") · B29
 - 2026-12-01 · The queue's **Needs review · 2 buckets** status, with Needs review's triangle, not bold (`QUEUE.md`, "The tag"; `FRONTEND-STYLE.md`, "Status icons") · B28

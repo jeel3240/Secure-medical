@@ -21,6 +21,12 @@ export interface AppDeps {
    */
   openAiKey?: string;
   /**
+   * This server sends texts: `EZT_SEND_GROUP` set - ENVIRONMENT.md. Admin >
+   * Configuration's Texts card says so when it is not (B32): a bucket's texts
+   * switched on send nothing here.
+   */
+  textsSending?: boolean;
+  /**
    * Writes the activity log - AUDIT.md. Sign-ins and account changes go
    * through here; the writes on a lead record themselves in their own SQL.
    */

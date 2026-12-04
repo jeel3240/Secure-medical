@@ -215,8 +215,9 @@ Example, two buckets, so four groups:
 Built by B26 (`POLLER.md`, "Why each piece is there"). While a bucket's texts are
 off, the poller leaves its group alone and people wait there; the first-question
 retry and the resend leave its conversations alone too (`OPENERS.md`). Switching
-texts on - `npm run bucket -- texts <key> on`, each change in the activity log -
-takes in everyone waiting at the next read, as on any read: each gets the first
+texts on - `npm run bucket -- texts <key> on`, or the Texts card on Admin >
+Configuration (B32; `ADMIN.md`, "The texts and calls switches"), each change in
+the activity log - takes in everyone waiting at the next read, as on any read: each gets the first
 question, however long ago they arrived. Switching on is a person's decision,
 like the resend after an outage (`OPENERS.md`, "Resending after an outage"); the
 24-hour limit stays for what the app does by itself, the opener retry. The rules
@@ -382,14 +383,14 @@ by the migration that adds it.
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
 | Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up - built by B36; antibiotics' the only one. The campaign - brand, offer, introduction - in the pack, word for word (B37), read from there by speak, understand, safety and the policy (B38, B39); every pack has the ids the code names. Each call takes its bucket's pack, and a bucket with none is never called - built by B40 and B54 | A pack for each new bucket, with its Seri (B49) |
-| Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch"); its calls Seri's - built by B53 and B54 | Unchanged; Seri's own switch per bucket with B35 |
+| Robot calls' switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch") - or Admin > Configuration's Calls card - built by B32; its calls Seri's - built by B53 and B54 | Unchanged; Seri's own switch per bucket with B35 |
 | A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`SCHEMA.md`, `buckets`) | Unchanged |
 | Seri's switch | One per bucket, `npm run ai-agent -- <key> on\|off` or Admin > Configuration's Seri card, for the bucket picked at the top - built by B35 and B31 (`AI-AGENT.md`, section 7) | Unchanged |
 | Queue, Admin > Leads | A Bucket column and filter on both, shown with more than one bucket (B27, B29); the queue's **Needs review · 2 buckets** tag for a held person (B28), and Admin > Leads' Needs review for them (B29) | Unchanged |
 | The lead page | The person's buckets as badges on the header and the timeline page, a held one marked, and the message box naming the bucket a text would stop - with more than one bucket - built by B30 | Unchanged |
 | Wrap up's Closed | Asks why - Sold, Not interested or Wrong number - and saves it with the outcome (B04) | The reason decides whether a new bucket starts (B22) |
 | A closed lead | Reopened by four things (`CLOSED_SQL`) | Also by a new bucket starting, when closed as Sold or Not interested |
-| Admin > Configuration | One bucket at a time: a Bucket picker at the top with more than one; each card that is the bucket's names it - its texts, scoring, call lines, Seri switch - and the shared ones say so - built by B31 (`ADMIN.md`, "One bucket at a time") | Unchanged; the calls switch there with B32 |
+| Admin > Configuration | One bucket at a time: a Bucket picker at the top with more than one; each card that is the bucket's names it - its texts, scoring, call lines, Seri switch - and the shared ones say so - built by B31 (`ADMIN.md`, "One bucket at a time"); the bucket's texts and calls switches beside Seri's, on refused where it could do nothing - built by B32 | Unchanged |
 
 Which ticket changes which file, in which order, is the tracker's,
 [`bucket-tickets/README.md`](bucket-tickets/README.md), "The order" - the order that
@@ -537,6 +538,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-04 · A bucket's texts and calls switches on Admin > Configuration, beside Seri's: confirmed, recorded by whoever clicked; texts on refused until its EZ Texting group is set, calls on for a bucket with no knowledge pack · B32
 - 2026-12-03 · Each bucket's texts switch built (043): off, its group is not read and its first questions not retried or resent; switched on, everyone waiting taken in and texted; antibiotics' on, every other bucket's off; `npm run bucket -- texts` · B26
 - 2026-12-03 · Split: what each new bucket needs from the client and how to add a bucket, to `ADD-A-BUCKET.md` - this doc had passed 600 lines (`DOCS.md`, rule 7) · docs split
 - 2026-12-03 · The switch-over built: while `buckets.switched_over_at` is empty - antibiotics', on a database with a past (042) - everyone in its group from before moved without a text, 25 a cycle, only a contact newer than the old checkpoint taken in; recorded each cycle and once at the end with the checkpoint's value. `EZT_GROUP` optional; it, the checkpoint and the overlap setting go in B55 (Jeel) · B25

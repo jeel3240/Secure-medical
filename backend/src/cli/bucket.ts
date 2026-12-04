@@ -29,8 +29,10 @@
  * Each change is one row in the activity log (`bucket.switched`). Switched on,
  * the bucket's leads already waiting are called after every bucket's new ones;
  * every call is Seri's, so with her off nobody is called (`seriNote`).
- * Production's database is never edited by hand (WORKFLOW.md): this command is
- * the way the switches change until Admin has them (B32).
+ * Production's database is never edited by hand (WORKFLOW.md): the switches
+ * change by this command or Admin > Configuration's Texts and Calls cards (B32,
+ * `api/admin/config.ts`) - the same `switchTexts` and `switchCalls`. The cards
+ * refuse switching on where it could do nothing; this command says so instead.
  *
  * Exits 0 when it switched or set, or found it already so; 1 for a wrong
  * argument, no such bucket - the buckets there are are listed - or a group
