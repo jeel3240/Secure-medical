@@ -97,6 +97,8 @@ export interface BucketSwitches {
   id: number;
   key: string;
   name: string;
+  /** Its texts switch (B26). */
+  textsOn: boolean;
   callsOn: boolean;
   /** Seri's switch for it (B35). */
   aiAgentOn: boolean;
@@ -107,7 +109,7 @@ export interface BucketSwitches {
 /** Every bucket, oldest first, with its switches. */
 export async function listBuckets(q: Db): Promise<BucketSwitches[]> {
   const { rows } = await q.query(
-    `SELECT b.id, b.key, b.name, b.calls_on AS "callsOn",
+    `SELECT b.id, b.key, b.name, b.texts_on AS "textsOn", b.calls_on AS "callsOn",
             b.ai_agent_on AS "aiAgentOn", b.knowledge_key IS NOT NULL AS packed
      FROM buckets b ORDER BY b.id`
   );
@@ -174,6 +176,64 @@ export async function switchCalls(
     });
     await client.query('COMMIT');
     return { from: was.calls_on, to: on, changed: true, since };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * The buckets whose texts are switched off (B26) - the poller leaves their groups
+ * alone. None, most of the time: antibiotics' are on.
+ */
+export async function bucketsWithTextsOff(q: Db): Promise<Set<number>> {
+  const { rows } = await q.query(`SELECT id FROM buckets WHERE NOT texts_on`);
+  return new Set(rows.map((r: { id: number }) => r.id));
+}
+
+/** What switching a bucket's texts did. */
+export interface TextsSwitch {
+  from: boolean;
+  to: boolean;
+  /** False when it already said so: nothing written, nothing recorded. */
+  changed: boolean;
+}
+
+/**
+ * Switches a bucket's texts on or off (B26; BUCKETS.md, "Switching a bucket
+ * on"), and records it in the activity log in the same transaction -
+ * `bucket.switched`, `which: 'texts'` (docs/AUDIT.md). Off, the poller leaves the
+ * bucket's group alone and the first-question retry and the resend its
+ * conversations (`pollOnce`, `findOpenersNeverSent`); on, the next read takes in
+ * and texts everyone waiting in its group. Setting it to what it already says
+ * writes nothing. The bucket's row is locked, so two at once take turns, as
+ * `switchCalls`. Null when there is no such bucket.
+ */
+export async function switchTexts(
+  pool: Pool,
+  bucketId: number,
+  on: boolean,
+  by: SwitchedBy = { via: 'command' }
+): Promise<TextsSwitch | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query<{ texts_on: boolean }>(`SELECT texts_on FROM buckets WHERE id = $1 FOR UPDATE`, [bucketId]);
+    const was = rows[0];
+    if (!was || was.texts_on === on) {
+      await client.query('COMMIT');
+      return was ? { from: was.texts_on, to: on, changed: false } : null;
+    }
+    await client.query(`UPDATE buckets SET texts_on = $2::boolean WHERE id = $1`, [bucketId, on]);
+    await recordActivity(client, {
+      action: 'bucket.switched',
+      actorId: by.via === 'website' ? by.userId : null,
+      detail: { bucketId, which: 'texts', from: was.texts_on, to: on, via: by.via },
+    });
+    await client.query('COMMIT');
+    return { from: was.texts_on, to: on, changed: true };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

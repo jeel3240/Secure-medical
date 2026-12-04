@@ -1,8 +1,10 @@
 /**
- * A bucket's settings on the server: its robot calls on or off - B34,
- * docs/AUTO-CALLS.md "When a lead is called" - and its EZ Texting main group -
- * B21, docs/ADD-A-BUCKET.md.
+ * A bucket's settings on the server: its texts on or off - B26, docs/BUCKETS.md
+ * "Switching a bucket on" - its robot calls on or off - B34, docs/AUTO-CALLS.md
+ * "When a lead is called" - and its EZ Texting main group - B21,
+ * docs/ADD-A-BUCKET.md.
  *
+ *   docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- texts weightloss on
  *   docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- calls antibiotics off
  *   docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- group weightloss "Weight loss"
  *   (locally: docker compose exec api npm run dev:bucket -- ...)
@@ -16,26 +18,32 @@
  * where that is set - production's server, until B55; everywhere else, and for
  * every other bucket, this command sets it.
  *
- * The dialler reads the switch at every look, and again as each call is placed,
+ * **Texts**: the poller reads the switch every cycle - off, it leaves the
+ * bucket's group alone, and the first-question retry and the resend its
+ * conversations; switched on, the next cycle takes in and texts everyone waiting
+ * in its group, however long ago they arrived. A conversation already going goes
+ * on. Each change is one row in the activity log (`bucket.switched`).
+ *
+ * **Calls**: the dialler reads the switch at every look, and again as each call is placed,
  * so the next call follows it with no restart; a call already going goes on.
  * Each change is one row in the activity log (`bucket.switched`). Switched on,
  * the bucket's leads already waiting are called after every bucket's new ones;
  * every call is Seri's, so with her off nobody is called (`seriNote`).
  * Production's database is never edited by hand (WORKFLOW.md): this command is
- * the way the switch changes until Admin has one (B32).
+ * the way the switches change until Admin has them (B32).
  *
  * Exits 0 when it switched or set, or found it already so; 1 for a wrong
  * argument, no such bucket - the buckets there are are listed - or a group
  * refused.
  */
-import '../config';
+import { config } from '../config';
 import { parseBucketArgs, seriNote, USAGE } from '../core/bucket-args';
 import { readAutoCalls } from '../auto-calls-settings';
-import { setMainGroup } from '../db/bucket-groups';
-import { listBuckets, switchCalls, type BucketSwitches } from '../db/buckets';
+import { readBucketGroups, setMainGroup } from '../db/bucket-groups';
+import { listBuckets, switchCalls, switchTexts, type BucketSwitches } from '../db/buckets';
 import { pool } from '../db/pool';
 
-const state = (b: BucketSwitches) => `${b.key} (calls ${b.callsOn ? 'on' : 'off'})`;
+const state = (b: BucketSwitches) => `${b.key} (texts ${b.textsOn ? 'on' : 'off'}, calls ${b.callsOn ? 'on' : 'off'})`;
 
 async function main(): Promise<number> {
   const command = parseBucketArgs(process.argv.slice(2));
@@ -51,6 +59,7 @@ async function main(): Promise<number> {
   }
 
   if (command.which === 'group') return setGroup(bucket, command.groupName);
+  if (command.which === 'texts') return setTexts(bucket, command.on);
 
   const to = command.on ? 'on' : 'off';
   const result = await switchCalls(pool, bucket.id, command.on);
@@ -68,6 +77,31 @@ async function main(): Promise<number> {
   }
   if (!readAutoCalls(process.env).on) {
     console.log('Automated calls are off here (AUTO_CALLS), so no call is placed either way.');
+  }
+  return 0;
+}
+
+/** `texts <key> on|off`: the bucket's texts switched (B26). */
+async function setTexts(bucket: BucketSwitches, on: boolean): Promise<number> {
+  const to = on ? 'on' : 'off';
+  const result = await switchTexts(pool, bucket.id, on);
+  if (!result) {
+    console.error(`The bucket "${bucket.key}" is gone. Nothing was changed.`);
+    return 1;
+  }
+  if (!result.changed) {
+    console.log(`${bucket.name}: texts are already ${to}. Nothing was changed.`);
+  } else if (on) {
+    console.log(`${bucket.name}: texts are now on (they were off). From the worker's next cycle, everyone waiting in its EZ Texting group is taken in and sent its first question.`);
+    const groups = (await readBucketGroups(pool)).find((b) => b.bucketId === bucket.id);
+    if (!groups?.main) {
+      console.log(`Its EZ Texting group is not set, so nobody is read until it is: npm run bucket -- group ${bucket.key} "<group name>".`);
+    }
+  } else {
+    console.log(`${bucket.name}: texts are now off (they were on). Nobody new is taken in and no first question is retried or resent; people wait in its EZ Texting group. A conversation already going goes on.`);
+  }
+  if (!config.ezt.sendGroup) {
+    console.log('Sending is off on this server (EZT_SEND_GROUP), so no text goes out either way.');
   }
   return 0;
 }

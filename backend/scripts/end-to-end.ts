@@ -147,6 +147,7 @@ import { sendOpener } from '../src/worker/opener';
 import { pool } from '../src/db/pool';
 import { config } from '../src/config';
 import { checkBucketGroups, setMainGroup } from '../src/db/bucket-groups';
+import { switchTexts } from '../src/db/buckets';
 import { createApp } from '../src/api/app';
 import { pgUserStore } from '../src/db/users';
 import { recordActivity } from '../src/db/activity';
@@ -1261,7 +1262,8 @@ async function main(): Promise<void> {
   // ------------------------------------------- 22. a second bucket (B43)
   step('22. A second bucket - the test bucket, its own group: the poller reads both');
   // Made as a migration adding a bucket would: its own lines - each starting
-  // "E2E test: " - its flow, its calls on, its knowledge pack, then her switch.
+  // "E2E test: " - its flow, its calls on, its knowledge pack, then her switch
+  // and its texts switch (B26).
   const test = await seedBucket(pool, { key: 'e2e_test', name: 'E2E test', calls: true });
   const testQ1: number = (
     await pool.query(
@@ -1282,6 +1284,8 @@ async function main(): Promise<void> {
   check('Seri switched on for it, and recorded', (await switchAiAgent(pool, test.bucketId, 'on'))?.changed, true);
   account.group(TEST_GROUP.name, TEST_GROUP.id);
   check('its group set by the command\'s function, by its name (B21)', (await setMainGroup(pool, test.bucketId, TEST_GROUP.name)).result, 'set');
+  check('its texts off, as a new bucket\'s: the poller leaves its group alone (B26)', (await pollOnce()).buckets.map((b) => b.bucketId), [abxPoll!.bucketId]);
+  check('its texts switched on, and recorded', (await switchTexts(pool, test.bucketId, true))?.changed, true);
   const bothRead = await pollOnce();
   check('the poller reads both, in bucket id order - each group empty, nobody taken in', bothRead.buckets.map((b) => [b.bucketId, b.fetched, b.inserted]), [
     [abxPoll!.bucketId, 0, 0],

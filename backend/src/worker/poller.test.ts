@@ -103,6 +103,10 @@ jest.mock('../db/switch-over', () => ({
   finishSwitchOver: (...a: unknown[]) => finishSwitchOver(...(a as [unknown, number, { checkpoint: string | null; stillInGroup: string[] }])),
 }));
 
+/** Buckets whose texts are switched off (B26). */
+let textsOff: Set<number>;
+jest.mock('../db/buckets', () => ({ bucketsWithTextsOff: async () => new Set(textsOff) }));
+
 interface Recorded {
   sql: string;
   values?: unknown[];
@@ -221,6 +225,7 @@ beforeEach(() => {
   takeIn.mockClear();
   switching = new Set();
   checkpointValue = null;
+  textsOff = new Set();
   readOldCheckpoint.mockClear();
   markMovedFromBefore.mockClear();
   recordSwitchOverCycle.mockClear();
@@ -749,5 +754,52 @@ describe('the switch-over - B25, once, in place of a bucket\'s read', () => {
 
     expect(readOldCheckpoint).not.toHaveBeenCalled();
     expect(finishSwitchOver).not.toHaveBeenCalled();
+  });
+});
+
+describe('a bucket with its texts off - B26', () => {
+  beforeEach(() => {
+    buckets = [bucket(1), bucket(2, { id: '50', name: 'Weight loss' })];
+    listed.set('Weight loss', [contact('15551230009', { groups: [{ id: '50', name: 'Weight loss' }] })]);
+  });
+
+  it('is not read at all - its group not asked for, nobody taken in or moved; the others read as always', async () => {
+    textsOff = new Set([2]);
+
+    const stats = await pollOnce();
+
+    expect(listContacts.mock.calls.map(([o]) => o.groupName)).toEqual(['Antibiotics']);
+    expect(stats.buckets.map((b) => b.bucketId)).toEqual([1]);
+    expect(takeIn.mock.calls.map(([, bucketId]) => bucketId)).toEqual([1]);
+  });
+
+  it('switched on again: the next read takes in and texts everyone waiting in its group', async () => {
+    textsOff = new Set([2]);
+    await pollOnce();
+    textsOff = new Set();
+    order = [];
+
+    const stats = await pollOnce();
+
+    expect(stats.buckets.find((b) => b.bucketId === 2)).toMatchObject({ fetched: 1, inserted: 1, openersSent: 1, moved: 1 });
+    expect(order).toContain('text +15551230009');
+  });
+
+  it('nor its switch-over run while they are off', async () => {
+    textsOff = new Set([1]);
+    switching = new Set([1]);
+
+    await pollOnce();
+
+    expect(finishSwitchOver).not.toHaveBeenCalled();
+    expect(listContacts.mock.calls.map(([o]) => o.groupName)).toEqual(['Weight loss']);
+  });
+
+  it('every bucket off: nobody read, but the read recorded - the worker is alive', async () => {
+    textsOff = new Set([1, 2]);
+
+    const stats = await pollOnce();
+
+    expect([stats.buckets, listContacts.mock.calls.length, lastReadWritten()]).toEqual([[], 0, true]);
   });
 });

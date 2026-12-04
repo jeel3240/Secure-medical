@@ -29,6 +29,8 @@ export class FakeEzt {
   private readonly startedAt = Date.now() - 3_600_000;
   /** Every text sent: to whom, as the app passed the numbers, and what. */
   readonly sent: { to: string[]; message: string }[] = [];
+  /** Every read asked for: the group name, once a page. */
+  readonly listed: string[] = [];
   /** Every move asked for: the phone as passed, from, to. */
   readonly moves: [string, string, string][] = [];
   /** Thrown by the next move, before anything is changed - once. */
@@ -100,6 +102,7 @@ export class FakeEzt {
 
   listContacts = async (opts: ListContactsOptions): Promise<EztPage<EztContact>> => {
     const { groupName, page = 0, size = 50, source = 'API' } = opts;
+    this.listed.push(groupName);
     const all = [...this.people.values()]
       .map((p) => ({ ...p, groups: this.groupsOf(p.phoneNumber) }))
       .filter((c) => c.source === source && c.groups.some((g) => g.name.toLowerCase() === groupName.toLowerCase()))

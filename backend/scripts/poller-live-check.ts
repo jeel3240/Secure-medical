@@ -29,7 +29,7 @@ import { check, failureCount, verdict } from './check';
 import { FakeEzt } from './fake-ezt';
 import { seedBucket, seedLead } from './seed';
 import { pool } from '../src/db/pool';
-import { bucketByKey } from '../src/db/buckets';
+import { bucketByKey, switchTexts } from '../src/db/buckets';
 import { checkBucketGroups, readBucketGroups, setMainGroup } from '../src/db/bucket-groups';
 import { setDisposition } from '../src/db/dispositions';
 import { EztRateLimitError } from '../src/integrations/ezt-client';
@@ -79,6 +79,22 @@ async function arrivals(phone: string) {
   );
   return rows.map((r) => [r.key, r.result, r.moved]);
 }
+/** A bucket's flow given one question, `<name>: Hi {first_name}, reply 1 or 2`, and its two choices. */
+async function oneQuestion(flowId: number, name: string): Promise<void> {
+  const q1 = (
+    await pool.query(
+      `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
+       VALUES ($1, 'q1', 10, $2, 'Reply 1 or 2', 'Interest') RETURNING id`,
+      [flowId, `${name}: Hi {first_name}, reply 1 or 2`]
+    )
+  ).rows[0].id;
+  await pool.query(
+    `INSERT INTO flow_choices (flow_id, question_id, choice, label, words, points, reply_body, ending)
+     VALUES ($1, $2, '1', 'Yes', '{yes}', 10, 'Thanks', 'completed'), ($1, $2, '2', 'No', '{no}', 0, 'Okay', 'declined')`,
+    [flowId, q1]
+  );
+}
+
 /** The texts sent to a phone, by their first words. */
 const textsTo = (phone: string) => ezt.sent.filter((t) => t.to.includes(phone)).map((t) => t.message.split(' ').slice(0, 2).join(' '));
 
@@ -235,20 +251,9 @@ async function main(): Promise<void> {
   }
 
   console.log('\ntwo buckets in one read - decision 6');
-  const wl = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+  const wl = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', texts: true });
   {
-    const q1 = (
-      await pool.query(
-        `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
-         VALUES ($1, 'q1', 10, 'Weight loss: Hi {first_name}, reply 1 or 2', 'Reply 1 or 2', 'Interest') RETURNING id`,
-        [wl.flowId]
-      )
-    ).rows[0].id;
-    await pool.query(
-      `INSERT INTO flow_choices (flow_id, question_id, choice, label, words, points, reply_body, ending)
-       VALUES ($1, $2, '1', 'Yes', '{yes}', 10, 'Thanks', 'completed'), ($1, $2, '2', 'No', '{no}', 0, 'Okay', 'declined')`,
-      [wl.flowId, q1]
-    );
+    await oneQuestion(wl.flowId, 'Weight loss');
     const wlMain = ezt.group('Weight loss');
     check('the second bucket given its group', (await setMainGroup(pool, wl.bucketId, 'Weight loss', { list: ezt.listGroups })).result, 'set');
     ezt.add(main, '+15550000407', { firstName: 'Eli' });
@@ -285,6 +290,38 @@ async function main(): Promise<void> {
     const next = await pollOnce();
     check('the next cycle: the first only moved, the second taken in, texted, moved', counts(next.buckets[0]), { ...none, bucketId: abx, fetched: 2, inserted: 1, openersSent: 1, moved: 2 });
     check('each texted once', [textsTo(first).length, textsTo(second).length], [1, 1]);
+  }
+
+  console.log('\na bucket with its texts off - B26');
+  {
+    const later = await seedBucket(pool, { key: 'later', name: 'Later' });
+    await oneQuestion(later.flowId, 'Later');
+    const laterMain = ezt.group('Later');
+    check('a new bucket\'s texts off, as it is made', (await pool.query(`SELECT texts_on FROM buckets WHERE id = $1`, [later.bucketId])).rows[0].texts_on, false);
+    check('its group set', (await setMainGroup(pool, later.bucketId, 'Later', { list: ezt.listGroups })).result, 'set');
+    const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    ezt.add(laterMain, '+15550000411', { firstName: 'Ida', createdAt: weekAgo });
+    ezt.add(laterMain, '+15550000412', { firstName: 'Jon' });
+    const listedFor = () => ezt.listed.filter((name) => name === 'Later').length;
+    const off = await pollOnce();
+    check('not read: its group not asked for, no line of its own', [off.buckets.map((b) => b.bucketId).includes(later.bucketId), listedFor()], [false, 0]);
+    check('its people wait in its group - no lead, nobody moved, nothing sent', [
+      ezt.inGroup(laterMain),
+      (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone IN ('+15550000411', '+15550000412')`)).rows[0].n,
+      textsTo('+15550000411').length + textsTo('+15550000412').length,
+    ], [['+15550000411', '+15550000412'], 0, 0]);
+    check('switched on', (await switchTexts(pool, later.bucketId, true))?.changed, true);
+    const on = await pollOnce();
+    check('the next read takes in and texts everyone waiting - Ida, a week in the group, too', counts(on.buckets.find((b) => b.bucketId === later.bucketId)), {
+      ...none,
+      bucketId: later.bucketId,
+      fetched: 2,
+      inserted: 2,
+      openersSent: 2,
+      moved: 2,
+    });
+    check('each texted its question 1, once', [textsTo('+15550000411'), textsTo('+15550000412')], [['Later: Hi'], ['Later: Hi']]);
+    check('switched off: not read again', [(await switchTexts(pool, later.bucketId, false))?.changed, (await pollOnce()).buckets.map((b) => b.bucketId).includes(later.bucketId)], [true, false]);
   }
 }
 

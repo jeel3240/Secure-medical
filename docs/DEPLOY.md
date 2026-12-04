@@ -186,8 +186,22 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run
 Locally it is `docker compose exec api npm run dev:bucket -- calls antibiotics off`.
 A key it does not know lists the buckets there are. Each change is recorded as
 `bucket.switched` (`AUDIT.md`). A call already going goes on. Switched on, it says
-whether the bucket's calls are Seri's: with her off for it, none is placed. Its texts' switch comes
-with B26 (`BUCKETS.md`, "Switching a bucket on").
+whether the bucket's calls are Seri's: with her off for it, none is placed.
+
+**Each bucket's texts** have a switch of their own too (B26; `BUCKETS.md`,
+"Switching a bucket on"), read by the worker every cycle - no restart. Off, its
+EZ Texting group is not read and its people wait there; switched on, the next
+cycle takes in and texts everyone waiting. Antibiotics' is on; a new bucket's is
+off until switched on:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- texts <key> on
+```
+
+Locally it is `docker compose exec api npm run dev:bucket -- texts <key> on`. Each
+change is recorded as `bucket.switched`, `which: 'texts'`. Switched on, it says
+when its group is not set yet - nobody is read until it is. A conversation
+already going goes on when its bucket's texts are switched off.
 
 **Each bucket's EZ Texting group** (B21; `BUCKETS.md`, "Finding people").
 Antibiotics' fills itself: the worker's first cycle after the deploy that brings
@@ -376,6 +390,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-03 · Each bucket's texts switch, `npm run bucket -- texts` · B26
 - 2026-12-03 · Each bucket's group: `EZT_GROUP` kept on the server until B55; the switch-over and what to watch · B25
 - 2026-12-03 · When it goes wrong: the two-group read's lines - `poll.bucket_failed`, `poll.move_failed`, `poll.rate_limited`; `MoreThanOneBucket` gone · B24
 - 2026-12-03 · A bucket's EZ Texting group: antibiotics' filled by the worker after the deploy; `npm run bucket -- group <key> "<name>"` for a new bucket's · B21

@@ -75,10 +75,11 @@ async function main(): Promise<void> {
   console.log('\nthe bucket it adds');
   {
     const bucket = (
-      await pool.query(`SELECT name, calls_on, calls_since, ai_agent_on, knowledge_key FROM buckets WHERE id = $1`, [bucketId])
+      await pool.query(`SELECT name, texts_on, calls_on, calls_since, ai_agent_on, knowledge_key FROM buckets WHERE id = $1`, [bucketId])
     ).rows[0];
-    check('everything off: no calls, no Seri, no knowledge pack', bucket, {
+    check('everything off: no texts, no calls, no Seri, no knowledge pack', bucket, {
       name: 'Example',
+      texts_on: false,
       calls_on: false,
       calls_since: null,
       ai_agent_on: false,

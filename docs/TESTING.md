@@ -237,8 +237,9 @@ question, and is moved to "Antibiotics - In app", which the app makes (B24); the
 health check says the poller
 never ran before it, and is fine after. A test bucket is added as a migration
 adding one would - its own flow and lines, each starting "E2E test: ", its calls
-on, a knowledge pack of its own and no robot script - its group set, and the poller
-reads both. That person, added to
+on, a knowledge pack of its own and no robot script - its group set; its texts off,
+as a new bucket's, so the poller leaves it alone until they are switched on (B26),
+then reads both. That person, added to
 the test bucket while antibiotics' questions are open, is held: tagged **Needs
 review · 2 buckets** in the queue and Needs review on Admin > Leads, until an agent
 picks them up. A new person in the test bucket gets its first question; with no
@@ -374,6 +375,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-03 · `texts-switch-upgrade-check`, new; `seedBucket`'s `texts`, off when not given, as a new bucket's; the stand-in account keeps every read (`listed`); the end-to-end script 215 checks to 217 - the test bucket's texts off, then switched on · B26
 - 2026-12-03 · Every check, the speed check and the end-to-end script run without `EZT_GROUP`; `switch-over-upgrade-check`, new; `poller-live-check` opens with the switch-over; the end-to-end script 214 checks to 215 - no switch-over on its database (042) · B25
 - 2026-12-03 · `fake-ezt.ts`, the stand-in EZ Texting account, for every check that runs the real poller and the end-to-end script; `poller-live-check`, new; the end-to-end script 207 checks to 214 - both buckets read by the real poll and their people moved; `fake-ezt.ts` copied into the api container with it · B24
 - 2026-12-02 · Every call Seri's (B54): the end-to-end script 193 checks to 207 - Seri's calls in place of the script's, no ring step, her failing on antibiotics the goodbye and a call back, nobody called with her off, her switch turned off while a call rings; `seedBucket`'s `script` gone for `seri`; `startRobotCall` passes her as reachable and `seriOnFor` switches her on; `seri-only-upgrade-check` for 040 · B54

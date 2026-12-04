@@ -80,10 +80,10 @@ never taken in (review R12).
 
 ### A cycle
 
-For each bucket whose main group is set and on the account (B21's columns, kept by
-the cycle's look) - in bucket id order (`pollOnce`, `pollBucket`) - but a bucket
-whose switch-over is to run, which has that in place of this read ("The
-switch-over"):
+For each bucket whose texts are on (`buckets.texts_on`, B26) and whose main group
+is set and on the account (B21's columns, kept by the cycle's look) - in bucket id
+order (`pollOnce`, `pollBucket`) - but a bucket whose switch-over is to run, which
+has that in place of this read ("The switch-over"):
 
 1. **Read the main group whole** (`readGroup`): every page, 200 a page, by the
    group's name and `EZT_SOURCE` (`listContacts`) - all of it before anyone is
@@ -221,6 +221,15 @@ too, on a shared account - so the poll stops there: whoever was not reached is
 read next cycle, still in the group; a person taken in whose move was refused has
 the move retried alone (`poll.rate_limited`).
 
+**A bucket with its texts off is not read.** Its people stay in its main group,
+untouched, so whoever arrived while it was off is still there when it is switched
+on, and that read takes them all in - the switch is a person's decision, as the
+resend is, so however long they waited they get the first question (`BUCKETS.md`,
+"Switching a bucket on"). Reading them and holding them back one by one would take
+them in and move them with no text, and switching on would then find nobody. The
+opener retry and the resend leave such a bucket's conversations alone too
+(`OPENERS.md`); a conversation already going goes on - its replies are answered.
+
 **In bucket id order.** When one person arrives in two buckets in one read, the
 lower id takes them in and the other holds them: the first `takeIn` has started a
 conversation by the time the second looks (`BUCKETS.md`, decision 6).
@@ -291,7 +300,7 @@ for a contact that arrives with the flag anyway.
 ```
 
 One JSON line per bucket read, event `poll.tick` (`LOGGING.md`) - none with no
-bucket to read:
+bucket to read, and none for a bucket with its texts off:
 
 | Field | |
 |---|---|
@@ -344,10 +353,14 @@ means the bucket's switch-over finished: its totals, `moved`, `takenIn` and
 11. **The switch-over first, once** (B25): everyone in antibiotics' group from
     before the two-group read moved without a text, only a contact newer than the
     old checkpoint taken in - then the ordinary read, for good.
+12. **A bucket with its texts off is not read at all** (B26): its people wait in
+    its group, and the read after it is switched on takes in and texts them all,
+    however long they waited.
 
 ## Data
 
-Reads the buckets' groups (`SCHEMA.md`, `buckets`, 041). Writes, through
+Reads the buckets' groups (`SCHEMA.md`, `buckets`, 041) and their texts switch
+(`texts_on`, 043). Writes, through
 `takeIn`: `leads` (locked by phone, or saved with `ON CONFLICT (phone) DO
 NOTHING`), a `conversations` row (`startConversation`) - and an open one past its
 deadline set `expired`, as the sweep would - a `bucket_arrivals` row
@@ -374,6 +387,8 @@ their `activity_log` rows.
 | `backend/src/core/bucket-groups.ts` | The groups' rules, pure: `inAppGroupName`, `mainGroupNameRefusal`, `groupChanges`, `groupNamed`, `heldElsewhere` |
 | `backend/src/worker/groups.ts` | `groupsLogLines` - what the look logs, each change once |
 | `backend/src/worker/poller.ts` | `pollOnce` - every bucket in id order; `pollBucket` - one bucket's read; `readGroup` - every page; `takeInAndMove` - one person; `openLead` (B24); `switchOverBucket` - a cycle of the switch-over (B25) |
+| `backend/src/db/buckets.ts` | `bucketsWithTextsOff` - the buckets the poll leaves alone; `switchTexts` - a bucket's texts switch, recorded (B26) |
+| `backend/src/cli/bucket.ts` | `npm run bucket -- texts <key> on\|off`, beside its calls and group (B26) |
 | `backend/src/db/switch-over.ts` | `bucketsSwitchingOver`, `readOldCheckpoint`, `markMovedFromBefore`, `recordSwitchOverCycle`, `finishSwitchOver` - the switch-over's rows (B25) |
 | `backend/src/core/switch-over.ts` | `SWITCH_OVER_BATCH`, `checkpointTime`, `fromBefore` - its rules, pure (B25) |
 | `backend/src/db/take-in.ts` | `takeIn` - taking a person into a bucket, one transaction; `arrivalFacts` (B23) |
@@ -390,6 +405,8 @@ their `activity_log` rows.
 | What | Where |
 |---|---|
 | The two-group read with everything mocked (B24): what each person is handed to `takeIn` as, in their bucket; who is texted - a person started, new or returning, never one blocked, held, a wrong number or mid-flow; the order - taken in, texted, moved, marked; everyone moved; one not in the group by its id, or listed twice, skipped; every page read before anyone is moved; settling after a whole read, not after one cut short at 50 pages; the in-app group asked for once, not for an empty group; a refused move logged and retried next poll alone; a 429 on a read, a move or the in-app group stopping the poll; only buckets with a group on the account, in id order; one bucket's failing read, or in-app group, never stopping the next; a failed, refused, timed-out or blocked first question; when the read is recorded | `backend/src/worker/poller.test.ts` |
+| A bucket with its texts off, everything mocked (B26): not read - its group not asked for, nobody taken in; switched on, the next read takes in and texts everyone waiting; its switch-over not run while off; every bucket off - nobody read, the read still recorded | `backend/src/worker/poller.test.ts`, "a bucket with its texts off" |
+| A bucket with its texts off on a real database: made off; not read, its people waiting in its group, no lead, nothing sent; switched on, everyone waiting taken in and texted - one a week in the group too; off again, not read. The switch recorded, not when unchanged, two at once taking turns, by the website's user; 043 - antibiotics on, every other bucket off | `backend/scripts/poller-live-check.ts`, "a bucket with its texts off"; `backend/scripts/activity-live-check.ts`; `backend/scripts/texts-switch-upgrade-check.ts`; the command's arguments `backend/src/core/bucket-args.test.ts` |
 | The switch-over with everything mocked (B25): a contact newer than the checkpoint taken in, texted and moved, everyone from before only moved; no checkpoint - everyone from before; at most 25 a cycle, finished on the cycle that finds none beyond them, the next cycle an ordinary read; only the pages needed read; a move from before refused - not finished; a newer one's refused - finished, its arrival left; a 429 - who was moved marked and recorded; an empty group finished at once; only the bucket switching over, the checkpoint read once, and not at all with none | `backend/src/worker/poller.test.ts`, "the switch-over"; its rules `backend/src/core/switch-over.test.ts` |
 | The switch-over against a real database, as production meets it: old leads, contacts never taken in, one newer than the checkpoint taken in and texted, one newer already taken in only moved; two cycles; every old arrival moved, one no longer in the group settled; `switched_over_at` filled, each cycle and the end recorded with the checkpoint; once only. And 042: antibiotics left to switch over on a database with a past, every other bucket and a later one not, nothing else changed; filled in on one with none | `backend/scripts/poller-live-check.ts`, first section; `backend/scripts/switch-over-upgrade-check.ts` |
 | The real poll against a real database, from a stand-in account (`backend/scripts/fake-ezt.ts`): a new contact taken in, texted and moved to an in-app group the app made; a failed move retried the next cycle, no second arrival or text; a returning person mid-flow, and one closed as Sold started again; an unmoved arrival settled; a contact of the name's other case, or another source, left alone; two buckets in one read - the lower takes them, the higher holds them, both move them; a bucket whose group is gone not read; a 429 stopping the poll, the rest taken in next cycle | `backend/scripts/poller-live-check.ts` |
@@ -433,6 +450,7 @@ their `activity_log` rows.
 
 ## History
 
+- 2026-12-03 · A bucket with its texts off is not read: its people wait in its group, and the read after it is switched on takes them all in; `npm run bucket -- texts <key> on|off` (043) · B26
 - 2026-12-03 · Split: the opener retry and the resend after an outage, with their code, tests and decisions, to `OPENERS.md` - this doc had passed 600 lines (`DOCS.md`, rule 7) · docs split
 - 2026-12-03 · The switch-over: while a bucket's `switched_over_at` is empty - antibiotics', on a database with a past (042) - everyone in its group from before moved without a text, 25 a cycle, only a contact newer than the old checkpoint taken in; finished in one transaction with its record and the checkpoint's value. `EZT_GROUP` optional; the checkpoint, the overlap setting and `EZT_GROUP` go in B55 · B25
 - 2026-12-03 · Rewritten for the two-group read: each bucket's main group read whole, everyone taken in, texted when owed, then moved to its in-app group; a move retried alone, unmoved arrivals of people no longer in the group settled after a whole read; a 429 stops the poll; one `poll.tick` per bucket. The checkpoint, the overlap, `assertNewestFirst` and the one-bucket refusal gone - its Not done on returning leads and late contacts fixed by it · B24

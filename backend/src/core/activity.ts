@@ -83,11 +83,11 @@ export const ACTIVITY_ACTIONS = [
    */
   'ai_agent.switched',
   /**
-   * A bucket's switch changed - `detail.bucketId`, `which` (`calls`, B34), `from`
-   * and `to`, and `via`: `command` - run on the server, so no actor - or
-   * `website`. Switching calls on overwrites `buckets.calls_since`, so `since`
-   * and `previousSince` keep both (AUTO-CALLS.md, "When a lead is called").
-   * Only when it really changed.
+   * A bucket's switch changed - `detail.bucketId`, `which` (`calls`, B34, or
+   * `texts`, B26), `from` and `to`, and `via`: `command` - run on the server, so
+   * no actor - or `website`. Switching calls on overwrites `buckets.calls_since`,
+   * so `since` and `previousSince` keep both (AUTO-CALLS.md, "When a lead is
+   * called"). Only when it really changed.
    */
   'bucket.switched',
   /**
