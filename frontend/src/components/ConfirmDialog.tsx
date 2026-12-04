@@ -7,8 +7,9 @@ import { Modal } from './Modal';
 /**
  * A yes-or-no before an action that changes something for others: the action
  * runs on the confirm button, and a failure is shown in the dialog, which
- * stays open. Admin > Agents' deactivate and role changes, and Seri's switch
- * on Configuration - one copy since 2026-11-24.
+ * stays open. Admin > Agents' deactivate and role changes, and a bucket's
+ * switches on Configuration - Seri's (one copy since 2026-11-24), its texts and
+ * its calls (B32).
  */
 export function ConfirmDialog({
   title,

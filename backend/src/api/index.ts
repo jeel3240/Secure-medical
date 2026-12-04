@@ -77,6 +77,7 @@ const app = createApp({
   twilio: config.twilio.status === 'on' ? config.twilio.settings : null,
   autoCalls,
   openAiKey: config.openai.apiKey,
+  textsSending: Boolean(config.ezt.sendGroup),
   activity: { record: (entry) => recordActivity(pool, entry) },
 });
 

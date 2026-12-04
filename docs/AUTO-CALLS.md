@@ -173,7 +173,10 @@ bucket is called.
 - **How:** `npm run bucket -- calls <key> on|off` on the server (`cli/bucket.ts`;
   production's command line is in `DEPLOY.md`), `npm run dev:bucket` locally. A key
   it does not know lists the buckets there are, with their switches; nothing is
-  changed. Admin gets a button with B32.
+  changed. Or Admin > Configuration's Calls card, the bucket picked at the top
+  (B32; `ADMIN.md`, "The texts and calls switches"): the same switch, by the
+  superadmin who clicked, refused on for a bucket with no knowledge pack - the
+  command only says so.
 - **Who takes its calls:** switched on, the command says whether they are Seri's -
   her switch on for it and a pack - or, with her off, that none is called, naming her
   command (`seriNote`, `core/bucket-args.ts`, B44, B54).
@@ -628,6 +631,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-04 · A bucket's calls switch also on Admin > Configuration's Calls card, refused on for a bucket with no knowledge pack · B32
 - 2026-12-02 · Every call Seri's, the robot's script removed: a bucket is called only with Seri on for it (`callableBucketSql`, `no_caller`); `/auto/answer` connects every call to her, and one she cannot take gets the goodbye and a call back due now (`auto_call.seri_unavailable`); her failing, the same, never the script; `/auto/gather` gone, so eight webhooks; the ring says only "said yes"; Admin > Configuration shows the call lines and no confidence; "Voicemail" back here from `AUTO-CALL-SCRIPT.md`, its middle column what the lead said to Seri; OpenAI down holds every bucket called, all hers, so nothing is placed. Untrue since: the call said "a short script", the script her backup, "the script needs no OpenAI", a bucket with a script callable with her off, and `CALLABLE_BUCKET_SQL`, `CALLABLE_FLOWS_SQL` - `callableBucketSql`, `callableFlowsSql` in the code · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · The `bucket` command, switching on a bucket with no robot script, says its calls are Seri's or, with her off, that none is placed until she is on - it said none until it had a script, wrong since B53 · B44
 - 2026-12-02 · OpenAI down, or a bucket's calls of Seri's falling back, holds back only her buckets - or that one - not every call; each hold logged with its bucket · B41

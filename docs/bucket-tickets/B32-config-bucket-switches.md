@@ -6,8 +6,9 @@
 **Why:** a new bucket starts with everything off (`BUCKETS.md`); B26 and B34 add the
 switches with a command. The page gets the button, like Seri's (2026-11-24).
 
-**Depends on:** B26, B34 · **Size:** M · **Status:** To do, after B26 ·
-**Deploy note:** none.
+**Depends on:** B26, B34 · **Size:** M · **Status:** Done 2026-12-04 ·
+**Deploy note:** none - no migration; the api reads `EZT_SEND_GROUP`, which it is
+already given.
 
 ## Build
 
@@ -25,11 +26,11 @@ switches with a command. The page gets the button, like Seri's (2026-11-24).
 
 ## Done when
 
-- [ ] `src/api/__tests__/admin-screens.test.ts`: every status above; the switch called
+- [x] `src/api/__tests__/admin-screens.test.ts`: every status above; the switch called
       with the user.
-- [ ] Frontend tests: each card's state wording; confirm then switch; Cancel; refused
+- [x] Frontend tests: each card's state wording; confirm then switch; Cancel; refused
       states.
-- [ ] `scripts/activity-live-check.ts`: `bucket.switched` from the website carries the
+- [x] `scripts/activity-live-check.ts`: `bucket.switched` from the website carries the
       actor.
 
 ## Tests
@@ -47,7 +48,39 @@ Editing a bucket (Part 3).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **Routes** (`api/admin/config.ts`): `POST /buckets/:key/texts` and `/calls` beside
+  Seri's, the three sharing the body check (`switchTo`) and the bucket by its key in
+  any case (`bucketIn`). Each logs `bucket.switched` (`LOGGING.md`) and answers
+  `{ on, changed }`.
+- **`no_caller` is `no_pack`.** The ticket was written before B54: since then no
+  bucket has a robot script, so "neither a robot script nor a Seri pack" is "no
+  pack", and the code is the one Seri's route already gives for it.
+- **Texts' refusal is the main group not set**, read through `readBucketGroups`. A
+  group set but missing on the account still lets texts on - they start when it is
+  back - and the card says it is missing. The group is set only by the command and
+  never unset, so it cannot go between the look and the switch.
+- **The command still switches on where the page refuses**, saying why instead
+  (B26, B34); the page refuses because a button that does nothing misleads, as the
+  ticket says.
+- **The read** (`getAdminConfig`) gains `texts` - the switch, the main group's name,
+  whether it is missing, whether this server sends texts - and `calls`. Whether the
+  server sends is `EZT_SEND_GROUP`, passed as a new `AppDeps.textsSending`.
+- **The page:** the Calls tab already had a card called "Calls", the call settings
+  every bucket shares; it is now **Call settings**, and the switch card takes
+  "Calls". The Texts card sits above Settings on Texts, the Calls card above Seri's
+  on Calls. The three cards are one `SwitchCard`; Seri's words are unchanged. The
+  Texts card's meta names its EZ Texting group. The wording comes from `textsState`
+  and `callsState`, pure, as `seriState`.
+- **The activity live check** already proved the website's actor for both switches
+  (B26, B34); B32 added nothing there. `admin-live-check` checks the new fields: both
+  on for antibiotics, off for a new bucket, the group by name, missing, and sending
+  off.
+- **Run for real:** the API on a scratch database, a superadmin signed in, each
+  switch pressed over HTTP - off, already off, on refused without a group then
+  accepted with one, calls on refused without a pack - four `bucket.switched` rows
+  by the superadmin, `via: 'website'`, none for the switch already off.
+- **Counts:** admin-screens 63 to 90 tests; jest 2171 to 2198; `ConfigSwitches.test.tsx`
+  19, new; `admin-live-check` 106 to 112.
 
 ---
 

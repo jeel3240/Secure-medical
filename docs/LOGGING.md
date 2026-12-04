@@ -208,6 +208,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 |---|---|---|---|
 | `ai_agent.no_key` | warn | Once per process: her switch says on but `OPENAI_API_KEY` is not set, so nobody is called. Never the key | `ai/settings.ts` |
 | `ai_agent.switched` | info | A bucket's Seri switch changed from Admin > Configuration: `bucketId` (B35), `to`, `changed`, `via: 'website'`, `userId`. The command prints instead; both are in the activity log | `api/admin/config.ts` |
+| `bucket.switched` | info | A bucket's texts or calls switch changed from Admin > Configuration (B32): `bucketId`, `which` (`texts` or `calls`), `to` (true or false), `changed`, `via: 'website'`, `userId`. `npm run bucket` prints instead; both are in the activity log | `api/admin/config.ts` |
 | `ai_agent.openai_down` | error | A bucket whose calls go to Seri held back: OpenAI did not answer the one-word check - `bucketId` (B41: one line for each of her buckets, OpenAI being the same for all), `err`, its status and code only (`OpenAI 401 invalid_api_key`, `OpenAI timed out`). Every bucket called is hers since B54, so nothing is placed meanwhile. Once when it starts | `worker/index.ts` |
 | `ai_agent.fallbacks_paused` | error | A bucket held back: its last three calls of hers all fell back - `bucketId` (B41), `minutes`, the pause (15). The other buckets' calls go on. Once when it starts. She is asked about only when there is room to place calls, so a look with nobody free leaves either hold standing - no `auto_call.dialling_again` until she has been asked again (`holdChanges`, `worker/auto-calls.ts`) | `worker/index.ts` |
 | `ai_relay.started` | info | She took the call: `callId`, `leadId`, `callSid`, and `pack` - the knowledge pack she took it with, its bucket's (B40) | `ai/relay.ts` |
@@ -339,6 +340,7 @@ less - not this guard removed.
 ## History
 
 - 2026-12-03 · `poll.tick`: no line for a bucket with its texts off · B26
+- 2026-12-04 · `bucket.switched`, a bucket's texts or calls switch changed from Admin > Configuration · B32
 - 2026-12-03 · `bucket.switched_over`; `poll.tick` with `switchingOver` and `fromBefore` in a switch-over's read; `poll.move_failed` names `createdAt`, not a lead, for someone from before · B25
 - 2026-12-03 · `poll.tick` one line per bucket, with `bucketId`, `moved`, `settled`, `whole`; `poll.move_failed`, `poll.bucket_failed`, `poll.rate_limited`; `poll.contact_failed` with `bucketId`; `poll.failed` no longer for a second bucket or a page oldest first · B24
 - 2026-12-03 · `bucket.group_set`, `bucket.group_not_filled`, `bucket.group_renamed`, `bucket.group_missing`, `bucket.group_found`, `bucket.groups_check_failed`; the `groups` health check · B21
