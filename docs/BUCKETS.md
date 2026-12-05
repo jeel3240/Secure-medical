@@ -164,8 +164,10 @@ Every cycle, for each bucket, in bucket id order, the poller - built by B24
 1. reads **everyone** in the bucket's main group - only people not yet taken in,
    since the rest were moved out - with no date cutoff, every page before anyone
    is moved, each confirmed in the group by its id;
-2. takes each one in by the rules above, writing the lead and conversation first,
-   and sends the first question when one is owed;
+2. reads each one alone - EZ Texting's list lags a minute or more behind a move,
+   so someone just moved out is listed again; out of the group by that read, they
+   are left alone (B56) - and takes the rest in by the rules above, writing the lead
+   and conversation first, and sends the first question when one is owed;
 3. moves them to "- In app": added there, then removed from the main group, through
    the group endpoints - both tried on the test account (B20, `moveContact`;
    `EZTEXTING-API.md`, "Groups") - and marks their arrival moved. A move is two of
@@ -538,6 +540,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-05 · Each person read alone before being taken in: EZ Texting's list lags a minute or more behind a move, and the read after the switch-over texted B45's test phone it had just moved; the switch-over passes over for ten minutes whom it moved · B56
 - 2026-12-04 · A bucket's texts and calls switches on Admin > Configuration, beside Seri's: confirmed, recorded by whoever clicked; texts on refused until its EZ Texting group is set, calls on for a bucket with no knowledge pack · B32
 - 2026-12-03 · Each bucket's texts switch built (043): off, its group is not read and its first questions not retried or resent; switched on, everyone waiting taken in and texted; antibiotics' on, every other bucket's off; `npm run bucket -- texts` · B26
 - 2026-12-03 · Split: what each new bucket needs from the client and how to add a bucket, to `ADD-A-BUCKET.md` - this doc had passed 600 lines (`DOCS.md`, rule 7) · docs split

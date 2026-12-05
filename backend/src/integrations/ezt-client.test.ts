@@ -5,7 +5,8 @@
  * forget it. Then groups and moving a contact (B20), checked against the calls
  * proved on the test account (docs/EZTEXTING-API.md, "Groups") - the move's
  * order is the point: add, then remove, so a failure between the two leaves the
- * person in both groups, never in neither. Last, the 429 every call shares.
+ * person in both groups, never in neither. Then a contact read alone (B56). Last,
+ * the 429 every call shares.
  */
 jest.mock('../config', () => ({
   config: {
@@ -36,6 +37,7 @@ import {
   listContacts,
   listGroups,
   moveContact,
+  readContact,
   sendMessage,
 } from './ezt-client';
 
@@ -254,6 +256,30 @@ describe('moveContact', () => {
     await moveContact('14805550144', 'a/b', 'c d');
     expect(post.mock.calls[0][0]).toBe(`${BASE}/contact-groups/c%20d/contacts`);
     expect(del.mock.calls[0][0]).toBe(`${BASE}/contact-groups/a%2Fb/contacts`);
+  });
+});
+
+describe('readContact', () => {
+  it('reads one contact alone by its number, without its + - its groups as they are now', async () => {
+    const contact = { phoneNumber: '14805550144', source: 'API', createdAt: '2026-12-05T17:52:15Z', optOut: false, groups: [{ id: '200', name: 'b45 test - In app' }] };
+    get.mockResolvedValue({ data: contact });
+
+    expect(await readContact('+14805550144')).toEqual(contact);
+    expect(get).toHaveBeenCalledWith(`${BASE}/contacts/14805550144`, { headers: { Authorization: AUTH }, timeout: 30_000 });
+  });
+
+  it('null for a number the account holds no contact of - a 404', async () => {
+    get.mockRejectedValue(httpError(404, {}, { detail: 'Contact not found' }));
+    expect(await readContact('14805550144')).toBeNull();
+  });
+
+  it('any other failure is thrown as it came; a 429 as its own error', async () => {
+    const refused = httpError(500);
+    get.mockRejectedValueOnce(refused);
+    await expect(readContact('+14805550144')).rejects.toBe(refused);
+
+    get.mockRejectedValueOnce(httpError(429, {}));
+    await expect(readContact('+14805550144')).rejects.toBeInstanceOf(EztRateLimitError);
   });
 });
 
