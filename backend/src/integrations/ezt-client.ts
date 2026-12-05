@@ -210,6 +210,25 @@ export async function moveContact(phone: string, fromGroupId: string, toGroupId:
 }
 
 /**
+ * One contact read alone, by its number - `GET /v1/contacts/{phone}` - its groups
+ * as they are now. **The contacts list is not**: it lags behind a move by a
+ * minute or more, listing a contact in the group it was just moved out of, while
+ * this read shows the move at once (EZTEXTING-API.md, "The list lags behind a
+ * move", B56) - so the poller reads each person alone before taking them in.
+ * Null when the account holds no contact of that number, a 404. E.164 or bare,
+ * as elsewhere.
+ */
+export async function readContact(phone: string): Promise<EztContact | null> {
+  const number = fromE164(phone);
+  try {
+    return await ezt(() => axios.get<EztContact>(`${BASE_URL}/contacts/${encodeURIComponent(number)}`, requestOptions()));
+  } catch (err) {
+    if ((err as { response?: { status?: number } } | null)?.response?.status === 404) return null;
+    throw err;
+  }
+}
+
+/**
  * The contact's group with this id, if it is in it - how the poller confirms a
  * contact listed for a group's name is really in that group (B24): the name
  * filter is EZ Texting's `like`, and a name can change, an id never.

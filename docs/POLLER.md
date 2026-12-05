@@ -102,6 +102,11 @@ has that in place of this read ("The switch-over"):
    characters, say - stops that bucket's read (`poll.bucket_failed`).
 5. **Each person, on their own** (`takeInAndMove`) - one that fails is logged,
    counted in `failed`, and passed:
+   - **read alone first** (`readContact`, B56): out of the main group by that
+     read - or no contact at all - they are left alone, counted `lagging`: the
+     list lags a minute or more behind a move, so whoever a cycle just moved is
+     listed again by the next ("Why each piece is there"). Else taken in as that
+     read gives them;
    - taken into the bucket, in one transaction (`takeIn`, `db/take-in.ts`, B23):
      1. the lead, by phone, locked - or saved, a new person;
      2. **only moved** when they already have an arrival in this bucket not yet
@@ -158,7 +163,10 @@ Each cycle, in place of the bucket's read (`switchOverBucket`, `worker/poller.ts
    the first time (`ensureInAppGroup`) - **without a text**, never taken in; the
    arrival of each the app holds marked moved (`markMovedFromBefore`,
    `db/switch-over.ts`). The cycle is recorded, `bucket.switch_over_moved`
-   (`AUDIT.md`), a 429 or not.
+   (`AUDIT.md`), a 429 or not. Each is passed over by the cycles of the next ten
+   minutes, counted `lagging` (`movedLately`, B56): the list still lists them, and
+   the cycle goes on to the next 25. That memory is the worker's own: after a
+   restart, up to 25 may be moved a second time and counted again - never texted.
 4. **Finished** when the read reached the group's end and everyone from before it
    found was moved (`finishSwitchOver`), in one transaction: every other unmoved
    arrival in the bucket settled - but those of people just taken in whose move
@@ -188,6 +196,16 @@ group.
 **The group re-check, by id.** The `groupName` filter is a `like` match, whatever
 the case, and a group's name can change - its id never - so membership is checked
 against `groups[]` by the main group's id rather than trusted from the filter.
+
+**Each person read alone before they are taken in** (B56). The list - the read
+above - lags a minute or more behind a move, listing someone just moved in the
+group they left, by its id too, while the contact read alone shows the move at
+once (`EZTEXTING-API.md`, "The list lags behind a move"). Trusting the list, the
+next cycle took them in again: someone whose questions had ended - a "2" to the
+first, or expired - started again and texted again; in the switch-over, people from
+before taken in as new. B45 texted the test phone so, 30 s after the switch-over
+moved it. The read alone costs one request a person, and catches a real return at
+once: someone back in the group after a move is in it by that read.
 
 **The lead, locked by phone.** The API has no per-contact id, so phone is the
 only stable identity: a phone is one lead, found and locked (`FOR UPDATE`), or
@@ -310,6 +328,7 @@ bucket to read, and none for a bucket with its texts off:
 | `returned` | People we hold, taken into the bucket again - a new conversation started (B23) |
 | `noted` | An arrival recorded and nothing else - held, a wrong number, mid-flow (B23) |
 | `skipped` | Listed but not in the group by its id, or listed twice |
+| `lagging` | Listed in the main group but moved out of it - the list lags behind a move (B56): out of it read alone, or in a switch-over moved from before in the last ten minutes. Left alone |
 | `suppressed` | Blocked - opted out at EZ Texting, on `dnc_list`, or suppressed before: nothing sent; a new person saved with a suppressed conversation, the number blocked if it was not already |
 | `openers` | Question 1 sent. Lower than `inserted` and `returned` together means a send failed |
 | `moved` | Moved to the in-app group - just taken in, or a move retried |
@@ -321,7 +340,8 @@ bucket to read, and none for a bucket with its texts off:
 
 In steady state a bucket's line is all zeros but `whole`: its main group holds only
 people not yet taken in, and the last cycle moved them. `moved` above `inserted`,
-`returned`, `noted` and `suppressed` together means moves were retried. A
+`returned`, `noted` and `suppressed` together means moves were retried; `lagging`
+for a cycle or a few after people were moved, the list catching up. A
 `poll.rate_limited` line means the poll stopped on a 429 - the buckets after the
 last `poll.tick` were not read this cycle. A `bucket.switched_over` line, once,
 means the bucket's switch-over finished: its totals, `moved`, `takenIn` and
@@ -356,6 +376,8 @@ means the bucket's switch-over finished: its totals, `moved`, `takenIn` and
 12. **A bucket with its texts off is not read at all** (B26): its people wait in
     its group, and the read after it is switched on takes in and texts them all,
     however long they waited.
+13. **Nobody taken in on the list's word alone** (B56): each person it lists is
+    read alone first, and left alone if that read has them out of the main group.
 
 ## Data
 
@@ -386,17 +408,17 @@ their `activity_log` rows.
 | `backend/src/db/bucket-groups.ts` | `checkBucketGroups` - the look at the buckets' groups; `setMainGroup`; `readBucketGroups` - the buckets the poll reads; `ensureInAppGroup` - before a bucket's first move (B21) |
 | `backend/src/core/bucket-groups.ts` | The groups' rules, pure: `inAppGroupName`, `mainGroupNameRefusal`, `groupChanges`, `groupNamed`, `heldElsewhere` |
 | `backend/src/worker/groups.ts` | `groupsLogLines` - what the look logs, each change once |
-| `backend/src/worker/poller.ts` | `pollOnce` - every bucket in id order; `pollBucket` - one bucket's read; `readGroup` - every page; `takeInAndMove` - one person; `openLead` (B24); `switchOverBucket` - a cycle of the switch-over (B25) |
+| `backend/src/worker/poller.ts` | `pollOnce` - every bucket in id order; `pollBucket` - one bucket's read; `readGroup` - every page; `takeInAndMove` - one person, read alone first (B56); `openLead` (B24); `switchOverBucket` - a cycle of the switch-over (B25); `movedFromBefore` - whom it moved, ten minutes, and `forgetMovesFromBefore`, for the tests (B56) |
 | `backend/src/db/buckets.ts` | `bucketsWithTextsOff` - the buckets the poll leaves alone; `switchTexts` - a bucket's texts switch, recorded (B26) |
 | `backend/src/cli/bucket.ts` | `npm run bucket -- texts <key> on\|off`, beside its calls and group (B26) |
 | `backend/src/db/switch-over.ts` | `bucketsSwitchingOver`, `readOldCheckpoint`, `markMovedFromBefore`, `recordSwitchOverCycle`, `finishSwitchOver` - the switch-over's rows (B25) |
-| `backend/src/core/switch-over.ts` | `SWITCH_OVER_BATCH`, `checkpointTime`, `fromBefore` - its rules, pure (B25) |
+| `backend/src/core/switch-over.ts` | `SWITCH_OVER_BATCH`, `checkpointTime`, `fromBefore` - its rules, pure (B25); `MOVED_LATELY_MS`, `movedLately` (B56) |
 | `backend/src/db/take-in.ts` | `takeIn` - taking a person into a bucket, one transaction; `arrivalFacts` (B23) |
 | `backend/src/core/arrivals.ts` | `decideArrival` - what happens to a person arriving, pure (B22) |
 | `backend/src/db/poll-state.ts` | `markEztRead`, `LAST_READ_AT_SQL`, the two keys - when EZ Texting was last read |
 | `backend/src/db/arrivals.ts` | `recordArrival`, `ARRIVAL_RESULTS` - each lead's arrival; `markArrivalMoved`, `settleArrivals` - its `moved_at` (B24) |
 | `backend/src/worker/opener.ts` | `sendOpener` - the first question, recorded, its reply window opened |
-| `backend/src/integrations/ezt-client.ts` | `listContacts`, `groupWithId`, `moveContact`, `toE164`, `sendMessage` - 30-second timeouts; a 429 thrown as `EztRateLimitError`. `listGroups` - the look at the groups, every cycle, and `ensureInAppGroup`; `createGroup` - `ensureInAppGroup` (`EZTEXTING-API.md`, "Groups") |
+| `backend/src/integrations/ezt-client.ts` | `listContacts`, `readContact` (B56), `groupWithId`, `moveContact`, `toE164`, `sendMessage` - 30-second timeouts; a 429 thrown as `EztRateLimitError`. `listGroups` - the look at the groups, every cycle, and `ensureInAppGroup`; `createGroup` - `ensureInAppGroup` (`EZTEXTING-API.md`, "Groups") |
 | `backend/src/db/sql.ts` | `pollIntervalSeconds`, `DEFAULT_POLL_INTERVAL_SECONDS`; `pastExpirySql`, the deadline the sweep and `takeIn` share |
 | `backend/src/db/locks.ts` | `withTryLock` |
 
@@ -411,6 +433,8 @@ their `activity_log` rows.
 | The switch-over against a real database, as production meets it: old leads, contacts never taken in, one newer than the checkpoint taken in and texted, one newer already taken in only moved; two cycles; every old arrival moved, one no longer in the group settled; `switched_over_at` filled, each cycle and the end recorded with the checkpoint; once only. And 042: antibiotics left to switch over on a database with a past, every other bucket and a later one not, nothing else changed; filled in on one with none | `backend/scripts/poller-live-check.ts`, first section; `backend/scripts/switch-over-upgrade-check.ts` |
 | The real poll against a real database, from a stand-in account (`backend/scripts/fake-ezt.ts`): a new contact taken in, texted and moved to an in-app group the app made; a failed move retried the next cycle, no second arrival or text; a returning person mid-flow, and one closed as Sold started again; an unmoved arrival settled; a contact of the name's other case, or another source, left alone; two buckets in one read - the lower takes them, the higher holds them, both move them; a bucket whose group is gone not read; a 429 stopping the poll, the rest taken in next cycle | `backend/scripts/poller-live-check.ts` |
 | The real poll's arrivals on a real database, and what the table refuses; taking a person in (B23) - every decision of B22's end to end, the rows written and nothing else: a new person started, on the DNC list, released, opted out; someone we hold opted out, suppressed before, closed as each reason, a wrong number since followed by another conversation, finished, expired, answering this bucket's or another's, held by an agent - one since deactivated not - a callback open or done, in review, a review since followed, this bucket in hand; a stale conversation expired then started, or left for the sweep when they are held; the skip; two buckets in one read; two takes of one phone racing, new or known - one lead, one conversation, one arrival | `backend/scripts/arrivals-live-check.ts` |
+| The list lagging behind a move (B56), everything mocked: someone listed but out of the main group read alone - left alone, counted; as B45 met it - taken in, texted, moved, their questions ended, listed again, nothing sent; no contact read alone; back in the group read alone - taken in at once, as that read gives them; the read alone failing, or a 429. In the switch-over: the 25 just moved passed over with no request, the rest moved; someone newer listed again - left alone, not counted still in the group; the read after it finished leaving alone everyone it moved; forgotten after ten minutes - moved again, no text | `backend/src/worker/poller.test.ts`, "the list lags behind a move" and the switch-over's "the list lagging behind its moves"; `movedLately` `backend/src/core/switch-over.test.ts`; `readContact` `backend/src/integrations/ezt-client.test.ts` |
+| The list lagging on a real database, the stand-in's `listLag`: the switch-over with every move a read behind - the 25 passed over, New and Late read alone and left alone, the next read leaving alone the last two moved, no lead made of them; someone taken in and texted, their questions ended, listed for two reads - left alone, one text, one arrival. The e2e: Kit listed after her move - read alone, left alone, through the real client | `backend/scripts/poller-live-check.ts`, first section and "the list lagging behind a move"; `backend/scripts/end-to-end.ts`, step 21 |
 | One person failing - taking them in refused: the others taken in, texted and moved, `failed` 1, the log line without phone or name, they left in the group; the next poll taking them in | `backend/src/worker/poller.test.ts`, "one person never stops the rest" |
 | The look at the buckets' groups: antibiotics' filled from `EZT_GROUP` once, by exact name, and not again - not for a name not on the account, too long or another bucket's; a rename followed, a gone group marked and found, two swapping names; nothing written when it fails; the command's group and the in-app group | `backend/scripts/bucket-groups-live-check.ts`; the rules `backend/src/core/bucket-groups.test.ts`; which calls reach EZ Texting `backend/src/db/bucket-groups.test.ts`; its log lines `backend/src/worker/groups.test.ts` |
 | The last read as the health check and "Synced" see it: the row, else the checkpoint's time | `backend/scripts/health-live-check.ts`, `backend/scripts/admin-leads-live-check.ts` |
@@ -432,13 +456,17 @@ their `activity_log` rows.
 - **A contact of another source stays in the main group**: the read filters by
   `EZT_SOURCE`, so it is never listed, taken in or moved (`BUCKETS.md`, "What
   changes in the code").
-- **A backlog is moved at the rate limit's pace.** Each person taken in costs two
-  requests to move, beside the read's one per 200 and a text's one, from the
+- **A backlog is moved at the rate limit's pace.** Each person taken in costs a
+  read alone and two requests to move, beside the read's one per 200 and a text's one, from the
   account's 200 a minute shared with production; past that, a 429 stops the poll
   and the rest go next cycle. Not tried at volume: the test account is production's
   too (`EZTEXTING-API.md`, "Rate limit").
-- **Not yet run on the EZ Texting test account** - the move itself was (B20); the
-  whole read is B45's, with Jeel.
+- **How long the list can lag is not known** - over a minute was seen, not watched
+  to its end (`EZTEXTING-API.md`, "The list lags behind a move"). Past the
+  switch-over's ten minutes, someone from before still listed is moved again: two
+  requests, never a text.
+- **Run on the EZ Texting test account by B45**, with Jeel - which found the list's
+  lag (B56); the rest of its walk goes on.
 
 ## Decisions
 
@@ -450,6 +478,7 @@ their `activity_log` rows.
 
 ## History
 
+- 2026-12-05 · Each person the list gives read alone before they are taken in, left alone when that read has them out of the main group - `lagging` on `poll.tick`; the switch-over passing over for ten minutes those it moved. The list lags a minute or more behind a move: B45 found it, when the read after the switch-over texted the test phone it had just moved · B56
 - 2026-12-03 · A bucket with its texts off is not read: its people wait in its group, and the read after it is switched on takes them all in; `npm run bucket -- texts <key> on|off` (043) · B26
 - 2026-12-03 · Split: the opener retry and the resend after an outage, with their code, tests and decisions, to `OPENERS.md` - this doc had passed 600 lines (`DOCS.md`, rule 7) · docs split
 - 2026-12-03 · The switch-over: while a bucket's `switched_over_at` is empty - antibiotics', on a database with a past (042) - everyone in its group from before moved without a text, 25 a cycle, only a contact newer than the old checkpoint taken in; finished in one transaction with its record and the checkpoint's value. `EZT_GROUP` optional; the checkpoint, the overlap setting and `EZT_GROUP` go in B55 · B25

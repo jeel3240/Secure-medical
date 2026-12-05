@@ -10,7 +10,8 @@
  * stopping the poll, and when the read is recorded. And a bucket's switch-over
  * (B25) in place of its read: who is moved without a text, who is taken in, how
  * many a cycle, and when it is finished - against a real database by the same
- * live check.
+ * live check. And the list lagging behind a move (B56): each person read alone
+ * before they are taken in, and a switch-over passing over those it just moved.
  */
 
 const fakeConfig = {
@@ -39,6 +40,22 @@ const listImpl = async (opts: ListOpts) => {
   return { content, last: (opts.page + 1) * pageSize >= all.length };
 };
 const listContacts = jest.fn(listImpl);
+/**
+ * Each contact as read alone, by its number as listed - set to show a move the
+ * list has not caught up with (B56); null, no contact. Else as listed.
+ */
+let current: Map<string, unknown>;
+const readImpl = async (phone: string) => {
+  order.push(`look ${phone}`);
+  const number = phone.replace(/^\+/, '');
+  if (current.has(number)) return current.get(number);
+  for (const contacts of listed.values()) {
+    const found = (contacts as { phoneNumber: string }[]).find((c) => c.phoneNumber === number);
+    if (found) return found;
+  }
+  return null;
+};
+const readContact = jest.fn(readImpl);
 const moveContact = jest.fn(async (phone: string, _from: string, _to: string) => {
   order.push(`move ${phone}`);
 });
@@ -50,6 +67,7 @@ jest.mock('../integrations/ezt-client', () => ({
   EztRateLimitError: FakeRateLimit,
   listContacts: (...a: unknown[]) => listContacts(...(a as [never])),
   moveContact: (...a: unknown[]) => moveContact(...(a as [string, string, string])),
+  readContact: (...a: unknown[]) => readContact(...(a as [string])),
   sendMessage: (...a: unknown[]) => sendMessage(...(a as [string[]])),
   toE164: (n: string) => `+${n}`,
   groupWithId: (c: { groups?: { id: string; name: string }[] }, id: string) => (c.groups ?? []).find((g) => String(g.id) === id),
@@ -164,8 +182,8 @@ markArrivalMoved.mockImplementation(async (_q, leadId, bucketId) => {
 });
 
 import * as logModule from '../lib/log';
-import { pollOnce } from './poller';
-import { SWITCH_OVER_BATCH } from '../core/switch-over';
+import { forgetMovesFromBefore, pollOnce } from './poller';
+import { MOVED_LATELY_MS, SWITCH_OVER_BATCH } from '../core/switch-over';
 
 const GROUP = { id: '46383471003', name: 'Antibiotics' };
 const bucket = (bucketId: number, main: { id: string; name: string } | null = GROUP, missing = false): Bucket => ({
@@ -208,6 +226,9 @@ beforeEach(() => {
   listed = new Map([[GROUP.name, [contact()]]]);
   pageSize = 200;
   listContacts.mockReset().mockImplementation(listImpl);
+  current = new Map();
+  readContact.mockReset().mockImplementation(readImpl);
+  forgetMovesFromBefore();
   moveContact.mockReset().mockImplementation(async (phone: string) => {
     order.push(`move ${phone}`);
   });
@@ -255,7 +276,7 @@ describe('each person in the main group: taken in, texted when owed, moved (B24)
   it('a new person: taken in, texted once that is committed, then moved from the main group to the in-app group, then marked moved', async () => {
     const stats = await pollOnce();
 
-    expect(order).toEqual(['read Antibiotics', 'take +15551230001', 'text +15551230001', 'move +15551230001', 'mark 1']);
+    expect(order).toEqual(['read Antibiotics', 'look +15551230001', 'take +15551230001', 'text +15551230001', 'move +15551230001', 'mark 1']);
     expect(moveContact).toHaveBeenCalledWith('+15551230001', GROUP.id, 'inapp-1');
     expect(stats.buckets).toEqual([
       {
@@ -265,6 +286,7 @@ describe('each person in the main group: taken in, texted when owed, moved (B24)
         returned: 0,
         noted: 0,
         skipped: 0,
+        lagging: 0,
         suppressed: 0,
         openersSent: 1,
         moved: 1,
@@ -346,9 +368,82 @@ describe('a move that failed - retried, never a second arrival or text', () => {
 
     const [b] = (await pollOnce()).buckets;
 
-    expect(order).toEqual(['read Antibiotics', 'take +15551230001', 'move +15551230001', 'mark 1']);
+    expect(order).toEqual(['read Antibiotics', 'look +15551230001', 'take +15551230001', 'move +15551230001', 'mark 1']);
     expect(b).toMatchObject({ inserted: 0, openersSent: 0, moved: 1, failed: 0 });
     expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the list lags behind a move - each person read alone first (B56)', () => {
+  /** In the in-app group only, as a contact reads alone just after its move. */
+  const movedOut = (phone: string) => contact(phone, { groups: [{ id: 'inapp-1', name: 'Antibiotics - In app' }] });
+  /** A move as the account makes it: shown at once read alone, never in the list - which still lists them in the main group. */
+  const movesLagging = () =>
+    moveContact.mockImplementation(async (phone: string) => {
+      order.push(`move ${phone}`);
+      current.set(phone.slice(1), movedOut(phone.slice(1)));
+    });
+
+  it('listed in the main group but out of it read alone - just moved, the list lagging: left alone - not taken in, texted or moved; counted', async () => {
+    current.set('15551230001', movedOut('15551230001'));
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(order).toEqual(['read Antibiotics', 'look +15551230001']);
+    expect([takeIn, sendMessage, moveContact, markArrivalMoved].map((fn) => fn.mock.calls.length)).toEqual([0, 0, 0, 0]);
+    expect(b).toMatchObject({ fetched: 1, lagging: 1, inserted: 0, moved: 0, failed: 0 });
+  });
+
+  it('as B45 met it: taken in, texted and moved; their questions ended; the next read still lists them - nothing more sent', async () => {
+    movesLagging();
+    await pollOnce();
+    // A "2" to the first question: taken in again, they would be started again and texted.
+    decided.set('+15551230001', { result: 'started', newPerson: false, openerOwed: true });
+    order = [];
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(order).toEqual(['read Antibiotics', 'look +15551230001']);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(b).toMatchObject({ fetched: 1, lagging: 1, returned: 0, openersSent: 0, moved: 0 });
+  });
+
+  it('no contact of that number read alone - deleted from the account since the list was made: left alone too', async () => {
+    current.set('15551230001', null);
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect([b.lagging, takeIn.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it('in the main group read alone - added again after a move: taken in at once, as the read alone gives them', async () => {
+    current.set('15551230001', contact('15551230001', { firstName: 'Ada May', groups: [{ id: 'inapp-1', name: 'Antibiotics - In app' }, { id: GROUP.id, name: GROUP.name }] }));
+
+    const [b] = (await pollOnce()).buckets;
+
+    expect(b).toMatchObject({ lagging: 0, inserted: 1, openersSent: 1, moved: 1 });
+    expect(takeIn.mock.calls[0][0]).toMatchObject({ phone: '+15551230001', firstName: 'Ada May' });
+  });
+
+  it('a read alone that fails: logged without phone or name, counted, never taken in - still listed, read again next cycle', async () => {
+    readContact.mockRejectedValueOnce(new Error('Request failed with status code 500'));
+    const errors = logged('error');
+
+    const [b] = (await pollOnce()).buckets;
+    errors.restore();
+
+    expect(b).toMatchObject({ failed: 1, inserted: 0, moved: 0, lagging: 0 });
+    expect(takeIn).not.toHaveBeenCalled();
+    expect(errors.lines).toEqual([['poll.contact_failed', { bucketId: 1, createdAt: '2026-12-03T10:00:00Z', err: 'Request failed with status code 500' }]]);
+  });
+
+  it('a 429 on the read alone stops the poll, as on any call', async () => {
+    readContact.mockRejectedValueOnce(new FakeRateLimit());
+
+    const stats = await pollOnce();
+
+    expect(stats.rateLimited).toBe(true);
+    expect(takeIn).not.toHaveBeenCalled();
   });
 });
 
@@ -364,7 +459,7 @@ describe('a 429 - the account\'s requests for the minute spent', () => {
     const stats = await pollOnce();
 
     expect(stats.rateLimited).toBe(true);
-    expect(order).toEqual(['read Antibiotics', 'take +15551230001', 'text +15551230001']);
+    expect(order).toEqual(['read Antibiotics', 'look +15551230001', 'take +15551230001', 'text +15551230001']);
     expect(stats.buckets.map((b) => b.bucketId)).toEqual([1]);
     expect(markArrivalMoved).not.toHaveBeenCalled();
   });
@@ -401,7 +496,7 @@ describe('the read', () => {
       ['Antibiotics', 0, 200, 'WebInterface'],
       ['Antibiotics', 1, 200, 'WebInterface'],
     ]);
-    expect(order.slice(0, 3)).toEqual(['read Antibiotics', 'read Antibiotics', 'take +15551230001']);
+    expect(order.slice(0, 4)).toEqual(['read Antibiotics', 'read Antibiotics', 'look +15551230001', 'take +15551230001']);
     expect(b).toMatchObject({ fetched: 3, inserted: 3, moved: 3, whole: true });
   });
 
@@ -627,6 +722,7 @@ describe('the switch-over - B25, once, in place of a bucket\'s read', () => {
 
     expect(order).toEqual([
       'read Antibiotics',
+      'look +15551230003',
       'take +15551230003',
       'text +15551230003',
       'move +15551230003',
@@ -754,6 +850,70 @@ describe('the switch-over - B25, once, in place of a bucket\'s read', () => {
 
     expect(readOldCheckpoint).not.toHaveBeenCalled();
     expect(finishSwitchOver).not.toHaveBeenCalled();
+  });
+
+  describe('the list lagging behind its moves - B56', () => {
+    /** A move as the account makes it: shown at once read alone, never in the list. */
+    const movesLagging = () =>
+      moveContact.mockImplementation(async (phone: string) => {
+        order.push(`move ${phone}`);
+        current.set(phone.slice(1), contact(phone.slice(1), { groups: [{ id: 'inapp-1', name: 'Antibiotics - In app' }] }));
+      });
+
+    it(`the ${SWITCH_OVER_BATCH} just moved from before, listed again next cycle: passed over with no request, the rest moved, finished`, async () => {
+      checkpointValue = null;
+      listed.set(GROUP.name, many(SWITCH_OVER_BATCH + 5));
+
+      const [first] = (await pollOnce()).buckets;
+      const [second] = (await pollOnce()).buckets;
+
+      expect([first.fromBefore, second.lagging, second.fromBefore, finishSwitchOver.mock.calls.length]).toEqual([SWITCH_OVER_BATCH, SWITCH_OVER_BATCH, 5, 1]);
+      const phones = moveContact.mock.calls.map(([phone]) => phone);
+      expect([phones.length, new Set(phones).size]).toEqual([SWITCH_OVER_BATCH + 5, SWITCH_OVER_BATCH + 5]);
+      expect(readContact).not.toHaveBeenCalled();
+    });
+
+    it('someone newer just taken in and moved, listed again while it runs: read alone, left alone - not texted again, not counted still in the group', async () => {
+      listed.set(GROUP.name, [contact('15551230003', { createdAt: '2026-12-03T10:00:00Z' }), ...many(SWITCH_OVER_BATCH + 1)]);
+      movesLagging();
+      await pollOnce();
+
+      const [b] = (await pollOnce()).buckets;
+
+      expect(b).toMatchObject({ lagging: SWITCH_OVER_BATCH + 1, inserted: 0, returned: 0, openersSent: 0, fromBefore: 1 });
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+      expect(finishSwitchOver).toHaveBeenCalledWith(expect.anything(), 1, { checkpoint: CHECKPOINT, stillInGroup: [] });
+    });
+
+    it('finished, the next read lists everyone it just moved: each read alone, left alone - nobody from before taken in or texted', async () => {
+      movesLagging();
+      await pollOnce();
+      expect(finishSwitchOver).toHaveBeenCalledTimes(1);
+      takeIn.mockClear();
+      sendMessage.mockClear();
+
+      const [b] = (await pollOnce()).buckets;
+
+      expect(b).toMatchObject({ switchingOver: false, fetched: 3, lagging: 3, inserted: 0, returned: 0, openersSent: 0, moved: 0 });
+      expect(takeIn).not.toHaveBeenCalled();
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('forgotten after ten minutes: someone still listed then is moved again - two requests, never a text', async () => {
+      checkpointValue = null;
+      listed.set(GROUP.name, many(SWITCH_OVER_BATCH + 1));
+      const start = Date.parse('2026-12-05T18:00:00Z');
+      const now = jest.spyOn(Date, 'now').mockReturnValue(start);
+      await pollOnce();
+      now.mockReturnValue(start + MOVED_LATELY_MS);
+
+      const [b] = (await pollOnce()).buckets;
+      now.mockRestore();
+
+      expect([b.lagging, b.fromBefore]).toEqual([0, SWITCH_OVER_BATCH]);
+      expect(moveContact.mock.calls.filter(([phone]) => phone === '+15551240000')).toHaveLength(2);
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
   });
 });
 

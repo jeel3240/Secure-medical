@@ -31,7 +31,7 @@ and password - no API key - from `EZT_USERNAME` and `EZT_PASSWORD`. The legacy A
 | `GET /v1/contacts` | A page of contacts, filtered and sorted | The poller - `listContacts` |
 | `POST /v1/messages` | Send a text: `{ "toNumbers": ["15551234567"], "message": "..." }` | Every send - `sendMessage` |
 | `GET`, `POST /v1/webhooks/subscriptions`; `DELETE /v1/webhooks/subscriptions/{id}` | List, register and remove inbound-webhook subscriptions. API-only: there is no settings page | By hand - `RUNNING.md`, "Registering the subscription" |
-| `GET /v1/contacts/{phoneNumber}` | One contact | Not by the app - the tests |
+| `GET /v1/contacts/{phoneNumber}` | One contact, read alone - its groups as they are now | The poller - `readContact`, each person it lists, before taking them in (B56); and the tests |
 | `POST /v1/contacts` | Create a contact - or, for a number already there, update it; `groupIdsAdd` adds groups | Not by the app - the tests |
 | `GET /v1/contact-groups` | A page of the account's groups | `listGroups` - the worker's look at the buckets' groups, every cycle, and `npm run bucket -- group` (B21) |
 | `POST /v1/contact-groups` | Create a group: `{ "name": "...", "note": "..." }` | `createGroup` - a bucket's in-app group, by `ensureInAppGroup` (B21), first called by the switch-over (B25) |
@@ -60,6 +60,11 @@ There is **no date filter**, and a date could not show a returning contact anywa
 ("One contact per phone number"), so the poller reads each main group whole: whoever
 is in it has not been taken in there yet (`POLLER.md`, "Why polling, and why by
 group"). Until B24 it sorted newest first and stopped at its checkpoint.
+
+**The list lags behind a move** by a minute or more - a contact just moved out of a
+group is still listed in it, its `groups[]` as they were - while the contact read
+alone shows the move at once. So the poller reads each person it lists alone before
+taking them in (B56, "The list lags behind a move").
 
 ### Filters that work
 
@@ -274,9 +279,44 @@ everything deleted at the end, as the script always does.
 |---|---|---|
 | `POST /v1/contacts`, `groupIdsAdd: [from]` | from | As sent |
 | `moveContact` - add, then remove | to | Unchanged |
-| The poller's own query on each group | Listed in "to", not in "from" | - |
+| The poller's own query on each group, seconds after the contact was made | Listed in "to", not in "from" - which did not show the list's lag: "The list lags behind a move" | - |
 | `moveContact` again, as a retry would | to - no error | Unchanged |
 | `moveContact` to a group id that is not there | to - the add's 400, nothing removed | Unchanged |
+
+### The list lags behind a move
+
+**The contacts list - `GET /v1/contacts`, the poller's query - lags behind a move by
+a minute or more; one contact read alone - `GET /v1/contacts/{phoneNumber}` - does
+not.** For that time the list still lists the contact in the group it was moved out
+of, with its `groups[]` there as they were before the move - the old group's id too,
+so `groupWithId` cannot tell. Both steps of the move answer 200 with the number, so
+nothing in them shows it either.
+
+Found by B45, 2026-12-05: the switch-over moved the test phone out of `weightloss`
+without a text, and the next cycle, 30 s later, listed it there again - its
+conversation just expired, it was taken in as someone returning and texted.
+Measured the same day on the test account, the worker stopped: a made-up contact,
++1 480 555 0144, made in a test group; the in-app group made the moment before the
+move, as the switch-over makes its own; moved by `moveContact`; then the contact
+read alone and the poller's own query on the old group, every 5 s. Then again with
+ten made-up contacts, +1 480 555 0101 to 0110, moved at once.
+
+| After | Read alone | The list |
+|---|---|---|
+| A contact made | In its group at once | Listed at once |
+| The first move, the in-app group seconds old | Moved, at once | Listed in the old group, its groups the old one alone, to the end of the 60 s watched |
+| A second move, the group a minute old | Moved, at once | Listed in the old group for 40 s; not from 45 s |
+| Ten moved at once | All ten moved - at once, at 15 and at 30 s | All ten in the old group at 0, 15 and 30 s, where the watch stopped at its own floor of 120 requests left in the minute |
+
+184 requests in all, never fewer than 113 of the minute's 200 left; nothing texted;
+everything made deleted. B20's read-back ("Moving a contact") came seconds after its
+contact was made, and did not show it. How long the lag can last is not known: the
+longest seen, over a minute, was not watched to its end.
+
+So the poller reads each person it lists alone before taking them in - one request
+more for each - and leaves alone anyone that read shows out of the main group; the
+switch-over, which moves people from before without reading them, passes over for
+ten minutes those it moved (`POLLER.md`, "A cycle" and "The switch-over"; B56).
 
 ## Rate limit
 
@@ -298,7 +338,7 @@ on the account, twelve (2026-12-03).
 
 What it means for the poller: each cycle reads every bucket's main group whole, one
 request per 200 contacts - a few a cycle once each group holds only people not yet
-taken in; each person taken in costs two more for the move, each text one - and the look at the
+taken in; each person taken in costs one more read alone (B56) and two more for the move, each text one - and the look at the
 buckets' groups, one a cycle while a bucket holds a group (B21): two a minute at the
 30-second interval. At 50 to 100 leads a day
 that is a few requests a cycle, far inside the limit; a backlog - a bucket switched
@@ -360,6 +400,7 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 | `X-Rate-Limit-Remaining` on every reply, falling by one a request from 200 | Every call of the day's tests | 2026-12-02 |
 | A group's note of 84 characters is kept - the note `ensureInAppGroup` gives the in-app group it creates | B21's run: "zzb21-... - In app" created through `ensureInAppGroup`, its note read back from the list as given, then deleted | 2026-12-03 |
 | A group deleted on the account is gone from `GET /v1/contact-groups` at once - what the worker's look marks missing | B21's run: the next `listGroups` after the delete did not list it | 2026-12-03 |
+| The contacts list lags behind a move by a minute or more - the contact listed in the group it left, with its old `groups[]`; the contact read alone does not lag | "The list lags behind a move" - B45's text to the test phone, then eleven made-up contacts moved and watched, 184 requests | 2026-12-05 |
 
 ## Decisions
 
@@ -377,6 +418,7 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 
 ## History
 
+- 2026-12-05 · The list lags behind a move, the contact read alone does not - found by B45, measured on the test account; `GET /v1/contacts/{phoneNumber}` now the poller's (`readContact`), a read alone before each person is taken in; B20's read-back corrected · B45, B56
 - 2026-12-03 · The switch-over's pace against the rate limit: 25 moves a cycle, about half the account's minute · B25
 - 2026-12-03 · The poller's calls: every bucket's main group read whole, 200 a page; `moveContact` for each person taken in; a 429 stops the poll · B24
 - 2026-12-03 · `listGroups` called every cycle by the worker's look at the buckets' groups and by the bucket command, `createGroup` by `ensureInAppGroup`; the second group's name "<main group> - In app"; B21's run on the account, twelve requests · B21

@@ -1240,6 +1240,8 @@ async function main(): Promise<void> {
   check('the worker\'s look fills antibiotics\' group from EZT_GROUP, by its id (B21)', groupsLook.filled?.groupId, ABX_GROUP.id);
   check('no switch-over to run: this database never read a group the old way (042, B25)', (await pool.query(`SELECT switched_over_at IS NOT NULL AS done FROM buckets WHERE key = 'antibiotics'`)).rows[0].done, true);
   partnerAdds(ABX_GROUP, KIT, 'Kit', 2);
+  // The account's list a read behind each move, as it lags on the account (B56).
+  account.listLag = 1;
   const firstPoll = await pollOnce();
   const abxPoll = firstPoll.buckets[0];
   check('one poll, a read like any: Kit read, taken in, texted, moved - nothing failed', [abxPoll?.switchingOver, abxPoll?.fetched, abxPoll?.inserted, abxPoll?.openersSent, abxPoll?.moved, abxPoll?.failed], [false, 1, 1, 1, 1, 0]);
@@ -1257,6 +1259,17 @@ async function main(): Promise<void> {
   check('her arrival: antibiotics, started, with her source, moved', (await pool.query(`SELECT source, moved_at IS NOT NULL AS moved FROM bucket_arrivals WHERE lead_id = $1`, [kit])).rows, [{ source: config.ezt.source, moved: true }]);
   check('in antibiotics', await arrivalsOf(kit), [{ key: 'antibiotics', result: 'started' }]);
   check('texted antibiotics\' question 1 - the one Jordan got in step 1, with her name', sent.at(-1), { to: KIT.slice(1), body: sent[0].body.replace('Jordan', 'Kit') });
+  const sentToKit = sent.length;
+  const lagged = (await pollOnce()).buckets[0];
+  check('the next read, the list behind her move: Kit listed in antibiotics\' group still - read alone, out of it, left alone; nothing sent (B56)', [
+    lagged?.fetched,
+    lagged?.lagging,
+    lagged?.inserted,
+    lagged?.moved,
+    sent.length - sentToKit,
+    (await arrivalsOf(kit)).length,
+  ], [1, 1, 0, 0, 0, 1]);
+  account.listLag = 0;
   check('after it: the poller reported fine', (await getHealth()).checks.find((c) => c.name === 'poller')?.status, 'ok');
 
   // ------------------------------------------- 22. a second bucket (B43)

@@ -237,6 +237,8 @@ each cycle, then one `bucket.switched_over` line with its totals; the activity
 log keeps a `bucket.switch_over_moved` per cycle and one `bucket.switched_over`
 with the old checkpoint's value. A `poll.move_failed` meanwhile is retried the
 next cycle, and the switch-over finishes only once everyone from before is moved.
+`lagging` on those lines, and on the reads just after it, is EZ Texting's list
+catching up with the moves: those people are left alone, never texted (B56).
 
 ## Seri, the AI agent
 
@@ -394,6 +396,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-05 · The switch-over's watch: `lagging`, the list catching up with its moves · B56
 - 2026-12-04 · Each bucket's texts and calls switches also on Admin > Configuration · B32
 - 2026-12-03 · Each bucket's texts switch, `npm run bucket -- texts` · B26
 - 2026-12-03 · Each bucket's group: `EZT_GROUP` kept on the server until B55; the switch-over and what to watch · B25

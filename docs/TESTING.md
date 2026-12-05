@@ -81,9 +81,11 @@ scripts/live-checks.sh harness-upgrade-check  # an upgrade check, by its whole n
   the real reply path, so it has the rows a real lead has. Nothing is sent.
 - A check that runs the real poller stands EZ Texting in with
   `backend/scripts/fake-ezt.ts` (B24): an account of groups and contacts that
-  answers the read, the groups, the move and the send as EZ Texting does - one
-  contact per phone, the name filter taking any case, an add making a contact - and
-  keeps every text and move for the check to read. `install()` puts it in place of
+  answers the read, a contact read alone, the groups, the move and the send as EZ
+  Texting does - one contact per phone, the name filter taking any case, an add
+  making a contact; with `listLag`, its list a set number of reads behind each move,
+  as the account's lags (B56) - and keeps every text, move and read alone for the
+  check to read. `install()` puts it in place of
   the client's calls; the end-to-end script uses its `http` side instead, keeping
   the client's own code. Nothing leaves the process.
 - Every lead a check makes is seeded with `seedLead` - next.
@@ -233,7 +235,8 @@ runs without the variable (B25); with no past on its database there is no
 switch-over to run (042). A lead added to the group arrives through the **real
 poller**, `pollOnce` - the group read whole, from a stand-in account
 (`scripts/fake-ezt.ts`) at EZ Texting's HTTP edge - is texted antibiotics' first
-question, and is moved to "Antibiotics - In app", which the app makes (B24); the
+question, and is moved to "Antibiotics - In app", which the app makes (B24) - and,
+the stand-in's list a read behind her move, the next read leaves her alone (B56); the
 health check says the poller
 never ran before it, and is fine after. A test bucket is added as a migration
 adding one would - its own flow and lines, each starting "E2E test: ", its calls
@@ -375,6 +378,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-05 · The stand-in account reads a contact alone and, with `listLag`, lists it behind a move, as the account does; `poller-live-check` runs the switch-over with its list a read behind, and a person taken in listed again after their questions ended; the end-to-end script 217 checks to 218 - Kit listed after her move, left alone · B56
 - 2026-12-03 · `texts-switch-upgrade-check`, new; `seedBucket`'s `texts`, off when not given, as a new bucket's; the stand-in account keeps every read (`listed`); the end-to-end script 215 checks to 217 - the test bucket's texts off, then switched on · B26
 - 2026-12-03 · Every check, the speed check and the end-to-end script run without `EZT_GROUP`; `switch-over-upgrade-check`, new; `poller-live-check` opens with the switch-over; the end-to-end script 214 checks to 215 - no switch-over on its database (042) · B25
 - 2026-12-03 · `fake-ezt.ts`, the stand-in EZ Texting account, for every check that runs the real poller and the end-to-end script; `poller-live-check`, new; the end-to-end script 207 checks to 214 - both buckets read by the real poll and their people moved; `fake-ezt.ts` copied into the api container with it · B24
