@@ -19,6 +19,21 @@
 export const SWITCH_OVER_BATCH = 25;
 
 /**
+ * How long the switch-over passes over someone it moved from before (B56). The
+ * contacts list lags behind a move: it listed a contact in the group it was just
+ * moved out of for 45 s, and for over a minute, on the test account (2026-12-05;
+ * EZTEXTING-API.md, "The list lags behind a move") - so the next cycles would
+ * find the 25 just moved, move them again, and get no further. Ten minutes, to
+ * spare; past it someone still listed is moved again - two requests, no text.
+ */
+export const MOVED_LATELY_MS = 10 * 60_000;
+
+/** Whether a move made at `movedAt` - milliseconds, or never - is recent enough at `now` that the list may not show it yet. */
+export function movedLately(movedAt: number | undefined, now: number): boolean {
+  return movedAt !== undefined && now - movedAt < MOVED_LATELY_MS;
+}
+
+/**
  * The old poller's checkpoint as a time - `settings.ezt_poll_checkpoint`, an
  * ISO time it wrote. Null when there is none, or it is not a time.
  */

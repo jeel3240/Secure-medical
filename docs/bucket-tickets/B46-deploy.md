@@ -23,8 +23,10 @@ A runbook in this ticket, filled in as it is done:
   'environment'`; a `bucket.group_not_filled` in the log means the server's
   `EZT_GROUP` names no group of exactly that name;
 - watched (`DEPLOY.md`, "The switch-over"): `poll.tick` with `switchingOver` and
-  `fromBefore` each cycle, then `bucket.switched_over` - the counts moved and taken
-  in, and in the activity log the old checkpoint's value; the Antibiotics group
+  `fromBefore` each cycle - and `lagging`, the list catching up with the last
+  cycle's moves, those people left alone (B56) - then `bucket.switched_over` - the
+  counts moved and taken in, and in the activity log the old checkpoint's value;
+  no text to anyone from before, then or in the reads after it; the Antibiotics group
   empty of old contacts; the first new lead taken in, texted and moved; health
   green; the queue and Admin > Leads as before;
 - `EZT_GROUP` left in the server's `.env`: B55 removes it, with the checkpoint and

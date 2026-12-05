@@ -10,6 +10,10 @@
  * case; a page is newest first; an add creates a contact for a number it lacks;
  * group names are unique and 25 characters at most. A send is kept, not checked
  * against the do-not-call list - that is `sendMessage`'s own, proved elsewhere.
+ *
+ * And, with `listLag`, its list lags behind a move as the account's does: the
+ * contact read alone shows the move at once, the list only after some reads
+ * (EZTEXTING-API.md, "The list lags behind a move", B56).
  */
 import type { EztContact, EztGroup, EztPage, ListContactsOptions } from '../src/integrations/ezt-client';
 import * as eztClientModule from '../src/integrations/ezt-client';
@@ -35,6 +39,19 @@ export class FakeEzt {
   readonly moves: [string, string, string][] = [];
   /** Thrown by the next move, before anything is changed - once. */
   failNextMove: Error | null = null;
+  /** Every contact read alone: the phone as passed. */
+  readAlone: string[] = [];
+  /**
+   * How many reads of the list - of any group, a page each - a move stays out of
+   * it: for them the contact is listed with its groups as they were before the
+   * move, as the account's list lags a minute or more behind a move while the
+   * contact read alone shows it at once (B56). 0, the default, a list that keeps
+   * up. Only a move lags - the client's, or the group calls it makes: a contact
+   * the partner adds is listed at once, as on the account.
+   */
+  listLag = 0;
+  /** The contacts the list is behind on: their groups before the move, and the reads it stays so. */
+  private behind = new Map<string, { groups: EztGroup[]; reads: number }>();
 
   /** A group of the account's own - made by the client, as a main group is. Its id, `id` when given. */
   group(name: string, id: string = String(46000000000 + this.nextGroup++)): string {
@@ -98,17 +115,31 @@ export class FakeEzt {
     return [...this.members].filter(([, m]) => m.has(n)).map(([id]) => ({ id, name: this.names.get(id)! }));
   }
 
+  /** A move about to change a contact's groups: the list kept behind it, with `listLag`, from its groups now. */
+  private moving(n: string): void {
+    if (this.listLag > 0 && !this.behind.has(n)) this.behind.set(n, { groups: this.groupsOf(n), reads: this.listLag });
+  }
+
   // The client's calls --------------------------------------------------------
 
   listContacts = async (opts: ListContactsOptions): Promise<EztPage<EztContact>> => {
     const { groupName, page = 0, size = 50, source = 'API' } = opts;
     this.listed.push(groupName);
     const all = [...this.people.values()]
-      .map((p) => ({ ...p, groups: this.groupsOf(p.phoneNumber) }))
+      .map((p) => ({ ...p, groups: this.behind.get(p.phoneNumber)?.groups ?? this.groupsOf(p.phoneNumber) }))
       .filter((c) => c.source === source && c.groups.some((g) => g.name.toLowerCase() === groupName.toLowerCase()))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // Each read brings the list one nearer to the moves it is behind on.
+    for (const [n, behind] of this.behind) if (--behind.reads <= 0) this.behind.delete(n);
     const content = all.slice(page * size, (page + 1) * size);
     return { content, last: (page + 1) * size >= all.length, totalElements: all.length, totalPages: Math.ceil(all.length / size) };
+  };
+
+  /** One contact read alone: its groups as they are now, the list behind or not. Null for a number the account lacks. */
+  readContact = async (phone: string): Promise<EztContact | null> => {
+    this.readAlone.push(phone);
+    const person = this.people.get(bare(phone));
+    return person ? { ...person, groups: this.groupsOf(person.phoneNumber) } : null;
   };
 
   listGroups = async (): Promise<EztGroup[]> => [...this.names].map(([id, name]) => ({ id, name }));
@@ -126,6 +157,7 @@ export class FakeEzt {
       this.failNextMove = null;
       throw failure;
     }
+    this.moving(bare(phone));
     this.add(toGroupId, phone);
     this.groupOf(fromGroupId).delete(bare(phone));
   };
@@ -138,7 +170,8 @@ export class FakeEzt {
   /**
    * The account at its HTTP edge, for a script that keeps the client's own code
    * and stands in for axios - the end-to-end script: the contacts read, the
-   * groups listed and created, a number added to a group and removed. The
+   * groups listed and created, a number added to a group and removed, a
+   * contact read alone - a 404 for a number the account lacks (B56). The
    * method, the URL and axios' options as the client passes them; the reply's
    * `data`. Anything else is thrown, so it is noticed.
    */
@@ -146,6 +179,12 @@ export class FakeEzt {
     const path = new URL(url).pathname.replace(/^\/v1/, '');
     const params = opts.params ?? {};
     const members = path.match(/^\/contact-groups\/([^/]+)\/contacts$/);
+    const one = path.match(/^\/contacts\/([^/]+)$/);
+    if (method === 'GET' && one) {
+      const found = await this.readContact(decodeURIComponent(one[1]));
+      if (!found) throw Object.assign(new Error('Request failed with status code 404'), { response: { status: 404, data: { detail: 'Contact not found' } } });
+      return { data: found };
+    }
     if (method === 'GET' && path === '/contacts') {
       return {
         data: await this.listContacts({
@@ -166,6 +205,7 @@ export class FakeEzt {
     if (members && (method === 'POST' || method === 'DELETE')) {
       const groupId = decodeURIComponent(members[1]);
       const number = String(params.phoneNumbers);
+      this.moving(number);
       if (method === 'POST') this.add(groupId, number);
       else this.remove(groupId, number);
       return { data: [number] };
@@ -176,7 +216,7 @@ export class FakeEzt {
   /** In place of the client's own calls, for everything that imports them. */
   install(): this {
     const client = eztClientModule as unknown as Record<string, unknown>;
-    for (const call of ['listContacts', 'listGroups', 'createGroup', 'moveContact', 'sendMessage'] as const) client[call] = this[call];
+    for (const call of ['listContacts', 'readContact', 'listGroups', 'createGroup', 'moveContact', 'sendMessage'] as const) client[call] = this[call];
     return this;
   }
 }

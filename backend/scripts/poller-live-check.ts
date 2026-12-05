@@ -18,6 +18,11 @@
  * than its checkpoint - only the new one texted; everyone moved, in two cycles;
  * every old arrival moved; `switched_over_at` filled and the record kept, once.
  *
+ * The list lagging behind a move (B56), as the account's does: the switch-over
+ * passing over those it just moved, and the read after it leaving alone the last
+ * it moved - never taken in; someone just taken in, their questions ended, listed
+ * again - left alone, never texted again.
+ *
  * It writes rows, so it refuses to run against a database that holds any:
  *
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE poller_check'
@@ -58,6 +63,7 @@ const none = {
   returned: 0,
   noted: 0,
   skipped: 0,
+  lagging: 0,
   suppressed: 0,
   openersSent: 0,
   moved: 0,
@@ -131,6 +137,8 @@ async function main(): Promise<void> {
     // And one the partner added after the old poller's last read: a lead to take in.
     ezt.add(main, '+15550000399', { firstName: 'New', createdAt: minuteAgo });
     const fromBefore = 2 + neverTaken.length;
+    // The account's list a read behind each move, as it lags on the account (B56).
+    ezt.listLag = 1;
 
     const first = await pollOnce();
     check(`the first cycle: ${SWITCH_OVER_BATCH} from before moved without a text; New taken in, texted, moved; Late only moved`, counts(first.buckets[0]), {
@@ -151,6 +159,11 @@ async function main(): Promise<void> {
       fromBefore - SWITCH_OVER_BATCH,
       { moved: fromBefore, takenIn: 1, settled: 1 },
     ]);
+    check(`the list still behind the first cycle's moves (B56): the ${SWITCH_OVER_BATCH} moved from before passed over, New and Late read alone and left alone`, [
+      second.buckets[0]?.fetched,
+      second.buckets[0]?.lagging,
+      ezt.readAlone.filter((p) => p === '+15550000399').length,
+    ], [fromBefore + 2, SWITCH_OVER_BATCH + 2, 2]);
     const inApp = ezt.idOf('Antibiotics - In app');
     check('the in-app group made on the account, "Antibiotics - In app", and held by the bucket', [inApp !== undefined, (await readBucketGroups(pool)).find((b) => b.bucketId === abx)?.inApp?.id], [true, inApp]);
     check('everyone moved: the main group empty, all of them in the in-app group', [ezt.inGroup(main), ezt.inGroup(inApp!).length], [[], fromBefore + 2]);
@@ -171,7 +184,18 @@ async function main(): Promise<void> {
     ]);
 
     const third = await pollOnce();
-    check('once: the next cycle is a read like any - nothing of the switch-over', counts(third.buckets[0]), { ...none, bucketId: abx });
+    check('once: the next cycle is a read like any - the list still behind the last two it moved, never taken in: read alone, left alone (B56)', counts(third.buckets[0]), {
+      ...none,
+      bucketId: abx,
+      fetched: 2,
+      lagging: 2,
+    });
+    check('still: no lead made of anyone it never took in, only New texted', [
+      (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = ANY($1)`, [neverTaken])).rows[0].n,
+      ezt.sent.map((t) => t.to),
+    ], [0, [['+15550000399']]]);
+    ezt.listLag = 0;
+    check('the list caught up: nothing listed, nothing of the switch-over', counts((await pollOnce()).buckets[0]), { ...none, bucketId: abx });
     check('and nothing more recorded', (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action LIKE 'bucket.switch%'`)).rows[0].n, 3);
   }
 
@@ -199,6 +223,29 @@ async function main(): Promise<void> {
     const second = await pollOnce();
     check('the next poll: only the move', counts(second.buckets[0]), { ...none, bucketId: abx, fetched: 1, moved: 1 });
     check('one arrival, moved; one text', [await arrivals('+15550000402'), textsTo('+15550000402').length], [[['antibiotics', 'started', true]], 1]);
+  }
+
+  console.log('\nthe list lagging behind a move - B56, as B45 met it');
+  {
+    ezt.listLag = 2;
+    ezt.add(main, '+15550000420', { firstName: 'Eve' });
+    const first = await pollOnce();
+    check('Eve taken in, texted, moved', counts(first.buckets[0]), { ...none, bucketId: abx, fetched: 1, inserted: 1, openersSent: 1, moved: 1 });
+    // A "2" to the first question: her questions ended - listed and taken in again, she would be started again.
+    await pool.query(
+      `UPDATE conversations c SET status = 'completed', end_outcome = 'declined', completed_at = now() FROM leads l WHERE l.id = c.lead_id AND l.phone = '+15550000420'`
+    );
+    for (const read of ['the next read', 'and the one after']) {
+      const again = await pollOnce();
+      check(`${read}: the list still has her in the main group - read alone, out of it: left alone`, counts(again.buckets[0]), { ...none, bucketId: abx, fetched: 1, lagging: 1 });
+    }
+    check('one text, one arrival, her conversation as she ended it', [
+      textsTo('+15550000420').length,
+      await arrivals('+15550000420'),
+      (await pool.query(`SELECT c.status FROM conversations c JOIN leads l ON l.id = c.lead_id WHERE l.phone = '+15550000420'`)).rows,
+    ], [1, [['antibiotics', 'started', true]], [{ status: 'completed' }]]);
+    check('the list caught up: nobody listed', counts((await pollOnce()).buckets[0]), { ...none, bucketId: abx });
+    ezt.listLag = 0;
   }
 
   console.log('\na returning person - B22\'s rules');

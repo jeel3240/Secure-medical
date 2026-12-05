@@ -6,7 +6,9 @@
  * People are found by group membership, never by date: a contact already on the
  * account keeps its `createdAt` when it joins another group, so a date could
  * never show a returning person. Whoever is in a main group has not been taken
- * in there yet - the rest were moved out.
+ * in there yet - the rest were moved out. But the list lags behind a move by a
+ * minute or more (B56), so each person it lists is read alone before they are
+ * taken in (`takeInAndMove`).
  *
  * But for a bucket's switch-over, once, before its first such read (B25,
  * `switchOverBucket`): its group holds, from before, everyone the date-based
@@ -16,13 +18,13 @@ import { ensureInAppGroup, readBucketGroups, type BucketGroups } from '../db/buc
 import { markArrivalMoved, settleArrivals } from '../db/arrivals';
 import { bucketsWithTextsOff } from '../db/buckets';
 import { bucketsSwitchingOver, finishSwitchOver, markMovedFromBefore, readOldCheckpoint, recordSwitchOverCycle, type SwitchOverDone } from '../db/switch-over';
-import { checkpointTime, fromBefore, SWITCH_OVER_BATCH } from '../core/switch-over';
+import { checkpointTime, fromBefore, movedLately, SWITCH_OVER_BATCH } from '../core/switch-over';
 import { openingQuestion } from '../db/flows';
 import { markEztRead } from '../db/poll-state';
 import { pool } from '../db/pool';
 import { takeIn } from '../db/take-in';
 import { config } from '../config';
-import { EztRateLimitError, groupWithId, listContacts, moveContact, toE164, type EztContact } from '../integrations/ezt-client';
+import { EztRateLimitError, groupWithId, listContacts, moveContact, readContact, toE164, type EztContact } from '../integrations/ezt-client';
 import { errText, log } from '../lib/log';
 import { sendOpener } from './opener';
 
@@ -49,6 +51,12 @@ export interface BucketPoll {
   noted: number;
   /** Listed but not in the group by its id, or listed twice. */
   skipped: number;
+  /**
+   * Listed in the main group, but moved out of it - the list lags behind a move
+   * (B56): out of it by the contact read alone, or, in a switch-over, moved from
+   * before in the last ten minutes. Left alone.
+   */
+  lagging: number;
   /** Blocked - on the DNC list, opted out, or suppressed before: nothing sent. */
   suppressed: number;
   openersSent: number;
@@ -85,6 +93,7 @@ const emptyBucketPoll = (bucketId: number): BucketPoll => ({
   returned: 0,
   noted: 0,
   skipped: 0,
+  lagging: 0,
   suppressed: 0,
   openersSent: 0,
   moved: 0,
@@ -151,22 +160,40 @@ async function readGroup(groupName: string): Promise<{ contacts: EztContact[]; w
   return { contacts, whole: false };
 }
 
+/** What became of a person listed in a main group: moved out; out of it already - the list lagging; or still in it, the move failed. */
+type TakenAndMoved = 'moved' | 'lagging' | 'unmoved';
+
 /**
- * One person of a bucket's main group: taken in (`takeIn`, db/take-in.ts, B23 -
- * what happens is `decideArrival`'s, B22), their first question sent when owed
- * once that is committed, then moved to the in-app group and their arrival
- * marked moved. Someone already arrived here, not yet moved - a move that
- * failed before - is only moved: never a second arrival, never a second text.
+ * One person of a bucket's main group: read alone, then taken in (`takeIn`,
+ * db/take-in.ts, B23 - what happens is `decideArrival`'s, B22), their first
+ * question sent when owed once that is committed, then moved to the in-app group
+ * and their arrival marked moved. Someone already arrived here, not yet moved - a
+ * move that failed before - is only moved: never a second arrival, never a
+ * second text.
+ *
+ * **Read alone first** (`readContact`, B56): the contacts list lags behind a
+ * move by a minute or more, so whoever a cycle just moved out is listed in the
+ * main group again by the next. Taken in from that, someone whose questions had
+ * ended - a "2" to the first - would be started again and texted again, and in
+ * a switch-over someone from before taken in as new. Read alone, the contact is
+ * where it is now: out of the main group, or no contact at all, they are left
+ * alone - `lagging`, nothing taken in, sent or moved. Else taken in as that read
+ * gave them.
  *
  * The move comes after the text, and the mark after the move: a move that fails
  * leaves them in the main group with their arrival unmoved, so the next read
  * retries the move alone. A 429 is thrown, to stop the poll; a move that fails
- * otherwise is logged and counted. A failure to take them in is thrown, for the
- * caller to count.
+ * otherwise is logged and counted. A failure to read them or take them in is
+ * thrown, for the caller to count.
  */
-async function takeInAndMove(contact: EztContact, bucket: BucketGroups, inAppGroupId: string, stats: BucketPoll): Promise<void> {
+async function takeInAndMove(listed: EztContact, bucket: BucketGroups, inAppGroupId: string, stats: BucketPoll): Promise<TakenAndMoved> {
   const main = bucket.main!;
-  const phone = toE164(contact.phoneNumber);
+  const phone = toE164(listed.phoneNumber);
+  const contact = await readContact(phone);
+  if (!contact || !groupWithId(contact, main.id)) {
+    stats.lagging += 1;
+    return 'lagging';
+  }
   const taken = await takeIn(
     {
       phone,
@@ -200,17 +227,19 @@ async function takeInAndMove(contact: EztContact, bucket: BucketGroups, inAppGro
     if (err instanceof EztRateLimitError) throw err;
     stats.failed += 1;
     log.error('poll.move_failed', { bucketId: bucket.bucketId, leadId: taken.leadId, err: errText(err) });
-    return;
+    return 'unmoved';
   }
   await markArrivalMoved(pool, taken.leadId, bucket.bucketId);
   stats.moved += 1;
+  return 'moved';
 }
 
 /**
  * One bucket's read: its main group whole; the settling, after a whole read; its
  * in-app group, found or created once, before the first move (`ensureInAppGroup`,
- * B21); then each person, on their own - one that fails is logged, counted and
- * passed (B06), and read again next cycle, still in the group. A 429 is thrown.
+ * B21); then each person, on their own, read alone first (B56) - one that fails
+ * is logged, counted and passed (B06), and read again next cycle, still in the
+ * group. A 429 is thrown.
  */
 async function pollBucket(bucket: BucketGroups, stats: BucketPoll): Promise<void> {
   const main = bucket.main!;
@@ -248,6 +277,22 @@ async function pollBucket(bucket: BucketGroups, stats: BucketPoll): Promise<void
 }
 
 /**
+ * Who each bucket's switch-over moved from before, by bucket and phone as
+ * listed, and when (B56) - the worker's own memory, so its next cycles pass over
+ * them while the list still shows them in the main group, and go on to the next
+ * 25. Each forgotten once ten minutes old (`movedLately`). Lost on a restart: a
+ * cycle soon after one may move up to 25 people a second time, and count them
+ * again in `bucket.switch_over_moved` - two requests each, never a text.
+ */
+const movedFromBefore = new Map<string, number>();
+const movedKey = (bucketId: number, phoneNumber: string) => `${bucketId} ${phoneNumber}`;
+
+/** Forgets every move from before, as a worker starting does - for the tests, which run many switch-overs in one process. */
+export function forgetMovesFromBefore(): void {
+  movedFromBefore.clear();
+}
+
+/**
  * One cycle of a bucket's switch-over - B25, in place of its read while
  * `buckets.switched_over_at` is empty: antibiotics, on a database the date-based
  * read ran on (migration 042; docs/POLLER.md, "The switch-over").
@@ -260,6 +305,10 @@ async function pollBucket(bucket: BucketGroups, stats: BucketPoll): Promise<void
  * to `SWITCH_OVER_BATCH` of them moved to the in-app group without a text, and
  * the arrival of each the app holds marked moved. What the cycle did is recorded
  * (`bucket.switch_over_moved`), a 429 or not.
+ *
+ * Someone from before it moved in the last ten minutes is passed over
+ * (`movedFromBefore`, B56): the list lags behind a move, so the next cycles
+ * would list the 25 just moved, move them again and get no further.
  *
  * Finished (`finishSwitchOver`) when the read reached the group's end and
  * everyone from before it found was moved: the rest of the bucket's old arrivals
@@ -284,6 +333,10 @@ async function switchOverBucket(bucket: BucketGroups, stats: BucketPoll, checkpo
         continue;
       }
       seen.add(contact.phoneNumber);
+      if (movedFromBefore.has(movedKey(bucket.bucketId, contact.phoneNumber))) {
+        stats.lagging += 1;
+        continue;
+      }
       (fromBefore(contact.createdAt, checkpoint) ? before : newer).push(contact);
     }
     if (result.last || result.content.length === 0) {
@@ -301,21 +354,22 @@ async function switchOverBucket(bucket: BucketGroups, stats: BucketPoll, checkpo
     const moved: string[] = [];
     try {
       for (const contact of newer) {
-        const movedSoFar = stats.moved;
+        let became: TakenAndMoved = 'unmoved';
         try {
-          await takeInAndMove(contact, bucket, inApp.group.id, stats);
+          became = await takeInAndMove(contact, bucket, inApp.group.id, stats);
         } catch (err) {
           if (err instanceof EztRateLimitError) throw err;
           stats.failed += 1;
           log.error('poll.contact_failed', { bucketId: bucket.bucketId, createdAt: contact.createdAt, err: errText(err) });
         }
-        if (stats.moved === movedSoFar) stillInGroup.push(toE164(contact.phoneNumber));
+        if (became === 'unmoved') stillInGroup.push(toE164(contact.phoneNumber));
       }
       for (const contact of before.slice(0, SWITCH_OVER_BATCH)) {
         const phone = toE164(contact.phoneNumber);
         try {
           await moveContact(phone, main.id, inApp.group.id);
           moved.push(phone);
+          movedFromBefore.set(movedKey(bucket.bucketId, contact.phoneNumber), Date.now());
         } catch (err) {
           if (err instanceof EztRateLimitError) throw err;
           beforeFailed += 1;
@@ -373,6 +427,7 @@ async function switchOverBucket(bucket: BucketGroups, stats: BucketPoll, checkpo
 export async function pollOnce(): Promise<PollStats> {
   const startedAt = Date.now();
   const stats: PollStats = { buckets: [], rateLimited: false, durationMs: 0 };
+  for (const [key, at] of movedFromBefore) if (!movedLately(at, startedAt)) movedFromBefore.delete(key);
   const textsOff = await bucketsWithTextsOff(pool);
   const buckets = (await readBucketGroups(pool)).filter((b) => b.main !== null && b.main.missingSince === null && !textsOff.has(b.bucketId));
   const switching = await bucketsSwitchingOver(pool);

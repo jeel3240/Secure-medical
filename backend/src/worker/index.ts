@@ -146,6 +146,7 @@ async function cycle(): Promise<void> {
         returned: b.returned,
         noted: b.noted,
         skipped: b.skipped,
+        lagging: b.lagging,
         suppressed: b.suppressed,
         openers: b.openersSent,
         moved: b.moved,
