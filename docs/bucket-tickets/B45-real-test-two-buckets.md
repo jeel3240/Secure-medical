@@ -64,6 +64,28 @@ local antibiotics' in-app group from now on.
 
 | # | Date | What was seen | Found |
 |---|---|---|---|
+| Care | 2026-12-04 | The local database dumped. One look at `weightloss` (source `WebInterface`), three requests: nobody in it, so the switch-over could text nobody; "weightloss - In app" not on the account yet | - |
+| 1 | 2026-12-04 | Images built from `dev`. `migrate` on the 024 database: 025-029 applied, then **030 stopped**, changing nothing - "42 automated call(s) found no conversation of their lead started at or before them" | Test leads from 2026-10-20 to 10-23, each made by `dev:auto-call --again` before B15 and called at once - 40 with no conversation at all, 2 with one only after the call. Not production's shape: the robot calls only a lead with a conversation, and the script refuses to run there. Repaired locally, below (Jeel, 2026-12-05), after a dry run on a copy of the dump |
+| 1 | 2026-12-05 | After the repair, 030-043 applied. Antibiotics: texts on, calls on, Seri on with its pack, no group yet, `switched_over_at` empty - its switch-over to run. Its calls switched off by the command before any worker started. The test phone's lead holds an open conversation and an arrival not yet moved, so the switch-over would only move it | - |
+
+### The local database
+
+The repair, in one transaction: each lead with a robot call older than all its
+conversations given an expired conversation in antibiotics' flow, a second before
+its first such call. Nothing deleted or changed; 42 rows added.
+
+```sql
+INSERT INTO conversations (lead_id, status, flow_id, created_at)
+SELECT k.lead_id, 'expired',
+       (SELECT f.id FROM flows f JOIN buckets b ON b.id = f.bucket_id WHERE b.key = 'antibiotics' AND f.is_active),
+       min(COALESCE(k.started_at, k.created_at)) - interval '1 second'
+FROM calls k
+WHERE k.direction = 'automated' AND NOT EXISTS (
+  SELECT 1 FROM conversations c WHERE c.lead_id = k.lead_id AND c.created_at <= COALESCE(k.started_at, k.created_at))
+GROUP BY k.lead_id;
+```
+
+Run after 029, before 030 - local only, never on production.
 
 ## Done when
 
