@@ -86,6 +86,7 @@ local antibiotics' in-app group from now on.
 | 11 | 2026-12-06 | "b45 test - In app" deleted in the dashboard (Jeel). The worker's next look, 00:09:31 UTC: `bucket.group_missing`, `which: 'in_app'`, in the log and the activity log with the group's name and id; the bucket's in-app group marked missing since then. **Health degraded**, its groups check naming it: "B45 test: its group "b45 test - In app" is gone from EZ Texting." | - |
 | Care | 2026-12-06 | For the calls lines on a Saturday evening (Jeel): the local calling hours copied first - `auto_call_days` mon,tue,wed,thu,fri, `auto_call_hours_start` 11:00, `auto_call_hours_end` 17:00, `auto_call_time_zone` America/Phoenix - then set to every day, 00:00 to 23:59, as the e2e sets its own database's. **Put back to the copy when the calls lines end.** Local only; production's hours untouched | - |
 | Care | 2026-12-06 | Line 12's first call without the hour's wait (Jeel): the test bucket's open conversation's `question_sent_at` moved back 61 minutes on the local database, from 00:04:55.0616 UTC - the same time its question's outbound message keeps, 00:04:54. Local only | - |
+| Care | 2026-12-06 | For line 12's second call (Jeel): the test bucket's conversation, its questions stopped by the call (`STATE-MACHINE.md`, rule 2d), would hold any new bucket until it expired on 2026-12-13 00:04:55 UTC. Its `expires_at` set to now on the local database, for the worker's own expiry sweep to expire it as on its seventh day. Local only | - |
 
 ### The local database
 
