@@ -56,23 +56,29 @@ export function conversationCallsOnSql(conversation: string): string {
 }
 
 /**
- * Whether Seri takes the calls of the bucket of the conversation `conversation`
- * (an SQL expression for its id): her switch on for it (B35) and a knowledge pack
- * (B36) - without one she knows nothing of its brand or offer. Her key and
- * readiness are the caller's to add. False for no such conversation.
+ * Whether the bucket `b` (so aliased) has its calls taken by Seri: its calls on
+ * (B34) - the one switch for them, hers too since B58 - and a knowledge pack
+ * (B36). Her key, and whether OpenAI answers, are the caller's to add.
  */
-export function conversationSeriOnSql(conversation: string): string {
-  return `COALESCE((SELECT pb.ai_agent_on AND pb.knowledge_key IS NOT NULL FROM conversations pv JOIN flows pf ON pf.id = pv.flow_id
+export const SERI_CALLS_BUCKET_SQL = `(b.calls_on AND b.knowledge_key IS NOT NULL)`;
+
+/**
+ * Whether the bucket of the conversation `conversation` (an SQL expression for
+ * its id) names a knowledge pack (B36) - Seri takes its calls only with one: she
+ * would know nothing of its brand or offer. False for no such conversation.
+ */
+export function conversationPackedSql(conversation: string): string {
+  return `COALESCE((SELECT pb.knowledge_key IS NOT NULL FROM conversations pv JOIN flows pf ON pf.id = pv.flow_id
                     JOIN buckets pb ON pb.id = pf.bucket_id WHERE pv.id = ${conversation}), false)`;
 }
 
 /**
- * Whether Seri is switched on for the bucket of the call `call` (an SQL expression
- * for its id) - its conversation's (B15) - B35. False when the call has no
- * conversation.
+ * Whether the bucket of the call `call` (an SQL expression for its id) - its
+ * conversation's (B15) - has its calls on now: the one switch for them, Seri's
+ * too since B58. False when the call has no conversation.
  */
-export function callAiAgentOnSql(call: string): string {
-  return `COALESCE((SELECT sb.ai_agent_on FROM calls sc JOIN conversations sv ON sv.id = sc.conversation_id
+export function callCallsOnSql(call: string): string {
+  return `COALESCE((SELECT sb.calls_on FROM calls sc JOIN conversations sv ON sv.id = sc.conversation_id
                     JOIN flows sf ON sf.id = sv.flow_id JOIN buckets sb ON sb.id = sf.bucket_id WHERE sc.id = ${call}), false)`;
 }
 
@@ -92,16 +98,15 @@ export async function bucketByKey(q: Db, key: string): Promise<number | null> {
   return rows[0]?.id ?? null;
 }
 
-/** A bucket as the `bucket` and `ai-agent` commands show it. */
+/** A bucket as the `bucket` command and the Admin routes show it. */
 export interface BucketSwitches {
   id: number;
   key: string;
   name: string;
   /** Its texts switch (B26). */
   textsOn: boolean;
+  /** Its calls switch (B34) - Seri's too since B58: on, she calls its leads. */
   callsOn: boolean;
-  /** Seri's switch for it (B35). */
-  aiAgentOn: boolean;
   /** It names a knowledge pack (B36) - without one Seri cannot take its calls. */
   packed: boolean;
 }
@@ -110,7 +115,7 @@ export interface BucketSwitches {
 export async function listBuckets(q: Db): Promise<BucketSwitches[]> {
   const { rows } = await q.query(
     `SELECT b.id, b.key, b.name, b.texts_on AS "textsOn", b.calls_on AS "callsOn",
-            b.ai_agent_on AS "aiAgentOn", b.knowledge_key IS NOT NULL AS packed
+            b.knowledge_key IS NOT NULL AS packed
      FROM buckets b ORDER BY b.id`
   );
   return rows;
@@ -127,7 +132,8 @@ export interface CallsSwitch {
 }
 
 /**
- * Switches a bucket's robot calls on or off (B34), and records it in the
+ * Switches a bucket's calls on or off (B34) - the one switch for them, Seri's
+ * too since B58: on, she calls its leads; off, nobody does. Recorded in the
  * activity log in the same transaction - `bucket.switched`, `which: 'calls'`
  * (docs/AUDIT.md). Switched on, its `calls_since` is now: its leads already
  * waiting then are called after every bucket's new ones (`leadsToCall`); the
@@ -136,7 +142,7 @@ export interface CallsSwitch {
  * locked, so two at once take turns. Null when there is no such bucket.
  *
  * A call already going goes on: the switch is read when a call is placed
- * (`leadsToCall`, `startAutomatedCall`).
+ * (`leadsToCall`, `startAutomatedCall`), and as Seri takes it (`seriGreeting`).
  */
 export async function switchCalls(
   pool: Pool,

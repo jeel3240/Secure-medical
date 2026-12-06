@@ -176,7 +176,7 @@ async function main(): Promise<void> {
     check('nobody it never took in made a lead', (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = ANY($1)`, [neverTaken])).rows[0].n, 0);
     check('Mid\'s questions still open, untouched', (await pool.query(`SELECT c.status FROM conversations c JOIN leads l ON l.id = c.lead_id WHERE l.phone = '+15550000302'`)).rows, [{ status: 'open' }]);
     check('switched_over_at filled', (await pool.query(`SELECT switched_over_at IS NOT NULL AS done FROM buckets WHERE id = $1`, [abx])).rows[0].done, true);
-    const records = (await pool.query(`SELECT action, detail FROM activity_log WHERE action LIKE 'bucket.switch%' ORDER BY id`)).rows;
+    const records = (await pool.query(`SELECT action, detail FROM activity_log WHERE action IN ('bucket.switch_over_moved', 'bucket.switched_over') ORDER BY id`)).rows;
     check('recorded: each cycle\'s moves, then the end - with the old checkpoint, the only record of it', records, [
       { action: 'bucket.switch_over_moved', detail: { bucketId: abx, moved: SWITCH_OVER_BATCH, takenIn: 1, fromGroupId: main, toGroupId: inApp } },
       { action: 'bucket.switch_over_moved', detail: { bucketId: abx, moved: fromBefore - SWITCH_OVER_BATCH, takenIn: 0, fromGroupId: main, toGroupId: inApp } },
@@ -196,7 +196,7 @@ async function main(): Promise<void> {
     ], [0, [['+15550000399']]]);
     ezt.listLag = 0;
     check('the list caught up: nothing listed, nothing of the switch-over', counts((await pollOnce()).buckets[0]), { ...none, bucketId: abx });
-    check('and nothing more recorded', (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action LIKE 'bucket.switch%'`)).rows[0].n, 3);
+    check('and nothing more recorded', (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action IN ('bucket.switch_over_moved', 'bucket.switched_over')`)).rows[0].n, 3);
   }
 
   console.log('\na new contact: taken in, texted, moved');

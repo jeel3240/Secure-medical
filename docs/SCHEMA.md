@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `041`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `044`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -533,7 +533,7 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `missed_call_text` | The text a lead whose call nobody answered is sent (`INCOMING-CALLS.md`, "A missed call"); `{first_name}` filled in. Antibiotics' copied from `settings.message_missed_call` | not null | 033 |
 | `missed_call_speech` | The line that lead hears before the call ends. Antibiotics' the words the code spoke before 033 | not null | 033 |
 | `texts_on` | Its texts switched on: the poller reads its main group only then, and the first-question retry and the resend take its conversations only then (`POLLER.md`, "A cycle"; `OPENERS.md`). Off, its people wait in its group; switched on, the next read takes in and texts them all. Changed by `npm run bucket -- texts <key> on\|off`, each change in `activity_log` (`bucket.switched`). Antibiotics' on; every other bucket's off until switched on (B26) | not null, default false | 043 |
-| `calls_on` | Its robot calls switched on: the dialler calls its leads only then, and only with Seri on for it, with a pack (`callableBucketSql`; `AUTO-CALLS.md`, "A bucket's switch"). Changed by `npm run bucket -- calls <key> on\|off`, each change in `activity_log` (`bucket.switched`). Antibiotics' on | not null, default false | 034 |
+| `calls_on` | Its calls switched on - Seri's, the one switch for them since B58: the dialler calls its leads only then, and only with a pack and her key (`callableBucketSql`, `SERI_CALLS_BUCKET_SQL`; `AUTO-CALLS.md`, "A bucket's switch"). Changed by `npm run bucket -- calls <key> on\|off` or the Calls card on Admin > Configuration - on refused without her key or a pack - each change in `activity_log` (`bucket.switched`). Antibiotics' on (034); 044 kept it on only where Seri's own switch, `ai_agent_on`, was on too | not null, default false | 034, 044 |
 | `calls_since` | When its calls were last switched on: its leads whose conversation began before it are called after every bucket's new ones - the later of it and `settings.auto_calls_since` counts. Antibiotics' copied from `auto_calls_since`, or null when that was missing or not a time as the worker writes it; overwritten at each switch-on, the time it replaced kept in `bucket.switched` | | 034 |
 | `opt_out_words`, `opt_out_body` | Its call lines (B50): the words that stop a call - or the key 9 - and the line said then. Antibiotics' copied from its active script | not null | 035 |
 | `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit. Antibiotics' copied from its script | not null | 035 |
@@ -542,7 +542,6 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `hold_body`, `hold_next_body`, `hold_place_body` | A "yes" put on hold, and the lead's place in line: "You are next.", "You are number {place} in line." Antibiotics' copied from its script | not null; `buckets_hold_place_says_place`: says `{place}` | 036 |
 | `busy_body` | A "yes" nobody took, and nobody coming. Antibiotics' copied from its script | not null | 036 |
 | `knowledge_key` | Its Seri knowledge pack - a key in the registry compiled in (`PACKS`, `AI-KNOWLEDGE.md`, "Packs"), checked at the api's start. Antibiotics' `antibiotics`; empty, no pack yet, and Seri never calls the bucket | `buckets_knowledge_key_shape`: small letters, digits and underscores | 037 |
-| `ai_agent_on` | Seri's switch for it (B35, `AI-AGENT.md` section 7): its calls go to her only while on - and only with a knowledge pack; off, none of its leads is called (B54). Changed by `npm run ai-agent -- <key> on\|off` or the Seri card on Admin > Configuration, each change an `ai_agent.switched` row with `bucketId`. Antibiotics' copied from `settings.ai_agent` - on only when it said exactly `on` | not null, default false | 039 |
 | `ezt_group_id`, `ezt_group_name` | Its main EZ Texting group, where the partner adds its leads (`BUCKETS.md`, "Finding people"), by the account's id and name as last seen. Antibiotics' filled from `EZT_GROUP` by the worker, by itself, once; any bucket's set by `npm run bucket -- group <key> "<name>"`, only with 16 characters at most so its in-app group's name fits - the code's rule. A rename on the account is followed by id. Each change in `activity_log` (`bucket.group_set`, `bucket.group_renamed`). Empty until set | `buckets_ezt_group_id_unique`; `buckets_ezt_group_whole`: both or neither; `buckets_ezt_group_name_length`: 1 to 25 | 041 |
 | `ezt_in_app_group_id`, `ezt_in_app_group_name` | Its in-app group, "<main group> - In app", where the app moves each person it has taken in (B24) - found on the account by that name, or created with a note, once (`ensureInAppGroup`, first by the switch-over, B25): `bucket.group_set` or `bucket.in_app_group_created`. Empty until then | `buckets_ezt_in_app_group_id_unique`; `buckets_ezt_in_app_group_whole`; `buckets_ezt_in_app_group_name_length`; `buckets_ezt_groups_differ`: never the main group | 041 |
 | `ezt_group_missing_since`, `ezt_in_app_group_missing_since` | When the worker's look last found that group's id gone from the account - null while it is there. Set and cleared by the look, each an `activity_log` row (`bucket.group_missing`, `bucket.group_found`); health is degraded while set | `buckets_ezt_group_missing_held`, `buckets_ezt_in_app_group_missing_held`: only for a group held | 041 |
@@ -625,7 +624,7 @@ its own transaction, and records it; a file is never run twice.
 | `auto_call_min_confidence` | The confidence the robot's script needed to trust a spoken answer. Unread since B54, which removed the script; kept | `0.4` (015) | nothing since B54 |
 | `auto_call_offer_ring_seconds` | How long a lead on hold rings the person who came free | `20` (020) | `readOfferRingSeconds` |
 | `auto_call_calls_per_person` | Automated calls at once for each person free; a value that is not a whole number from 1 to 10 is read as 5 | `5` (021) | `readCallsPerPerson` |
-| `ai_agent` | Seri's one switch until B35, `on` or `off`. Since migration 039, unread: `buckets.ai_agent_on` holds each bucket's, antibiotics' copied from this. Kept for the code still running while 039 deploys; B13 deletes it | `off` (022) | nothing since B35 |
+| `ai_agent` | Seri's one switch until B35, `on` or `off`. Since migration 039, unread: 039 copied it to antibiotics' `buckets.ai_agent_on`, which 044 joined into `calls_on` (B58). Kept for the code still running while 039-044 deploy; B13 deletes it | `off` (022) | nothing since B35 |
 | `auto_calls_on` | Whether the worker last started with automated calls on | no migration: the worker writes it | `db/auto-dial.ts` |
 | `auto_calls_since` | When automated calls were last switched on: leads that arrived after it are called first (`AUTO-CALLS.md`, "Leads already waiting"). Each switch-on overwrites it; `auto_calls.switched_on` keeps the time it replaced | no migration: the worker writes it | `db/auto-dial.ts` |
 
@@ -671,6 +670,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-06 · Migration 044: `buckets.ai_agent_on` joined into `calls_on` and dropped - calls on only where both were on, each bucket's two kept in `activity_log` (`bucket.switches_joined`); `calls_since` as it was. Was: "`ai_agent_on` - Seri's switch for it (B35): its calls go to her only while on, and only with a knowledge pack; changed by `npm run ai-agent` or the Seri card, each change an `ai_agent.switched` row; antibiotics' copied from `settings.ai_agent`; not null, default false; 039" · B58
 - 2026-12-03 · `buckets.texts_on` (043): antibiotics' on, every other bucket's off · B26
 - 2026-12-03 · `buckets.switched_over_at` (042): antibiotics left to switch over on a database with a past; `ezt_poll_checkpoint` read by the switch-over until it is done, it and `poll_overlap_minutes` deleted in B55; an arrival from before marked moved by the switch-over · B25
 - 2026-12-03 · `bucket_arrivals.moved_at` filled by the two-group read - moved, or settled after a whole read without them; `ezt_poll_checkpoint` and `poll_overlap_minutes` no longer read or written · B24

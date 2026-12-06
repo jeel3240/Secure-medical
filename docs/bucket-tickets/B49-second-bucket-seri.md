@@ -14,14 +14,14 @@
 - Its eval cases (B42); both evals run until they pass at the bar Phase 7 set
   (`AI-AGENT.md`).
 - Calls on the dev number through the A34 checklist that apply to it.
-- Then her switch and the bucket's calls on in production (B32, B35), and the first
-  calls checked, as A22.
+- Then the bucket's calls on in production - her switch too, one since B58 (B32,
+  B58) - and the first calls checked, as A22.
 
 ## Done when
 
 - [ ] The loader accepts the pack; the evals' scores in *As built*.
 - [ ] The dev calls, recorded.
-- [ ] Her switch on in production; the first real calls checked.
+- [ ] Its calls on in production - her switch since B58; the first real calls checked.
 
 ## Tests
 

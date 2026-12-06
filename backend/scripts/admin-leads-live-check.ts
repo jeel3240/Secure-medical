@@ -11,7 +11,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/admin-leads-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seriOnFor, startRobotCall } from './robot-call';
+import { callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { startFlow } from './live-flow';
@@ -228,7 +228,7 @@ async function main(): Promise<void> {
   // two tracks at once: its text status, and its call.
   console.log('\nthe call column');
   // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
-  await seriOnFor(pool);
+  await callsOnFor(pool);
   const robotCall = async (name: string, end: { result: string | null; minutesAgo?: number; agent?: number }) => {
     const id = await lead(name, { status: 'open' });
     const started = await startRobotCall(id);

@@ -1,6 +1,6 @@
 /**
  * The `bucket` command's arguments - `cli/bucket.ts`, docs/BUCKETS.md: a bucket's
- * settings, changed on the server. Its texts (B26), its robot calls (B34) and its
+ * settings, changed on the server. Its texts (B26), its calls (B34; Seri's, B58) and its
  * EZ Texting main group (B21).
  */
 
@@ -34,23 +34,29 @@ export function parseBucketArgs(args: readonly string[]): BucketCommand | null {
   return { which, key, on: to === 'on' };
 }
 
-/** What the command needs to know of a bucket to say who takes its calls. */
+/** What the command and the website need to know of a bucket to say who takes its calls. */
 export interface CallsTaker {
-  key: string;
-  /** Seri's switch for it (B35). */
-  aiAgentOn: boolean;
-  /** A knowledge pack named (B36). */
+  /** A knowledge pack named (B36) - without one Seri knows nothing of the bucket. */
   packed: boolean;
 }
 
 /**
- * What the command adds when it switches a bucket's calls on: every call is
- * Seri's (B53, B54) - her switch on for it, and a pack (`callableBucketSql`,
- * db/auto-dial.ts) - so with her off, none of its leads is called. Her key is
- * not looked at: without it she is off whatever the switch says (`AI-AGENT.md`,
- * section 7).
+ * Why a bucket's calls must not be switched on - with no key to reach OpenAI, or
+ * no knowledge pack: every call is Seri's (B54), and either sends its calls
+ * nowhere. Off always works: calls can always be stopped. Refused alike by the
+ * command (`cli/bucket.ts`) and the website (`api/admin/config.ts`), as Seri's
+ * own switch was refused (B35) - one switch since B58, so what was her refusal is
+ * the calls'.
  */
-export function seriNote(bucket: CallsTaker): string {
-  if (bucket.aiAgentOn && bucket.packed) return "Its calls are Seri's, and her switch is on for it.";
-  return `None of its leads is called until Seri is switched on for it: npm run ai-agent -- ${bucket.key} on.`;
+export function callsRefusal(on: boolean, keySet: boolean, bucket: CallsTaker): 'no_key' | 'no_pack' | null {
+  if (!on) return null;
+  if (!keySet) return 'no_key';
+  return bucket.packed ? null : 'no_pack';
+}
+
+/** What the command and the website say of a refusal (`callsRefusal`), for the bucket named `name`. */
+export function callsRefusalText(refusal: 'no_key' | 'no_pack', name: string): string {
+  return refusal === 'no_key'
+    ? `OPENAI_API_KEY is not set on the server, so Seri cannot take the ${name} calls.`
+    : `${name} has no knowledge pack: its calls are Seri's, and she cannot take them without one.`;
 }

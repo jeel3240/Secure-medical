@@ -38,10 +38,11 @@ export async function newestConversationId(db: Pool | PoolClient, leadId: number
  * the robot never calls one, and a check that means to must seed it one.
  *
  * Every automated call is Seri's since B54, so she is taken as reachable - her
- * key set, OpenAI answering (`seriOn`) - and the call is placed only when her
- * switch is on for the lead's bucket and it has a pack: a fresh database has her
- * off (039), so a check switches her on first (`seriOnFor`). A check about her
- * not being reachable calls `startAutomatedCall` itself.
+ * key set, OpenAI answering (`seriOn`) - and the call is placed only when the
+ * lead's bucket has its calls on and a pack: a fresh database has antibiotics'
+ * off - 044 joined them with her switch, off there (039) - so a check switches
+ * them on first (`callsOnFor`). A check about her not being reachable calls
+ * `startAutomatedCall` itself.
  */
 export async function startRobotCall(leadId: number, mayRing: (phone: string) => boolean = () => true): Promise<StartAutoCallResult> {
   const conversationId = await newestConversationId(pool, leadId);
@@ -50,13 +51,13 @@ export async function startRobotCall(leadId: number, mayRing: (phone: string) =>
 }
 
 /**
- * Seri's switch on for the bucket - antibiotics when not given, whose pack 037
- * names - as `npm run ai-agent -- <bucket> on` turns it, but written directly,
- * with no `ai_agent.switched` record: a check's setting, not an action anyone
- * took. Its robot calls can then be placed (`startRobotCall`), every one hers
- * since B54.
+ * The bucket's calls on - antibiotics when not given, whose pack 037 names - the
+ * one switch for them, Seri's too since B58, as `npm run bucket -- calls <bucket>
+ * on` turns it, but written directly, with no `bucket.switched` record and its
+ * `calls_since` as it was: a check's setting, not an action anyone took. Its
+ * robot calls can then be placed (`startRobotCall`), every one hers since B54.
  */
-export async function seriOnFor(db: Pool | PoolClient, bucket = 'antibiotics'): Promise<void> {
-  const { rowCount } = await db.query(`UPDATE buckets SET ai_agent_on = true WHERE key = $1`, [bucket]);
-  if (rowCount !== 1) throw new Error(`seriOnFor: no bucket '${bucket}'`);
+export async function callsOnFor(db: Pool | PoolClient, bucket = 'antibiotics'): Promise<void> {
+  const { rowCount } = await db.query(`UPDATE buckets SET calls_on = true WHERE key = $1`, [bucket]);
+  if (rowCount !== 1) throw new Error(`callsOnFor: no bucket '${bucket}'`);
 }

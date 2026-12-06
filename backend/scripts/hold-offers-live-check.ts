@@ -16,7 +16,7 @@
  * Run it with the others: scripts/live-checks.sh hold-offers
  */
 import { check, failureCount, verdict } from './check';
-import { newestConversationOf, seriOnFor, startRobotCall } from './robot-call';
+import { newestConversationOf, callsOnFor, startRobotCall } from './robot-call';
 import { seedLead } from './seed';
 import { holdCall, linkAutomatedCall, missTransfer, takeTransfer } from '../src/db/auto-calls';
 import {
@@ -79,7 +79,7 @@ async function onHold(phone: string, callSid: string, minutesAgo: number): Promi
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
   // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
-  await seriOnFor(pool);
+  await callsOnFor(pool);
 
   console.log('\nthe table (020)');
   {

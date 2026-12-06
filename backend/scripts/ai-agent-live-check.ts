@@ -22,7 +22,7 @@ import { DROPPED_CALLBACK_NOTE } from '../src/ai/after';
 import { seriGreeting } from '../src/ai/answer';
 import { fallbackStreak, seriReadiness } from '../src/ai/health';
 import { endAiCall, pgRelayStore, recordedHandoff, resumeAiCall, saveTurn, startAiCall, verdictState, whoIsThere } from '../src/ai/relay-store';
-import { seriBucketIds, switchAiAgent } from '../src/ai/settings';
+import { seriBucketIds } from '../src/ai/settings';
 import { actOnVerdict, keepCallResult, transferContext } from '../src/db/auto-calls';
 import { switchCalls } from '../src/db/buckets';
 import { recordAnsweredBy } from '../src/db/calls';
@@ -75,13 +75,13 @@ async function main(): Promise<void> {
   );
   const maya = users[0].id;
 
-  // Antibiotics' Seri switch (B35) - the only bucket until a check makes another.
+  // Antibiotics' calls switch - hers too since B58 - the only bucket until a check makes another.
   const antibiotics: number = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id;
 
   console.log('\nthe switch');
   {
-    const { rows } = await pool.query(`SELECT ai_agent_on FROM buckets WHERE id = $1`, [antibiotics]);
-    check('starts off: none of its leads is called - every call is hers (B54)', rows[0].ai_agent_on, false);
+    const { rows } = await pool.query(`SELECT calls_on FROM buckets WHERE id = $1`, [antibiotics]);
+    check('starts off: 044 joined it with her switch, off there - none of its leads is called (B54, B58)', rows[0].calls_on, false);
   }
 
   console.log('\nSeri\'s part of a call');
@@ -425,10 +425,10 @@ async function main(): Promise<void> {
     check('a call in antibiotics: its bucket\'s pack', await packOf(antibioticsCall), 'antibiotics');
     check('a call in a bucket with no pack: none', await packOf(weightCall), null);
     check('an agent\'s call: none - no robot call of a bucket\'s', await packOf(agentCall), null);
-    await switchAiAgent(pool, antibiotics, 'on');
-    await switchAiAgent(pool, weight.bucketId, 'on');
-    check('Seri on in both: the antibiotics call is hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
-    check('Seri on in both: the call in the bucket with no pack is not hers - a goodbye and a call back (B51, B54)', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    await switchCalls(pool, antibiotics, true);
+    await switchCalls(pool, weight.bucketId, true);
+    check('calls on in both: the antibiotics call is hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
+    check('calls on in both: the call in the bucket with no pack is not hers - a goodbye and a call back (B51, B54)', await seriGreeting(pool, weightCall, 'sk-test'), null);
 
     await pool.query(`UPDATE buckets SET knowledge_key = 'acme' WHERE id = $1`, [weight.bucketId]);
     check('its bucket names a pack: that one', await packOf(weightCall), 'acme');
@@ -436,15 +436,15 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [weight.bucketId]);
     check('a pack the build has: hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
 
-    // Two buckets, Seri on in one (B35): each call follows its own bucket's switch.
-    await switchAiAgent(pool, weight.bucketId, 'off');
-    check('Seri off in weight loss, on in antibiotics: the weight-loss call is not hers, pack or not', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    // Two buckets, calls on in one: each call follows its own bucket's switch, hers too (B58).
+    await switchCalls(pool, weight.bucketId, false);
+    check('calls off in weight loss, on in antibiotics: the weight-loss call is not hers, pack or not', await seriGreeting(pool, weightCall, 'sk-test'), null);
     check('and the antibiotics call still hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
-    await switchAiAgent(pool, antibiotics, 'off');
-    await switchAiAgent(pool, weight.bucketId, 'on');
+    await switchCalls(pool, antibiotics, false);
+    await switchCalls(pool, weight.bucketId, true);
     check('the other way round: the weight-loss call hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
     check('and the antibiotics call not hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), null);
-    await switchAiAgent(pool, weight.bucketId, 'off');
+    await switchCalls(pool, weight.bucketId, false);
 
     // Each call saves the pack and version it was taken with - what the relay passes from the pack it chose.
     await startAiCall(pool, { callId: antibioticsCall, callSid: `CA-check-${antibioticsLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-a' });
@@ -476,14 +476,14 @@ async function main(): Promise<void> {
     const call = await makeCall(named, 'automated');
     const nameless = await makeCall(await makeLead(), 'automated');
 
-    await switchAiAgent(pool, antibiotics, 'off');
-    check('switched off: not hers - a goodbye and a call back (B54)', await seriGreeting(pool, call, 'sk-test'), null);
-    await switchAiAgent(pool, antibiotics, 'on');
-    check('switched on, with a key: her, greeting the lead by name', await seriGreeting(pool, call, 'sk-test'), 'Hi, is this Dana?');
+    await switchCalls(pool, antibiotics, false);
+    check('its bucket\'s calls off: not hers - a goodbye and a call back (B54)', await seriGreeting(pool, call, 'sk-test'), null);
+    await switchCalls(pool, antibiotics, true);
+    check('its calls on, with a key: her, greeting the lead by name', await seriGreeting(pool, call, 'sk-test'), 'Hi, is this Dana?');
     check('a lead with no first name: "Hi there!"', await seriGreeting(pool, nameless, 'sk-test'), 'Hi there!');
-    check('switched on, no key: not hers', await seriGreeting(pool, call, ''), null);
-    await switchAiAgent(pool, antibiotics, 'off');
-    check('switched off again: not hers, at once', await seriGreeting(pool, call, 'sk-test'), null);
+    check('its calls on, no key: not hers', await seriGreeting(pool, call, ''), null);
+    await switchCalls(pool, antibiotics, false);
+    check('its calls off again: not hers, at once', await seriGreeting(pool, call, 'sk-test'), null);
   }
 
   console.log('\nafter her part (A14)');
@@ -676,8 +676,7 @@ async function main(): Promise<void> {
     check('one more fallback: paused again', await paused(), true);
 
     // Which buckets are hers, and the robot's readiness for them, with the real streak.
-    await switchAiAgent(pool, antibiotics, 'on');
-    await switchAiAgent(pool, skin, 'on');
+    await switchCalls(pool, antibiotics, true);
     await switchCalls(pool, skin, true);
     check('the buckets whose calls go to her: antibiotics - skin care, on, has no pack', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [skin]);
@@ -699,8 +698,7 @@ async function main(): Promise<void> {
     check('a skin care call she ended herself breaks its streak, not antibiotics\'', [await paused(skin), await paused()], [false, true]);
     await seriCall('send_link', 0);
     check('a call she ended herself: the streak is broken', await paused(), false);
-    await switchAiAgent(pool, antibiotics, 'off');
-    await switchAiAgent(pool, skin, 'off');
+    await switchCalls(pool, antibiotics, false);
     await switchCalls(pool, skin, false);
   }
 

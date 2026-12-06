@@ -19,11 +19,6 @@ const listDnc = jest.fn();
 jest.mock('../../db/admin-config', () => ({ getAdminConfig: (calling: unknown, bucket: unknown) => getAdminConfig(calling, bucket) }));
 jest.mock('../../db/admin-overview', () => ({ getOverview: (p: unknown) => getOverview(p) }));
 jest.mock('../../db/admin-dnc', () => ({ listDnc: (q: unknown) => listDnc(q) }));
-const switchAiAgent = jest.fn();
-jest.mock('../../ai/settings', () => ({
-  ...jest.requireActual('../../ai/settings'),
-  switchAiAgent: (...a: unknown[]) => switchAiAgent(...a),
-}));
 jest.mock('../../db/pool', () => ({ pool: { name: 'the pool' } }));
 const listBuckets = jest.fn();
 const switchTexts = jest.fn();
@@ -39,8 +34,8 @@ jest.mock('../../db/bucket-groups', () => ({ readBucketGroups: (...a: unknown[])
 
 /** The buckets as `listBuckets` lists them: antibiotics with its pack, weight loss with none. */
 const BUCKETS = [
-  { id: 1, key: 'antibiotics', name: 'Antibiotics', textsOn: true, callsOn: true, aiAgentOn: false, packed: true },
-  { id: 2, key: 'weightloss', name: 'Weight loss', textsOn: false, callsOn: false, aiAgentOn: false, packed: false },
+  { id: 1, key: 'antibiotics', name: 'Antibiotics', textsOn: true, callsOn: true, packed: true },
+  { id: 2, key: 'weightloss', name: 'Weight loss', textsOn: false, callsOn: false, packed: false },
 ];
 
 /** Their groups as `readBucketGroups` reads them: antibiotics' main group set, weight loss's not yet. */
@@ -203,97 +198,57 @@ describe('Configuration', () => {
   });
 });
 
-describe("Seri's switch on Configuration (Jeel, 2026-11-24) - a bucket's, since B35", () => {
-  const PATH = '/api/admin/config/buckets/antibiotics/ai-agent';
+describe("Seri's own switch is gone - a bucket's calls switch is hers too (B58)", () => {
   beforeEach(() => {
-    switchAiAgent.mockReset().mockResolvedValue({ from: 'off', to: 'on', changed: true });
     listBuckets.mockReset().mockResolvedValue(BUCKETS);
   });
 
-  it('tells the read model whether the key is set', async () => {
+  it('tells the read model whether the key is set - the Calls card says so', async () => {
     const { boss } = await setup({ openAiKey: 'sk-test' });
     await boss.get('/api/admin/config');
     expect(getAdminConfig).toHaveBeenCalledWith(expect.objectContaining({ openAiKeySet: true, textsSending: false }), undefined);
   });
 
-  it('turns away anyone not signed in, and an agent', async () => {
-    const { app, agent } = await setup({ openAiKey: 'sk-test' });
-    expect((await request(app).post(PATH).send({ on: true })).status).toBe(401);
-    expect((await agent.post(PATH).send({ on: true })).status).toBe(403);
-    expect(switchAiAgent).not.toHaveBeenCalled();
-  });
-
-  it('switches the bucket\'s on, recorded as by this superadmin, from the website', async () => {
-    const { boss, bossId } = await setup({ openAiKey: 'sk-test' });
-    const res = await boss.post(PATH).send({ on: true });
-    expect([res.status, res.body]).toEqual([200, { on: true, changed: true }]);
-    expect(switchAiAgent).toHaveBeenCalledWith({ name: 'the pool' }, 1, 'on', { via: 'website', userId: bossId });
-  });
-
-  it('takes the bucket\'s key in any case', async () => {
+  it('her route answers 404, a bucket\'s and the one before B35 alike, and switches nothing', async () => {
     const { boss } = await setup({ openAiKey: 'sk-test' });
-    expect((await boss.post('/api/admin/config/buckets/Antibiotics/ai-agent').send({ on: true })).status).toBe(200);
-    expect(switchAiAgent.mock.calls[0][1]).toBe(1);
-  });
-
-  it('no such bucket: 404, nothing switched', async () => {
-    const { boss } = await setup({ openAiKey: 'sk-test' });
-    const res = await boss.post('/api/admin/config/buckets/skincare/ai-agent').send({ on: true });
-    expect([res.status, res.body.error]).toEqual([404, 'not_found']);
-    expect(switchAiAgent).not.toHaveBeenCalled();
-  });
-
-  it('the bucket gone as it is switched: 404', async () => {
-    const { boss } = await setup({ openAiKey: 'sk-test' });
-    switchAiAgent.mockResolvedValue(null);
-    expect((await boss.post(PATH).send({ on: true })).status).toBe(404);
-  });
-
-  it('refuses on for a bucket with no knowledge pack - she cannot take its calls - and changes nothing', async () => {
-    const { boss } = await setup({ openAiKey: 'sk-test' });
-    const res = await boss.post('/api/admin/config/buckets/weightloss/ai-agent').send({ on: true });
-    expect([res.status, res.body.error, res.body.message]).toEqual([409, 'no_pack', 'Weight loss has no knowledge pack, so Seri cannot take its calls.']);
-    expect(switchAiAgent).not.toHaveBeenCalled();
-  });
-
-  it('off for a bucket with no pack is allowed', async () => {
-    const { boss, bossId } = await setup({ openAiKey: 'sk-test' });
-    switchAiAgent.mockResolvedValue({ from: 'on', to: 'off', changed: true });
-    expect((await boss.post('/api/admin/config/buckets/weightloss/ai-agent').send({ on: false })).status).toBe(200);
-    expect(switchAiAgent).toHaveBeenCalledWith({ name: 'the pool' }, 2, 'off', { via: 'website', userId: bossId });
-  });
-
-  it('the one switch for every bucket is gone', async () => {
-    const { boss } = await setup({ openAiKey: 'sk-test' });
+    expect((await boss.post('/api/admin/config/buckets/antibiotics/ai-agent').send({ on: true })).status).toBe(404);
     expect((await boss.post('/api/admin/config/ai-agent').send({ on: true })).status).toBe(404);
-    expect(switchAiAgent).not.toHaveBeenCalled();
+    expect(switchCalls).not.toHaveBeenCalled();
+  });
+});
+
+describe("a bucket's calls switch needs Seri's key to go on (B58)", () => {
+  const PATH = '/api/admin/config/buckets/antibiotics/calls';
+  beforeEach(() => {
+    switchCalls.mockReset().mockResolvedValue({ from: false, to: true, changed: true });
+    listBuckets.mockReset().mockResolvedValue(BUCKETS);
   });
 
-  it('refuses on without the key, and changes nothing', async () => {
+  it('refuses on without OPENAI_API_KEY - every call is hers - and changes nothing', async () => {
     const { boss } = await setup();
     const res = await boss.post(PATH).send({ on: true });
-    expect([res.status, res.body.error]).toEqual([409, 'no_key']);
-    expect(switchAiAgent).not.toHaveBeenCalled();
+    expect([res.status, res.body.error, res.body.message]).toEqual([409, 'no_key', "OPENAI_API_KEY is not set on the server, so Seri cannot take the Antibiotics calls."]);
+    expect(switchCalls).not.toHaveBeenCalled();
   });
 
-  it('off needs no key - she can always be stopped', async () => {
+  it('no key and no pack: the key is said first', async () => {
+    const { boss } = await setup();
+    expect((await boss.post('/api/admin/config/buckets/weightloss/calls').send({ on: true })).body.error).toBe('no_key');
+  });
+
+  it('off needs no key - calls can always be stopped', async () => {
     const { boss, bossId } = await setup();
-    switchAiAgent.mockResolvedValue({ from: 'on', to: 'off', changed: true });
+    switchCalls.mockResolvedValue({ from: true, to: false, changed: true });
     expect((await boss.post(PATH).send({ on: false })).status).toBe(200);
-    expect(switchAiAgent).toHaveBeenCalledWith({ name: 'the pool' }, 1, 'off', { via: 'website', userId: bossId });
-  });
-
-  it.each([[{}], [{ on: 'yes' }], [{ on: 1 }]])('refuses a body that is not on or off: %j', async (body) => {
-    const { boss } = await setup({ openAiKey: 'sk-test' });
-    expect((await boss.post(PATH).send(body)).status).toBe(400);
-    expect(switchAiAgent).not.toHaveBeenCalled();
+    expect(switchCalls).toHaveBeenCalledWith({ name: 'the pool' }, 1, false, { via: 'website', userId: bossId });
   });
 });
 
 /**
- * A bucket's texts and calls switches on Configuration (B32) - as Seri's: superadmin
- * only, `{ on }`, the bucket by its key, refused where switching on could do
- * nothing, and switched as by whoever clicked.
+ * A bucket's texts and calls switches on Configuration (B32): superadmin only,
+ * `{ on }`, the bucket by its key, refused where switching on could do nothing,
+ * and switched as by whoever clicked. Here with Seri's key set, which calls need
+ * to go on (B58, above).
  */
 describe.each([
   {
@@ -317,60 +272,60 @@ describe.each([
   });
 
   it('turns away anyone not signed in, and an agent', async () => {
-    const { app, agent } = await setup();
+    const { app, agent } = await setup({ openAiKey: 'sk-test' });
     expect((await request(app).post(path('antibiotics')).send({ on: true })).status).toBe(401);
     expect((await agent.post(path('antibiotics')).send({ on: true })).status).toBe(403);
     expect(switcher).not.toHaveBeenCalled();
   });
 
   it("switches the bucket's, recorded as by this superadmin, from the website", async () => {
-    const { boss, bossId } = await setup();
+    const { boss, bossId } = await setup({ openAiKey: 'sk-test' });
     const res = await boss.post(path('antibiotics')).send({ on: true });
     expect([res.status, res.body]).toEqual([200, { on: true, changed: true }]);
     expect(switcher).toHaveBeenCalledWith({ name: 'the pool' }, 1, true, { via: 'website', userId: bossId });
   });
 
   it('already so: 200, changed false - nothing recorded is the switch\'s to say', async () => {
-    const { boss } = await setup();
+    const { boss } = await setup({ openAiKey: 'sk-test' });
     switcher.mockResolvedValue({ from: true, to: true, changed: false });
     expect((await boss.post(path('antibiotics')).send({ on: true })).body).toEqual({ on: true, changed: false });
   });
 
   it("takes the bucket's key in any case", async () => {
-    const { boss } = await setup();
+    const { boss } = await setup({ openAiKey: 'sk-test' });
     expect((await boss.post(path('Antibiotics')).send({ on: true })).status).toBe(200);
     expect(switcher.mock.calls[0][1]).toBe(1);
   });
 
   it('no such bucket: 404, nothing switched', async () => {
-    const { boss } = await setup();
+    const { boss } = await setup({ openAiKey: 'sk-test' });
     const res = await boss.post(path('skincare')).send({ on: true });
     expect([res.status, res.body.error]).toEqual([404, 'not_found']);
     expect(switcher).not.toHaveBeenCalled();
   });
 
   it('the bucket gone as it is switched: 404', async () => {
-    const { boss } = await setup();
+    const { boss } = await setup({ openAiKey: 'sk-test' });
     switcher.mockResolvedValue(null);
     expect((await boss.post(path('antibiotics')).send({ on: false })).status).toBe(404);
   });
 
   it('refuses on where it could do nothing, and changes nothing', async () => {
-    const { boss } = await setup();
+    const { boss } = await setup({ openAiKey: 'sk-test' });
     const res = await boss.post(path('weightloss')).send({ on: true });
     expect([res.status, res.body.error, res.body.message]).toEqual(refusal);
     expect(switcher).not.toHaveBeenCalled();
   });
 
   it('off is never refused - a bucket can always be stopped', async () => {
-    const { boss, bossId } = await setup();
+    const { boss, bossId } = await setup({ openAiKey: 'sk-test' });
     switcher.mockResolvedValue({ from: true, to: false, changed: true });
     expect((await boss.post(path('weightloss')).send({ on: false })).status).toBe(200);
     expect(switcher).toHaveBeenCalledWith({ name: 'the pool' }, 2, false, { via: 'website', userId: bossId });
   });
 
   it.each([[{}], [{ on: 'on' }], [{ on: 1 }], [{ on: null }]])('refuses a body that is not on or off: %j', async (body) => {
-    const { boss } = await setup();
+    const { boss } = await setup({ openAiKey: 'sk-test' });
     const res = await boss.post(path('antibiotics')).send(body);
     expect([res.status, res.body.error]).toEqual([400, 'invalid_body']);
     expect(switcher).not.toHaveBeenCalled();

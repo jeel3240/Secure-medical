@@ -1,5 +1,5 @@
 import { cachedProbe, fallbackStreak, openAiProbe, seriReadiness, type SeriHold } from '../ai/health';
-import { readAiAgentOnAnywhere, seriBucketIds } from '../ai/settings';
+import { readSeriCallsAnywhere, seriBucketIds } from '../ai/settings';
 import { config } from '../config';
 import { readAutoCalls, readAutoCallTestNumbers } from '../auto-calls-settings';
 import {
@@ -56,7 +56,7 @@ function autoDialler(): DialDeps | null {
     autoCallsSince,
     readCallHours: () => readCallHours(pool),
     dialRoom,
-    seriOn: () => readAiAgentOnAnywhere(pool, config.openai.apiKey),
+    seriOn: () => readSeriCallsAnywhere(pool, config.openai.apiKey),
     leadsToCall: (opts) => leadsToCall({ ...opts, only }),
     stillDue: (opts) => stillDue({ ...opts, only }),
     placeAutoCall: (call) => placeAutoCall({ ...call, settings, numbers }),

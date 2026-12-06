@@ -323,15 +323,16 @@ export interface SeedBucket {
   key: string;
   name: string;
   /**
-   * Seri's switch on for it (`buckets.ai_agent_on`, B35), with antibiotics'
-   * knowledge pack (`knowledge_key`, B36) - the only one this build has - so its
-   * robot calls are hers. Off, and no pack, when not given, as every new bucket:
-   * since B54 none of its leads is called then, its calls on or not.
+   * Antibiotics' knowledge pack named for it (`knowledge_key`, B36) - the only
+   * one this build has - so Seri can take its calls. None when not given, as
+   * every new bucket: since B54 none of its leads is called then, its calls on or
+   * not.
    */
-  seri?: boolean;
+  pack?: boolean;
   /**
-   * Its robot calls switched on (`buckets.calls_on`, B34), as if from its start -
-   * no `calls_since`. Off when not given, as every new bucket.
+   * Its calls switched on (`buckets.calls_on`, B34) - the one switch for them,
+   * Seri's too since B58 - as if from its start, no `calls_since`. Off when not
+   * given, as every new bucket.
    */
   calls?: boolean;
   /**
@@ -346,15 +347,15 @@ export interface SeedBucket {
  * Makes a bucket, as a migration adding one would: its own missed-call text and
  * line and call lines (`bucketInsertSql`), its own flow, active, holding no
  * questions - a check gives that bucket's conversations as rows - and, when
- * asked, its texts on, Seri on for it and its calls on. Never a robot script: no bucket has one
- * since B54. Returns their ids.
+ * asked, its texts on, a knowledge pack and its calls on. Never a robot script:
+ * no bucket has one since B54. Returns their ids.
  */
 export function seedBucket(db: Pool | PoolClient, bucket: SeedBucket): Promise<{ bucketId: number; flowId: number }> {
   return inTransaction(db, async (q) => {
     const bucketId: number = (await q.query(`${bucketInsertSql(bucket.key, bucket.name)} RETURNING id`)).rows[0].id;
     if (bucket.calls) await q.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [bucketId]);
     if (bucket.texts) await q.query(`UPDATE buckets SET texts_on = true WHERE id = $1`, [bucketId]);
-    if (bucket.seri) await q.query(`UPDATE buckets SET ai_agent_on = true, knowledge_key = 'antibiotics' WHERE id = $1`, [bucketId]);
+    if (bucket.pack) await q.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [bucketId]);
     const flowId: number = (
       await q.query(
         `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id) VALUES ($1, $2, 10, 'x', true, $3) RETURNING id`,

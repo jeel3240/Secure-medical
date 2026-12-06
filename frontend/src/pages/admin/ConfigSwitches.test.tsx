@@ -18,12 +18,11 @@ const setBucketTexts = vi.fn(async (_bucketKey: string, on: boolean) => {
   return { on, changed: true };
 });
 const setBucketCalls = vi.fn(async (_bucketKey: string, on: boolean) => {
-  config = { ...config, calls: { on } };
+  config = { ...config, calls: { ...config.calls, on } };
   return { on, changed: true };
 });
 vi.mock('../../api/admin', () => ({
   getConfig: async () => config,
-  setAiAgent: vi.fn(),
   setBucketTexts: (bucketKey: string, on: boolean) => setBucketTexts(bucketKey, on),
   setBucketCalls: (bucketKey: string, on: boolean) => setBucketCalls(bucketKey, on),
 }));
@@ -41,9 +40,8 @@ const texts = (over: Partial<AdminConfig['texts']> = {}): AdminConfig['texts'] =
   ...over,
 });
 
-/** Seri for it: on, her key set, its pack there. */
-const seri = (over: Partial<AdminConfig['aiAgent']> = {}): AdminConfig['aiAgent'] => ({
-  bucket: ANTIBIOTICS,
+/** Its calls - Seri's, one switch since B58: on, her key set, its pack there. */
+const calls = (over: Partial<AdminConfig['calls']> = {}): AdminConfig['calls'] => ({
   on: true,
   keySet: true,
   packed: true,
@@ -75,9 +73,8 @@ function makeConfig(over: Partial<AdminConfig> = {}): AdminConfig {
       callsPerPerson: 5,
       callbackNumber: null,
     },
-    aiAgent: seri(),
     texts: texts(),
-    calls: { on: true },
+    calls: calls(),
     ...over,
   };
 }
@@ -136,33 +133,39 @@ describe("what the Texts card says (B32)", () => {
   });
 });
 
-describe("what the Calls card says (B32)", () => {
-  it('on, with Seri on for it: its leads are called, by her', () => {
-    expect(callsState({ on: true }, seri(), true)).toEqual({ label: 'On', note: 'Its leads are called, by Seri.', canSwitchOn: true });
+describe("what the Calls card says (B32, B58)", () => {
+  it('on, with her key and its pack: its leads are called, by Seri', () => {
+    expect(callsState(calls(), 'Antibiotics', true)).toEqual({ label: 'On', note: 'Its leads are called, by Seri.', canSwitchOn: true });
   });
 
   it('off: none of its leads is called', () => {
-    expect(callsState({ on: false }, seri(), true)).toEqual({ label: 'Off', note: 'None of its leads is called.', canSwitchOn: true });
+    expect(callsState(calls({ on: false }), 'Antibiotics', true)).toEqual({ label: 'Off', note: 'None of its leads is called.', canSwitchOn: true });
   });
 
-  it('on, with Seri off or without her key: none is called - every call is hers (B54)', () => {
-    const off = 'On, but Seri is off for it: none of its leads is called.';
-    expect(callsState({ on: true }, seri({ on: false }), true).note).toBe(off);
-    expect(callsState({ on: true }, seri({ keySet: false }), true).note).toBe(off);
-  });
-
-  it('a bucket with no knowledge pack: on is not offered, and on calls nobody', () => {
-    const weight = { bucket: { key: 'weightloss', name: 'Weight loss' }, packed: false, on: false };
-    expect(callsState({ on: false }, seri(weight), true)).toEqual({
+  it('no key on the server: it cannot be switched on, and on calls nobody - every call is hers (B54)', () => {
+    expect(callsState(calls({ on: false, keySet: false }), 'Antibiotics', true)).toEqual({
       label: 'Off',
-      note: 'Weight loss has no knowledge pack, so none of its leads can be called.',
+      note: 'OPENAI_API_KEY is not set on the server, so Seri cannot take its calls.',
       canSwitchOn: false,
     });
-    expect(callsState({ on: true }, seri(weight), true).note).toBe('On, but Weight loss has no knowledge pack: none of its leads is called.');
+    expect(callsState(calls({ keySet: false }), 'Antibiotics', true).note).toBe('On, but OPENAI_API_KEY is not set: none of its leads is called.');
+  });
+
+  it('a bucket with no knowledge pack: it cannot be switched on, and on calls nobody', () => {
+    expect(callsState(calls({ on: false, packed: false }), 'Weight loss', true)).toEqual({
+      label: 'Off',
+      note: 'Weight loss has no knowledge pack, so Seri cannot take its calls.',
+      canSwitchOn: false,
+    });
+    expect(callsState(calls({ packed: false }), 'Weight loss', true).note).toBe('On, but Weight loss has no knowledge pack: none of its leads is called.');
+  });
+
+  it('no key and no pack: the key is said first, as the server refuses it', () => {
+    expect(callsState(calls({ on: false, keySet: false, packed: false }), 'Weight loss', true).note).toBe('OPENAI_API_KEY is not set on the server, so Seri cannot take its calls.');
   });
 
   it('automated calls off: nobody is called either way', () => {
-    expect(callsState({ on: true }, seri(), false)).toMatchObject({ note: 'Automated calls are off: nobody is called either way.', canSwitchOn: true });
+    expect(callsState(calls(), 'Antibiotics', false)).toMatchObject({ note: 'Automated calls are off: nobody is called either way.', canSwitchOn: true });
   });
 });
 
@@ -223,12 +226,13 @@ describe('the Texts card on the Texts tab (B32)', () => {
 });
 
 describe('the Calls card on the Calls tab (B32)', () => {
-  it('beside Seri\'s, above the settings every bucket shares - now "Call settings"', async () => {
+  it('the one switch for the bucket\'s calls - no card of Seri\'s since B58 - above the settings every bucket shares', async () => {
     config = makeConfig();
     show('calls');
     await card('Calls');
     const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(titles).toEqual(['Call lines', 'Calls', 'Seri', 'Call settings']);
+    // No card of Seri's: the Calls switch is hers too since B58.
+    expect(titles).toEqual(['Call lines', 'Calls', 'Call settings']);
   });
 
   it('asks first, then switches the bucket\'s calls off and shows it', async () => {
@@ -244,7 +248,7 @@ describe('the Calls card on the Calls tab (B32)', () => {
   });
 
   it('switching on says those already waiting come after every bucket\'s new leads', async () => {
-    config = makeConfig({ calls: { on: false } });
+    config = makeConfig({ calls: calls({ on: false }) });
     show('calls');
     fireEvent.click(toggleIn(await card('Calls'), 'Calls'));
     expect(screen.getByRole('dialog').textContent).toMatch(/Antibiotics leads are called again - those already waiting after every bucket's new leads./);
@@ -253,9 +257,23 @@ describe('the Calls card on the Calls tab (B32)', () => {
   });
 
   it('no knowledge pack: the toggle cannot be switched on', async () => {
-    config = makeConfig({ calls: { on: false }, aiAgent: seri({ on: false, packed: false }) });
+    config = makeConfig({ calls: calls({ on: false, packed: false }) });
     show('calls');
     expect(toggleIn(await card('Calls'), 'Calls').disabled).toBe(true);
+  });
+
+  it('no key on the server: the toggle cannot be switched on, and the card says why', async () => {
+    config = makeConfig({ calls: calls({ on: false, keySet: false }) });
+    show('calls');
+    const calling = await card('Calls');
+    expect(toggleIn(calling, 'Calls').disabled).toBe(true);
+    expect(within(calling).getByText('OPENAI_API_KEY is not set on the server, so Seri cannot take its calls.')).toBeTruthy();
+  });
+
+  it('on with no key - taken off the server since: it can always be switched off', async () => {
+    config = makeConfig({ calls: calls({ keySet: false }) });
+    show('calls');
+    expect(toggleIn(await card('Calls'), 'Calls').disabled).toBe(false);
   });
 
   it('with more than one bucket, the cards name the shown one and switch its own', async () => {
@@ -263,14 +281,13 @@ describe('the Calls card on the Calls tab (B32)', () => {
     config = makeConfig({
       bucket: HAIR,
       buckets: [ANTIBIOTICS, HAIR],
-      aiAgent: seri({ bucket: HAIR, on: false }),
       texts: texts({ on: false, group: 'Hair care' }),
-      calls: { on: false },
+      calls: calls({ on: false }),
     });
     show('calls');
     fireEvent.click(toggleIn(await card('Calls · Hair care'), 'Calls'));
     fireEvent.click(confirmIn('Switch on'));
     await waitFor(() => expect(setBucketCalls).toHaveBeenCalledWith('haircare', true));
-    expect(within(await card('Calls · Hair care')).getByText('On, but Seri is off for it: none of its leads is called.')).toBeTruthy();
+    expect(within(await card('Calls · Hair care')).getByText('Its leads are called, by Seri.')).toBeTruthy();
   });
 });

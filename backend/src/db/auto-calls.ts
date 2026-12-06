@@ -16,7 +16,7 @@ import { onVerdict, type CallResult, type MachineVerdict, type VerdictAction } f
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
-import { conversationCallsOnSql, conversationSeriOnSql } from './buckets';
+import { conversationCallsOnSql, conversationPackedSql } from './buckets';
 import { bookAiCallback } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
 import { takeCallWithLead, type TakeCallResult } from './claims';
@@ -33,12 +33,12 @@ import { pool } from './pool';
  *   `calls_one_automated_per_conversation`) - one Twilio placed, or refused for
  *   the lead's number, or `NOT_PLACED_LIMIT` it would not place
  *   (`automatedCallUsedSql`);
- * - `bucket_off` - the conversation's bucket has its robot calls switched off
- *   (B34): switched off since the dialler looked;
- * - `no_caller` - Seri is not taking the call: not reachable (`seriOn`, B53),
- *   not switched on for the bucket (B35), or no knowledge pack for her (B36) -
- *   so nobody would answer; every call is hers since B54, which removed the
- *   robot's script; `no_script` until B53;
+ * - `bucket_off` - the conversation's bucket has its calls switched off (B34) -
+ *   the one switch for them, Seri's too since B58: switched off since the
+ *   dialler looked;
+ * - `no_caller` - Seri cannot take the call: not reachable (`seriOn`, B53), or
+ *   no knowledge pack for her (B36) - so nobody would answer; every call is hers
+ *   since B54, which removed the robot's script; `no_script` until B53;
  * - `not_test_number` - outside production, the number is not one of ours
  *   (`AUTO_CALL_TEST_NUMBERS`).
  */
@@ -92,8 +92,8 @@ export async function startAutomatedCall(opts: {
   mayRing: (phone: string) => boolean;
   /**
    * Seri can be reached - her key and readiness, as the dialler read them; with
-   * her switched on for the bucket (B35) and a pack, she takes the call (B53).
-   * Off when not given.
+   * the bucket's calls on and a pack, she takes the call (B53, B58). Off when not
+   * given.
    */
   seriOn?: boolean;
 }): Promise<StartAutoCallResult> {
@@ -106,13 +106,13 @@ export async function startAutomatedCall(opts: {
       blocked: boolean;
       called: boolean;
       calls_on: boolean;
-      seri_on: boolean;
+      packed: boolean;
     }>(
       `SELECT l.phone,
               EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL) AS blocked,
               ${automatedCallUsedSql('$2::int')} AS called,
               ${conversationCallsOnSql('$2::int')} AS calls_on,
-              ${conversationSeriOnSql('$2::int')} AS seri_on
+              ${conversationPackedSql('$2::int')} AS packed
        FROM leads l
        WHERE l.id = $1
        FOR UPDATE OF l`,
@@ -128,7 +128,7 @@ export async function startAutomatedCall(opts: {
           ? 'already_called'
           : !lead.calls_on
             ? 'bucket_off'
-            : !(opts.seriOn && lead.seri_on)
+            : !(opts.seriOn && lead.packed)
               ? 'no_caller'
               : !opts.mayRing(lead.phone)
                 ? 'not_test_number'

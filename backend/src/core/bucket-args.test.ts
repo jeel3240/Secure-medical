@@ -1,4 +1,4 @@
-import { parseBucketArgs, seriNote } from './bucket-args';
+import { callsRefusal, callsRefusalText, parseBucketArgs } from './bucket-args';
 
 describe('parseBucketArgs - the bucket command (B34, B21, B26)', () => {
   it('reads texts on and off for a bucket (B26)', () => {
@@ -42,17 +42,25 @@ describe('parseBucketArgs - the bucket command (B34, B21, B26)', () => {
   });
 });
 
-describe('seriNote - who takes the calls just switched on (B44, B54)', () => {
-  const bucket = { key: 'example', aiAgentOn: false, packed: false };
-
-  it("says its calls are Seri's when her switch is on for it and it has a pack (B53)", () => {
-    expect(seriNote({ ...bucket, aiAgentOn: true, packed: true })).toBe("Its calls are Seri's, and her switch is on for it.");
+describe('callsRefusal - why calls cannot be switched on (B58)', () => {
+  it('on without the key, or for a bucket with no pack: refused - the key first', () => {
+    expect(callsRefusal(true, false, { packed: true })).toBe('no_key');
+    expect(callsRefusal(true, false, { packed: false })).toBe('no_key');
+    expect(callsRefusal(true, true, { packed: false })).toBe('no_pack');
   });
 
-  it('says none of its leads is called while she is off for it, or it has no pack - and the command that switches her on', () => {
-    const none = 'None of its leads is called until Seri is switched on for it: npm run ai-agent -- example on.';
-    expect(seriNote(bucket)).toBe(none);
-    expect(seriNote({ ...bucket, aiAgentOn: true })).toBe(none);
-    expect(seriNote({ ...bucket, packed: true })).toBe(none);
+  it('on with both: allowed; off: always allowed - calls can always be stopped', () => {
+    expect(callsRefusal(true, true, { packed: true })).toBeNull();
+    expect(callsRefusal(false, false, { packed: false })).toBeNull();
+  });
+});
+
+describe('callsRefusalText - what the command and the website say (B58)', () => {
+  it('no key: Seri cannot take the bucket\'s calls', () => {
+    expect(callsRefusalText('no_key', 'Hair care')).toBe("OPENAI_API_KEY is not set on the server, so Seri cannot take the Hair care calls.");
+  });
+
+  it('no pack: she cannot take them without one', () => {
+    expect(callsRefusalText('no_pack', 'Hair care')).toBe("Hair care has no knowledge pack: its calls are Seri's, and she cannot take them without one.");
   });
 });

@@ -29,6 +29,12 @@ A runbook in this ticket, filled in as it is done:
   no text to anyone from before, then or in the reads after it; the Antibiotics group
   empty of old contacts; the first new lead taken in, texted and moved; health
   green; the queue and Admin > Leads as before;
+- Seri not switched while it deploys - the old code's `npm run ai-agent` is not
+  carried over once 039 has run (`DEPLOY.md`, "Seri, the AI agent"); after it,
+  antibiotics' calls on - 044 joined her switch into it (B58): its
+  `bucket.switches_joined` in the activity log, `callsOn` and `seriOn` both true,
+  `callsOnNow` true - and her switch from then on `npm run bucket -- calls` or the
+  Calls card;
 - `EZT_GROUP` left in the server's `.env`: B55 removes it, with the checkpoint and
   the overlap setting, in the deploy after this one;
 - no second bucket row until the gate is met (the tracker).

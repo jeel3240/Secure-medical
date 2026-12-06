@@ -188,9 +188,10 @@ correcting their answer - stores two. A number we hold no lead for is ignored
 Calling is off locally until a tunnel is set for a test: the dev number,
 (480) 530-8582, its own TwiML App and `TWILIO_IDENTITY_PREFIX=dev-` -
 `TWILIO-SETUP.md`, "Testing locally, on the dev number". The robot's calls ring
-only `AUTO_CALL_TEST_NUMBERS` (`AUTO-CALLS.md`, "Trying it locally"); Seri's
-switch locally is `docker compose exec api npm run dev:ai-agent -- antibiotics on`
-(`DEPLOY.md`, "Seri, the AI agent").
+only `AUTO_CALL_TEST_NUMBERS` (`AUTO-CALLS.md`, "Trying it locally"); a bucket's
+calls - Seri's, one switch since B58 - are switched locally with
+`docker compose exec api npm run dev:bucket -- calls antibiotics on` or on Admin >
+Configuration's Calls tab (`DEPLOY.md`, "Seri, the AI agent").
 
 ## When it goes wrong
 
@@ -211,6 +212,7 @@ switch locally is `docker compose exec api npm run dev:ai-agent -- antibiotics o
 
 ## History
 
+- 2026-12-06 · Seri's calls switched locally with `dev:bucket -- calls`; `dev:ai-agent` gone · B58
 - 2026-12-06 · The api killed for memory by a dev command run in it as it starts, and Seri not calling with nobody taking calls · B45
 - 2026-12-05 · 030 stopping on a local database with `dev:auto-call`'s old test leads, and the repair · B45
 - 2026-12-03 · A phone already held, and a contact listed late, as the two-group read takes them - it read as the date-based read's skip and 5-minute window, gone since B24 · docs split

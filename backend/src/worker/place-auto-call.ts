@@ -44,7 +44,7 @@ export async function placeAutoCall(opts: {
   conversationId: number;
   settings: TwilioSettings;
   numbers: AutoCallNumbers;
-  /** Seri can be reached: its bucket, with her switched on for it (B35) and a pack, can be called (B53). */
+  /** Seri can be reached: its bucket, with its calls on (B34, B58) and a pack, can be called (B53). */
   seriOn: boolean;
 }): Promise<PlaceAutoCallResult> {
   const { leadId, conversationId, seriOn } = opts;

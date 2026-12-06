@@ -15,7 +15,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/timeline-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seriOnFor, startRobotCall } from './robot-call';
+import { callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { createCallback, updateCallback } from '../src/db/callbacks';
@@ -60,7 +60,7 @@ const events = (entries: { kind: string; detail: any }[]) =>
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
   // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
-  await seriOnFor(pool);
+  await callsOnFor(pool);
   const maya = await makeUser('Maya');
 
   console.log('\na full conversation');

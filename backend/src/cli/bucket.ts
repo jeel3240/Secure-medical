@@ -1,6 +1,6 @@
 /**
  * A bucket's settings on the server: its texts on or off - B26, docs/BUCKETS.md
- * "Switching a bucket on" - its robot calls on or off - B34, docs/AUTO-CALLS.md
+ * "Switching a bucket on" - its calls on or off, Seri's since B58 - B34, docs/AUTO-CALLS.md
  * "When a lead is called" - and its EZ Texting main group - B21,
  * docs/ADD-A-BUCKET.md.
  *
@@ -27,19 +27,21 @@
  * **Calls**: the dialler reads the switch at every look, and again as each call is placed,
  * so the next call follows it with no restart; a call already going goes on.
  * Each change is one row in the activity log (`bucket.switched`). Switched on,
- * the bucket's leads already waiting are called after every bucket's new ones;
- * every call is Seri's, so with her off nobody is called (`seriNote`).
+ * the bucket's leads already waiting are called after every bucket's new ones.
+ * It is the one switch for its calls, Seri's too since B58: every call is hers,
+ * so on, she calls its leads. On is refused without OPENAI_API_KEY or for a
+ * bucket with no knowledge pack - it could call nobody - as the website refuses
+ * it, and as Seri's own command did (`callsRefusal`); off always works.
  * Production's database is never edited by hand (WORKFLOW.md): the switches
  * change by this command or Admin > Configuration's Texts and Calls cards (B32,
- * `api/admin/config.ts`) - the same `switchTexts` and `switchCalls`. The cards
- * refuse switching on where it could do nothing; this command says so instead.
+ * `api/admin/config.ts`) - the same `switchTexts` and `switchCalls`.
  *
  * Exits 0 when it switched or set, or found it already so; 1 for a wrong
- * argument, no such bucket - the buckets there are are listed - or a group
- * refused.
+ * argument, no such bucket - the buckets there are are listed - calls on
+ * refused, or a group refused.
  */
 import { config } from '../config';
-import { parseBucketArgs, seriNote, USAGE } from '../core/bucket-args';
+import { callsRefusal, callsRefusalText, parseBucketArgs, USAGE } from '../core/bucket-args';
 import { readAutoCalls } from '../auto-calls-settings';
 import { readBucketGroups, setMainGroup } from '../db/bucket-groups';
 import { listBuckets, switchCalls, switchTexts, type BucketSwitches } from '../db/buckets';
@@ -63,6 +65,11 @@ async function main(): Promise<number> {
   if (command.which === 'group') return setGroup(bucket, command.groupName);
   if (command.which === 'texts') return setTexts(bucket, command.on);
 
+  const refusal = callsRefusal(command.on, config.openai.apiKey.trim() !== '', bucket);
+  if (refusal) {
+    console.error(`${callsRefusalText(refusal, bucket.name)} Nothing was changed.`);
+    return 1;
+  }
   const to = command.on ? 'on' : 'off';
   const result = await switchCalls(pool, bucket.id, command.on);
   if (!result) {
@@ -70,12 +77,11 @@ async function main(): Promise<number> {
     return 1;
   }
   if (!result.changed) {
-    console.log(`${bucket.name}: robot calls are already ${to}. Nothing was changed.`);
+    console.log(`${bucket.name}: calls are already ${to}. Nothing was changed.`);
   } else if (command.on) {
-    console.log(`${bucket.name}: robot calls are now on (they were off). Its leads already waiting are called after every bucket's new leads.`);
-    console.log(seriNote(bucket));
+    console.log(`${bucket.name}: calls are now on (they were off) - Seri calls its leads. Those already waiting are called after every bucket's new leads.`);
   } else {
-    console.log(`${bucket.name}: robot calls are now off (they were on). None of its leads is called; a call already going goes on.`);
+    console.log(`${bucket.name}: calls are now off (they were on). None of its leads is called; a call already going goes on.`);
   }
   if (!readAutoCalls(process.env).on) {
     console.log('Automated calls are off here (AUTO_CALLS), so no call is placed either way.');

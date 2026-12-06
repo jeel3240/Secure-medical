@@ -3,20 +3,20 @@
  * A13, docs/AI-AGENT.md section 2.
  *
  * `/auto/answer` asks this when the lead picks up. On - the call's bucket's
- * switch on (B35) and a key to reach OpenAI with (settings.ts) - the call is
- * connected to her relay
+ * calls on, the one switch for them (B34, B58), and a key to reach OpenAI with
+ * (settings.ts) - the call is connected to her relay
  * (`seriTwiml`, integrations/twilio.ts), and Twilio says her greeting the
  * moment it connects, with no wait on OpenAI. Every call is hers (B54): null
  * here is a call she cannot take - a goodbye, and a person calls them back.
- * Read on every call, so switching her on or off changes the next call and no
- * call already going.
+ * Read on every call, so switching the bucket's calls on or off changes the
+ * next call and no call already going.
  *
  * She takes only a call whose bucket has a knowledge pack (B40): without one
  * she knows nothing of its brand or offer - the dialler never calls such a
  * bucket (`callableBucketSql`).
  */
 
-import { callAiAgentOnSql, callPackKeySql } from '../db/buckets';
+import { callCallsOnSql, callPackKeySql } from '../db/buckets';
 import type { Db } from '../db/flows';
 import { welcomeGreeting } from './instructions';
 import { packKeys } from './knowledge';
@@ -30,13 +30,13 @@ import { onWithKey } from './settings';
  */
 export async function seriGreeting(q: Db, callId: number, apiKey: string): Promise<string | null> {
   const { rows } = await q.query(
-    `SELECT l.first_name AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callAiAgentOnSql('c.id')} AS "seriOn"
+    `SELECT l.first_name AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callCallsOnSql('c.id')} AS "callsOn"
      FROM calls c JOIN leads l ON l.id = c.lead_id WHERE c.id = $1`,
     [callId]
   );
   const call = rows[0];
-  // Her switch off for the call's bucket since it was placed, or no key: not hers.
-  if (!call || !onWithKey(call.seriOn, apiKey)) return null;
+  // The call's bucket's calls switched off since it was placed, or no key: not hers.
+  if (!call || !onWithKey(call.callsOn, apiKey)) return null;
   // No pack: not hers. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
   if (!packKeys().includes(call.packKey)) return null;
   return welcomeGreeting(call.firstName);

@@ -161,11 +161,11 @@ look as a chosen option.
 | `Spinner.tsx` | The loading state on every list but Admin > Agents, which draws skeleton rows (`.skeleton`) |
 | `TextField.tsx` | A labelled text input |
 | `Modal.tsx`, `Drawer.tsx` | A dialog, and a panel from the right (Add agent). Both take focus on opening - to a control that asked for it, else the first field, else the first control - keep Tab inside, close on Escape and give focus back to what opened them (`useDialogFocus`, `useEscape` in `useDismiss.ts`) |
-| `ConfirmDialog.tsx` | A confirm step in a `Modal`, for an action that cannot be taken back - deactivating an account, Seri's switch |
+| `ConfirmDialog.tsx` | A confirm step in a `Modal`, for an action that cannot be taken back - deactivating an account, a bucket's texts or calls switch |
 | `OneTimeSecret.tsx` | A temporary password, shown once, in a panel Escape and a backdrop click do not dismiss (`AUTH.md`) |
 | `AuthLayout.tsx`, `BrandMark.tsx` | The sign-in pages' layout and the product mark |
 | `Segmented.tsx` | The sliding navy switcher - below |
-| `Switch.tsx` | An on/off toggle on a light surface - the header's "Taking calls" look: a track and thumb, green when on, "On" or "Off" beside it; `role="switch"`, named for its row. It never flips itself: a click asks, the caller shows the change once saved. Admin > Configuration's three switches (B57) |
+| `Switch.tsx` | An on/off toggle on a light surface - the header's "Taking calls" look: a track and thumb, green when on, "On" or "Off" beside it; `role="switch"`, named for its row. It never flips itself: a click asks, the caller shows the change once saved. Admin > Configuration's two switches, a bucket's texts and calls (B57, B58) |
 | `DateTimeField.tsx` | The date and time picker - "Picking a date and time", below |
 | `RowMenu.tsx` | A row's "⋯" actions menu - below |
 | `StatusIcon.tsx` | Every status icon, one set for every screen - "Status icons", below |

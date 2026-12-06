@@ -3,24 +3,25 @@
  *
  * Superadmin only. Returns the live message copy, scoring rules, tier bands
  * and the settings the state machine reads, the automated call's script and
- * settings (T24), and Seri's switch, so the screen shows what the system is
- * actually using rather than a copy kept in the frontend.
+ * settings (T24), and the bucket's switches, so the screen shows what the system
+ * is actually using rather than a copy kept in the frontend.
  *
  * One bucket at a time (B31): `?bucket=<key>` picks which - the first when
  * absent; one that is not a bucket is refused, 400 `invalid_bucket`
  * (`parseBucket`). The answer names the bucket shown and lists them all.
  *
- * Read-only - Jeel's decision of 2026-09-23, ADMIN.md - but for a bucket's
- * three switches, each `POST /api/admin/config/buckets/:key/<switch>` with
- * `{ on }`: Seri's (`ai-agent`, Jeel 2026-11-24, a bucket's since B35), its
- * texts (`texts`) and its calls (`calls`, both B32). None changes what is said
- * or asked, only whether it happens, and a button reaches it faster than a
- * command on the server. Each change is one activity-log row, by the superadmin
- * who clicked.
+ * Read-only - Jeel's decision of 2026-09-23, ADMIN.md - but for a bucket's two
+ * switches, each `POST /api/admin/config/buckets/:key/<switch>` with `{ on }`:
+ * its texts (`texts`) and its calls (`calls`), both B32 - its calls the one
+ * switch for Seri's calls since B58, which removed her own (`ai-agent`, Jeel
+ * 2026-11-24). Neither changes what is said or asked, only whether it happens,
+ * and a button reaches it faster than a command on the server. Each change is
+ * one activity-log row, by the superadmin who clicked.
  */
 
 import { Router, type Request } from 'express';
 import { requireAuth, requirePasswordChanged, requireRole } from '../auth/middleware';
+import { callsRefusal, callsRefusalText } from '../../core/bucket-args';
 import type { AppDeps } from '../deps';
 import { parseBucket } from '../filters';
 import { asyncHandler, HttpError } from '../http';
@@ -75,35 +76,6 @@ export function adminConfigRouter(deps: AppDeps): Router {
     })
   );
 
-  // A bucket's Seri switch, as the command sets it (`cli/ai-agent.ts`): on is
-  // refused without the key, or for a bucket with no knowledge pack; the change
-  // is one activity-log row - by this superadmin - and the bucket's next robot
-  // call follows it, no restart. AI-AGENT.md section 7.
-  router.post(
-    '/buckets/:key/ai-agent',
-    asyncHandler(async (req, res) => {
-      const on = switchTo(req);
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const ai = require('../../ai/settings') as typeof import('../../ai/settings');
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { pool } = require('../../db/pool') as typeof import('../../db/pool');
-
-      const bucket = await bucketIn(req);
-      const to = on ? 'on' : 'off';
-      const refusal = ai.switchRefusal(to, deps.openAiKey ?? '', bucket.packed);
-      if (refusal === 'no_key') {
-        throw new HttpError(409, 'no_key', 'OPENAI_API_KEY is not set on the server, so Seri cannot be switched on.');
-      }
-      if (refusal === 'no_pack') {
-        throw new HttpError(409, 'no_pack', `${bucket.name} has no knowledge pack, so Seri cannot take its calls.`);
-      }
-      const result = await ai.switchAiAgent(pool, bucket.id, to, { via: 'website', userId: req.user!.id });
-      if (!result) throw new HttpError(404, 'not_found', 'No such bucket.');
-      log.info('ai_agent.switched', { bucketId: bucket.id, to, changed: result.changed, via: 'website', userId: req.user!.id });
-      res.json({ on, changed: result.changed });
-    })
-  );
-
   // A bucket's texts switch (B26), as `npm run bucket -- texts` sets it: on is
   // refused until its EZ Texting main group is set (B21) - there is nobody to
   // read; the group is set only by the command, and never unset, so it cannot go
@@ -132,11 +104,13 @@ export function adminConfigRouter(deps: AppDeps): Router {
     })
   );
 
-  // A bucket's calls switch (B34), as `npm run bucket -- calls` sets it: on is
-  // refused for a bucket with no knowledge pack - every call is Seri's (B54), and
-  // she cannot take its calls without one (B35). The dialler reads the switch at
-  // every look and again as each call is placed; a call already going goes on.
-  // AUTO-CALLS.md, "When a lead is called".
+  // A bucket's calls switch (B34), as `npm run bucket -- calls` sets it - the one
+  // switch for its calls, Seri's too since B58 (her own, B35, joined into it by
+  // migration 044): on is refused without OPENAI_API_KEY, or for a bucket with no
+  // knowledge pack - every call is hers (B54), and either sends its calls nowhere
+  // (`callsRefusal`). The dialler reads the switch at every look, again as each
+  // call is placed, and as she takes it; a call already going goes on.
+  // AUTO-CALLS.md, "A bucket's switch".
   router.post(
     '/buckets/:key/calls',
     asyncHandler(async (req, res) => {
@@ -147,9 +121,8 @@ export function adminConfigRouter(deps: AppDeps): Router {
       const { pool } = require('../../db/pool') as typeof import('../../db/pool');
 
       const bucket = await bucketIn(req);
-      if (on && !bucket.packed) {
-        throw new HttpError(409, 'no_pack', `${bucket.name} has no knowledge pack: its calls are Seri's, and she cannot take them without one.`);
-      }
+      const refusal = callsRefusal(on, Boolean(deps.openAiKey?.trim()), bucket);
+      if (refusal) throw new HttpError(409, refusal, callsRefusalText(refusal, bucket.name));
       const result = await switchCalls(pool, bucket.id, on, { via: 'website', userId: req.user!.id });
       if (!result) throw new HttpError(404, 'not_found', 'No such bucket.');
       log.info('bucket.switched', { bucketId: bucket.id, which: 'calls', to: on, changed: result.changed, via: 'website', userId: req.user!.id });

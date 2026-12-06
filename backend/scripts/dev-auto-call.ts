@@ -34,7 +34,7 @@
  * Refuses in production - `NODE_ENV`: the file is not compiled into dist/, but
  * the server's image does hold scripts/.
  */
-import { readAiAgentOnAnywhere } from '../src/ai/settings';
+import { readSeriCallsAnywhere } from '../src/ai/settings';
 import { mayRing, readAutoCalls, readAutoCallTestNumbers } from '../src/auto-calls-settings';
 import { config } from '../src/config';
 import { recordActivity } from '../src/db/activity';
@@ -93,8 +93,8 @@ async function main(): Promise<number> {
 
   // Given one above if it had none.
   const conversationId = (await newestConversationId(pool, leadId))!;
-  // Seri as the dialler reads her: on in some bucket, with her key - the lead's bucket's own switch is read as it is placed (B53, B35).
-  const seriOn = await readAiAgentOnAnywhere(pool, config.openai.apiKey);
+  // Seri as the dialler reads her: some bucket's calls on with a pack, and her key - the lead's bucket's own switch is read as it is placed (B53, B58).
+  const seriOn = await readSeriCallsAnywhere(pool, config.openai.apiKey);
   const result = await placeAutoCall({ leadId, conversationId, settings: config.twilio.settings, numbers, seriOn });
   console.log(`Lead ${leadId}: ${describe(result)}`);
   return result.kind === 'placed' ? 0 : 1;
@@ -202,8 +202,10 @@ function describe(result: PlaceAutoCallResult): string {
           : result.reason === 'blocked'
             ? ' Add --unblock to lift a test block.'
             : result.reason === 'bucket_off'
-              ? " Its bucket's robot calls are off: npm run dev:bucket -- calls <key> on."
-              : ''
+              ? " Its bucket's calls are off - the one switch, Seri's too: npm run dev:bucket -- calls <key> on."
+              : result.reason === 'no_caller'
+                ? ' Seri cannot take it: OPENAI_API_KEY is not set, or its bucket has no knowledge pack.'
+                : ''
       }`;
     case 'failed':
       return `Twilio refused the number for call ${result.callId}; it is saved as failed.`;

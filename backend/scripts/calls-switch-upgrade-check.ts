@@ -91,6 +91,8 @@ async function main() {
   console.log('\nthe rest, over the same rows');
   // The two made here have no script, so no call lines for 035 to copy (B50): gone first.
   await pool.query(`DELETE FROM buckets WHERE key <> 'antibiotics'`);
+  // Seri on, as production has her: 044 (B58) joins her switch into calls, so on keeps them on.
+  await pool.query(`UPDATE settings SET value = 'on' WHERE key = 'ai_agent'`);
   migrateTo();
   check('antibiotics still on, from the same start', (await switches())[0], { key: 'antibiotics', calls_on: true, calls_since: new Date(SINCE) });
 

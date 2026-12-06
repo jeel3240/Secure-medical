@@ -119,6 +119,7 @@ below, is a suggested path through it.
 | B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Waits on the Phase 8 deploy (B46) - split from B19, 2026-11-30 |
 | | **G. Seri per bucket** | | | |
 | B35 | [Seri's switch per bucket](B35-seri-switch-per-bucket.md) | B15, A22 | M | Done 2026-12-02 - a Seri switch per bucket, each call its bucket's; migration 039 |
+| B58 | [One switch for a bucket's calls](B58-one-calls-switch.md) | B34, B35, B54, B57 | M | Done 2026-12-06 - Seri's switch joined into the bucket's Calls switch (044), on only where both were; on refused without her key or a pack; `npm run ai-agent` and her card gone (Jeel) |
 | B36 | [Knowledge packs](B36-knowledge-packs.md) | B07 | M | Done 2026-11-30 - a pack per bucket, compiled in, checked at start-up; each call records its pack |
 | B37 | [The campaign in the pack](B37-campaign-in-the-pack.md) | B36 | S | Done 2026-12-01 - `campaign.json`, antibiotics' words copied exactly and held to the code by a test; read by B38, B39 |
 | B38 | [Speak and understand read the pack](B38-speak-and-understand-read-the-pack.md) | B37 | M | Done 2026-12-01 - the brand, offer and products from the call's pack; every prompt the same, byte for byte |
@@ -169,7 +170,8 @@ The suggested path, each group's tickets in number order:
 6. B13 and B52 in the deploy after B11, B14, B15, B23 and B04 are live - Phase 8 ships in one deploy at the end (Jeel, 2026-11-30), so after B46; B55 too, once the switch-over is seen done.
 7. B54 before B45 (Jeel, 2026-12-02): B45 walks the calls as they will ship, Seri's only.
 8. H (B43-B46), then the second bucket (B47-B49) when its content arrives. A fix B45
-   finds is its own ticket before B46 - B56 (2026-12-05).
+   finds is its own ticket before B46 - B56 (2026-12-05); so are B57 and B58, the
+   Configuration toggles and the one calls switch (Jeel, 2026-12-06).
 
 ## Waiting on
 

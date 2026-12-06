@@ -1,10 +1,8 @@
 /**
- * Seri's switch on Admin > Configuration's Calls tab - Jeel, 2026-11-24, the
- * shown bucket's since B35: what the card says in each state, and that its
- * toggle (B57) asks first, then switches that bucket and shows the new state. And
- * the bucket picker (B31): hidden with one bucket; with more, picking one changes
- * every card that is the bucket's, Seri's with them. The texts and calls
- * switches beside hers (B32) are ConfigSwitches.test.tsx's.
+ * Admin > Configuration's bucket picker (B31): hidden with one bucket; with more,
+ * picking one changes every card that is the bucket's, its Calls switch with them
+ * - the one switch for Seri's calls since B58, which removed her own card. The
+ * texts and calls switches themselves are ConfigSwitches.test.tsx's.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, type AxiosResponse } from 'axios';
@@ -12,19 +10,16 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminConfig } from '../../api/admin';
 
-let config: AdminConfig;
-/** Each bucket's configuration, by key - for the picker's tests; null: every request gets `config`. */
+/** Each bucket's configuration, by key; null: every request gets the first. */
 let byBucket: Record<string, AdminConfig> | null = null;
-const setAiAgent = vi.fn(async (_bucketKey: string, on: boolean) => {
-  config = { ...config, aiAgent: { ...config.aiAgent, on } };
-  return { on, changed: true };
-});
+const setBucketCalls = vi.fn(async (_bucketKey: string, on: boolean) => ({ on, changed: true }));
 /** The server's refusal of a bucket that is not one. */
 const invalidBucket = () =>
   new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
     status: 400,
     data: { error: 'invalid_bucket', message: 'Bucket must be one of: antibiotics, haircare.' },
   } as AxiosResponse);
+let config: AdminConfig;
 const getConfig = vi.fn(async (bucket?: string): Promise<AdminConfig> => {
   if (!byBucket) return config;
   if (bucket === undefined) return Object.values(byBucket)[0];
@@ -33,26 +28,17 @@ const getConfig = vi.fn(async (bucket?: string): Promise<AdminConfig> => {
 });
 vi.mock('../../api/admin', () => ({
   getConfig: (bucket?: string) => getConfig(bucket),
-  setAiAgent: (bucketKey: string, on: boolean) => setAiAgent(bucketKey, on),
   setBucketTexts: vi.fn(),
-  setBucketCalls: vi.fn(),
+  setBucketCalls: (bucketKey: string, on: boolean) => setBucketCalls(bucketKey, on),
 }));
 
-/** Antibiotics, with its pack - as production has it. */
-const seri = (over: Partial<AdminConfig['aiAgent']>): AdminConfig['aiAgent'] => ({
-  bucket: { key: 'antibiotics', name: 'Antibiotics' },
-  on: false,
-  keySet: true,
-  packed: true,
-  ...over,
-});
+const { ConfigPage } = await import('./ConfigPage');
 
-const { ConfigPage, seriState } = await import('./ConfigPage');
-
-function makeConfig(aiAgent: AdminConfig['aiAgent'], autoCalls = true): AdminConfig {
+/** A bucket's configuration - its calls off, Seri's key set, a pack unless said. */
+function makeConfig(bucket: AdminConfig['bucket'], packed = true): AdminConfig {
   return {
-    bucket: aiAgent.bucket,
-    buckets: [aiAgent.bucket],
+    bucket,
+    buckets: [bucket],
     messages: [],
     scoring: { awards: [], questions: [], maxScore: 0 },
     flow: null,
@@ -62,7 +48,7 @@ function makeConfig(aiAgent: AdminConfig['aiAgent'], autoCalls = true): AdminCon
     longestNameIsFallback: true,
     callLines: { voice: 'Google.en-US-Chirp3-HD-Kore', lines: [] },
     callSettings: {
-      on: autoCalls,
+      on: true,
       startMinute: 660,
       endMinute: 1020,
       timeZone: 'America/Phoenix',
@@ -74,100 +60,18 @@ function makeConfig(aiAgent: AdminConfig['aiAgent'], autoCalls = true): AdminCon
       callsPerPerson: 5,
       callbackNumber: null,
     },
-    aiAgent,
     texts: { on: true, group: 'Antibiotics', groupMissing: false, sending: true },
-    calls: { on: true },
+    calls: { on: false, keySet: true, packed },
   };
 }
 
-/** Seri's card - the Calls tab has the bucket's Calls card beside it, with its own toggle (B32). */
-const seriCard = async () => (await screen.findByRole('heading', { name: /^Seri/ })).closest('section') as HTMLElement;
-/** Seri's on/off toggle (B57). */
-const seriToggle = async () => within(await seriCard()).getByRole('switch', { name: 'Seri' }) as HTMLButtonElement;
-const isOn = (toggle: HTMLElement) => toggle.getAttribute('aria-checked') === 'true';
-
-const showCalls = () =>
-  render(
-    <MemoryRouter initialEntries={['/admin/config?tab=calls']}>
-      <ConfigPage />
-    </MemoryRouter>
-  );
+/** A card by its title. */
+const card = async (title: string) => (await screen.findByRole('heading', { name: title })).closest('section') as HTMLElement;
 
 beforeEach(() => {
-  setAiAgent.mockClear();
   getConfig.mockClear();
+  setBucketCalls.mockClear();
   byBucket = null;
-});
-
-describe("what Seri's card says", () => {
-  it('on, with her key and automated calls on: the calls go to her', () => {
-    expect(seriState(seri({ on: true }), true)).toEqual({ label: 'On', note: 'Its automated calls go to Seri.', canSwitchOn: true });
-  });
-
-  it('off: none of its leads is called - every call is hers (B54)', () => {
-    expect(seriState(seri({ on: false }), true)).toEqual({
-      label: 'Off',
-      note: 'None of its leads is called while she is off.',
-      canSwitchOn: true,
-    });
-  });
-
-  it('no key: she cannot be switched on, and on without one calls nobody', () => {
-    expect(seriState(seri({ keySet: false }), true)).toMatchObject({ canSwitchOn: false, note: 'OPENAI_API_KEY is not set on the server.' });
-    expect(seriState(seri({ on: true, keySet: false }), true).note).toBe('On, but OPENAI_API_KEY is not set: none of its leads is called.');
-  });
-
-  it('robot calls off: no call goes to her either way', () => {
-    expect(seriState(seri({ on: true }), false).note).toMatch(/Automated calls are off/);
-  });
-
-  it('a bucket with no knowledge pack: she cannot be switched on for it, and on, she takes none of its calls (B35)', () => {
-    const weight = { bucket: { key: 'weightloss', name: 'Weight loss' }, packed: false };
-    expect(seriState(seri(weight), true)).toEqual({ label: 'Off', note: 'Weight loss has no knowledge pack, so Seri cannot take its calls.', canSwitchOn: false });
-    expect(seriState(seri({ ...weight, on: true }), true).note).toBe('On, but Weight loss has no knowledge pack: she takes none of its calls.');
-  });
-});
-
-describe("Seri's switch on the Calls tab", () => {
-  it('asks first, then switches her on and shows it', async () => {
-    config = makeConfig(seri({ on: false }));
-    showCalls();
-    expect(isOn(await seriToggle())).toBe(false);
-    fireEvent.click(await seriToggle());
-    expect(screen.getByText('Switch Seri on?')).toBeTruthy();
-    expect(setAiAgent).not.toHaveBeenCalled();
-    expect(isOn(await seriToggle())).toBe(false);
-
-    const dialog = screen.getByRole('dialog');
-    fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Switch on')!);
-    // The shown bucket's switch (B35).
-    await waitFor(() => expect(setAiAgent).toHaveBeenCalledWith('antibiotics', true));
-    await waitFor(async () => expect(isOn(await seriToggle())).toBe(true));
-    expect(screen.getByText('Its automated calls go to Seri.')).toBeTruthy();
-  });
-
-  it('Cancel changes nothing', async () => {
-    config = makeConfig(seri({ on: true }));
-    showCalls();
-    fireEvent.click(await seriToggle());
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(setAiAgent).not.toHaveBeenCalled();
-    expect(screen.queryByText('Switch Seri off?')).toBeNull();
-    expect(isOn(await seriToggle())).toBe(true);
-  });
-
-  it('with no key, the toggle cannot be switched on', async () => {
-    config = makeConfig(seri({ keySet: false }));
-    showCalls();
-    expect((await seriToggle()).disabled).toBe(true);
-  });
-
-  it('switching her off says its leads stop being called', async () => {
-    config = makeConfig(seri({ on: true, bucket: { key: 'weightloss', name: 'Weight loss' } }));
-    showCalls();
-    fireEvent.click(await seriToggle());
-    expect(screen.getByRole('dialog').textContent).toMatch(/None of the Weight loss leads is called until she is on again/);
-  });
 });
 
 describe('the bucket picker (B31)', () => {
@@ -181,8 +85,8 @@ describe('the bucket picker (B31)', () => {
 
   /** Antibiotics with its pack; hair care with none yet - as a new bucket. */
   function twoBuckets(): Record<string, AdminConfig> {
-    const antibiotics = makeConfig(seri({}));
-    const hair = makeConfig(seri({ bucket: HAIR, packed: false }));
+    const antibiotics = makeConfig(ANTIBIOTICS);
+    const hair = makeConfig(HAIR, false);
     return {
       antibiotics: {
         ...antibiotics, buckets: BOTH, flow: { key: 'antibiotics', name: 'eDrugstore antibiotics' },
@@ -213,7 +117,7 @@ describe('the bucket picker (B31)', () => {
   const titles = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
 
   it('one bucket: no picker, and no card names it - the page as it was', async () => {
-    config = makeConfig(seri({}));
+    config = makeConfig(ANTIBIOTICS);
     open('/admin/config');
     await screen.findByText('Messages');
     expect(screen.queryByRole('combobox', { name: 'Bucket' })).toBeNull();
@@ -249,20 +153,20 @@ describe('the bucket picker (B31)', () => {
     expect(screen.getByTestId('address').textContent).toBe('?bucket=haircare');
   });
 
-  it('on Calls: its own lines, and Seri\'s switch the picked bucket\'s', async () => {
+  it('on Calls: its own lines, and its calls switch - Seri\'s too - the picked bucket\'s; no card of hers', async () => {
     byBucket = twoBuckets();
-    byBucket.haircare.aiAgent = { ...byBucket.haircare.aiAgent, packed: true };
+    byBucket.haircare.calls = { ...byBucket.haircare.calls, packed: true };
     open('/admin/config?tab=calls&bucket=haircare');
     expect(await screen.findByText('Call lines · Hair care')).toBeTruthy();
     expect(screen.getByText("Said on its calls, outside Seri's words")).toBeTruthy();
     expect(screen.getByText('Hair care: please call us back.')).toBeTruthy();
-    expect(screen.getByText('Seri · Hair care')).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Call lines · Hair care', 'Calls · Hair care', 'Call settings']);
     expect(screen.getByText('The automated call · every bucket')).toBeTruthy();
 
-    fireEvent.click(await seriToggle());
+    fireEvent.click(within(await card('Calls · Hair care')).getByRole('switch', { name: 'Calls' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Switch on')!);
-    await waitFor(() => expect(setAiAgent).toHaveBeenCalledWith('haircare', true));
+    await waitFor(() => expect(setBucketCalls).toHaveBeenCalledWith('haircare', true));
   });
 
   it('picking the first again gives the plain address', async () => {

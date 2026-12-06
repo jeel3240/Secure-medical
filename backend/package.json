@@ -16,8 +16,6 @@
     "dev:twilio:configure": "ts-node src/cli/twilio-configure.ts",
     "openers:send-waiting": "node dist/cli/send-waiting-openers.js",
     "dev:openers:send-waiting": "ts-node src/cli/send-waiting-openers.ts",
-    "ai-agent": "node dist/cli/ai-agent.js",
-    "dev:ai-agent": "ts-node src/cli/ai-agent.ts",
     "bucket": "node dist/cli/bucket.js",
     "dev:bucket": "ts-node src/cli/bucket.ts",
     "test": "jest",

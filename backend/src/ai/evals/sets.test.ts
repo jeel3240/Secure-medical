@@ -75,7 +75,7 @@ describe('a pack\'s set - refused when it cannot be run', () => {
     expect(packsWithCases('understand', own)).toEqual(['antibiotics', 'acme']);
   });
 
-  it('every pack compiled in has cases of both kinds - its Seri is measured before her switch goes on', () => {
+  it('every pack compiled in has cases of both kinds - its Seri is measured before its calls go on', () => {
     for (const key of packKeys()) {
       expect([key, packsWithCases('speak').includes(key), packsWithCases('understand').includes(key)]).toEqual([key, true, true]);
     }

@@ -290,7 +290,7 @@ its doc's Tests table; these are the shared parts':
 
 | The brief | Built | Where |
 |---|---|---|
-| Superadmin edits scoring, tiers, copy, settings and the DNC list | Sees them, read-only; Agents and Seri's switch are the only controls | `ADMIN.md` |
+| Superadmin edits scoring, tiers, copy, settings and the DNC list | Sees them, read-only; Agents and each bucket's texts and calls switches - its calls Seri's - are the only controls | `ADMIN.md` |
 | Type at 13-14px in tables, 16px in forms | Five sizes by role; 14px body everywhere, forms included | `FRONTEND-STYLE.md` |
 | App bar: EZ Texting and Twilio connection dots, avatar initial, role badge | The user menu with name and role in plain text, and the "Taking calls" switch with automated calls on. System status is on Admin > Overview | `ADMIN.md`, `AUTO-CALL-TRANSFER.md` |
 | Toasts, bottom right: new HOT lead, SMS sent, call ended, saved, errors; never over the Call button | None. A save is confirmed in place; the one corner notice is the incoming-call card, top right | `INCOMING-CALLS.md` |
@@ -346,6 +346,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-06 · Configuration's Seri card gone: the bucket's Calls card is hers, two switch cards; `setAiAgent` out of `api/admin.ts` · B58
 - 2026-12-06 · Configuration's switch cards hold an on/off toggle, `components/Switch.tsx` - the "Taking calls" look on a light card - in place of their Switch on / Switch off button; the confirm and the state's line kept · Jeel · B57
 - 2026-12-04 · Configuration's Texts and Calls cards, the bucket's switches beside Seri's, each behind `ConfirmDialog`; the three one `SwitchCard`, their words from pure functions; the shared call settings card "Call settings" (`ADMIN.md`, "The texts and calls switches") · B32
 - 2026-12-02 · Configuration's Bucket picker, only with more than one bucket, the bucket kept in the address beside the tab; an unknown one shows the first and the address is put right; each card that is the bucket's names it (`ADMIN.md`, "One bucket at a time") · B31

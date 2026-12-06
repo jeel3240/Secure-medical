@@ -636,8 +636,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   };
 
   // The lead picked up: connected to Seri (A13, AI-AGENT.md section 2) - every
-  // call is hers (B54). She cannot take it - her switch turned off since the
-  // call was placed, her key gone, the bucket's pack unknown: the goodbye, and
+  // call is hers (B54). She cannot take it - its bucket's calls switched off
+  // since the call was placed (B58), her key gone, the bucket's pack unknown: the goodbye, and
   // a person calls them back, as when she fails (B51). Anything wrong and the
   // call simply ends - the lead is never left listening to Twilio's
   // "application error".

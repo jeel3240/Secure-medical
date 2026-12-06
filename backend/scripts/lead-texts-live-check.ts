@@ -17,7 +17,7 @@
  * Run it with the others: scripts/live-checks.sh lead-texts
  */
 import { check, failureCount, verdict } from './check';
-import { seriOnFor, startRobotCall } from './robot-call';
+import { callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead } from './seed';
 import axios from 'axios';
 
@@ -66,7 +66,7 @@ async function thread(leadId: number) {
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
   // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
-  await seriOnFor(pool);
+  await callsOnFor(pool);
   // The bucket's since 035 (B50); its old script's own copy is not read.
   const linkText = (await pool.query(`SELECT link_text FROM buckets WHERE key = 'antibiotics'`)).rows[0].link_text as string;
   const missedTemplate = (await pool.query(`SELECT missed_call_text FROM buckets WHERE key = 'antibiotics'`)).rows[0]
@@ -131,7 +131,7 @@ async function main(): Promise<void> {
 
   console.log('\nthe link is the call\'s own bucket\'s (B18, B50)');
   {
-    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', seri: true, calls: true });
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', pack: true, calls: true });
     const ann = await calledLead('+15550000605', 'Ann');
     const wes = await calledLead('+15550000606', 'Wes', weightloss.bucketId);
     sent = [];

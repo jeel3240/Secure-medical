@@ -79,6 +79,8 @@ export const ACTIVITY_ACTIONS = [
    * on the server, so no actor - or `website`, the superadmin who clicked on
    * Admin > Configuration (2026-11-24). Before B35 there was one switch,
    * `settings.ai_agent`: no `bucketId`, and `from` null when it was never set.
+   * No longer written since B58: a bucket's calls switch is hers too
+   * (`bucket.switched`, `which: 'calls'`); kept for the rows that carry it.
    * AI-AGENT.md section 7.
    */
   'ai_agent.switched',
@@ -88,9 +90,18 @@ export const ACTIVITY_ACTIONS = [
    * no actor - or `website`, Admin > Configuration (B32), by the superadmin who
    * clicked. Switching calls on overwrites `buckets.calls_since`,
    * so `since` and `previousSince` keep both (AUTO-CALLS.md, "When a lead is
-   * called"). Only when it really changed.
+   * called"). Only when it really changed. Since B58 a bucket's calls switch is
+   * Seri's too: on, she calls its leads.
    */
   'bucket.switched',
+  /**
+   * A bucket's two calls switches joined into one - B58, by migration 044, once
+   * per bucket: `detail.bucketId`, `callsOn` and `seriOn`, its calls switch and
+   * Seri's for it as they were, and `callsOnNow`, on only if both were - nothing
+   * off was switched on. Seri's (`buckets.ai_agent_on`) went with it, so this is
+   * its last record. The system's doing.
+   */
+  'bucket.switches_joined',
   /**
    * A bucket's EZ Texting group was set - `detail.bucketId`, `which` (`main` or
    * `in_app`), `groupId` and `groupName`, `from` - the `{ id, name }` it
@@ -189,8 +200,8 @@ export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
 /**
  * Who changed a switch: the server command, run by no user of the app, or a
- * superadmin on the website - the actor. Seri's (`switchAiAgent`) and a
- * bucket's (`switchCalls`).
+ * superadmin on the website - the actor. A bucket's texts (`switchTexts`) and
+ * calls (`switchCalls`); Seri's own until B58.
  */
 export type SwitchedBy = { via: 'command' } | { via: 'website'; userId: number };
 

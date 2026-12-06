@@ -82,14 +82,13 @@ usually takes longer than the building.
      the next cycle takes in and texts everyone already waiting in its group,
      however long ago they were added - so it goes on when the client means its
      people to be asked.
-   - **Seri, then calls:** `npm run ai-agent -- <key> on`, then
-     `npm run bucket -- calls <key> on`. Both also on Admin > Configuration's Calls
-     tab, the bucket picked at the top (B31, B32). Seri first: every call
-     is hers, so calls switched on first place nothing - the command says so. Switched on last,
-     the calls switch's time is when its calls begin, and its leads already waiting are
-     called after every bucket's new ones (`AUTO-CALLS.md`, "A bucket's switch").
-     Seri's is refused without a knowledge pack or her key.
-   - **To stop its calls**, either goes off; a call already going goes on.
+   - **Calls:** `npm run bucket -- calls <key> on`, or the Calls card on Admin >
+     Configuration's Calls tab, the bucket picked at the top (B31, B32). One switch
+     since B58: every call is Seri's, so on, she calls its leads. Refused without
+     its knowledge pack or her key - nothing changes. The switch's time is when its
+     calls begin, and its leads already waiting are called after every bucket's new
+     ones (`AUTO-CALLS.md`, "A bucket's switch").
+   - **To stop its calls**, the same switch goes off; a call already going goes on.
 
 ## When it goes wrong
 
@@ -99,12 +98,13 @@ usually takes longer than the building.
 | The api refuses to start after the deploy | A bucket names a knowledge pack the api was not built with | Ship the pack's code in the same deploy as the migration setting `knowledge_key`, or before it (step 4) |
 | `npm run bucket -- group` refuses the name | Over 16 characters, not a group on the account - it names a near match when only the case differs - or a group another bucket holds | A name the client made on the account, exactly as there, 16 characters at most (step 3) |
 | Health's `groups` check is Degraded for the bucket | Its main group is not set, or is gone from the account; nobody is taken in for it meanwhile | Set it, step 3 |
-| Seri's switch refuses the bucket | It has no knowledge pack, or the server has no OpenAI key | Step 4; the key is `ENVIRONMENT.md`'s `OPENAI_API_KEY` |
+| Its calls switch refuses on | It has no knowledge pack, or the server has no OpenAI key | Step 4; the key is `ENVIRONMENT.md`'s `OPENAI_API_KEY` |
 | Its group set, nobody taken in | Its texts are off - a new bucket's are | Step 6, texts |
-| Its calls switched on, nobody called | Seri is off for it: every call is hers | Switch Seri on first (step 6) |
+| Its calls switched on, nobody called | Outside the calling hours, nobody taking calls, or `AUTO_CALLS` off - the dialler places calls only with someone free (`AUTO-CALLS.md`, "Traffic") | Wait for the hours, or switch "Taking calls" on |
 
 ## History
 
+- 2026-12-06 · Step 6: one switch for its calls, Seri's - `npm run ai-agent` gone; refused on without a pack or her key · B58
 - 2026-12-04 · Step 6: the texts and calls switches also on Admin > Configuration · B32
 - 2026-12-03 · Step 6's texts: the command, built by B26 · B26
 - 2026-12-03 · Written: split from `BUCKETS.md`, which had passed 600 lines (`DOCS.md`, rule 7) - what each new bucket needs from the client and how to add a bucket (B44), word for word; "When it goes wrong" gathered from the steps · docs split

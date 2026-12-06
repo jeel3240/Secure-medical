@@ -65,7 +65,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 | Sign-in, sessions, roles or the `users` table | `docs/AUTH.md` |
 | The queue | `docs/QUEUE.md` |
 | A lead's page: claiming, notes, outcomes, SMS | `docs/AGENT-WORKSPACE.md`; callbacks `docs/CALLBACKS.md`; the timeline `docs/TIMELINE.md` |
-| An admin screen | `docs/ADMIN.md` - read-only by decision, but for Agents and Seri's switch; Admin > Leads `docs/ADMIN-LEADS.md` |
+| An admin screen | `docs/ADMIN.md` - read-only by decision, but for Agents and each bucket's texts and calls switches; Admin > Leads `docs/ADMIN-LEADS.md` |
 | Calls an agent places, Twilio's webhooks, the Call button | `docs/TWILIO.md`; a lead calling in `docs/INCOMING-CALLS.md`; the Twilio account and `twilio:configure` `docs/TWILIO-SETUP.md` |
 | The robot's calls | `docs/AUTO-CALLS.md`, `docs/AUTO-CALL-TRANSFER.md`; the script it said until B54, a record, `docs/AUTO-CALL-SCRIPT.md` |
 | Seri, the AI agent | `docs/AI-AGENT.md`, `docs/AI-BRAIN.md`, `docs/AI-RELAY.md`, `docs/AI-KNOWLEDGE.md` |

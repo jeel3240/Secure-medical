@@ -20,7 +20,7 @@ import { join } from 'path';
 import { check, failureCount, verdict } from './check';
 import { seedLead } from './seed';
 import { replyAs } from './live-flow';
-import { switchRefusal } from '../src/ai/settings';
+import { callsRefusal } from '../src/core/bucket-args';
 import { getAdminConfig } from '../src/db/admin-config';
 import { callableBucketSql } from '../src/db/auto-dial';
 import { readBucketGroups } from '../src/db/bucket-groups';
@@ -75,14 +75,13 @@ async function main(): Promise<void> {
   console.log('\nthe bucket it adds');
   {
     const bucket = (
-      await pool.query(`SELECT name, texts_on, calls_on, calls_since, ai_agent_on, knowledge_key FROM buckets WHERE id = $1`, [bucketId])
+      await pool.query(`SELECT name, texts_on, calls_on, calls_since, knowledge_key FROM buckets WHERE id = $1`, [bucketId])
     ).rows[0];
-    check('everything off: no texts, no calls, no Seri, no knowledge pack', bucket, {
+    check('everything off: no texts, no calls - Seri\'s, one switch since B58 - no knowledge pack', bucket, {
       name: 'Example',
       texts_on: false,
       calls_on: false,
       calls_since: null,
-      ai_agent_on: false,
       knowledge_key: null,
     });
     const scripts = (await pool.query(`SELECT count(*)::int AS n FROM call_scripts WHERE bucket_id = $1`, [bucketId])).rows[0].n;
@@ -149,9 +148,9 @@ async function main(): Promise<void> {
       (await pool.query(`SELECT ${callableBucketSql('true')} AS callable FROM buckets b WHERE b.id = $1`, [bucketId])).rows[0].callable;
     check('the robot does not call it', await callable(), false);
     await switchCalls(pool, bucketId, true);
-    check('nor with its calls switched on: Seri off for it, so nobody to answer', await callable(), false);
+    check('nor with its calls switched on: no knowledge pack, so Seri cannot answer', await callable(), false);
     const packed = (await listBuckets(pool)).find((b) => b.id === bucketId)?.packed;
-    check('her switch refuses it, with a key: it has no knowledge pack yet', switchRefusal('on', 'sk-test', packed ?? true), 'no_pack');
+    check('the website refuses its calls on, with a key: it has no knowledge pack yet', callsRefusal(true, true, { packed: packed ?? true }), 'no_pack');
   }
 
   console.log('\nthe gate - nobody taken in for it until its group is set');
