@@ -1,9 +1,10 @@
 /**
  * A bucket's texts and calls switches on Admin > Configuration - B32: what each
- * card says in each state, and that its button asks first, then switches the
- * shown bucket's and shows the new state; Cancel changes nothing; on is not
- * offered where it could do nothing, and a refusal from the server shows in the
- * dialog. Seri's card beside them is ConfigSeri.test.tsx's.
+ * card says in each state, and that its toggle (B57) asks first, flips only once
+ * the shown bucket's switch is saved, and shows the new state; Cancel changes
+ * nothing; it cannot be switched on where that could do nothing, and a refusal
+ * from the server shows in the dialog. Seri's card beside them is
+ * ConfigSeri.test.tsx's.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, type AxiosResponse } from 'axios';
@@ -91,6 +92,10 @@ const show = (tab: 'texts' | 'calls') =>
 /** A card by its title - "Texts", "Calls", "Texts · Hair care". */
 const card = async (title: string) => (await screen.findByRole('heading', { name: title })).closest('section') as HTMLElement;
 
+/** A card's on/off toggle, by its row's name - "Texts", "Calls" (B57). */
+const toggleIn = (section: HTMLElement, row: string) => within(section).getByRole('switch', { name: row }) as HTMLButtonElement;
+const isOn = (toggle: HTMLElement) => toggle.getAttribute('aria-checked') === 'true';
+
 /** The dialog's own confirm button, beside Cancel. */
 const confirmIn = (label: string) =>
   Array.from(screen.getByRole('dialog').querySelectorAll('button')).find((b) => b.textContent === label)!;
@@ -167,14 +172,17 @@ describe('the Texts card on the Texts tab (B32)', () => {
     show('texts');
     const texting = await card('Texts');
     expect(within(texting).getByText('EZ Texting group: Antibiotics')).toBeTruthy();
-    fireEvent.click(within(texting).getByRole('button', { name: 'Switch on' }));
+    expect(isOn(toggleIn(texting, 'Texts'))).toBe(false);
+    fireEvent.click(toggleIn(texting, 'Texts'));
     expect(screen.getByText('Switch texts on?')).toBeTruthy();
     expect(screen.getByRole('dialog').textContent).toMatch(/Everyone waiting in Antibiotics is taken in and sent the first question/);
     expect(setBucketTexts).not.toHaveBeenCalled();
+    // Asked, not switched: the toggle flips only once the server has it.
+    expect(isOn(toggleIn(texting, 'Texts'))).toBe(false);
 
     fireEvent.click(confirmIn('Switch on'));
     await waitFor(() => expect(setBucketTexts).toHaveBeenCalledWith('antibiotics', true));
-    await waitFor(async () => within(await card('Texts')).getByRole('button', { name: 'Switch off' }));
+    await waitFor(async () => expect(isOn(toggleIn(await card('Texts'), 'Texts'))).toBe(true));
     expect(screen.getByText('New people in Antibiotics are taken in and texted.')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -182,19 +190,20 @@ describe('the Texts card on the Texts tab (B32)', () => {
   it('switching off says nobody new is taken in, and a conversation going goes on; Cancel changes nothing', async () => {
     config = makeConfig();
     show('texts');
-    fireEvent.click(within(await card('Texts')).getByRole('button', { name: 'Switch off' }));
+    fireEvent.click(toggleIn(await card('Texts'), 'Texts'));
     expect(screen.getByRole('dialog').textContent).toMatch(/Nobody new is taken into Antibiotics or texted until texts are on again.*A conversation already going goes on/);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(setBucketTexts).not.toHaveBeenCalled();
     expect(screen.queryByText('Switch texts off?')).toBeNull();
+    expect(isOn(toggleIn(await card('Texts'), 'Texts'))).toBe(true);
   });
 
-  it('no group: Switch on cannot be pressed', async () => {
+  it('no group: the toggle cannot be switched on', async () => {
     config = makeConfig({ texts: texts({ on: false, group: null }) });
     show('texts');
     const texting = await card('Texts');
     expect(within(texting).getByText('No EZ Texting group yet')).toBeTruthy();
-    expect((within(texting).getByRole('button', { name: 'Switch on' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(toggleIn(texting, 'Texts').disabled).toBe(true);
   });
 
   it('a refusal from the server shows in the dialog, which stays open, and nothing changes', async () => {
@@ -206,10 +215,10 @@ describe('the Texts card on the Texts tab (B32)', () => {
       } as AxiosResponse)
     );
     show('texts');
-    fireEvent.click(within(await card('Texts')).getByRole('button', { name: 'Switch on' }));
+    fireEvent.click(toggleIn(await card('Texts'), 'Texts'));
     fireEvent.click(confirmIn('Switch on'));
     expect(await within(screen.getByRole('dialog')).findByText('Antibiotics has no EZ Texting group yet, so there is nobody to text.')).toBeTruthy();
-    expect(within(await card('Texts')).getByText('Off')).toBeTruthy();
+    expect(isOn(toggleIn(await card('Texts'), 'Texts'))).toBe(false);
   });
 });
 
@@ -225,28 +234,28 @@ describe('the Calls card on the Calls tab (B32)', () => {
   it('asks first, then switches the bucket\'s calls off and shows it', async () => {
     config = makeConfig();
     show('calls');
-    fireEvent.click(within(await card('Calls')).getByRole('button', { name: 'Switch off' }));
+    fireEvent.click(toggleIn(await card('Calls'), 'Calls'));
     expect(screen.getByText('Switch calls off?')).toBeTruthy();
     expect(screen.getByRole('dialog').textContent).toMatch(/None of the Antibiotics leads is called until calls are on again. A call already going finishes./);
     fireEvent.click(confirmIn('Switch off'));
     await waitFor(() => expect(setBucketCalls).toHaveBeenCalledWith('antibiotics', false));
-    await waitFor(async () => within(await card('Calls')).getByRole('button', { name: 'Switch on' }));
+    await waitFor(async () => expect(isOn(toggleIn(await card('Calls'), 'Calls'))).toBe(false));
     expect(screen.getByText('None of its leads is called.')).toBeTruthy();
   });
 
   it('switching on says those already waiting come after every bucket\'s new leads', async () => {
     config = makeConfig({ calls: { on: false } });
     show('calls');
-    fireEvent.click(within(await card('Calls')).getByRole('button', { name: 'Switch on' }));
+    fireEvent.click(toggleIn(await card('Calls'), 'Calls'));
     expect(screen.getByRole('dialog').textContent).toMatch(/Antibiotics leads are called again - those already waiting after every bucket's new leads./);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(setBucketCalls).not.toHaveBeenCalled();
   });
 
-  it('no knowledge pack: Switch on cannot be pressed', async () => {
+  it('no knowledge pack: the toggle cannot be switched on', async () => {
     config = makeConfig({ calls: { on: false }, aiAgent: seri({ on: false, packed: false }) });
     show('calls');
-    expect((within(await card('Calls')).getByRole('button', { name: 'Switch on' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(toggleIn(await card('Calls'), 'Calls').disabled).toBe(true);
   });
 
   it('with more than one bucket, the cards name the shown one and switch its own', async () => {
@@ -259,7 +268,7 @@ describe('the Calls card on the Calls tab (B32)', () => {
       calls: { on: false },
     });
     show('calls');
-    fireEvent.click(within(await card('Calls · Hair care')).getByRole('button', { name: 'Switch on' }));
+    fireEvent.click(toggleIn(await card('Calls · Hair care'), 'Calls'));
     fireEvent.click(confirmIn('Switch on'));
     await waitFor(() => expect(setBucketCalls).toHaveBeenCalledWith('haircare', true));
     expect(within(await card('Calls · Hair care')).getByText('On, but Seri is off for it: none of its leads is called.')).toBeTruthy();

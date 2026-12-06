@@ -4,11 +4,11 @@ import { getConfig, setAiAgent, setBucketCalls, setBucketTexts, type AdminConfig
 import { toApiError } from '../../api/client';
 import { usePolling } from '../../api/usePolling';
 import { Banner } from '../../components/Banner';
-import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LiveStatus } from '../../components/LiveStatus';
 import { Segmented, type SegmentedOption } from '../../components/Segmented';
 import { Spinner } from '../../components/Spinner';
+import { Switch } from '../../components/Switch';
 import { TierSignal } from '../../components/TierSignal';
 import { namesBuckets } from '../../lib/buckets';
 import { clockText, daysText, minutesText } from '../../lib/call-settings';
@@ -57,10 +57,10 @@ import { formatPhone } from '../../lib/format';
  * **A bucket's switches - B32.** Beside Seri's, the shown bucket's texts switch
  * (a Texts card on Texts) and its calls switch (a Calls card on Calls; the
  * settings every bucket shares, "Calls" until then, are "Call settings"). Each is
- * one `SwitchCard`: its state, one line on what follows, and Switch on / off
- * behind a confirm, recorded by whoever clicked. Switching on is not offered
- * where it could do nothing - texts with no EZ Texting group, calls with no
- * knowledge pack; off always is.
+ * one `SwitchCard`: an on/off toggle (B57), one line on what follows, and a
+ * confirm before it switches, recorded by whoever clicked. Switching on cannot
+ * be done where it could do nothing - texts with no EZ Texting group, calls with
+ * no knowledge pack, the toggle disabled; off always works.
  */
 
 /**
@@ -536,10 +536,12 @@ export function callsState(calls: AdminConfig['calls'], aiAgent: AdminConfig['ai
 
 /**
  * A switch the page can change - Seri's (Jeel, 2026-11-24), the bucket's texts
- * and calls (B32): its state, one line on what follows, and Switch on / Switch
- * off behind a confirm. The change is in the activity log by whoever clicked;
- * a refusal shows in the dialog, which stays open. On is not offered where the
- * state says it could do nothing; off always is.
+ * and calls (B32): an on/off toggle in its row (`Switch`, B57 - the header's
+ * "Taking calls" look, Jeel 2026-12-06), one line on what follows, and a confirm
+ * before it switches - the toggle flips only once the server has it. The change
+ * is in the activity log by whoever clicked; a refusal shows in the dialog, which
+ * stays open. It cannot be switched on where the state says that could do
+ * nothing - the toggle disabled, the line saying why; off always works.
  */
 function SwitchCard({
   title,
@@ -578,15 +580,19 @@ function SwitchCard({
       <dl className="kv">
         <div className="kv__row">
           <dt>{row}</dt>
-          <dd>{state.label}</dd>
+          <dd>
+            <Switch
+              checked={on}
+              label={row}
+              text={state.label}
+              disabled={turningOn && !state.canSwitchOn}
+              title={turningOn && !state.canSwitchOn ? 'It cannot be switched on now - the line below says why.' : `${action} - asks first`}
+              onClick={() => setConfirming(true)}
+            />
+          </dd>
         </div>
       </dl>
       {state.note && <p className="card-note">{state.note}</p>}
-      <div className="card-actions">
-        <Button variant="secondary" disabled={turningOn && !state.canSwitchOn} onClick={() => setConfirming(true)}>
-          {action}
-        </Button>
-      </div>
       {confirming && (
         <ConfirmDialog
           title={ask}

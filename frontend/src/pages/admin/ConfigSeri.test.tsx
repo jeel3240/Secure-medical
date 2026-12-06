@@ -1,7 +1,7 @@
 /**
  * Seri's switch on Admin > Configuration's Calls tab - Jeel, 2026-11-24, the
- * shown bucket's since B35: what the card says in each state, and that the
- * button asks first, then switches that bucket and shows the new state. And
+ * shown bucket's since B35: what the card says in each state, and that its
+ * toggle (B57) asks first, then switches that bucket and shows the new state. And
  * the bucket picker (B31): hidden with one bucket; with more, picking one changes
  * every card that is the bucket's, Seri's with them. The texts and calls
  * switches beside hers (B32) are ConfigSwitches.test.tsx's.
@@ -80,8 +80,11 @@ function makeConfig(aiAgent: AdminConfig['aiAgent'], autoCalls = true): AdminCon
   };
 }
 
-/** Seri's card - the Calls tab has the bucket's Calls card beside it, with its own button (B32). */
+/** Seri's card - the Calls tab has the bucket's Calls card beside it, with its own toggle (B32). */
 const seriCard = async () => (await screen.findByRole('heading', { name: /^Seri/ })).closest('section') as HTMLElement;
+/** Seri's on/off toggle (B57). */
+const seriToggle = async () => within(await seriCard()).getByRole('switch', { name: 'Seri' }) as HTMLButtonElement;
+const isOn = (toggle: HTMLElement) => toggle.getAttribute('aria-checked') === 'true';
 
 const showCalls = () =>
   render(
@@ -129,37 +132,40 @@ describe("Seri's switch on the Calls tab", () => {
   it('asks first, then switches her on and shows it', async () => {
     config = makeConfig(seri({ on: false }));
     showCalls();
-    fireEvent.click(within(await seriCard()).getByRole('button', { name: 'Switch on' }));
+    expect(isOn(await seriToggle())).toBe(false);
+    fireEvent.click(await seriToggle());
     expect(screen.getByText('Switch Seri on?')).toBeTruthy();
     expect(setAiAgent).not.toHaveBeenCalled();
+    expect(isOn(await seriToggle())).toBe(false);
 
     const dialog = screen.getByRole('dialog');
     fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Switch on')!);
     // The shown bucket's switch (B35).
     await waitFor(() => expect(setAiAgent).toHaveBeenCalledWith('antibiotics', true));
-    await waitFor(async () => within(await seriCard()).getByRole('button', { name: 'Switch off' }));
+    await waitFor(async () => expect(isOn(await seriToggle())).toBe(true));
     expect(screen.getByText('Its automated calls go to Seri.')).toBeTruthy();
   });
 
   it('Cancel changes nothing', async () => {
     config = makeConfig(seri({ on: true }));
     showCalls();
-    fireEvent.click(within(await seriCard()).getByRole('button', { name: 'Switch off' }));
+    fireEvent.click(await seriToggle());
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(setAiAgent).not.toHaveBeenCalled();
     expect(screen.queryByText('Switch Seri off?')).toBeNull();
+    expect(isOn(await seriToggle())).toBe(true);
   });
 
-  it('with no key, Switch on cannot be pressed', async () => {
+  it('with no key, the toggle cannot be switched on', async () => {
     config = makeConfig(seri({ keySet: false }));
     showCalls();
-    expect((within(await seriCard()).getByRole('button', { name: 'Switch on' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await seriToggle()).disabled).toBe(true);
   });
 
   it('switching her off says its leads stop being called', async () => {
     config = makeConfig(seri({ on: true, bucket: { key: 'weightloss', name: 'Weight loss' } }));
     showCalls();
-    fireEvent.click(within(await seriCard()).getByRole('button', { name: 'Switch off' }));
+    fireEvent.click(await seriToggle());
     expect(screen.getByRole('dialog').textContent).toMatch(/None of the Weight loss leads is called until she is on again/);
   });
 });
@@ -253,7 +259,7 @@ describe('the bucket picker (B31)', () => {
     expect(screen.getByText('Seri · Hair care')).toBeTruthy();
     expect(screen.getByText('The automated call · every bucket')).toBeTruthy();
 
-    fireEvent.click(within(await seriCard()).getByRole('button', { name: 'Switch on' }));
+    fireEvent.click(await seriToggle());
     const dialog = screen.getByRole('dialog');
     fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Switch on')!);
     await waitFor(() => expect(setAiAgent).toHaveBeenCalledWith('haircare', true));

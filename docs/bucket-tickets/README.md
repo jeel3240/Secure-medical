@@ -108,6 +108,7 @@ below, is a suggested path through it.
 | B30 | [Lead page: the person's buckets](B30-lead-page-bucket-badges.md) | B09, B12 | S | Done 2026-12-01 - the person's buckets as badges, the SMS note naming the bucket, with more than one bucket |
 | B31 | [Admin > Configuration: a bucket picker](B31-config-bucket-picker.md) | B08, B18, B33, B35 | M | Done 2026-12-02 - one bucket at a time, the picker with more than one; each bucket's cards named; a bucket with no script its own call lines |
 | B32 | [Admin > Configuration: switches per bucket](B32-config-bucket-switches.md) | B26, B34 | M | Done 2026-12-04 - a bucket's texts and calls switches beside Seri's, confirmed and recorded by whoever clicked; on refused with no EZ Texting group or no pack |
+| B57 | [Configuration's switches as on/off toggles](B57-config-switches-as-toggles.md) | B32 | S | Done 2026-12-06 - the "Taking calls" toggle in each switch card, still asking first; the line under each kept (Jeel) |
 | | **F. Calls per bucket - every call Seri's** | | | |
 | B33 | [Missed-call text and line per bucket](B33-missed-call-per-bucket.md) | B07 | S | Done 2026-11-30 - each bucket's missed-call text and line; a neutral line for a number with no lead |
 | B34 | [Calls per bucket](B34-calls-per-bucket.md) | B17 | M | Done 2026-11-30 - each bucket's calls switch; called only switched on and with a script |

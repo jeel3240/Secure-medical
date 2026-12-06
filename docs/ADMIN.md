@@ -171,11 +171,13 @@ B32, as `npm run bucket -- texts|calls <key> on|off` sets them. Each is a card i
 its tab's right column (`.config__side`), above the settings - **Texts** on Texts,
 **Calls** on Calls, above Seri's; the settings every bucket shares, "Calls" until
 then, are **Call settings**. Each card, as Seri's (one `SwitchCard`, in
-`pages/admin/ConfigPage.tsx`), shows the switch On or Off, one line on what
-follows, and **Switch on** / **Switch off** behind a confirm, the bucket's name in
-it; after a switch the page reads the config again.
+`pages/admin/ConfigPage.tsx`), shows an **on/off toggle** in its row - the header's
+"Taking calls" look, green when on, "On" or "Off" beside it (`components/Switch.tsx`,
+B57) - one line on what follows, and a confirm before it switches, the bucket's name
+in it. The toggle flips only once the server has the change; after a switch the page
+reads the config again.
 
-| Card | Its line, by state (pure: `textsState`, `callsState`) | Switch on not offered | Its confirm |
+| Card | Its line, by state (pure: `textsState`, `callsState`) | Cannot be switched on - the toggle disabled | Its confirm |
 |---|---|---|---|
 | Texts - its meta "EZ Texting group: Antibiotics", or "No EZ Texting group yet" | "New people in Antibiotics are taken in and texted."; "Nobody new is taken in: people wait in Antibiotics."; the group missing on EZ Texting, nobody read until it is back; sending off on this server, no text either way | With no EZ Texting group: there is nobody to read | On: everyone waiting in the group is taken in and sent the first question, however long ago they were added. Off: nobody new is taken in or texted until texts are on again, and a conversation already going goes on |
 | Calls - its meta "Whether its leads are called" | "Its leads are called, by Seri."; "None of its leads is called."; "On, but Seri is off for it: none of its leads is called." - every call is hers (B54), her key counted with her switch; no knowledge pack; automated calls off, nobody either way | With no knowledge pack: Seri cannot take its calls | On: its leads are called again, those already waiting after every bucket's new leads (`calls_since`, `AUTO-CALLS.md`). Off: none of its leads is called until calls are on again, and a call already going finishes |
@@ -202,11 +204,12 @@ Seri."; "None of its leads is called while she is off."; "On, but OPENAI_API_KEY
 not set: none of its leads is called."; none of its calls for want of a knowledge
 pack; or none at all with automated calls off - worked out by `seriState` (pure, in
 `pages/admin/ConfigPage.tsx`) from `aiAgent`: the bucket, its switch, the key and its
-pack. **Switch on** / **Switch off** sit behind a confirm step
+pack. Its toggle (B57) asks first, in a confirm step
 (`components/ConfirmDialog.tsx`) - "The next Antibiotics call goes to Seri.", or
 "None of the Antibiotics leads is called until she is on again. A call already with
-Seri finishes with her." - the bucket's name in each; Switch on cannot be pressed
-without the key or the pack, and after a switch the page reads the config again.
+Seri finishes with her." - the bucket's name in each; it cannot be switched on
+without the key or the pack, the toggle disabled, and after a switch the page reads
+the config again.
 The button posts to `POST /api/admin/config/buckets/:key/ai-agent` with
 `{ "on": true }` or `{ "on": false }` - anything else is 400 `invalid_body`, a key no
 bucket has 404 - and does what `npm run ai-agent -- <bucket key> on|off` does: on is
@@ -431,6 +434,7 @@ bucket's EZ Texting main group, `ezt_group_name` and `ezt_group_missing_since`. 
 
 ## History
 
+- 2026-12-06 · Configuration's three switches as on/off toggles, the header's "Taking calls" look, each still asking first and flipping once saved; the line under each kept, as "On" alone can mislead · Jeel · B57
 - 2026-12-04 · A bucket's texts and calls switches on Configuration: a Texts card on Texts and a Calls card on Calls, as Seri's - confirmed, recorded by whoever clicked, on refused with no group or no pack; `POST /api/admin/config/buckets/:key/texts` and `/calls`; the shared call settings card renamed "Call settings"; the three cards one `SwitchCard` · B32
 - 2026-12-03 · Overview's System card: EZ Texting groups, each bucket's groups found on the account · B21
 - 2026-12-02 · Every call Seri's, the robot's script removed: the Calls tab shows the bucket's Call lines for every bucket, "Said on its calls, outside Seri's words", and no Call script card - it listed every line the robot said, each question, answer, reply and repeat line, the no-response line and what picked each answer; Calls no longer shows the confidence a spoken answer needs (`auto_call_min_confidence`, unread); the Seri card's lines and confirm say none of a bucket's leads is called while she is off, never "use the script" · Jeel: no bucket keeps a robot script · B54

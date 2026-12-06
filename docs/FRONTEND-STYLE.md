@@ -57,7 +57,7 @@ only; no selected tab uses it.
 | `--color-appbar` | `#0f2942` | the app bar |
 | `--color-appbar-text` · `--color-appbar-text-active` | `#b6c3d1` · `#ffffff` | its links |
 | `--color-appbar-accent` | `#5eead4` | the logo's letters on the sign-in pages (`.auth-brand__logo`) |
-| `--color-call-live` | `#22c55e` | a connected call's dot on the dark call bar; the "Taking calls" switch when on |
+| `--color-call-live` | `#22c55e` | a connected call's dot on the dark call bar; the "Taking calls" switch, and every on/off `Switch`, when on |
 | `--color-primary` · `--color-primary-hover` | `#0f2942` · `#1b3a5c` | primary buttons, a chosen option, a hovered action |
 | `--color-on-primary` | `#ffffff` | text on the navy |
 | `--color-accent` · `--color-accent-soft` | `#1d4ed8` · `#eff6ff` | links; a new row's highlight |
@@ -165,6 +165,7 @@ look as a chosen option.
 | `OneTimeSecret.tsx` | A temporary password, shown once, in a panel Escape and a backdrop click do not dismiss (`AUTH.md`) |
 | `AuthLayout.tsx`, `BrandMark.tsx` | The sign-in pages' layout and the product mark |
 | `Segmented.tsx` | The sliding navy switcher - below |
+| `Switch.tsx` | An on/off toggle on a light surface - the header's "Taking calls" look: a track and thumb, green when on, "On" or "Off" beside it; `role="switch"`, named for its row. It never flips itself: a click asks, the caller shows the change once saved. Admin > Configuration's three switches (B57) |
 | `DateTimeField.tsx` | The date and time picker - "Picking a date and time", below |
 | `RowMenu.tsx` | A row's "⋯" actions menu - below |
 | `StatusIcon.tsx` | Every status icon, one set for every screen - "Status icons", below |
@@ -274,6 +275,7 @@ tag"; `ADMIN-LEADS.md`, "Status". Bold is
 
 ## History
 
+- 2026-12-06 · `Switch.tsx`, the on/off toggle, and the green of a live call for it when on · B57
 - 2026-12-01 · The warning triangle for the queue's Needs review · 2 buckets as well - a review too, so one picture for one state · B28
 - 2026-11-27 · Written, from `FRONTEND.md`'s type system, shared class names,
   date picker and status-icon sections, each value checked against `tokens.css` ·
