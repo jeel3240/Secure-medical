@@ -4,8 +4,8 @@
  *
  * Each lead gets one robot call, so a call that reaches a broken Seri spends
  * it on a goodbye at best. Before a look that would place calls, for
- * each bucket whose calls go to her - its calls on, her switch on for it, a
- * knowledge pack, her key (`seriBucketIds`, settings.ts):
+ * each bucket whose calls go to her - its calls on, a knowledge pack, her key
+ * (`seriBucketIds`, settings.ts; one switch since B58):
  *
  * - **Its last three calls of hers did not all fall back** (`fallbackStreak`).
  *   Three in a row, the latest started within the pause - 15 minutes, as the

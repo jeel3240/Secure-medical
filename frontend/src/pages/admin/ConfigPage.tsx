@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { getConfig, setAiAgent, setBucketCalls, setBucketTexts, type AdminConfig } from '../../api/admin';
+import { getConfig, setBucketCalls, setBucketTexts, type AdminConfig } from '../../api/admin';
 import { toApiError } from '../../api/client';
 import { usePolling } from '../../api/usePolling';
 import { Banner } from '../../components/Banner';
@@ -49,18 +49,19 @@ import { formatPhone } from '../../lib/format';
  *
  * **One bucket at a time - B31.** With more than one bucket, a Bucket picker
  * above the tabs, kept in the address beside the tab (`?bucket=`); each card that
- * is the bucket's - Messages, Scoring, the call script or lines, Seri - names it,
+ * is the bucket's - Messages, Scoring, the call lines, its switches - names it,
  * and each that every bucket shares says so. With one bucket the page is as it
  * was. A bucket with no robot script shows its own call lines in the script's
  * place: what Seri's calls say word for word.
  *
- * **A bucket's switches - B32.** Beside Seri's, the shown bucket's texts switch
- * (a Texts card on Texts) and its calls switch (a Calls card on Calls; the
- * settings every bucket shares, "Calls" until then, are "Call settings"). Each is
- * one `SwitchCard`: an on/off toggle (B57), one line on what follows, and a
- * confirm before it switches, recorded by whoever clicked. Switching on cannot
- * be done where it could do nothing - texts with no EZ Texting group, calls with
- * no knowledge pack, the toggle disabled; off always works.
+ * **A bucket's switches - B32.** The shown bucket's texts switch (a Texts card on
+ * Texts) and its calls switch (a Calls card on Calls; the settings every bucket
+ * shares, "Calls" until then, are "Call settings") - its calls the one switch for
+ * Seri's calls since B58, which removed her own card. Each is one `SwitchCard`: an
+ * on/off toggle (B57), one line on what follows, and a confirm before it
+ * switches, recorded by whoever clicked. Switching on cannot be done where it
+ * could do nothing - texts with no EZ Texting group, calls without Seri's key or
+ * a knowledge pack, the toggle disabled; off always works.
  */
 
 /**
@@ -208,7 +209,7 @@ export function ConfigPage() {
           <h1 className="page-title">Configuration</h1>
           <p className="page-subtitle">
             The live values the texts and the automated calls are using. Read-only - changes go
-            through a pull request - apart from the bucket's switches: texts, calls and Seri.
+            through a pull request - apart from the bucket's switches: its texts and its calls.
           </p>
         </div>
         <div className="page-header__status">
@@ -255,13 +256,12 @@ export function ConfigPage() {
             />
             <div className="config__side">
               <CallsCard
+                bucket={data.bucket}
                 calls={data.calls}
-                aiAgent={data.aiAgent}
                 autoCalls={data.callSettings.on}
                 onChanged={refresh}
                 bucketName={bucketName}
               />
-              <SeriCard aiAgent={data.aiAgent} autoCalls={data.callSettings.on} onChanged={refresh} bucketName={bucketName} />
               <CallSettingsCard settings={data.callSettings} named={named} />
             </div>
           </>
@@ -465,33 +465,6 @@ export interface SwitchState {
 }
 
 /**
- * What Seri's card says - pure, for the test. Whether the bucket's calls go to
- * her (B35): its switch on, her key set, a knowledge pack for the bucket, and
- * automated calls on. With her off, none of its leads is called (B54).
- */
-export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): SwitchState {
-  const label = aiAgent.on ? 'On' : 'Off';
-  const name = aiAgent.bucket.name;
-  if (!aiAgent.keySet) {
-    return {
-      label,
-      note: aiAgent.on ? 'On, but OPENAI_API_KEY is not set: none of its leads is called.' : 'OPENAI_API_KEY is not set on the server.',
-      canSwitchOn: false,
-    };
-  }
-  if (!aiAgent.packed) {
-    return {
-      label,
-      note: aiAgent.on ? `On, but ${name} has no knowledge pack: she takes none of its calls.` : `${name} has no knowledge pack, so Seri cannot take its calls.`,
-      canSwitchOn: false,
-    };
-  }
-  if (!autoCalls) return { label, note: 'Automated calls are off: no call goes to her either way.', canSwitchOn: true };
-  if (aiAgent.on) return { label, note: 'Its automated calls go to Seri.', canSwitchOn: true };
-  return { label, note: 'None of its leads is called while she is off.', canSwitchOn: true };
-}
-
-/**
  * What the Texts card says - pure, for the test (B32). Whether the bucket's new
  * people are taken in and texted (B26): its switch on, its EZ Texting group set
  * and on the account, and this server sending at all. With no group, on is not
@@ -513,30 +486,36 @@ export function textsState(texts: AdminConfig['texts']): SwitchState {
 }
 
 /**
- * What the Calls card says - pure, for the test (B32). Whether the bucket's leads
- * are called (B34): its switch on and automated calls on - and, as every call is
- * Seri's (B54), her on for it, with her key and its pack. With no pack, on is not
- * offered: she cannot take its calls.
+ * What the Calls card says - pure, for the test (B32). Whether Seri calls the
+ * bucket's leads: its switch on - the one switch for its calls, hers too since
+ * B58 - her key set, a knowledge pack for the bucket, and automated calls on.
+ * Without the key or the pack it cannot be switched on: every call is hers (B54),
+ * and she could take none of them.
  */
-export function callsState(calls: AdminConfig['calls'], aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): SwitchState {
+export function callsState(calls: AdminConfig['calls'], name: string, autoCalls: boolean): SwitchState {
   const label = calls.on ? 'On' : 'Off';
-  const name = aiAgent.bucket.name;
-  if (!aiAgent.packed) {
+  if (!calls.keySet) {
     return {
       label,
-      note: calls.on ? `On, but ${name} has no knowledge pack: none of its leads is called.` : `${name} has no knowledge pack, so none of its leads can be called.`,
+      note: calls.on ? 'On, but OPENAI_API_KEY is not set: none of its leads is called.' : 'OPENAI_API_KEY is not set on the server, so Seri cannot take its calls.',
+      canSwitchOn: false,
+    };
+  }
+  if (!calls.packed) {
+    return {
+      label,
+      note: calls.on ? `On, but ${name} has no knowledge pack: none of its leads is called.` : `${name} has no knowledge pack, so Seri cannot take its calls.`,
       canSwitchOn: false,
     };
   }
   if (!autoCalls) return { label, note: 'Automated calls are off: nobody is called either way.', canSwitchOn: true };
   if (!calls.on) return { label, note: 'None of its leads is called.', canSwitchOn: true };
-  if (!aiAgent.on || !aiAgent.keySet) return { label, note: 'On, but Seri is off for it: none of its leads is called.', canSwitchOn: true };
   return { label, note: 'Its leads are called, by Seri.', canSwitchOn: true };
 }
 
 /**
- * A switch the page can change - Seri's (Jeel, 2026-11-24), the bucket's texts
- * and calls (B32): an on/off toggle in its row (`Switch`, B57 - the header's
+ * A switch the page can change - the bucket's texts and calls (B32), its calls
+ * Seri's too since B58: an on/off toggle in its row (`Switch`, B57 - the header's
  * "Taking calls" look, Jeel 2026-12-06), one line on what follows, and a confirm
  * before it switches - the toggle flips only once the server has it. The change
  * is in the activity log by whoever clicked; a refusal shows in the dialog, which
@@ -556,7 +535,7 @@ function SwitchCard({
 }: {
   title: string;
   meta: string;
-  /** The row's name - "Seri", "Texts", "Calls". */
+  /** The row's name - "Texts", "Calls". */
   row: string;
   on: boolean;
   state: SwitchState;
@@ -612,42 +591,6 @@ function SwitchCard({
 }
 
 /**
- * Seri's switch - Jeel, 2026-11-24: so she can be stopped from a browser rather
- * than a command on the server. The shown bucket's since B35 - the one picked at
- * the top (B31). AI-AGENT.md section 7.
- */
-function SeriCard({
-  aiAgent,
-  autoCalls,
-  onChanged,
-  bucketName,
-}: {
-  aiAgent: AdminConfig['aiAgent'];
-  autoCalls: boolean;
-  onChanged: () => Promise<void>;
-  bucketName: string | null;
-}) {
-  const name = aiAgent.bucket.name;
-  return (
-    <SwitchCard
-      title={bucketTitle('Seri', bucketName)}
-      meta="The AI agent who makes its calls"
-      row="Seri"
-      on={aiAgent.on}
-      state={seriState(aiAgent, autoCalls)}
-      ask={aiAgent.on ? 'Switch Seri off?' : 'Switch Seri on?'}
-      consequence={
-        aiAgent.on
-          ? `None of the ${name} leads is called until she is on again. A call already with Seri finishes with her.`
-          : `The next ${name} call goes to Seri.`
-      }
-      onSwitch={(on) => setAiAgent(aiAgent.bucket.key, on)}
-      onChanged={onChanged}
-    />
-  );
-}
-
-/**
  * The bucket's texts switch - B32, as `npm run bucket -- texts` sets it (B26):
  * on, the worker's next read takes in and texts everyone waiting in its EZ
  * Texting group; off, nobody new is, and a conversation already going goes on.
@@ -685,38 +628,39 @@ function TextsCard({
 
 /**
  * The bucket's calls switch - B32, as `npm run bucket -- calls` sets it (B34):
- * the dialler's next look follows it; a call already going goes on. Every call
- * is Seri's (B54), so with her off for the bucket none of its leads is called
- * whatever this says - the card says so. AUTO-CALLS.md, "When a lead is called".
+ * the one switch for its calls, Seri's too since B58 - every call is hers (B54),
+ * and her own switch, on this tab beside it until then, said the same thing
+ * (Jeel, 2026-12-06). The dialler's next look follows it; a call already going
+ * goes on. AUTO-CALLS.md, "A bucket's switch".
  */
 function CallsCard({
+  bucket,
   calls,
-  aiAgent,
   autoCalls,
   onChanged,
   bucketName,
 }: {
+  bucket: AdminConfig['bucket'];
   calls: AdminConfig['calls'];
-  aiAgent: AdminConfig['aiAgent'];
   autoCalls: boolean;
   onChanged: () => Promise<void>;
   bucketName: string | null;
 }) {
-  const name = aiAgent.bucket.name;
+  const name = bucket.name;
   return (
     <SwitchCard
       title={bucketTitle('Calls', bucketName)}
-      meta="Whether its leads are called"
+      meta="Whether Seri calls its leads"
       row="Calls"
       on={calls.on}
-      state={callsState(calls, aiAgent, autoCalls)}
+      state={callsState(calls, name, autoCalls)}
       ask={calls.on ? 'Switch calls off?' : 'Switch calls on?'}
       consequence={
         calls.on
           ? `None of the ${name} leads is called until calls are on again. A call already going finishes.`
           : `${name} leads are called again - those already waiting after every bucket's new leads.`
       }
-      onSwitch={(on) => setBucketCalls(aiAgent.bucket.key, on)}
+      onSwitch={(on) => setBucketCalls(bucket.key, on)}
       onChanged={onChanged}
     />
   );

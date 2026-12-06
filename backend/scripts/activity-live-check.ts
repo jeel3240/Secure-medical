@@ -16,7 +16,7 @@
 import { check, failureCount, verdict } from './check';
 import { bucketInsertSql, seedLead } from './seed';
 import { pool } from '../src/db/pool';
-import { readAiAgentOnAnywhere, switchAiAgent } from '../src/ai/settings';
+import { readSeriCallsAnywhere, seriBucketIds } from '../src/ai/settings';
 import { archiveWebhook, recordActivity } from '../src/db/activity';
 import { bucketByKey, switchCalls, switchTexts } from '../src/db/buckets';
 import { checkBucketGroups, ensureInAppGroup, setMainGroup } from '../src/db/bucket-groups';
@@ -281,46 +281,32 @@ async function main(): Promise<void> {
     check('the end is Twilio’s report, against the agent who called', [rows[3].actor, rows[3].subject, rows[3].detail.outcome, rows[3].detail.durationSec], [null, maya, 'answered', 42]);
   }
 
-  console.log('\nSeri switched on and off, per bucket (A01, B35, AI-AGENT.md section 7)');
+  console.log('\nSeri\'s switch joined into the calls switch (B58, AI-AGENT.md section 7)');
   {
     const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
-    // jsonb keeps its own key order, so a record is compared field by field.
-    const switches = async () =>
-      (
-        await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'ai_agent.switched' ORDER BY id`)
-      ).rows.map((r) => [r.actor_id, r.detail.bucketId, r.detail.from, r.detail.to, r.detail.via]);
-    const stored = async (bucketId = antibiotics) => (await pool.query(`SELECT ai_agent_on FROM buckets WHERE id = $1`, [bucketId])).rows[0].ai_agent_on;
-    const oldRow = async () => (await pool.query(`SELECT value FROM settings WHERE key = 'ai_agent'`)).rows[0]?.value ?? null;
-
-    check('migration 039 starts antibiotics off, as the switch it copies was', await stored(), false);
-    check('switched on: on, from off', await switchAiAgent(pool, antibiotics, 'on'), { from: 'off', to: 'on', changed: true });
-    check('the bucket says on', await stored(), true);
-    check('recorded once, in the same transaction, by nobody signed in, naming the bucket', await switches(), [[null, antibiotics, 'off', 'on', 'command']]);
-    check('the old settings row left as it was - the old code\'s, until B13', await oldRow(), 'off');
-    check('on again changes nothing', await switchAiAgent(pool, antibiotics, 'on'), { from: 'on', to: 'on', changed: false });
-    check('and records nothing', (await switches()).length, 1);
-    check('switched off', await switchAiAgent(pool, antibiotics, 'off'), { from: 'on', to: 'off', changed: true });
-    check('the bucket says off, and the log keeps what it was', [await stored(), (await switches())[1]], [
-      false,
-      [null, antibiotics, 'on', 'off', 'command'],
+    const joined = (await pool.query(`SELECT actor_id, lead_id, detail FROM activity_log WHERE action = 'bucket.switches_joined' ORDER BY id`)).rows;
+    // 034 left its calls on; 039 her switch off, as the setting it copies was; 044 joined them.
+    check('044 kept antibiotics\' two switches as they were - the only record of hers - the system\'s', joined, [
+      { actor_id: null, lead_id: null, detail: { bucketId: antibiotics, callsOn: true, seriOn: false, callsOnNow: false } },
     ]);
+    const callsOn = async (bucketId = antibiotics) => (await pool.query(`SELECT calls_on FROM buckets WHERE id = $1`, [bucketId])).rows[0].calls_on;
+    check('so its calls are off: nothing off was switched on', await callsOn(), false);
+    check('Seri has no switch of her own', (await pool.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'buckets' AND column_name = 'ai_agent_on'`)).rowCount, 0);
+    check('the old settings row left as it was - the old code\'s, until B13', (await pool.query(`SELECT value FROM settings WHERE key = 'ai_agent'`)).rows[0]?.value, 'off');
+
+    check('no bucket\'s calls on: Seri calls nowhere, as the dialler asks', await readSeriCallsAnywhere(pool, 'sk-test'), false);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [antibiotics]);
+    check('antibiotics\' calls on, with its pack: she calls there', await readSeriCallsAnywhere(pool, 'sk-test'), true);
+    check('the buckets her health is asked for: antibiotics', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
     const weight = (await pool.query(`${bucketInsertSql('weightloss', 'Weight loss')} RETURNING id`)).rows[0].id as number;
-    check('a second bucket starts off', await stored(weight), false);
-    check('switched on in it', (await switchAiAgent(pool, weight, 'on'))?.changed, true);
-    check('only it: antibiotics still off', [await stored(weight), await stored()], [true, false]);
-    check('Seri on in some bucket, as the dialler asks - weight loss\'s', await readAiAgentOnAnywhere(pool, 'sk-test'), true);
-    check('its record names it', (await switches())[2], [null, weight, 'off', 'on', 'command']);
-    const both = await Promise.all([switchAiAgent(pool, antibiotics, 'on'), switchAiAgent(pool, antibiotics, 'on')]);
-    check('two at once take turns: one switches, the other finds it done', both.map((r) => r?.changed).sort(), [false, true]);
-    check('and one record between them', (await switches()).length, 4);
-    check('no such bucket: nothing switched', await switchAiAgent(pool, 999999, 'on'), null);
-    check('and nothing recorded', (await switches()).length, 4);
-    // From Admin > Configuration (Jeel, 2026-11-24): the superadmin who clicked is the actor.
-    check('switched off from the website', await switchAiAgent(pool, antibiotics, 'off', { via: 'website', userId: boss }), { from: 'on', to: 'off', changed: true });
-    check('recorded as by them, from the website', (await switches())[4], [boss, antibiotics, 'on', 'off', 'website']);
-    check('and off in weight loss from it', (await switchAiAgent(pool, weight, 'off', { via: 'website', userId: boss }))?.changed, true);
-    check('off in every bucket: Seri on nowhere', await readAiAgentOnAnywhere(pool, 'sk-test'), false);
+    await pool.query(`UPDATE buckets SET calls_on = true, knowledge_key = NULL WHERE id = $1`, [weight]);
+    check('a bucket with its calls on but no pack: not hers - antibiotics alone', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE id = $1`, [antibiotics]);
+    check('antibiotics off, weight loss with no pack: she calls nowhere', await readSeriCallsAnywhere(pool, 'sk-test'), false);
     await pool.query(`DELETE FROM buckets WHERE id = $1`, [weight]);
+    // As 034 left it, for the calls switch's own checks below: written directly, a check's setting.
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [antibiotics]);
+    check('and no ai_agent.switched written by any of it', (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'ai_agent.switched'`)).rows[0].n, 0);
   }
 
   console.log('\na bucket\'s robot calls switched on and off (B34)');
@@ -332,7 +318,7 @@ async function main(): Promise<void> {
       (await pool.query(`SELECT calls_on, calls_since FROM buckets WHERE id = $1`, [antibiotics])).rows[0] as { calls_on: boolean; calls_since: Date | null };
 
     const before = await stored();
-    check('migration 034 leaves antibiotics\' calls on', before.calls_on, true);
+    check('on, as migration 034 left it (put back above, after 044 joined Seri\'s switch into it)', before.calls_on, true);
     check('on again changes nothing', await switchCalls(pool, antibiotics, true), { from: true, to: true, changed: false, since: before.calls_since });
     check('and records nothing', (await records()).length, 0);
 

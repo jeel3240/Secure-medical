@@ -86,14 +86,14 @@ decision 4). It is called when:
 - its number is not blocked (a block lifted by START is not) - a block is the
   person's, whatever the bucket - and the conversation has not had its robot call: a
   call Twilio never placed is not one, up to three ("When Twilio refuses");
-- **its bucket places robot calls** - the bucket of the conversation's flow (B34):
-  its calls switched on ("A bucket's switch"), and Seri to answer them - switched on
-  for that bucket (B35), with a knowledge pack for it (B36: without one she knows
-  nothing of it) and her key (`callableBucketSql`, B53, B54). Every call is hers, and
-  what it says outside her own words is the bucket's (B50, B53); with her off for a
-  bucket, none of its leads is called. Whether she is on in any bucket, with her key
-  (`readAiAgentOnAnywhere`), is read once a look; each bucket's own switch is read
-  with its leads.
+- **its bucket places calls** - the bucket of the conversation's flow (B34):
+  its calls switched on ("A bucket's switch") - the one switch, Seri's too since
+  B58 - and Seri able to answer them: a knowledge pack for it (B36: without one she
+  knows nothing of it) and her key (`callableBucketSql`, `SERI_CALLS_BUCKET_SQL`,
+  B53, B54). Every call is hers, and what it says outside her own words is the
+  bucket's (B50, B53); with its calls off, none of its leads is called. Whether any
+  bucket's calls are hers - on with a pack - with her key (`readSeriCallsAnywhere`)
+  is read once a look; each bucket's own switch is read with its leads.
 
 So nothing from an earlier conversation stops a later one's call - closed as sold, a
 reply, an agent's work, the robot's call. Texts, notes, outcomes and an agent's calls
@@ -166,8 +166,11 @@ error, never a guess (`autoCallsSince`). Switching the robot on and off is the
 
 ### A bucket's switch
 
-Each bucket's robot calls are switched on and off on their own (B34; `BUCKETS.md`,
-"What each bucket has"). `AUTO_CALLS` stays the switch for the whole app: off, no
+Each bucket's calls are switched on and off on their own (B34; `BUCKETS.md`,
+"What each bucket has"). Every call is Seri's (B54), so since B58 this is her switch
+too: on, she calls the bucket's leads; off, nobody does. Her own switch for a bucket
+(B35) was joined into it by migration 044 - on only where both were on
+(`AI-AGENT.md`, section 7). `AUTO_CALLS` stays the switch for the whole app: off, no
 bucket is called.
 
 - **How:** `npm run bucket -- calls <key> on|off` on the server (`cli/bucket.ts`;
@@ -175,11 +178,11 @@ bucket is called.
   it does not know lists the buckets there are, with their switches; nothing is
   changed. Or Admin > Configuration's Calls card, the bucket picked at the top
   (B32; `ADMIN.md`, "The texts and calls switches"): the same switch, by the
-  superadmin who clicked, refused on for a bucket with no knowledge pack - the
-  command only says so.
-- **Who takes its calls:** switched on, the command says whether they are Seri's -
-  her switch on for it and a pack - or, with her off, that none is called, naming her
-  command (`seriNote`, `core/bucket-args.ts`, B44, B54).
+  superadmin who clicked.
+- **Refused on** without `OPENAI_API_KEY` or for a bucket with no knowledge pack -
+  Seri could take none of its calls - by the command and the website alike
+  (`callsRefusal`, `core/bucket-args.ts`, B58; before it the command switched and
+  only said so). Nothing is written; off always works.
 - **Where:** `buckets.calls_on` (`SCHEMA.md`). A new bucket starts off. Antibiotics
   was switched on by migration 034, its start copied from `auto_calls_since`, so
   nothing changed for it.
@@ -234,15 +237,15 @@ Nothing at all is placed while:
 - **every bucket's calls are switched off** ("A bucket's switch") - someone's
   decision, not a fault: logged once at info, `auto_call.calls_off`, and
   `auto_call.dialling_again` when one is switched on;
-- **nobody to answer in a bucket whose calls are on** - Seri off or without a pack
-  for each, or her key not set - logged once, `auto_call.no_caller`; each call is
-  held to its own bucket's switches when placed ("How a call is placed");
+- **nobody to answer in a bucket whose calls are on** - no pack for each, or her key
+  not set - logged once, `auto_call.no_caller`; each call is held to its own
+  bucket's switch when placed ("How a call is placed");
 - **Twilio refused one of its calls for our account's reasons, or never confirmed
   placing it, in the last 15 minutes** - logged once, as an error,
   `auto_call.twilio_refusing` ("When Twilio refuses").
 
-**And nothing is placed in a bucket** - its calls on, her switch on for it, a pack,
-her key - while it is **held back** (B41):
+**And nothing is placed in a bucket** - its calls on, a pack, her key - while it is
+**held back** (B41):
 OpenAI not answering a one-word check, asked at most once a minute and only when there
 is room to place calls - every such bucket, OpenAI being the same for all
 (`ai_agent.openai_down`) - or that bucket's last three calls of hers all falling
@@ -313,11 +316,12 @@ command:
    `call.refused` with why: `not_found`; `blocked` (the do-not-call list);
    `already_called` (the conversation has had its call, asked of that conversation -
    B17); `bucket_off` (the conversation's bucket has its calls switched off - since
-   the dialler looked, B34); `no_caller` (Seri is not taking the call - switched off
-   for the bucket (B35), no pack, or not reachable - and every call is hers, B54);
+   the dialler looked, B34 - Seri's too since B58); `no_caller` (Seri cannot take the
+   call - the bucket has no pack, or she is not reachable - and every call is hers,
+   B54);
    `not_test_number`.
    Whether Seri can be reached - her key, OpenAI answering - is the dialler's
-   reading, passed in (`seriOn`); her switch for the bucket is read here. Switched off
+   reading, passed in (`seriOn`); the bucket's calls switch and pack are read here. Switched off
    between that and the answer - a moment's window, the switch read again by
    `/auto/answer` - the lead hears a goodbye and a call back is booked due now ("The
    call's webhooks").
@@ -367,7 +371,7 @@ All eight answer 404 while automated calls are off, and 403 unsigned (`TWILIO.md
 
 | Webhook | What it does |
 |---|---|
-| `POST /api/webhooks/twilio/auto/answer` | The lead picked up: the call is connected to Seri (`seriTwiml`, `AI-AGENT.md`, section 2). She cannot take it - her switch turned off since the call was placed, her key gone, the bucket's pack unknown: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!" in the bucket's voice, the call ends `callback_booked`, and a call back due now, open to everyone, is booked with it, so the lead is first in the queue (`auto_call.seri_unavailable`; `CALLBACKS.md`, "Seri's call backs"). Anything wrong - no row, the database down - ends the call quietly, never Twilio's "application error" |
+| `POST /api/webhooks/twilio/auto/answer` | The lead picked up: the call is connected to Seri (`seriTwiml`, `AI-AGENT.md`, section 2). She cannot take it - its bucket's calls switched off since the call was placed, her key gone, the bucket's pack unknown: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!" in the bucket's voice, the call ends `callback_booked`, and a call back due now, open to everyone, is booked with it, so the lead is first in the queue (`auto_call.seri_unavailable`; `CALLBACKS.md`, "Seri's call backs"). Anything wrong - no row, the database down - ends the call quietly, never Twilio's "application error" |
 | `POST /api/webhooks/twilio/auto/status` | How it ended, saved as every call's end is (`finishCall`): outcome, talk time, `call.ended`; then a call with no result yet given one (`settleAutomatedCall`). Never a missed-call text |
 | `POST /api/webhooks/twilio/auto/amd` | Who picked up, kept as `answered_by`, then acted on: a machine gets the voicemail message, a fax is hung up on - the beep decides ("Voicemail"). Twilio has its answer first |
 | `POST /api/webhooks/twilio/auto/claim` | A person accepted the transfer: the call and the lead become theirs (`takeTransfer`), run on their leg before they are connected |
@@ -417,7 +421,7 @@ newest conversation, lists it once an agent holds it after a transfer.
 | Lead timeline and workspace | "Automated call · voicemail left", "· said yes · Maya Chen took it · 2:14", "· said yes · nobody took it", "· link sent", "· not interested", "· opted out", "· no response", "· hung up", "· no answer", "· callback booked" (`TIMELINE.md`, "The robot's call") - with her conversation underneath, under **Seri** ("A call Seri took"); a past call of the robot's script, its answers under **Answers**. "Phone call - automated questions stopped" once the lead has talked to her (`STATE-MACHINE.md`, "2d") |
 | Agents' queue | A "yes" nobody took: first, the longest waiting on top, "Wants a call" - and a Wants a call badge on the lead's card - until an agent calls or texts them, answers when they ring, or saves an outcome. A call back Seri booked, once due, beside it at the top, "Callback · 3:00 PM" in bold (`QUEUE.md`, "Who is in it", "The order", "The tag"; `CALLBACKS.md`, "Seri's call backs") |
 | Admin > Leads | A **Call** column with the robot call's result - "Voicemail left", "Said yes · nobody took it", "Calling now" - and a filter on it. No new status or tab: a lead is on two tracks at once, "Awaiting reply" and "Voicemail left" (`ADMIN-LEADS.md`, "Call") |
-| Admin > Configuration | On its Calls tab, the bucket's call lines - what its calls say outside Seri's words - beside her switch, and the settings a call reads - on or off, hours, time zone, days, the wait, ring times, calls at once, the hold stop, the call-back number; the link text with the other texts, on Texts. Read-only but for Seri's switch (`ADMIN.md`, "The automated call") |
+| Admin > Configuration | On its Calls tab, the bucket's call lines - what its calls say outside Seri's words - beside its Calls switch, Seri's, and the settings a call reads - on or off, hours, time zone, days, the wait, ring times, calls at once, the hold stop, the call-back number; the link text with the other texts, on Texts. Read-only but for Seri's switch (`ADMIN.md`, "The automated call") |
 | App bar | The "Taking calls" switch (`AUTO-CALL-TRANSFER.md`, "The "Taking calls" switch") |
 | Incoming-call card | "Transfer · said yes"; for a lead returning the robot's call, "Calling back · automated call, 28m ago" (`INCOMING-CALLS.md`) |
 
@@ -581,9 +585,10 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 
 | What | Where |
 |---|---|
-| Who is picked and when: the wait, the hours and days in the zone, held, worked, Closed, blocked, replied, rang us, already called, the order - new first, fewest `not_placed`, oldest; the room, the lock, closing calls that never reached Twilio; the leads already waiting; the pause after a refusal; the setting read every look; a call still due, for its newest conversation (B15); a person back for a new bucket - called for it whatever happened in the first (Closed as sold, worked, a reply, a robot call, three `not_placed`), not once a reply, a call, work, a hold, its call or three `not_placed` came in it, nor for an older conversation left open; new by when it began, its 30 days counted from it (B17); a bucket's calls off - none of its leads, nor asked again - or on with Seri off for it - none, an old robot script active or not (B54); switched on later - its backlog after every bucket's new leads, its new ones among them, the later of its start and the app's counting; the room's calls on and callable with every mix of switches (B34) | `scripts/auto-dial-live-check.ts` |
-| Placing one call: the row, every refusal, linking, failing, two placements racing for one conversation; refused for the number or for our account; used after three `not_placed`; the row's conversation - the one it is for, an earlier one when named, another lead's refused, none refused, none needed on an agent's call, one per conversation and a `not_placed` one not counting (B15); one per lead gone, a person's second call for a new conversation, and none more (B17); `bucket_off` - a new bucket's start, and a switch made after the dialler looked - recorded, no row; off said before no caller, blocked before off (B34) | `scripts/auto-calls-live-check.ts` |
+| Who is picked and when: the wait, the hours and days in the zone, held, worked, Closed, blocked, replied, rang us, already called, the order - new first, fewest `not_placed`, oldest; the room, the lock, closing calls that never reached Twilio; the leads already waiting; the pause after a refusal; the setting read every look; a call still due, for its newest conversation (B15); a person back for a new bucket - called for it whatever happened in the first (Closed as sold, worked, a reply, a robot call, three `not_placed`), not once a reply, a call, work, a hold, its call or three `not_placed` came in it, nor for an older conversation left open; new by when it began, its 30 days counted from it (B17); a bucket's calls off - none of its leads, nor asked again - or on with no pack - none, an old robot script active or not (B54, B58); switched on later - its backlog after every bucket's new leads, its new ones among them, the later of its start and the app's counting; the room's calls on and callable with every mix of switches (B34) | `scripts/auto-dial-live-check.ts` |
+| Placing one call: the row, every refusal, linking, failing, two placements racing for one conversation; refused for the number or for our account; used after three `not_placed`; the row's conversation - the one it is for, an earlier one when named, another lead's refused, none refused, none needed on an agent's call, one per conversation and a `not_placed` one not counting (B15); one per lead gone, a person's second call for a new conversation, and none more (B17); `bucket_off` - a new bucket's start, and a switch made after the dialler looked - recorded, no row; off said before no caller, blocked before off (B34); off with Seri's calls - the one switch - `bucket_off`, a bucket with no pack `no_caller` (B58) | `scripts/auto-calls-live-check.ts` |
 | 034 over 033's shape: antibiotics on from `auto_calls_since` to the millisecond, any other bucket off; a missing start or one the code cannot read - none, the deploy not stopped; nothing else changed (B34) | `scripts/calls-switch-upgrade-check.ts` |
+| Migration 044: a bucket's calls switch and Seri's joined - on only where both were, each bucket's two kept in the log, `calls_since` as it was (B58) | `scripts/one-calls-switch-upgrade-check.ts` |
 | A bucket's switch recorded: once, with the start it replaced, nothing for no change or no bucket, two at once taking turns, the website's actor (B34) | `scripts/activity-live-check.ts` |
 | 030 over calls in 029's shape: each automated call the conversation it was placed in - one, two, two begun at once - agent and incoming calls none, nothing else changed; stopping on a call older than every conversation; the code before 030 placing a call while it deploys; then 031: one per lead gone, a call for a lead's other conversation accepted, a second for one refused | `scripts/calls-upgrade-check.ts` |
 | How long a look takes at 50,000 leads | `npm run speed` (`TESTING.md`, "The speed check") |
@@ -631,6 +636,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-06 · One switch for a bucket's calls, Seri's too: her own joined into it by migration 044, on only where both were; the dialler and `startAutomatedCall` read it with the bucket's pack (`SERI_CALLS_BUCKET_SQL`); on refused without her key or a pack by the command as by the website · B58
 - 2026-12-04 · A bucket's calls switch also on Admin > Configuration's Calls card, refused on for a bucket with no knowledge pack · B32
 - 2026-12-02 · Every call Seri's, the robot's script removed: a bucket is called only with Seri on for it (`callableBucketSql`, `no_caller`); `/auto/answer` connects every call to her, and one she cannot take gets the goodbye and a call back due now (`auto_call.seri_unavailable`); her failing, the same, never the script; `/auto/gather` gone, so eight webhooks; the ring says only "said yes"; Admin > Configuration shows the call lines and no confidence; "Voicemail" back here from `AUTO-CALL-SCRIPT.md`, its middle column what the lead said to Seri; OpenAI down holds every bucket called, all hers, so nothing is placed. Untrue since: the call said "a short script", the script her backup, "the script needs no OpenAI", a bucket with a script callable with her off, and `CALLABLE_BUCKET_SQL`, `CALLABLE_FLOWS_SQL` - `callableBucketSql`, `callableFlowsSql` in the code · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · The `bucket` command, switching on a bucket with no robot script, says its calls are Seri's or, with her off, that none is placed until she is on - it said none until it had a script, wrong since B53 · B44

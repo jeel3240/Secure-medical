@@ -13,11 +13,10 @@
  *
  * Read-only: Jeel's decision, 2026-09-23. Changes go through a numbered
  * migration and a PR. There is no writer here and there should not be one.
- * The switches the page can change - Seri's since 2026-11-24, the bucket's texts
- * and calls since B32 - are only read here (`aiAgent`, `texts`, `calls`); they
- * are written by `switchAiAgent` (`ai/settings.ts`), `switchTexts` and
- * `switchCalls` (`db/buckets.ts`), the same for the commands and the page's
- * buttons.
+ * The switches the page can change - the bucket's texts and calls since B32, its
+ * calls the one switch for Seri's calls since B58 - are only read here (`texts`,
+ * `calls`); they are written by `switchTexts` and `switchCalls`
+ * (`db/buckets.ts`), the same for the commands and the page's toggles.
  *
  * **One bucket at a time - B31.** What is a bucket's is the shown bucket's - its
  * flow and scoring, its texts and missed-call text, its call lines, its
@@ -172,14 +171,6 @@ export interface AdminConfig {
   callLines: { voice: string; lines: CallLine[] };
   callSettings: CallSettings;
   /**
-   * Seri's switch, which the Calls tab can change (Jeel, 2026-11-24) - the shown
-   * bucket's (B35): which bucket, its switch as stored, whether the key she
-   * needs is set, and whether it has a knowledge pack for her (B36). She takes
-   * its calls only with the switch, the key and the pack, and automated calls
-   * on; with her off, none of its leads is called (B54).
-   */
-  aiAgent: { bucket: { key: string; name: string }; on: boolean; keySet: boolean; packed: boolean };
-  /**
    * The shown bucket's texts switch (B26), which the Texts tab can change (B32):
    * as stored; its EZ Texting main group's name, null until set (B21) - on is
    * refused until then, there is nobody to read; whether that group is missing on
@@ -189,11 +180,13 @@ export interface AdminConfig {
   texts: { on: boolean; group: string | null; groupMissing: boolean; sending: boolean };
   /**
    * The shown bucket's calls switch (B34), which the Calls tab can change (B32),
-   * as stored. Its leads are called only with it on, Seri on for it with her key
-   * and its pack (`aiAgent`) - every call is hers (B54) - and automated calls on
-   * (`callSettings.on`).
+   * as stored - the one switch for its calls, Seri's too since B58 (her own, B35,
+   * joined into it by migration 044). Every call is hers (B54), so its leads are
+   * called only with it on, the key she needs set, a knowledge pack for her
+   * (B36) and automated calls on (`callSettings.on`); on is refused without the
+   * key or the pack.
    */
-  calls: { on: boolean };
+  calls: { on: boolean; keySet: boolean; packed: boolean };
 }
 
 const segmentsFor = (length: number): number => Math.max(1, Math.ceil(length / SEGMENT_LIMIT));
@@ -293,19 +286,18 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING, bucke
   // Its call lines - the stop, the voicemail, the link (B50), hold, busy and the voice (B53) - are the bucket's.
   const bucketLines = await loadBucketLines(pool, bucketId);
   const call = await callSettings(calling);
-  // Its switches (B26, B34, B35) and its main group (B21) - its id and name set together, missing only when held (041's checks).
+  // Its switches (B26, B34 - one for its calls since B58) and its main group (B21) - its id and name set together, missing only when held (041's checks).
   const seri = (
     await pool.query<{
       key: string;
       name: string;
-      on: boolean;
       packed: boolean;
       texts_on: boolean;
       calls_on: boolean;
       group_name: string | null;
       group_missing: boolean;
     }>(
-      `SELECT key, name, ai_agent_on AS on, knowledge_key IS NOT NULL AS packed, texts_on, calls_on,
+      `SELECT key, name, knowledge_key IS NOT NULL AS packed, texts_on, calls_on,
               ezt_group_name AS group_name, ezt_group_missing_since IS NOT NULL AS group_missing
        FROM buckets WHERE id = $1`,
       [bucketId]
@@ -434,13 +426,7 @@ export async function getAdminConfig(calling: CallingContext = NO_CALLING, bucke
     longestNameIsFallback: name === NAME_FALLBACK,
     callLines: bucketLines ? { voice: bucketLines.voice, lines: ownLines(bucketLines, calling.recorded) } : { voice: '', lines: [] },
     callSettings: call,
-    aiAgent: {
-      bucket: { key: seri.key, name: seri.name },
-      on: seri.on,
-      keySet: calling.openAiKeySet,
-      packed: seri.packed,
-    },
     texts: { on: seri.texts_on, group: seri.group_name, groupMissing: seri.group_missing, sending: calling.textsSending },
-    calls: { on: seri.calls_on },
+    calls: { on: seri.calls_on, keySet: calling.openAiKeySet, packed: seri.packed },
   };
 }

@@ -19,7 +19,7 @@
  * call is stubbed.
  */
 import { check, failureCount, verdict } from './check';
-import { seriOnFor, startRobotCall } from './robot-call';
+import { callsOnFor, startRobotCall } from './robot-call';
 import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { antibiotics, replyAs, startFlow } from './live-flow';
@@ -248,7 +248,7 @@ async function main(): Promise<void> {
   console.log('\na phone call stops the questions (rule 2d)');
   {
     // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
-    await seriOnFor(pool);
+    await callsOnFor(pool);
     // Antibiotics' script, switched off by 040: a robot call placed before B54 kept its answers on its steps.
     const q1Step = (await pool.query(`SELECT s.id, s.key FROM call_steps s JOIN call_scripts cs ON cs.id = s.script_id WHERE cs.key = 'antibiotics' AND s.key = 'q1'`)).rows[0];
     /** A lead whose first question went out and who has not answered it - the leads the robot calls. */

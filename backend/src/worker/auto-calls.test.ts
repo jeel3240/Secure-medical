@@ -246,7 +246,7 @@ describe('Seri asked about first (A17) - per bucket (B41)', () => {
     expect(look).toMatchObject({ seriAsked: false, held: [] });
   });
 
-  it('her switch, read once a look, reaches the room, the leads, each lead asked again and the lock (B53)', async () => {
+  it('whether she takes calls anywhere, read once a look, reaches the room, the leads, each lead asked again and the lock (B53, B58)', async () => {
     const dialRoom = jest.fn(async () => ({ free: 1, perPerson: 2, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false }));
     const seriOn = jest.fn(async () => true);
     const { deps: d, leadsToCall, placeAutoCall } = deps({ seriOn, dialRoom, seriReady: ready });

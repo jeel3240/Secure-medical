@@ -103,8 +103,8 @@ zone; the note stays on the callback, never in the log. How she agrees the time
 with the lead is `AI-AGENT.md` section 4.
 
 **Booked for her when her call drops** (B51, B54). When she fails during the call
-(`/auto/ai-after`), or cannot take it when it is answered (`/auto/answer`: her switch
-off since it was placed, her key gone, the pack unknown), the lead hears a goodbye and
+(`/auto/ai-after`), or cannot take it when it is answered (`/auto/answer`: its
+bucket's calls switched off since it was placed, her key gone, the pack unknown), the lead hears a goodbye and
 a call back is booked the same way - `callback_booked` and the booking in one
 transaction - **due now**, its note "Seri's call dropped - call them back.", in the
 calling hours' zone; logged `auto_call.callback_booked` with `because`,

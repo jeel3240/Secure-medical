@@ -275,10 +275,10 @@ describe('the lead picks up', () => {
 });
 
 describe('the call goes to Seri (A13) - every call is hers (B54)', () => {
-  /** The database's answer to Seri's one read - the lead's first name, the call's bucket's pack (B40) and its switch (B35) - and nothing else. */
-  const seriRows = (seriOn: boolean, firstName: string | null = 'John', packKey: string | null = 'antibiotics') =>
+  /** The database's answer to Seri's one read - the lead's first name, the call's bucket's pack (B40) and its calls switch, hers too since B58 - and nothing else. */
+  const seriRows = (callsOn: boolean, firstName: string | null = 'John', packKey: string | null = 'antibiotics') =>
     poolQuery.mockImplementation(async (sql: string) => {
-      if (/first_name/.test(sql)) return { rows: [{ firstName, packKey, seriOn }], rowCount: 1 };
+      if (/first_name/.test(sql)) return { rows: [{ firstName, packKey, callsOn }], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     });
   const withKey = () => buildApp({ twilio: SETTINGS, autoCalls: true, openAiKey: 'sk-test' });
@@ -341,14 +341,14 @@ describe('the call goes to Seri (A13) - every call is hers (B54)', () => {
     expect(loadCallLines).not.toHaveBeenCalled();
   });
 
-  it('switched off for the call\'s bucket since the call was placed: the goodbye, and a person calls them back', async () => {
+  it('the call\'s bucket\'s calls switched off since the call was placed: the goodbye, and a person calls them back', async () => {
     seriRows(false);
     const { app } = await withKey();
     const res = await fromTwilio(app, ANSWER, PICKED_UP);
     expectGoodbye(res.text);
-    // Her switch is the bucket of the call the address names (B35), read with it.
+    // The switch is the calls switch of the bucket of the call the address names (B58), read with it - no switch of hers.
     const read = poolQuery.mock.calls.find(([sql]) => /first_name/.test(sql))!;
-    expect([/ai_agent_on/.test(read[0]), read[1]]).toEqual([true, [42]]);
+    expect([/calls_on/.test(read[0]), /ai_agent_on/.test(read[0]), read[1]]).toEqual([true, false, [42]]);
     expect(warn).toHaveBeenCalledWith('auto_call.seri_unavailable', { callId: 42, callSid: 'CA900' });
     expect(info).not.toHaveBeenCalledWith('auto_call.answered', expect.anything());
   });

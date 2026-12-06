@@ -1,7 +1,7 @@
 /**
  * Which pack has which test cases - B42, docs/AI-BRAIN.md, "Tests". A pack's
- * Seri is measured on her own cases before her switch goes on (BUCKETS.md: copy,
- * edit, test, switch on): each pack has its own, in `evals/<pack>/` - those that
+ * Seri is measured on her own cases before its bucket's calls go on (BUCKETS.md:
+ * copy, edit, test, switch on): each pack has its own, in `evals/<pack>/` - those that
  * name its brand, offer, answers or products - and every pack also runs the shared
  * ones, `evals/shared/`, what she does the same on any campaign's call. A run
  * names its pack (`npm run ai:eval:speak -- antibiotics`); a pack with no cases of
@@ -27,7 +27,7 @@ export interface OwnCases {
 
 /**
  * Each pack's own cases, by its key. A pack's are added here, with its folder, by
- * the change that writes its Seri (B49) - before her switch goes on.
+ * the change that writes its Seri (B49) - before its bucket's calls go on.
  */
 export const OWN_CASES: Readonly<Record<string, OwnCases>> = {
   antibiotics: { speak: antibioticsSpeak, understand: toUnderstandCases(antibioticsUnderstand) },

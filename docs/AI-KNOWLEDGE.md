@@ -17,7 +17,8 @@ the only one so far.
 - **Named by its bucket.** `buckets.knowledge_key` (`SCHEMA.md`); empty, the bucket
   has no pack, and none of its leads is called (`AUTO-CALLS.md`, "When a lead is
   called") - a call answered there all the same gets a goodbye and a call back due
-  now, her switch on or not (`seriGreeting`, B40, B54).
+  now, its calls switched on or not (`seriGreeting`, B40, B54). Its calls cannot be
+  switched on without one (`callsRefusal`, B58).
 - **Checked at start-up, every one** (`loadPacks`): the first broken pack stops the
   api, named with its every problem (decision 7, `BUCKETS.md`); a key not written as
   one, or in the registry twice, stops it too. Then every bucket's key must be a pack

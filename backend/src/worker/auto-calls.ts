@@ -36,19 +36,20 @@ export interface DialDeps {
   closeUnplacedCalls: () => Promise<number>;
   autoCallsSince: () => Promise<Date>;
   readCallHours: () => Promise<CallHours>;
-  /** Room for calls; `seriOn`, a bucket with her switched on for it can be answered (B53, B35). */
+  /** Room for calls; `seriOn`, a bucket with its calls on and a pack can be answered (B53, B58). */
   dialRoom: (opts: { seriOn: boolean }) => Promise<DialRoom>;
   /** Each due call with the conversation it is for (B15) - none in a bucket `held` back for Seri (B41). */
   leadsToCall: (opts: { now: Date; since: Date; waitMinutes: number; limit: number; seriOn: boolean; held: number[] }) => Promise<DueCall[]>;
   /** The lead's call as it stands just before it is placed, or null once it is no longer due. */
   stillDue: (opts: { leadId: number; now: Date; since: Date; waitMinutes: number; seriOn: boolean; held: number[] }) => Promise<DueCall | null>;
-  /** Placed - refused under the lead's lock unless Seri takes it: reachable (`seriOn`, B53), on for its bucket (B35). */
+  /** Placed - refused under the lead's lock unless Seri takes it: reachable (`seriOn`, B53), its bucket's calls on with a pack (B34, B58). */
   placeAutoCall: (call: DueCall & { seriOn: boolean }) => Promise<PlaceAutoCallResult>;
   withDialLock: <T>(look: () => Promise<T>) => Promise<T | null>;
   /**
-   * Seri switched on in any bucket, with her key (`readAiAgentOnAnywhere`, B35) -
-   * no OpenAI asked. Absent: off. On, a bucket with her switched on for it can be
-   * called (B53, B54); each bucket's own switch is read with its leads.
+   * Seri takes calls in some bucket - its calls on with a pack - with her key
+   * (`readSeriCallsAnywhere`, B58); no OpenAI asked. Absent: off. On, such a
+   * bucket can be called (B53, B54); each bucket's own switch is read with its
+   * leads.
    */
   seriOn?: () => Promise<boolean>;
   /**
@@ -125,7 +126,7 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
   if (!look.inside) return look;
 
   const dialled = await deps.withDialLock(async () => {
-    // Seri's switches, read once a look: on in some bucket, it can be called (B53, B35).
+    // Whether Seri takes calls anywhere - some bucket's calls on with a pack, her key - read once a look (B53, B58).
     const seriOn = deps.seriOn ? await deps.seriOn() : false;
     const room = await deps.dialRoom({ seriOn });
     look.silent = room.silent;

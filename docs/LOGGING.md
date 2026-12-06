@@ -163,11 +163,11 @@ The robot's calls and voicemail are `AUTO-CALLS.md`'s; Seri's part `AI-AGENT.md`
 | `auto_call.webhooks_silent` | error | Twilio's reports are not reaching us, so nothing is placed: `calls`, how many unheard of. Once when it starts | `worker/index.ts` |
 | `auto_call.twilio_refusing` | error | Twilio refused a call for our account's reasons, or never confirmed one, in the last 15 minutes, so nothing is placed until then. Once when it starts | `worker/index.ts` |
 | `auto_call.calls_off` | info | The robot stopped placing calls: every bucket's calls are switched off (B34) - someone's decision, not a fault. Once when it starts; `auto_call.dialling_again` when one is switched on | `worker/index.ts` |
-| `auto_call.no_caller` | error | The robot stopped placing calls: nobody to answer in any bucket whose calls are on - Seri off for each, or her key not set (B53, B54). Once when it starts. `auto_call.no_script` until B53 | `worker/index.ts` |
+| `auto_call.no_caller` | error | The robot stopped placing calls: nobody to answer in any bucket whose calls are on - no knowledge pack for each, or her key not set (B53, B54, B58). Once when it starts. `auto_call.no_script` until B53 | `worker/index.ts` |
 | `auto_call.no_lines` | error | A webhook found no lines for its call - only a row that is not the robot's call has none (B50, B53); the call ends quietly | `api/twilio-webhooks.ts` |
 | `auto_call.dialling_again` | info | Placing calls again: `after`, what had stopped it. With a `bucketId`, that bucket of Seri's held back no more - `after` `openai_down` or `ai_fallbacks` (B41); the others' calls had gone on | `worker/index.ts` |
 | `auto_call.answered` | info | The call was answered and connected to Seri: `callSid`, `to: 'seri'` | `api/twilio-webhooks.ts` |
-| `auto_call.seri_unavailable` | warn | The call was answered but Seri cannot take it - her switch off since it was placed, her key gone, the bucket's pack unknown: `callSid`. The goodbye follows, with a call back due now (`auto_call.callback_booked`, `because: 'seri_unavailable'`; `AI-AGENT.md` section 2) | `api/twilio-webhooks.ts` |
+| `auto_call.seri_unavailable` | warn | The call was answered but Seri cannot take it - its bucket's calls switched off since it was placed, her key gone, the bucket's pack unknown: `callSid`. The goodbye follows, with a call back due now (`auto_call.callback_booked`, `because: 'seri_unavailable'`; `AI-AGENT.md` section 2) | `api/twilio-webhooks.ts` |
 | `auto_call.unknown_call` | warn | A webhook naming no row of ours, or another call's - or, accepting a transfer, no browser of ours: `path`, `callId` | `api/twilio-webhooks.ts` |
 | `auto_call.answer_failed` | error | `/auto/answer` failed; the call ends quietly | `api/twilio-webhooks.ts` |
 | `auto_call.transfer` | info | People rung for a "yes": `rung`, how many, and `holderFirst` - the lead's own agent, alone | `api/twilio-webhooks.ts` |
@@ -206,8 +206,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
-| `ai_agent.no_key` | warn | Once per process: her switch says on but `OPENAI_API_KEY` is not set, so nobody is called. Never the key | `ai/settings.ts` |
-| `ai_agent.switched` | info | A bucket's Seri switch changed from Admin > Configuration: `bucketId` (B35), `to`, `changed`, `via: 'website'`, `userId`. The command prints instead; both are in the activity log | `api/admin/config.ts` |
+| `ai_agent.no_key` | warn | Once per process: a bucket's calls switch - hers since B58 - says on but `OPENAI_API_KEY` is not set, so nobody is called. Never the key | `ai/settings.ts` |
 | `bucket.switched` | info | A bucket's texts or calls switch changed from Admin > Configuration (B32): `bucketId`, `which` (`texts` or `calls`), `to` (true or false), `changed`, `via: 'website'`, `userId`. `npm run bucket` prints instead; both are in the activity log | `api/admin/config.ts` |
 | `ai_agent.openai_down` | error | A bucket whose calls go to Seri held back: OpenAI did not answer the one-word check - `bucketId` (B41: one line for each of her buckets, OpenAI being the same for all), `err`, its status and code only (`OpenAI 401 invalid_api_key`, `OpenAI timed out`). Every bucket called is hers since B54, so nothing is placed meanwhile. Once when it starts | `worker/index.ts` |
 | `ai_agent.fallbacks_paused` | error | A bucket held back: its last three calls of hers all fell back - `bucketId` (B41), `minutes`, the pause (15). The other buckets' calls go on. Once when it starts. She is asked about only when there is room to place calls, so a look with nobody free leaves either hold standing - no `auto_call.dialling_again` until she has been asked again (`holdChanges`, `worker/auto-calls.ts`) | `worker/index.ts` |
@@ -254,7 +253,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | What | Why |
 |---|---|
 | `POST /api/calls/ringable` | Each open browser says whether it can take a call every 30 seconds - two lines a minute per agent, saying nothing new. Its state is `users.ringable_until`; a failure still reaches `http.unhandled` |
-| `src/cli/create-superadmin.ts`, `src/cli/twilio-configure.ts`, `src/cli/send-waiting-openers.ts`, `src/cli/ai-agent.ts` | They print with `console` to a person's terminal. The superadmin command prints a one-time password, which must never become a shipped log line; Seri's switch is an activity-log row, `ai_agent.switched` |
+| `src/cli/create-superadmin.ts`, `src/cli/twilio-configure.ts`, `src/cli/send-waiting-openers.ts`, `src/cli/bucket.ts` | They print with `console` to a person's terminal. The superadmin command prints a one-time password, which must never become a shipped log line; a bucket's switches - its calls Seri's - are activity-log rows, `bucket.switched` (her own switch's command, src/cli/ai-agent.ts, removed by B58) |
 | The resend after an outage | Prints its list for the person running it; run with `docker compose exec`, its output stays in that terminal. The sender it shares with the retry (`worker/opener.ts`, `db/outbound.ts`) writes only `sms.name_dropped`, `sms.unconfirmed` and `sms.record_failed`; `sms.sent` and `sms.failed` are the poller's and the retry's own. Each text is a `messages` row (`OPENERS.md`, "Resending after an outage") |
 | `src/ai/evals/understand-run.ts`, `src/ai/evals/speak-run.ts` | Seri's test sets, run by hand (`AI-AGENT.md`) |
 | `scripts/migrate.js`, `src/config.ts` | `config.ts` runs before anything else exists, to say which env var is missing |
@@ -339,6 +338,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-06 · Gone with Seri's own switch: `ai_agent.switched` (info: her switch for a bucket changed from Admin > Configuration - `bucketId`, `to`, `changed`, `via: 'website'`, `userId`); her calls are the bucket's calls switch, `bucket.switched` with `which: 'calls'`. `auto_call.seri_unavailable` and `ai_agent.no_key` read that switch · B58
 - 2026-12-05 · `poll.tick`'s `lagging`: people listed in a main group but moved out of it, left alone - the list lags behind a move · B56
 - 2026-12-03 · `poll.tick`: no line for a bucket with its texts off · B26
 - 2026-12-04 · `bucket.switched`, a bucket's texts or calls switch changed from Admin > Configuration · B32

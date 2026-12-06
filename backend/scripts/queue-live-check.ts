@@ -17,7 +17,7 @@
  * `scripts/live-checks.sh queue`.
  */
 import { check, failureCount, verdict } from './check';
-import { seriOnFor, startRobotCall } from './robot-call';
+import { callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { ANTIBIOTICS_FLOW, startFlow } from './live-flow';
@@ -236,7 +236,7 @@ async function main() {
   // (`missTransfer`), an agent's call (`startCall`), an outcome
   // (`setDisposition`). The robot calls only leads who never replied: no score.
   // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
-  await seriOnFor(pool);
+  await callsOnFor(pool);
   const robotCall = async (leadId: number, minutesAgo: number, result: 'transfer_missed' | 'voicemail_left') => {
     const started = await startRobotCall(leadId);
     if (!started.ok) throw new Error(`the robot's call was refused: ${started.reason}`);

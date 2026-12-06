@@ -20,7 +20,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | [`RUNNING.md`](RUNNING.md) | how-to | Running it on a laptop: starting and stopping, sending texts, the EZ Texting subscription, real replies through a tunnel, posting a reply by hand, the local faults | A local step, a dev command or a local fault changes |
 | [`TESTING.md`](TESTING.md) | how-to | Every test command: unit and route tests, lint, types, the live checks, the speed check, the end-to-end script, Seri's test sets, walking a flow with one phone, the docs check | A kind of test is added, or its command changes |
 | [`WORKFLOW.md`](WORKFLOW.md) | how-to | Branches, commits, the checks before a PR, the definition of done, who holds which credentials, migrations and where the files stand | The process changes, or a migration reaches `main` |
-| [`DEPLOY.md`](DEPLOY.md) | how-to | The server: deploying, the images, the first account, what stops the api starting, `twilio:configure`, the robot's and Seri's switches, the resend after an outage, the logs in CloudWatch, connecting to RDS, the server's faults | A deploy step, a production command, a switch or a server fault changes |
+| [`DEPLOY.md`](DEPLOY.md) | how-to | The server: deploying, the images, the first account, what stops the api starting, `twilio:configure`, each bucket's switches, the resend after an outage, the logs in CloudWatch, connecting to RDS, the server's faults | A deploy step, a production command, a switch or a server fault changes |
 | [`TWILIO-SETUP.md`](TWILIO-SETUP.md) | how-to | What the Twilio account needs, calling's settings and their three states, `twilio:configure` and its guard, the never-from-a-laptop rule for production's number, testing on the dev number, deploying calling | The Twilio account, `twilio:configure`, or a calling setting changes |
 | [`ADD-A-BUCKET.md`](ADD-A-BUCKET.md) | how-to | Adding a bucket: what the client gives, the migration from the template, its EZ Texting groups, its Seri pack, the tests and the switches, in order | A step of adding a bucket changes - a column a bucket needs, its groups, its pack, a switch |
 | **The parts of the app** | | | |
@@ -35,7 +35,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | [`CALLBACKS.md`](CALLBACKS.md) | area | Callbacks - an agent's, a missed call's, Seri's - My Callbacks and its windows, and who takes a call back nobody has | `db/callbacks.ts`, `api/callbacks.ts`, My Callbacks, or the pick-up rule in `claimLead` |
 | [`TIMELINE.md`](TIMELINE.md) | area | The lead timeline: its sources, system events, order and wording | `db/timeline.ts`, `components/Timeline.tsx`, or anything new that should show on a lead's history |
 | [`ADMIN-LEADS.md`](ADMIN-LEADS.md) | area | Admin > Leads: every status and what reopens a closed lead, Step, the Call column, the page | A status, `STATUS_SQL`, `CLOSED_SQL` or `WORKED_IN_NEWEST_CONVERSATION_SQL`, that page or its API |
-| [`ADMIN.md`](ADMIN.md) | area | Admin Overview, Configuration and the DNC list; why admin is read-only, and its one control, Seri's switch | An admin screen other than Leads or Agents |
+| [`ADMIN.md`](ADMIN.md) | area | Admin Overview, Configuration and the DNC list; why admin is read-only, and its one control, each bucket's texts and calls switches | An admin screen other than Leads or Agents |
 | [`TWILIO.md`](TWILIO.md) | area | Calls an agent places from the browser: the token, the voice and status webhooks, the call bar, voicemail detection, recordings, transcripts and the recording notice, why Twilio's webhooks can be trusted, calls whose end never came | Anything about calls we place, Twilio's webhooks, the Call button or the call bar |
 | [`INCOMING-CALLS.md`](INCOMING-CALLS.md) | area | A lead calling our number: who rings, a ring to everyone free, a missed call - its text, tag and callback, and what settles it - the incoming-call card, rings to several people, the ringtone, the desktop notification | Anything about a lead calling in, the incoming-call card, the ringtone or a missed call |
 | [`AUTO-CALLS.md`](AUTO-CALLS.md) | area | Phase 6's design and hub - the robot's call, every one Seri's: who is called and when, how many at once, Twilio refusing, how a call is placed, its webhooks, voicemail, what is saved and where it shows | Who the robot calls, its hours or pace, placing a call, a webhook, the voicemail rule |
@@ -56,7 +56,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | **The phases' tickets** | | | |
 | [`auto-call-tickets/`](auto-call-tickets/README.md) | phase tickets | Phase 6's tracker and its tickets, T0 to T29 with T13b and T15a-T15c | A ticket's record is corrected |
 | [`ai-agent-tickets/`](ai-agent-tickets/README.md) | phase tickets | Phase 7's tracker and its tickets, A01 to A34 | A Phase 7 ticket is built or changes state - its row in the same merge |
-| [`bucket-tickets/`](bucket-tickets/README.md) | phase tickets | Phase 8's tracker and its tickets, B01 to B55 | A Phase 8 ticket is built or changes state - its row in the same merge |
+| [`bucket-tickets/`](bucket-tickets/README.md) | phase tickets | Phase 8's tracker and its tickets, B01 to B58 | A Phase 8 ticket is built or changes state - its row in the same merge |
 | [`doc-tickets/`](doc-tickets/README.md) | phase tickets | Bringing every doc to the standard, D01 to D48 | A D-ticket is done |
 | **Reviews** | | | |
 | [`REVIEW-2026-11-22.md`](REVIEW-2026-11-22.md) | review | The whole repo read against its docs, 2026-11-22: every finding and whether it is fixed | A fix of one of its findings - its status, in the same commit |
@@ -71,6 +71,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 
 ## History
 
+- 2026-12-06 · `DEPLOY.md` and `ADMIN.md` described by each bucket's switches - Seri's own joined into its calls switch; the tickets B01 to B58 · B58
 - 2026-12-03 · `OPENERS.md`, the opener retry and the resend, split from `POLLER.md`; `ADD-A-BUCKET.md`, how to add a bucket, split from `BUCKETS.md` - both had passed 600 lines (`DOCS.md`, rule 7); Phase 8's tickets run to B55 · docs split
 - 2026-12-02 · `AUTO-CALL-SCRIPT.md` a brief, kept as the record of the robot's script; `AUTO-CALLS.md` owns voicemail again · the robot's script removed, every call Seri's · B54
 - 2026-12-02 · `BUCKETS.md` owns how to add a bucket; `templates/` holds the migration a new bucket's is copied from · B44

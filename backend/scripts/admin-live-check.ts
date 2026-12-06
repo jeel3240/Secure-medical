@@ -191,26 +191,27 @@ async function main(): Promise<void> {
 
     const live = await getAdminConfig({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true, textsSending: true });
     check('on, with the number the voicemail gives', [live.callSettings.on, live.callSettings.callbackNumber], [true, '+14805308582']);
-    // Seri's switch, as stored - the shown bucket's (B35) - whether her key is set (Jeel, 2026-11-24), and its pack.
-    check("Seri's switch: antibiotics', off as 039 copies it, the key set, its pack there", live.aiAgent, {
-      bucket: { key: 'antibiotics', name: 'Antibiotics' }, on: false, keySet: true, packed: true,
+    // Its calls switch, as stored - the one switch for its calls, Seri's too since B58 - with whether her key is set and its pack.
+    check("the calls switch: antibiotics', off as 044 joined it with Seri's, off there (039); the key set; its pack there", live.calls, {
+      on: false, keySet: true, packed: true,
     });
-    await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE key = 'antibiotics'`);
-    check('switched on: shown on, at once', (await getAdminConfig()).aiAgent.on, true);
+    check('Seri has no card of her own: nothing called aiAgent', 'aiAgent' in live, false);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE key = 'antibiotics'`);
+    check('switched on: shown on, at once - the key not set here', (await getAdminConfig()).calls, { on: true, keySet: false, packed: true });
     await pool.query(`UPDATE settings SET value = 'on' WHERE key = 'ai_agent'`);
-    await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE key = 'antibiotics'`);
-    check('the old settings row is not read - the bucket\'s switch is', (await getAdminConfig()).aiAgent.on, false);
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE key = 'antibiotics'`);
+    check('the old settings row is not read - the bucket\'s switch is', (await getAdminConfig()).calls.on, false);
     await pool.query(`UPDATE settings SET value = 'off' WHERE key = 'ai_agent'`);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE key = 'antibiotics'`);
     // Its texts and calls switches, as stored (B32): both on, as 043 and 034 leave antibiotics; its group not set yet.
     check("the texts switch: antibiotics', on as 043 leaves it, no group yet, this server sending", live.texts, {
       on: true, group: null, groupMissing: false, sending: true,
     });
-    check('the calls switch: on, as 034 leaves it', live.calls, { on: true });
     check('sending off on the server: the card is told', (await getAdminConfig()).texts.sending, false);
     await pool.query(`UPDATE buckets SET texts_on = false, calls_on = false, ezt_group_id = 'g-1', ezt_group_name = 'Antibiotics' WHERE key = 'antibiotics'`);
     const flipped = await getAdminConfig();
     check('switched off, with its group set: shown at once, the group by name', [flipped.texts, flipped.calls], [
-      { on: false, group: 'Antibiotics', groupMissing: false, sending: false }, { on: false },
+      { on: false, group: 'Antibiotics', groupMissing: false, sending: false }, { on: false, keySet: false, packed: true },
     ]);
     await pool.query(`UPDATE buckets SET ezt_group_missing_since = now() WHERE key = 'antibiotics'`);
     check('its group missing on the account: the card is told', (await getAdminConfig()).texts.groupMissing, true);
@@ -236,7 +237,7 @@ async function main(): Promise<void> {
       [scripted.callLines, scripted.messages.some((m) => m.key === 'call_link')], [config.callLines, true]);
     await pool.query(`UPDATE call_scripts SET is_active = false`);
     await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE key = 'antibiotics'`);
-    check('no knowledge pack: Seri\'s card knows it (B35)', (await getAdminConfig()).aiAgent.packed, false);
+    check('no knowledge pack: the Calls card knows it (B36, B58)', (await getAdminConfig()).calls.packed, false);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE key = 'antibiotics'`);
   }
 
@@ -438,7 +439,7 @@ async function main(): Promise<void> {
   {
     // Hair care: Seri off, no pack yet - as every new bucket. Skin care: Seri's, with a pack.
     const hair = await seedBucket(pool, { key: 'haircare', name: 'Hair care' });
-    await seedBucket(pool, { key: 'skincare', name: 'Skin care', seri: true });
+    await seedBucket(pool, { key: 'skincare', name: 'Skin care', pack: true });
     // Hair care's flow: one question, its best answer 40 - so its scoring is not antibiotics'.
     const q = (
       await pool.query(
@@ -473,21 +474,23 @@ async function main(): Promise<void> {
     const body = (config: typeof first, key: string) => config.messages.find((m) => m.key === key)?.body;
     check('the missed-call text: each bucket\'s own', [body(first, 'missed_call')?.startsWith('eDrugstore:'), body(haircare, 'missed_call')?.startsWith('Hair care: ')], [true, true]);
     check('the link text: its own - Seri texts it', body(haircare, 'call_link')?.startsWith('Hair care: '), true);
-    check('Seri off and no pack: her card says so', [haircare.aiAgent.on, haircare.aiAgent.packed], [false, false]);
+    check('its calls off and no pack: the Calls card says so', [haircare.calls.on, haircare.calls.packed], [false, false]);
     check('its texts and calls: off, as every new bucket - its own, not antibiotics\'', [haircare.texts.on, haircare.calls.on, first.texts.on, first.calls.on], [
       false, false, true, true,
     ]);
     check('its call lines, in its voice, word for word its own: stop, the notice, hold, busy, the voicemail',
       [haircare.callLines.lines.map((l) => l.key), haircare.callLines.lines.filter((l) => l.key !== 'notice').every((l) => l.body.startsWith('Hair care: '))],
       [['stop', 'notice', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail'], true]);
-    check('skin care, Seri\'s: her card on, its pack there, its call lines its own',
-      [skincare.aiAgent, skincare.callLines.lines.every((l) => l.key === 'notice' || l.body.startsWith('Skin care: '))],
-      [{ bucket: { key: 'skincare', name: 'Skin care' }, on: true, keySet: true, packed: true }, true]);
-    await pool.query(`UPDATE buckets SET ai_agent_on = true, knowledge_key = 'antibiotics' WHERE key = 'haircare'`);
+    check('skin care, with its pack: its calls off, as every new bucket, its call lines its own',
+      [skincare.calls, skincare.callLines.lines.every((l) => l.key === 'notice' || l.body.startsWith('Skin care: '))],
+      [{ on: false, keySet: true, packed: true }, true]);
+    await pool.query(`UPDATE buckets SET calls_on = true, knowledge_key = 'antibiotics' WHERE key = 'haircare'`);
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE key = 'antibiotics'`);
     const switched = await getAdminConfig(calling, 'haircare');
-    check('Seri\'s switch: the bucket\'s - on for hair care, antibiotics\' still off', [switched.aiAgent, (await getAdminConfig(calling)).aiAgent.on], [
-      { bucket: { key: 'haircare', name: 'Hair care' }, on: true, keySet: true, packed: true }, false,
+    check('the calls switch: the bucket\'s - on for hair care, antibiotics\' off', [switched.calls, (await getAdminConfig(calling)).calls.on], [
+      { on: true, keySet: true, packed: true }, false,
     ]);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE key = 'antibiotics'`);
     const shared = (config: typeof first) => [config.tiers, config.settings, config.callSettings, config.longestFirstName];
     check('what every bucket shares, the same whichever is shown: tiers, the texts\' settings, the robot\'s, the longest name',
       [shared(haircare), shared(skincare)], [shared(first), shared(first)]);

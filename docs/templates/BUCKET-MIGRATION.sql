@@ -11,9 +11,10 @@
 --
 -- One migration that only inserts rows: the bucket - its missed-call text and
 -- line, its call lines - and its flow, the flow's questions and their choices.
--- Everything starts off: its texts (`texts_on`), its robot calls (`calls_on`)
--- and Seri (`ai_agent_on`) by their defaults, and no knowledge pack. No robot script: a new bucket's
--- calls are Seri's (Jeel, 2026-11-27).
+-- Everything starts off: its texts (`texts_on`) and its calls (`calls_on`) -
+-- the one switch for Seri's calls since B58 - by their defaults, and no
+-- knowledge pack. No robot script: a new bucket's calls are Seri's (Jeel,
+-- 2026-11-27).
 --
 -- Not here:
 -- - Its knowledge pack. `knowledge_key` is set by a migration of its own,

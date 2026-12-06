@@ -27,7 +27,7 @@
  * Run it with the others: scripts/live-checks.sh auto-calls
  */
 import { check, failureCount, verdict } from './check';
-import { newestConversationId, newestConversationOf, seriOnFor, startRobotCall } from './robot-call';
+import { newestConversationId, newestConversationOf, callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead, type ConversationSpec } from './seed';
 import { keyTurn } from '../src/ai/relay-messages';
 import { pgRelayStore, saveTurn } from '../src/ai/relay-store';
@@ -120,7 +120,7 @@ async function lastRecord(leadId: number | null) {
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
   // Every automated call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
-  await seriOnFor(pool);
+  await callsOnFor(pool);
 
   console.log('\nplacing one');
   let callId = 0;
@@ -189,8 +189,14 @@ async function main(): Promise<void> {
     );
 
     const unanswered = await makeLead('+15550000505');
-    await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE key = 'antibiotics'`);
-    check('Seri switched off for its bucket - nobody to answer it', await startRobotCall(unanswered), {
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE key = 'antibiotics'`);
+    check('its bucket\'s calls switched off - the one switch, Seri\'s too (B58): refused', await startRobotCall(unanswered), {
+      ok: false,
+      reason: 'bucket_off',
+    });
+    // Its calls on, but no pack: Seri cannot take it, and nobody else may.
+    await pool.query(`UPDATE buckets SET calls_on = true, knowledge_key = NULL WHERE key = 'antibiotics'`);
+    check('its calls on, but no knowledge pack - nobody to answer it', await startRobotCall(unanswered), {
       ok: false,
       reason: 'no_caller',
     });
@@ -201,9 +207,10 @@ async function main(): Promise<void> {
       reason: 'no_caller',
     });
     await pool.query(`UPDATE call_scripts SET is_active = false`);
-    await seriOnFor(pool);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE key = 'antibiotics'`);
+    await callsOnFor(pool);
     check(
-      'her switch on, but her not reachable - no key, or OpenAI down: refused',
+      'its calls on, with its pack, but her not reachable - no key, or OpenAI down: refused',
       await startAutomatedCall({ leadId: unanswered, conversationId: (await newestConversationId(pool, unanswered))!, mayRing: ANY }),
       { ok: false, reason: 'no_caller' }
     );
@@ -775,7 +782,7 @@ async function main(): Promise<void> {
   {
     // A bucket of Seri's, and one with her off - as every new bucket starts.
     // Their calls on: whether a bucket's calls are on is B34's, below.
-    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', seri: true, calls: true });
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', pack: true, calls: true });
     const noSeri = await seedBucket(pool, { key: 'skincare', name: 'Skin care', calls: true });
     const open: ConversationSpec = { status: 'open', step: 10 };
     const antibioticsCall = await placedCall('+15550000650', 'CA-B18-A');
@@ -802,23 +809,20 @@ async function main(): Promise<void> {
     check('a person in both: the first call still antibiotics\', the second weight loss\'',
       [first.ok && (await said(first.callId))?.stop, second.ok && (await said(second.callId))?.stop], [antibiotics?.stop, `Weight loss: ${antibiotics?.stop}`]);
 
-    // A bucket with Seri off: nobody to answer, so no call (B54).
+    // A bucket with no pack: nobody to answer, so no call (B54).
     const { leadId: none } = await seedLead(pool, { phone: '+15550000653', firstName: 'Pat', bucket: noSeri.bucketId, conversation: open });
-    check('a bucket with Seri off and no pack, her reachable: refused, nobody to answer - never another bucket\'s', await startRobotCall(none), { ok: false, reason: 'no_caller' });
+    check('a bucket with its calls on and no pack, her reachable: refused, nobody to answer - never another bucket\'s', await startRobotCall(none), { ok: false, reason: 'no_caller' });
     check('recorded as refused', (await lastRecord(none)).detail.reason, 'no_caller');
-    // What she says outside her words is the bucket's (B53); she needs her switch and a pack.
+    // What she says outside her words is the bucket's (B53); she needs its calls on - her switch too (B58) - and a pack.
     const { conversationId: noneConversation } = (await pool.query(`SELECT id AS "conversationId" FROM conversations WHERE lead_id = $1`, [none])).rows[0];
-    await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE id = $1`, [noSeri.bucketId]);
-    check('her switch on, but no knowledge pack for the bucket: refused - not hers to call (B36)',
-      await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true }), { ok: false, reason: 'no_caller' });
-    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics', ai_agent_on = false WHERE id = $1`, [noSeri.bucketId]);
-    check('Seri reachable, a pack, but her switch off for the bucket: refused (B35)',
-      await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true }), { ok: false, reason: 'no_caller' });
-    await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE id = $1`, [noSeri.bucketId]);
-    check('her switch on for it, but not reachable - no key, or OpenAI down: refused',
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics', calls_on = false WHERE id = $1`, [noSeri.bucketId]);
+    check('Seri reachable, a pack, but its calls off - the one switch: refused (B58)',
+      await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true }), { ok: false, reason: 'bucket_off' });
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [noSeri.bucketId]);
+    check('its calls on, a pack, but her not reachable - no key, or OpenAI down: refused',
       await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: false }), { ok: false, reason: 'no_caller' });
     const withSeri = await startAutomatedCall({ leadId: none, conversationId: noneConversation, mayRing: ANY, seriOn: true });
-    check('Seri on for it, reachable, with a pack: placed (B53)', withSeri.ok, true);
+    check('its calls on, her reachable, with a pack: placed (B53)', withSeri.ok, true);
     if (withSeri.ok) {
       check('and its lines are its bucket\'s', (await loadCallLines(pool, withSeri.callId))?.busyBody, `Skin care: ${(await loadCallLines(pool, antibioticsCall.callId))?.busyBody}`);
     }
@@ -849,7 +853,7 @@ async function main(): Promise<void> {
   {
     const open: ConversationSpec = { status: 'open', step: 10 };
     // A new bucket's calls start off, Seri on for it or not.
-    const haircare = await seedBucket(pool, { key: 'haircare', name: 'Hair care', seri: true });
+    const haircare = await seedBucket(pool, { key: 'haircare', name: 'Hair care', pack: true });
     const { leadId: inOff } = await seedLead(pool, { phone: '+15550000660', firstName: 'Pat', bucket: haircare.bucketId, conversation: open });
     check('a bucket whose calls are off: refused', await startRobotCall(inOff), { ok: false, reason: 'bucket_off' });
     check('recorded, why', (await lastRecord(inOff)).detail, { reason: 'bucket_off', direction: 'automated' });

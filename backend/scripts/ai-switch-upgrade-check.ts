@@ -100,7 +100,12 @@ async function main() {
 
   console.log('\nthe rest, over the same rows');
   migrateTo();
-  check('antibiotics still on', (await switches())[0], { key: 'antibiotics', ai_agent_on: true });
+  // 044 (B58) joined her switch into the bucket's calls switch: on, with its calls on, keeps them on.
+  check('her switch joined into antibiotics\' calls by 044: kept on, her column gone', [
+    (await pool.query(`SELECT calls_on FROM buckets WHERE key = 'antibiotics'`)).rows[0].calls_on,
+    await hasColumn('buckets', 'ai_agent_on'),
+    (await pool.query(`SELECT detail->>'seriOn' AS seri FROM activity_log WHERE action = 'bucket.switches_joined' AND (detail->>'bucketId')::int = (SELECT id FROM buckets WHERE key = 'antibiotics')`)).rows,
+  ], [true, false, [{ seri: 'true' }]]);
 
   console.log(verdict());
   await pool.end();

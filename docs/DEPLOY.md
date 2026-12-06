@@ -90,7 +90,7 @@ settings recreates its container by itself - the site down a second or two.
   production`): the compiled `dist/` from the stage above, production dependencies
   only (`npm ci --omit=dev`), and what `npm run migrate` reads
   (`scripts/migrate.js`, `src/db/migrations/`), run as the unprivileged `node`
-  user. No ts-node, no tests, no dev scripts: `npm run migrate`, `ai-agent`,
+  user. No ts-node, no tests, no dev scripts: `npm run migrate`, `bucket`,
   `twilio:configure`, `openers:send-waiting` and `create-superadmin` run there;
   anything `dev:` cannot run there at all (`ts-node: not found`).
 
@@ -174,9 +174,10 @@ the server every number may be rung: `AUTO_CALL_TEST_NUMBERS` is for laptops onl
 worker`, outside the calling hours - a call still going loses its webhooks (404)
 the moment the api restarts without it.
 
-**Each bucket's robot calls** have a switch of their own (B34; `AUTO-CALLS.md`, "A
-bucket's switch"), read at every look - no restart. `AUTO_CALLS` off, no bucket is
-called whatever its switch says:
+**Each bucket's calls** have a switch of their own (B34; `AUTO-CALLS.md`, "A
+bucket's switch") - Seri's too, the one switch for her calls since B58 - read at
+every look - no restart. `AUTO_CALLS` off, no bucket is called whatever its switch
+says:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- calls antibiotics off
@@ -185,10 +186,11 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run
 
 Locally it is `docker compose exec api npm run dev:bucket -- calls antibiotics off`.
 A key it does not know lists the buckets there are. Each change is recorded as
-`bucket.switched` (`AUDIT.md`). A call already going goes on. Switched on, it says
-whether the bucket's calls are Seri's: with her off for it, none is placed. The
-same switch is on Admin > Configuration's Calls tab, no server needed (B32;
-`ADMIN.md`, "The texts and calls switches").
+`bucket.switched` (`AUDIT.md`). A call already going goes on. `on` is refused
+without `OPENAI_API_KEY`, or for a bucket with no knowledge pack - Seri could take
+none of its calls - and nothing is changed. The same switch is on Admin >
+Configuration's Calls tab, no server needed (B32; `ADMIN.md`, "The texts and calls
+switches").
 
 **Each bucket's texts** have a switch of their own too (B26; `BUCKETS.md`,
 "Switching a bucket on"), read by the worker every cycle - no restart. Off, its
@@ -250,26 +252,17 @@ Added later, recreate both - a `restart` keeps the old environment:
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d api worker
 ```
 
-**Her switch** is a bucket's, `buckets.ai_agent_on` (B35), read on every call - no
-restart. A superadmin switches it from the Seri card on Admin > Configuration's
-Calls tab, or on the server, naming the bucket:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run ai-agent -- antibiotics on
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run ai-agent -- antibiotics off
-```
-
-Locally it is `docker compose exec api npm run dev:ai-agent -- antibiotics on`. `on`
-is refused without `OPENAI_API_KEY`, or for a bucket with no knowledge pack; a key no
-bucket has lists the buckets. Each change is recorded as `ai_agent.switched`
-(`AUDIT.md`). Switched off, a call already with her finishes, and none of the
-bucket's leads is called until she is on again - every call is hers (B54;
-`AI-AGENT.md`, "Switches and rollout"). While migration 040 runs, the old code finds
-no robot script active: it places no new call, and a robot call still going ends at
-its next question. Until the deploy that
-brings migration 039, the server's code takes the old form, `npm run ai-agent --
-on|off`; **do not switch her during that deploy** - 039 copies the switch when it
-runs, and a change the old code makes after that is not carried over.
+**Her switch** is the bucket's calls switch, above - one switch since B58: on, she
+calls its leads; off, nobody does, and a call already with her finishes - every
+call is hers (B54; `AI-AGENT.md`, "Switches and rollout"). Her own switch and its
+command, `npm run ai-agent`, are gone: migration 044 joined it into `calls_on`,
+on only where both were on, each bucket's two kept in the activity log
+(`bucket.switches_joined`). While migration 040 runs, the old code finds no robot
+script active: it places no new call, and a robot call still going ends at its next
+question. Until the deploy that brings migrations 039-044, the server's code takes
+the old form, `npm run ai-agent -- on|off`; **do not switch her during that
+deploy** - 039 copies her switch when it runs, 044 joins it into the calls switch,
+and a change the old code makes after that is not carried over.
 
 **Watching her first calls:** each lead's timeline shows her conversation under
 the call (`TIMELINE.md`, "A call Seri took"); the logs are in CloudWatch -
@@ -396,6 +389,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-06 · Seri's switch is the bucket's calls switch, `npm run bucket -- calls <key> on|off`, on refused without her key or a pack; `npm run ai-agent` gone; not switched during the deploy that brings 039-044 · B58
 - 2026-12-05 · The switch-over's watch: `lagging`, the list catching up with its moves · B56
 - 2026-12-04 · Each bucket's texts and calls switches also on Admin > Configuration · B32
 - 2026-12-03 · Each bucket's texts switch, `npm run bucket -- texts` · B26

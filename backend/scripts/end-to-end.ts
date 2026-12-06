@@ -3,7 +3,8 @@
  * scored, reaches the queue, gets worked by an agent, and shows up on the
  * timeline - and leads who never reply get an automated call (T25,
  * docs/AUTO-CALLS.md), every one of them Seri's, the AI agent's (A20, B54,
- * docs/AI-AGENT.md): nobody called while she is off, then a yes taken by a
+ * docs/AI-AGENT.md): nobody called while the calls are off - her switch too since
+ * B58 - then a yes taken by a
  * person, a yes nobody takes, and the link; nothing placed while OpenAI is
  * down; her calls ending each way - a call back, a transfer, the link, a stop,
  * and OpenAI failing mid-call: a goodbye, and the lead first in the queue - and
@@ -14,10 +15,10 @@
  * flow, lines, knowledge pack and group - and the poller reading both; a person
  * held for it while antibiotics' questions are open, and picked up; its own
  * question, Seri's call with its pack and its link; antibiotics' leads not
- * called with her off there, and her switched off between a call placed and
+ * called with its calls off, and them switched off between a call placed and
  * picked up - the goodbye, and a call back; its missed-call line and text; Seri
- * failing there, the lead first in the queue; its leads not called with her off
- * there; and people closed in antibiotics arriving in it - Sold starts, Wrong
+ * failing there, the lead first in the queue; its leads not called with its calls
+ * off; and people closed in antibiotics arriving in it - Sold starts, Wrong
  * number does not - each added to its group by the partner and read by the real
  * poll.
  *
@@ -141,13 +142,13 @@ import { Brain } from '../src/ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { attachRelay } from '../src/ai/relay';
 import { pgRelayStore } from '../src/ai/relay-store';
-import { readAiAgentOnAnywhere, seriBucketIds, switchAiAgent } from '../src/ai/settings';
+import { readSeriCallsAnywhere, seriBucketIds } from '../src/ai/settings';
 import { openingQuestion } from '../src/db/flows';
 import { sendOpener } from '../src/worker/opener';
 import { pool } from '../src/db/pool';
 import { config } from '../src/config';
 import { checkBucketGroups, setMainGroup } from '../src/db/bucket-groups';
-import { switchTexts } from '../src/db/buckets';
+import { switchCalls, switchTexts } from '../src/db/buckets';
 import { createApp } from '../src/api/app';
 import { pgUserStore } from '../src/db/users';
 import { recordActivity } from '../src/db/activity';
@@ -777,7 +778,7 @@ async function main(): Promise<void> {
     stillDue: (opts) => stillDue({ ...opts, only }),
     placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers }),
     withDialLock,
-    seriOn: () => readAiAgentOnAnywhere(pool, OPENAI_KEY),
+    seriOn: () => readSeriCallsAnywhere(pool, OPENAI_KEY),
     seriReady: seriReadiness({
       buckets: () => seriBucketIds(pool, OPENAI_KEY),
       paused: (bucketId) => fallbackStreak(pool, REFUSED_PAUSE_MINUTES, bucketId),
@@ -791,14 +792,14 @@ async function main(): Promise<void> {
   await pool.query(`UPDATE settings SET value = '1' WHERE key = 'auto_call_calls_per_person'`);
 
   const nobodyToAnswer = await dialDueLeads(dialler);
-  check('calls on, Seri off everywhere: nobody to answer a call - nothing placed, and why (B54)', [
+  check('antibiotics\' calls off - 044 joined them with Seri\'s switch, off here: nothing placed, and why (B58)', [
     nobodyToAnswer.stopped,
     nobodyToAnswer.room,
     nobodyToAnswer.placed,
-  ], ['no_caller', 0, 0]);
+  ], ['calls_off', 0, 0]);
 
   const antibioticsBucket = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id as number;
-  check('Seri switched on for antibiotics, as `npm run ai-agent -- antibiotics on` does, and recorded', (await switchAiAgent(pool, antibioticsBucket, 'on'))?.changed, true);
+  check('antibiotics\' calls switched on - Seri\'s, every call hers - as `npm run bucket -- calls antibiotics on` does, and recorded', (await switchCalls(pool, antibioticsBucket, true))?.changed, true);
 
   const look = await dialDueLeads(dialler);
   check('one look: one person free, one call each here - to the lead waiting longest', [look.inside, look.room, look.placed], [true, 1, 1]);
@@ -1275,8 +1276,8 @@ async function main(): Promise<void> {
   // ------------------------------------------- 22. a second bucket (B43)
   step('22. A second bucket - the test bucket, its own group: the poller reads both');
   // Made as a migration adding a bucket would: its own lines - each starting
-  // "E2E test: " - its flow, its calls on, its knowledge pack, then her switch
-  // and its texts switch (B26).
+  // "E2E test: " - its flow, its calls on - Seri's, one switch since B58 - its
+  // knowledge pack, then its texts switch (B26).
   const test = await seedBucket(pool, { key: 'e2e_test', name: 'E2E test', calls: true });
   const testQ1: number = (
     await pool.query(
@@ -1294,7 +1295,7 @@ async function main(): Promise<void> {
     [test.flowId, testQ1]
   );
   await pool.query(`UPDATE buckets SET knowledge_key = $2 WHERE id = $1`, [test.bucketId, TEST_PACK]);
-  check('Seri switched on for it, and recorded', (await switchAiAgent(pool, test.bucketId, 'on'))?.changed, true);
+  check('its calls - Seri\'s - on as it was made, its pack its own', [(await pool.query(`SELECT calls_on FROM buckets WHERE id = $1`, [test.bucketId])).rows[0].calls_on, (await seriBucketIds(pool, OPENAI_KEY)).includes(test.bucketId)], [true, true]);
   account.group(TEST_GROUP.name, TEST_GROUP.id);
   check('its group set by the command\'s function, by its name (B21)', (await setMainGroup(pool, test.bucketId, TEST_GROUP.name)).result, 'set');
   check('its texts off, as a new bucket\'s: the poller leaves its group alone (B26)', (await pollOnce()).buckets.map((b) => b.bucketId), [abxPoll!.bucketId]);
@@ -1393,26 +1394,26 @@ async function main(): Promise<void> {
   await so.over(40);
   check('saved: link_sent', await seriRecord(sol), { script_result: 'link_sent', ai_ended_with: 'send_link' });
 
-  // ------------------------------------- 25. Seri off for antibiotics (B54)
-  step('25. Seri off for antibiotics: Max is not called; on, his call placed, then off before he picks up - a goodbye, and a call back');
-  check('Seri switched off for antibiotics', (await switchAiAgent(pool, antibioticsBucket, 'off'))?.changed, true);
+  // ------------------------------------- 25. Antibiotics' calls off (B54, B58)
+  step('25. Antibiotics\' calls off - Seri\'s too: Max is not called; on, his call placed, then off before he picks up - a goodbye, and a call back');
+  check('antibiotics\' calls switched off', (await switchCalls(pool, antibioticsBucket, false))?.changed, true);
   const max = await silentLead(MAX, 'Max', 61);
   const maxOff = await lookFor([MAX]);
   // Not even picked: no robot script calls in her place (B54) - the test bucket, hers, keeps the dialler going.
-  check('Max, waiting in antibiotics, is not due - not picked, not called: her switch is off there, and nothing calls in her place', [
+  check('Max, waiting in antibiotics, is not due - not picked, not called: its calls are off, and nothing calls in her place', [
     maxOff.stopped,
     maxOff.due,
     maxOff.placed,
     (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE lead_id = $1`, [max])).rows[0].n,
   ], [null, 0, 0, 0]);
 
-  check('Seri on again for antibiotics: the next look calls Max', [
-    (await switchAiAgent(pool, antibioticsBucket, 'on'))?.changed,
+  check('antibiotics\' calls on again: the next look calls Max', [
+    (await switchCalls(pool, antibioticsBucket, true))?.changed,
     (await lookFor([MAX])).placed,
   ], [true, 1]);
   const maxCall = await robotCall(max);
   // Switched off while his phone rings: read when he picks up, so this call is no longer hers to take.
-  check('Seri switched off for antibiotics again, his phone still ringing', (await switchAiAgent(pool, antibioticsBucket, 'off'))?.changed, true);
+  check('antibiotics\' calls switched off again, his phone still ringing', (await switchCalls(pool, antibioticsBucket, false))?.changed, true);
   const loggedBefore = logged.length;
   const maxAnswered = await twilioAsks(`/api/webhooks/twilio/auto/answer?call=${maxCall.id}`, { CallSid: maxCall.sid, CallStatus: 'in-progress' });
   check('he picks up: not Seri, no robot question - the goodbye, and the call ends', [
@@ -1501,9 +1502,9 @@ async function main(): Promise<void> {
     queueNow[louAt]?.tag?.agentName,
   ], [true, true, 'callback', true, undefined]);
 
-  check('Seri off for the test bucket, on for antibiotics', [
-    (await switchAiAgent(pool, test.bucketId, 'off'))?.changed,
-    (await switchAiAgent(pool, antibioticsBucket, 'on'))?.changed,
+  check('calls off for the test bucket, on for antibiotics', [
+    (await switchCalls(pool, test.bucketId, false))?.changed,
+    (await switchCalls(pool, antibioticsBucket, true))?.changed,
   ], [true, true]);
   await arrives(NIA, 'Nia', 70);
   const nia = await leadOf(NIA);

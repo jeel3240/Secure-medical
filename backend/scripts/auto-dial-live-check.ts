@@ -22,7 +22,7 @@
  * Run it with the others: scripts/live-checks.sh auto-dial
  */
 import { check, failureCount, verdict } from './check';
-import { newestConversationId, seriOnFor, startRobotCall } from './robot-call';
+import { newestConversationId, callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead } from './seed';
 import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
 import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
@@ -96,7 +96,7 @@ async function person(email: string, free: boolean): Promise<number> {
 
 /**
  * Seri reachable - her key set, OpenAI answering - as the worker reads her
- * (`readAiAgentOnAnywhere`): every automated call is hers since B54, so without
+ * (`readSeriCallsAnywhere`): every automated call is hers since B54, so without
  * it no bucket is called. A check about her unreachable leaves it out.
  */
 const SERI = { seriOn: true } as const;
@@ -110,8 +110,8 @@ const room = () => dialRoom(SERI);
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
-  // Antibiotics' calls are Seri's (B54): her switch on for it, as a fresh database has it off (039).
-  await seriOnFor(pool);
+  // Antibiotics' calls on - Seri's, every call hers (B54): 044 joined them with her switch, off on a fresh database (039).
+  await callsOnFor(pool);
   const maya = await person('maya@example.com', false);
   // Conversation ids far from lead ids: in a fresh database each lead's one
   // conversation would share its lead's id, and a call naming the one for the
@@ -314,13 +314,13 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET outcome = 'completed', ended_at = now(), script_result = 'hung_up' WHERE id = $1`, [quietId]);
 
     // Nobody to answer: every call is Seri's since B54.
-    await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE key = 'antibiotics'`);
-    check('Seri switched off for the one bucket: nobody to answer', (await room()).callable, false);
+    await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE key = 'antibiotics'`);
+    check('the one bucket\'s calls on, but no knowledge pack: nobody to answer', (await room()).callable, false);
     await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
     check('its old robot script switched on again: still nobody - no script answers a call (B54)', (await room()).callable, false);
     await pool.query(`UPDATE call_scripts SET is_active = false`);
-    await seriOnFor(pool);
-    check('her switch on, but her not reachable - no key, or OpenAI down: nobody', (await dialRoom({ seriOn: false })).callable, false);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE key = 'antibiotics'`);
+    check('its calls on, its pack, but her not reachable - no key, or OpenAI down: nobody', (await dialRoom({ seriOn: false })).callable, false);
     check('reachable: callable again', (await room()).callable, true);
 
     // Twilio refusing our calls: one not placed, just now.
@@ -563,10 +563,10 @@ async function main(): Promise<void> {
       return leadId;
     };
     const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
-    // Hair care and weight loss Seri's, their calls off; skin care's calls on, Seri off for it.
-    const hair = await seedBucket(pool, { key: 'haircare', name: 'Hair care', seri: true });
+    // Hair care and weight loss with a pack for her, their calls off; skin care's calls on, with no pack for her.
+    const hair = await seedBucket(pool, { key: 'haircare', name: 'Hair care', pack: true });
     const skin = await seedBucket(pool, { key: 'skincare', name: 'Skin care', calls: true });
-    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', seri: true });
+    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', pack: true });
 
     // Antibiotics, on from the start: one new - begun after SINCE - one waiting since before it.
     const antibioticsNew = await lead({ sent: at(16, 5), arrived: at(16), phone: phone() });
@@ -576,11 +576,11 @@ async function main(): Promise<void> {
     const weightWaiting = await inBucket(weight.bucketId, at(15), at(15, 5));
     const weightNew = await inBucket(weight.bucketId, at(17, 30), at(17, 35));
     const weightOld = await inBucket(weight.bucketId, new Date('2026-10-19T21:00:00Z'), new Date('2026-10-19T21:05:00Z'));
-    // Hair care, its calls off - as every new bucket starts; skin care on, with Seri off for it.
+    // Hair care, its calls off - as every new bucket starts; skin care on, with no pack.
     const hairLead = await inBucket(hair.bucketId, at(16), at(16, 5));
     const skinLead = await inBucket(skin.bucketId, at(16), at(16, 5));
 
-    check('a new bucket\'s calls start off: none of its leads, nor of one with Seri off', await due({ only }), [antibioticsNew, antibioticsWaiting]);
+    check('a new bucket\'s calls start off: none of its leads, nor of one with no pack', await due({ only }), [antibioticsNew, antibioticsWaiting]);
     check('asked again just before its call: not due', await stillDue({ now: NOW, since: SINCE, waitMinutes: 60, only, leadId: weightNew, ...SERI }), null);
 
     await switchCalls(pool, weight.bucketId, true);
@@ -600,9 +600,9 @@ async function main(): Promise<void> {
 
     await switchCalls(pool, antibiotics, false);
     check('antibiotics switched off: only weight loss is called', await due({ only }), [weightWaiting, weightNew, weightOld]);
-    check('still some bucket on, with Seri', [(await room()).callsOn, (await room()).callable], [true, true]);
+    check('still some bucket on, with a pack', [(await room()).callsOn, (await room()).callable], [true, true]);
     await switchCalls(pool, weight.bucketId, false);
-    check('only skin care on - Seri off in every bucket on: nobody to answer', [(await room()).callsOn, (await room()).callable], [true, false]);
+    check('only skin care on - no pack: nobody to answer', [(await room()).callsOn, (await room()).callable], [true, false]);
     check('and none of its leads due', await due({ only }), []);
     // A robot script active in it, as a bucket could hold before B54: it answers nothing now.
     await pool.query(
@@ -610,25 +610,23 @@ async function main(): Promise<void> {
        VALUES ('skincare', 'Skin care', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x', true, $1)`,
       [skin.bucketId]
     );
-    check('skin care with an old robot script active, Seri off: still nobody to answer (B54)', [(await room()).callable, await due({ only })], [false, []]);
+    check('skin care with an old robot script active, no pack: still nobody to answer (B54)', [(await room()).callable, await due({ only })], [false, []]);
     await pool.query(`UPDATE call_scripts SET is_active = false WHERE bucket_id = $1`, [skin.bucketId]);
     await switchCalls(pool, skin.bucketId, false);
     check('every bucket off: by decision, not for want of Seri', [(await room()).callsOn, (await room()).callable], [false, false]);
     await switchCalls(pool, hair.bucketId, true);
-    check('hair care on, with Seri: called', [(await room()).callable, await due({ only })], [true, [hairLead]]);
+    check('hair care on, with its pack: called', [(await room()).callable, await due({ only })], [true, [hairLead]]);
     await switchCalls(pool, antibiotics, true);
-    check('Seri off: nobody in skin care ever due - nobody to answer', (await due({ only })).includes(skinLead), false);
+    check('no pack: nobody in skin care ever due - nobody to answer', (await due({ only })).includes(skinLead), false);
 
-    console.log('\n  Seri\'s switch and her pack, each bucket\'s own (B35, B36, B53)');
+    console.log('\n  Her pack, each bucket\'s own, and its calls - one switch, hers too (B36, B53, B58)');
     const seri = SERI;
     await switchCalls(pool, skin.bucketId, true);
     // No knowledge pack: she knows nothing of the bucket - not hers to call (B36).
     check('skin care, no pack: not due even with her reachable', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [skin.bucketId]);
-    // Her switch is the bucket's (B35): reachable, switched on in every other bucket but not skin care, she takes none of its.
-    check('skin care, a pack, but Seri switched on only in the other buckets: not due', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), false);
-    await pool.query(`UPDATE buckets SET ai_agent_on = true WHERE id = $1`, [skin.bucketId]);
-    check('skin care, calls on, a pack: due when she is on for it', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
+    // No switch of her own since B58: its calls on and a pack, she takes them.
+    check('skin care, calls on, a pack: due', (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri })).map((c) => c.leadId).includes(skinLead), true);
     // Held back for Seri (B41): OpenAI down, or its calls of hers falling back - its leads not due; every other bucket's still are.
     const dueWith = async (held: number[]) => (await leadsToCall({ now: NOW, since: SINCE, waitMinutes: 60, only, limit: 100, ...seri, held })).map((c) => c.leadId);
     check('skin care held back for Seri: not due (B41)', (await dueWith([skin.bucketId])).includes(skinLead), false);
@@ -648,9 +646,8 @@ async function main(): Promise<void> {
     await switchCalls(pool, skin.bucketId, true);
     for (const b of [antibiotics, weight.bucketId, hair.bucketId]) await switchCalls(pool, b, false);
     check('only skin care on: nobody to answer without her, someone with her', [(await dialRoom()).callable, (await dialRoom(seri)).callable], [false, true]);
-    await pool.query(`UPDATE buckets SET ai_agent_on = false WHERE id = $1`, [skin.bucketId]);
-    check('and her switch off for skin care: nobody, reachable or not', (await dialRoom(seri)).callable, false);
-    await pool.query(`UPDATE buckets SET ai_agent_on = false`);
+    await switchCalls(pool, skin.bucketId, false);
+    check('and its calls off - hers too: nobody, reachable or not', (await dialRoom(seri)).callable, false);
     for (const b of [antibiotics, weight.bucketId, hair.bucketId]) await switchCalls(pool, b, true);
   }
 
