@@ -57,8 +57,12 @@ loses a column. Not switched during that deploy (`DEPLOY.md`).
 - [x] Every live and upgrade check (`scripts/live-checks.sh`), the end-to-end script
       (`npm run e2e`), backend and frontend tests, lint, types and build;
       `docker compose build api worker`.
-- [ ] On the laptop's database, migrated to 044, and the dev number: calls off,
-      nobody is called; on, Seri calls - to be walked with Jeel.
+- [x] On the laptop's database, migrated to 044: antibiotics' calls kept on, the
+      test bucket's off, one record each; the command refusing on without the key
+      and saying "already on" for antibiotics, nothing changed. A real call on the
+      dev number not needed (Jeel, 2026-12-06): B45 walked Seri's real calls, and
+      B58 changes only which switch is read - proved by the checks and the e2e. The
+      first real call after B46 shows it on production.
 
 ## Tests
 
