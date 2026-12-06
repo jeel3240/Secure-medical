@@ -411,7 +411,7 @@ calls per bucket - Seri's for every new bucket - then Seri per bucket.
 | The two-group read on a real database: taken in, texted, moved; a failed move retried alone; a return held or started; two buckets in one read; settling; a 429; a bucket whose group is gone not read | `scripts/poller-live-check.ts`, `src/worker/poller.test.ts` - built by B24 |
 | The switch-over: old leads and contacts never taken in moved without a text, one newer than the checkpoint taken in, 25 a cycle, every old arrival moved, finished and recorded once; 042 leaving antibiotics to switch over only on a database with a past | `scripts/poller-live-check.ts`, `src/worker/poller.test.ts`, `scripts/switch-over-upgrade-check.ts` - built by B25 |
 | Each bucket's two groups: 041's rules; antibiotics' main group filled from `EZT_GROUP` once, by exact name, and not again; the command's group and its refusals; the in-app group held, found or created once; a rename followed, a gone group marked and found, health's `groups` check; a failed look writing nothing | `scripts/bucket-groups-live-check.ts`, the rules `src/core/bucket-groups.test.ts` - built by B21, and run once on the test account (B21's As built) |
-| Every path on the test account | B45 |
+| Every path on the test account and the dev number | B45, done 2026-12-06 - eighteen lines with a real phone: what it found, its "As built" - the list's lag fixed by B56 |
 | The antibiotics bucket exactly as today, before each step goes live | The gates in the tracker, "The rules every ticket keeps" |
 
 ## Not done
@@ -540,6 +540,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-06 · Every path walked on the test account and the dev number, with a real phone - two buckets, the switch-over, holds, Sold and Wrong number, the switches, each bucket's call, voicemail and missed call, Seri failing, STOP and START; heard as designed, but the list's lag (B56) · B45
 - 2026-12-05 · Each person read alone before being taken in: EZ Texting's list lags a minute or more behind a move, and the read after the switch-over texted B45's test phone it had just moved; the switch-over passes over for ten minutes whom it moved · B56
 - 2026-12-04 · A bucket's texts and calls switches on Admin > Configuration, beside Seri's: confirmed, recorded by whoever clicked; texts on refused until its EZ Texting group is set, calls on for a bucket with no knowledge pack · B32
 - 2026-12-03 · Each bucket's texts switch built (043): off, its group is not read and its first questions not retried or resent; switched on, everyone waiting taken in and texted; antibiotics' on, every other bucket's off; `npm run bucket -- texts` · B26

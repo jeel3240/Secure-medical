@@ -465,8 +465,6 @@ their `activity_log` rows.
   to its end (`EZTEXTING-API.md`, "The list lags behind a move"). Past the
   switch-over's ten minutes, someone from before still listed is moved again: two
   requests, never a text.
-- **Run on the EZ Texting test account by B45**, with Jeel - which found the list's
-  lag (B56); the rest of its walk goes on.
 
 ## Decisions
 
@@ -478,6 +476,7 @@ their `activity_log` rows.
 
 ## History
 
+- 2026-12-06 · Walked on the EZ Texting test account by B45, with a real phone - the switch-over, each bucket's read, holds, a renamed and a deleted group - so "Not done" loses its line · B45
 - 2026-12-05 · Each person the list gives read alone before they are taken in, left alone when that read has them out of the main group - `lagging` on `poll.tick`; the switch-over passing over for ten minutes those it moved. The list lags a minute or more behind a move: B45 found it, when the read after the switch-over texted the test phone it had just moved · B56
 - 2026-12-03 · A bucket with its texts off is not read: its people wait in its group, and the read after it is switched on takes them all in; `npm run bucket -- texts <key> on|off` (043) · B26
 - 2026-12-03 · Split: the opener retry and the resend after an outage, with their code, tests and decisions, to `OPENERS.md` - this doc had passed 600 lines (`DOCS.md`, rule 7) · docs split

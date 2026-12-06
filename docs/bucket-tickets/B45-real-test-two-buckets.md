@@ -6,7 +6,7 @@ two groups and on the dev number - before production.
 **Why:** the e2e stubs EZ Texting, Twilio and OpenAI at their edges; T26 and A34 found
 what only real phones show.
 
-**Depends on:** B43 · **Size:** M · **Status:** In progress, from 2026-12-04 · **Deploy note:** none.
+**Depends on:** B43 · **Size:** M · **Status:** Done 2026-12-06 · **Deploy note:** none.
 
 ## Build
 
@@ -96,6 +96,7 @@ local antibiotics' in-app group from now on.
 | Care | 2026-12-06 | For line 16's second half (Jeel): antibiotics' conversation, its call made, set to expire now on the local database - its `expires_at` was 2026-12-13 00:56:34.218412+00 UTC. Local only | - |
 | 16 | 2026-12-06 | "Taking calls" off, so nobody free; the phone rang the dev number (Jeel). **Antibiotics** - its conversation the newest: missed at once, ringing nobody (`agent_id` empty), **its line** heard - "Thank you for calling eDrugstore. Our team member is not available right now, and will call you back shortly. Goodbye." - **its text**, "eDrugstore: Sorry we missed your call. A team member will call you back shortly.", the lead "Missed call" in the queue. **Test bucket** - antibiotics' conversation expired (above), the phone added to "b45 renamed": its conversation started, and its in-app group, deleted in line 11, made again as "b45 renamed - In app" (`bucket.in_app_group_created`, with the one it replaces); the phone rang the dev number: **its line** heard, "B45 test: Thank you for calling eDrugstore...", **its text**, "B45 test: eDrugstore: Sorry we missed your call...". Each bucket's own words, by the newest conversation's bucket | - |
 | 18 | 2026-12-06 | STOP replied to the test bucket's question (Jeel, 01:12:47 UTC): the number blocked (`dnc.blocked`, `sms_stop`, the block of a November test, released since, kept in the record), the test bucket's conversation suppressed, nothing sent by the app. **Both buckets blocked**: EZ Texting locked the contact - no group could be added to it in the dashboard - so the arrival rule was asked instead, read-only, on the real query: antibiotics and the test bucket each `blocked`, no conversation, nothing sent. START (01:14:51): the block released (`dnc.released`, `sms_start`), the row kept; the START flagged for a person (`has_unread_inbound`). **On production**: released, on its Admin > DNC list (Jeel). After START the arrival rule still answers `blocked` - the newest conversation suppressed: "a person whose newest conversation is suppressed gets nothing, ever" (`STATE-MACHINE.md`, "A number that comes back"); START lifts the block for agents, and reopens no conversation, as designed | - |
+| End | 2026-12-06 | After the last line: the worker stopped; this session's subscription deleted - the account back to its two permanent ones, the client's Zapier one and production's - and the tunnel stopped; "b45 renamed" and "b45 renamed - In app" deleted on the account, each checked by id and name against the test bucket, `weightloss` and "weightloss - In app" kept ("b45 test - In app" went in line 11). Locally: the test bucket's texts and calls off, its Seri off already - its groups gone, health's groups check names them while the bucket stays; the calling hours put back, the same as the copy; `EZT_SOURCE=WebInterface` again. `PUBLIC_URL` and the dev number still name this session's tunnel - set again by the next test that needs calls (`TWILIO-SETUP.md`) | - |
 
 ### The local database
 
@@ -118,8 +119,9 @@ Run after 029, before 030 - local only, never on production.
 
 ## Done when
 
-- [ ] Every line ticked with its date; anything wrong becomes its own fix on its own
-      branch, linked here.
+- [x] Every line ticked with its date; anything wrong becomes its own fix on its own
+      branch, linked here - one found: [B56](B56-list-lags-behind-a-move.md), lines 1
+      and 2 walked again with it.
 
 ## Tests
 
@@ -135,7 +137,29 @@ Production (B46).
 
 ## As built
 
-*Empty until the ticket is done.*
+All eighteen lines walked, 2026-12-04 to 2026-12-06, with Jeel's phone on the test
+account and the dev number. What the stubbed e2e could not show, and these did:
+
+- **EZ Texting's contacts list lags behind a move** by a minute or more - fixed by
+  B56 before B46; with it, every read after a move left the person alone, over
+  ten times in the walk, once at the very case that texted the phone before.
+- **EZ Texting is slow to show an add** too - a read or two late - which only delays
+  a person, never loses them.
+- **An opted-out contact is locked on EZ Texting**: no group can be added to it.
+- **The robot calls only while someone takes calls** - "Taking calls" on, a
+  browser open - and **after a person has spoken to Seri, their texts go to a
+  person** (rule 2d): both by design, both noted in `RUNNING.md` or here.
+- **After STOP and START the person gets nothing from any bucket again** - their
+  newest conversation is suppressed - while agents may call and text them: by
+  design (`STATE-MACHINE.md`), seen for real.
+
+Built differently from the checklist: one phone plays every part, so between calls
+its conversation was ended by an outcome or set to expire on the local database, and
+a question's time moved back an hour rather than waited for - each recorded above,
+local only. The calls lines ran on a Saturday evening with the local calling hours
+widened, then put back. Line 18's "both buckets blocked" was read from the arrival
+rule, as EZ Texting would not take the opted-out contact into a group. The test
+bucket used antibiotics' Seri pack (Jeel, 2026-12-04).
 
 ---
 
