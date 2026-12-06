@@ -128,7 +128,7 @@ below, is a suggested path through it.
 | | **H. Proving it and shipping** | | | |
 | B43 | [A test bucket and the e2e across two buckets](B43-e2e-two-buckets.md) | B18, B28, B33, B34, B50, B51, B53 (the gate), B40 | M | Done 2026-12-02 - the e2e at 193 checks across a test bucket; the real poller for antibiotics, the test bucket's contacts through its step for one contact until B24 |
 | B44 | [How to add a bucket](B44-how-to-add-a-bucket.md) | B43 | S | Done 2026-12-02 - `BUCKETS.md`, "How to add a bucket", and the migration template, run and walked by `bucket-template-live-check` |
-| B45 | [Every path on the test account](B45-real-test-two-buckets.md) | B43 | M | To do |
+| B45 | [Every path on the test account](B45-real-test-two-buckets.md) | B43 | M | Done 2026-12-06 - all eighteen lines walked with a real phone on the test account and the dev number; found B56, the list's lag, fixed and walked again |
 | B46 | [Deploy, the switch-over watched](B46-deploy.md) | B45 | S | To do |
 | B47 | [Second bucket: texts](B47-second-bucket-texts.md) | B46, the client's content | S | Waits on the client |
 | B48 | [Second bucket: robot script](B48-second-bucket-robot-script.md) | B47 | S | Dropped 2026-11-27 - new buckets have no robot script; their calls are Seri's (Jeel) |

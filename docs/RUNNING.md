@@ -205,9 +205,14 @@ switch locally is `docker compose exec api npm run dev:ai-agent -- antibiotics o
 | Cannot connect to Postgres on `localhost:5433` | A native PostgreSQL service is bound to the same port and winning | Use `docker compose exec postgres psql`, or change the host port in `docker-compose.yml` |
 | A contact added in EZ Texting never becomes a lead | Its source is not `EZT_SOURCE`, antibiotics has no EZ Texting group set, or its phone is already a lead - then taken in by the rules for a returning person, which may only note it (`POLLER.md`, "A cycle") | Check `EZT_SOURCE=WebInterface` for a contact added by hand; set the group ("Sending texts locally") |
 | A new lead gets no first text | `EZT_SEND_GROUP` is unset | "Sending texts locally" |
+| The api stops with `npm error signal SIGKILL`; `docker inspect securemedical-api-1` shows `OOMKilled=true` | Docker's VM ran out of memory - about 2 GB here, shared by every container. The api compiles with full `ts-node` as it starts, and a `docker compose exec api npm run dev:...` compiling beside it was too much (B45, 2026-12-06) | `docker compose up -d api`, let it settle, and run a command in it light: `docker compose exec api npx ts-node -T src/cli/<command>.ts ...` - no type-check, far less memory. Or give Docker more memory |
+| Seri never calls a lead that is due, and the worker logs no `auto_call.dial` | Nobody is taking calls: the robot calls only while someone is free to take a transfer (`AUTO-CALLS.md`, `callsToPlace`) | Switch **Taking calls** on in the website's header and keep its tab open; the call goes within a tick |
+| `npm run migrate` stops at `030_calls_conversation.sql`: "N automated call(s) found no conversation of their lead started at or before them" | The local database holds test leads that `dev:auto-call --again` made before B15 (2026-11-29): a lead with no text conversation, called at once. The robot never calls such a lead, so 030 will not guess which conversation the call was for, and changes nothing. Production cannot hold them: the script refuses to run there | Give each such lead an expired conversation, dated a second before its call - nothing deleted - then migrate again. The SQL is in `bucket-tickets/B45-real-test-two-buckets.md`, "The local database" |
 
 ## History
 
+- 2026-12-06 · The api killed for memory by a dev command run in it as it starts, and Seri not calling with nobody taking calls · B45
+- 2026-12-05 · 030 stopping on a local database with `dev:auto-call`'s old test leads, and the repair · B45
 - 2026-12-03 · A phone already held, and a contact listed late, as the two-group read takes them - it read as the date-based read's skip and 5-minute window, gone since B24 · docs split
 - 2026-12-03 · `EZT_GROUP` no longer set locally: antibiotics' group given with `npm run dev:bucket -- group`, and the switch-over on a local database with leads · B25
 - 2026-12-02 · Seri's switch locally names the bucket · B35
