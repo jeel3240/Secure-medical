@@ -67,10 +67,11 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | [`Secure-Medical-Call-Center-Mockup.pdf`](Secure-Medical-Call-Center-Mockup.pdf) | brief | Every screen as first drawn. Page 3 sketches the flow, but `STATE-MACHINE.md` is the authority for it | Never |
 | **The standard** | | | |
 | [`DOCS.md`](DOCS.md) | standard | How every doc is written: the rules, the types of doc and their sections, planning a phase, the fixed words, the phases and their letters | The standard itself, or a new phase - its row in "The phases" |
-| [`templates/`](templates/) | standard | The skeletons a new doc or ticket starts from: `AREA.md`, `REFERENCE.md`, `HOWTO.md`, `TRACKER.md`, `TICKET.md`; and `BUCKET-MIGRATION.sql`, the migration a new bucket's is copied from (`ADD-A-BUCKET.md`) | A type's sections change in `DOCS.md`; the template when the database changes what a bucket or flow row needs - `bucket-template-live-check` fails until it does |
+| [`templates/`](templates/) | standard | The skeletons a new doc or ticket starts from: `AREA.md`, `REFERENCE.md`, `HOWTO.md`, `TRACKER.md`, `TICKET.md`; and `BUCKET-MIGRATION.sql`, the migration a new bucket's is copied from; `NEW-BUCKET-FORM.pdf`, the form the client fills in for a new bucket, made by `new-bucket-form.py` (`ADD-A-BUCKET.md`) | A type's sections change in `DOCS.md`; the template when the database changes what a bucket or flow row needs - `bucket-template-live-check` fails until it does; the form when what a new bucket needs from the client does |
 
 ## History
 
+- 2026-12-06 · `templates/` holds the form the client fills in for a new bucket, and its script · Jeel
 - 2026-12-06 · `DEPLOY.md` and `ADMIN.md` described by each bucket's switches - Seri's own joined into its calls switch; the tickets B01 to B58 · B58
 - 2026-12-03 · `OPENERS.md`, the opener retry and the resend, split from `POLLER.md`; `ADD-A-BUCKET.md`, how to add a bucket, split from `BUCKETS.md` - both had passed 600 lines (`DOCS.md`, rule 7); Phase 8's tickets run to B55 · docs split
 - 2026-12-02 · `AUTO-CALL-SCRIPT.md` a brief, kept as the record of the robot's script; `AUTO-CALLS.md` owns voicemail again · the robot's script removed, every call Seri's · B54
