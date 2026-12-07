@@ -2,22 +2,28 @@
  * Proves db/health.ts against a real Postgres.
  *
  * The check that matters here is the one a mock would have got wrong: the
- * poller's liveness comes from `settings.updated_at`, not from the checkpoint's
- * value. The value is the newest contact's createdAt, which stands still on a
- * quiet account while the worker polls happily every 30 seconds. Reading it would
- * report a healthy system as dead every time leads stop arriving.
+ * poller's liveness comes from when it last read EZ Texting - the
+ * `ezt_last_read_at` row (B06), else the checkpoint row's `updated_at` - not
+ * from the checkpoint's value. The value is the newest contact's createdAt,
+ * which stands still on a quiet account while the worker polls happily every
+ * 30 seconds. Reading it would report a healthy system as dead every time leads
+ * stop arriving. The sections before "when EZ Texting was last read" have no
+ * `ezt_last_read_at` row: they prove the fallback.
  *
  * It writes rows, so it refuses to run against a database that holds any:
  *
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE health_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/health_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/health_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x EZT_SEND_GROUP=x \
+ *     EZT_USERNAME=x EZT_PASSWORD=x EZT_SEND_GROUP=x \
  *     npx ts-node --transpile-only scripts/health-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { getHealth, type HealthCheck } from '../src/db/health';
+import { setMainGroup } from '../src/db/bucket-groups';
+import { bucketByKey } from '../src/db/buckets';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -29,6 +35,16 @@ async function refuseIfNotEmpty(): Promise<void> {
 }
 
 const named = (checks: HealthCheck[], name: string) => checks.find((c) => c.name === name);
+
+/** Writes when EZ Texting was last read, as the poller does (B06), that many minutes ago. */
+async function setLastRead(minutesAgo: number): Promise<void> {
+  await pool.query(
+    `INSERT INTO settings (key, value, updated_at)
+     VALUES ('ezt_last_read_at', (now() - ($1 || ' minutes')::interval)::text, now() - ($1 || ' minutes')::interval)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
+    [String(minutesAgo)]
+  );
+}
 
 /** Writes the checkpoint the way the poller does, with updated_at set explicitly. */
 async function setCheckpoint(value: Date, updatedMinutesAgo: number): Promise<void> {
@@ -54,6 +70,16 @@ async function main(): Promise<void> {
     check('the poller is degraded', poller?.status, 'degraded');
     check('and says it may never have run', poller?.message?.includes('never'), true);
     check('so the whole report is degraded', health.status, 'degraded');
+  }
+
+  // In depth in bucket-groups-live-check; here, that it counts in the report.
+  console.log('\nthe buckets\' EZ Texting groups (B21)');
+  {
+    const groups = named((await getHealth()).checks, 'groups');
+    check('degraded while antibiotics has no group', [groups?.status, groups?.message], ['degraded', 'Antibiotics: no EZ Texting group set.']);
+    const abx = (await bucketByKey(pool, 'antibiotics'))!;
+    await setMainGroup(pool, abx, 'weightloss', { list: async () => [{ id: '8', name: 'weightloss' }] });
+    check('ok once it has one', named((await getHealth()).checks, 'groups')?.status, 'ok');
   }
 
   console.log('\na poller that just ran');
@@ -104,6 +130,26 @@ async function main(): Promise<void> {
     await setCheckpoint(new Date(), 0);
   }
 
+  console.log('\nwhen EZ Texting was last read (B06)');
+  {
+    // A poll that read the account but kept its checkpoint back behind a
+    // contact that failed: the worker is polling.
+    await setCheckpoint(new Date(), 15);
+    await setLastRead(0);
+    const read = named((await getHealth()).checks, 'poller');
+    check('read a moment ago, checkpoint written 15 minutes ago: healthy', [read?.status, read?.detail.ageSeconds], ['ok', 0]);
+
+    // Once the row exists it is the signal, whatever the checkpoint says.
+    await setCheckpoint(new Date(), 0);
+    await setLastRead(15);
+    const stopped = named((await getHealth()).checks, 'poller');
+    check('read 15 minutes ago, checkpoint fresh: degraded', [stopped?.status, stopped?.message?.includes('900s')], ['degraded', true]);
+    check('the checkpoint\'s value still reported beside it', typeof stopped?.detail.checkpointValue, 'string');
+
+    await pool.query(`DELETE FROM settings WHERE key = 'ezt_last_read_at'`);
+    check('without the row, the checkpoint\'s time once more', named((await getHealth()).checks, 'poller')?.status, 'ok');
+  }
+
   console.log('\nthe last inbound webhook');
   {
     const before = named((await getHealth()).checks, 'webhook');
@@ -112,13 +158,11 @@ async function main(): Promise<void> {
     // not an ok that could never be anything else (2026-09-28).
     check('is information, not a pass or fail', before?.status, 'info');
 
-    const lead = await pool.query(
-      `INSERT INTO leads (phone, first_name, source) VALUES ('+15550000801', 'Jordan', 'API') RETURNING id`
-    );
+    const lead = await seedLead(pool, { phone: '+15550000801', firstName: 'Jordan', source: 'API', conversation: null });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, from_number, received_at)
        VALUES ($1, 'inbound', 'hi', '+15550000801', now() - interval '2 minutes')`,
-      [lead.rows[0].id]
+      [lead.leadId]
     );
 
     const after = named((await getHealth()).checks, 'webhook');
@@ -128,16 +172,12 @@ async function main(): Promise<void> {
 
   console.log('\nconversations past their expiry');
   {
-    const lead = await pool.query(
-      `INSERT INTO leads (phone, first_name, source) VALUES ('+15550000802', 'Sam', 'API') RETURNING id`
-    );
-    const id = lead.rows[0].id;
-
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, expires_at)
-       VALUES ($1, 'open', 1, now() - interval '1 day')`,
-      [id]
-    );
+    const { leadId: id } = await seedLead(pool, {
+      phone: '+15550000802',
+      firstName: 'Sam',
+      source: 'API',
+      conversation: { status: 'open', step: 1, expiresAt: { ago: '1 day' } },
+    });
 
     const expiry = named((await getHealth()).checks, 'expiry');
     check('an unswept one is counted', expiry?.detail.conversationsPastExpiry, 1);
@@ -168,10 +208,7 @@ async function main(): Promise<void> {
 
     // Until 2026-09-28 this checked only the setting, and said ok while EZ
     // Texting refused every text. The newest attempt now decides.
-    const lead = await pool.query(
-      `INSERT INTO leads (phone, first_name, source) VALUES ('+15550000803', 'Ava', 'API') RETURNING id`
-    );
-    const leadId = lead.rows[0].id;
+    const { leadId } = await seedLead(pool, { phone: '+15550000803', firstName: 'Ava', source: 'API', conversation: null });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, ezt_message_id, created_at) VALUES ($1, 'outbound', 'Q1', 'ok-1', now() - interval '10 minutes')`,
       [leadId]

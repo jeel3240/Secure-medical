@@ -19,7 +19,9 @@ const openServers: http.Server[] = [];
  * the request reaches that program instead and fails at random. Binding to
  * 127.0.0.1 up front means the OS never picks a port someone else has there.
  */
-export async function buildApp(opts: { twilio?: TwilioSettings | null; autoCalls?: boolean; openAiKey?: string } = {}) {
+export async function buildApp(
+  opts: { twilio?: TwilioSettings | null; autoCalls?: boolean; openAiKey?: string; textsSending?: boolean } = {}
+) {
   const users = new MemoryUserStore();
   /** Everything the app recorded in the activity log, in order. */
   const activity: ActivityEntry[] = [];
@@ -31,6 +33,7 @@ export async function buildApp(opts: { twilio?: TwilioSettings | null; autoCalls
       twilio: opts.twilio ?? null,
       autoCalls: opts.autoCalls ?? false,
       openAiKey: opts.openAiKey,
+      textsSending: opts.textsSending,
       activity: { record: async (entry) => void activity.push(entry) },
     })
   );

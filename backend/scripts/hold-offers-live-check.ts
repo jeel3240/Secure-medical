@@ -1,6 +1,6 @@
 /**
  * Proves migration 020 and db/hold-offers.ts against a real Postgres - T17,
- * docs/AUTO-CALLS.md "The hold line".
+ * docs/AUTO-CALL-TRANSFER.md "The hold line".
  *
  * What a mock cannot show: that a lead on hold is offered to someone truly
  * free - the switch on, a browser open, no call going - longest waiting
@@ -16,7 +16,9 @@
  * Run it with the others: scripts/live-checks.sh hold-offers
  */
 import { check, failureCount, verdict } from './check';
-import { holdCall, linkAutomatedCall, missTransfer, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
+import { newestConversationOf, callsOnFor, startRobotCall } from './robot-call';
+import { seedLead } from './seed';
+import { holdCall, linkAutomatedCall, missTransfer, takeTransfer } from '../src/db/auto-calls';
 import {
   endOffer,
   endStaleOffers,
@@ -64,9 +66,9 @@ async function freePerson(email: string): Promise<number> {
 /** A lead's automated call, answered, put on hold `minutesAgo` ago. */
 async function onHold(phone: string, callSid: string, minutesAgo: number): Promise<number> {
   const lead = (
-    await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ($1, 'Pat', now()) RETURNING id`, [phone])
-  ).rows[0].id as number;
-  const started = await startAutomatedCall({ leadId: lead, mayRing: () => true });
+    await seedLead(pool, { phone, firstName: 'Pat', conversation: { start: 'open' } })
+  ).leadId;
+  const started = await startRobotCall(lead);
   const callId = started.ok ? started.callId : 0;
   await linkAutomatedCall(callId, callSid);
   await holdCall(callId);
@@ -76,6 +78,8 @@ async function onHold(phone: string, callSid: string, minutesAgo: number): Promi
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
+  // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
+  await callsOnFor(pool);
 
   console.log('\nthe table (020)');
   {
@@ -170,19 +174,16 @@ async function main(): Promise<void> {
     // Another lead's "yes" ringing its transfer (T20 review): whoever it rings
     // is free in seconds, or on it - coming either way.
     const other = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000799', 'Pat', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000799', firstName: 'Pat', conversation: { start: 'open' } })
+    ).leadId;
+    // Seri's part ended with a transfer - the "yes", every call hers since B54.
     const ringing = (
       await pool.query(
-        `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, 'CA-RING-9', 'automated', now()) RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version, ai_ended_with)
+         VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-9', 'automated', now(), now(), 'v', 'transfer_to_agent') RETURNING id`,
         [other]
       )
     ).rows[0].id as number;
-    await pool.query(
-      `INSERT INTO call_answers (call_id, lead_id, step_id, step_key, attempt, heard, result, choice_key, choice_label)
-       SELECT $1, $2, id, key, 1, 'Yes', 'choice', '1', 'Yes' FROM call_steps WHERE key = 'q1'`,
-      [ringing, other]
-    );
     check('another call\'s transfer ringing: coming', await someoneComing(first), true);
     await pool.query(`UPDATE calls SET script_result = 'transfer_missed' WHERE id = $1`, [ringing]);
     check('that ring over, nobody took it: not coming', await someoneComing(first), false);

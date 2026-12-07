@@ -1,0 +1,153 @@
+/**
+ * The speak cases every pack runs (B42), beside its own: what she does the same
+ * on any campaign's call - offering a person or a call back, the team busy, a
+ * question for a specialist, asking why, saying a time back, a closed day,
+ * asking them to say it again, saying she is a virtual assistant, and her last
+ * lines. Moved here unchanged from antibiotics' cases, where they began; the
+ * turns before each open with the call's own pack's introduction (`opened`) -
+ * antibiotics', word for word as they were written. Not a word of any pack in
+ * them otherwise - `sets.test.ts` holds them to it.
+ */
+
+import type { Campaign } from '../../knowledge';
+import { opened, type SpeakCase } from '../speak-cases';
+
+export function sharedSpeakCases(campaign: Campaign): SpeakCase[] {
+  const OPENED = opened(campaign);
+  return [
+    {
+      id: 'offer_connect',
+      who: 'free',
+      recent: [...OPENED, { who: 'lead', text: "Yes, I'm interested." }],
+      moves: [{ move: 'offer', kind: 'connect' }],
+      mustSay: [['connect', 'talk to someone', 'speak with someone', 'put you through']],
+      asks: true,
+    },
+    {
+      id: 'busy_ask_time',
+      who: 'nobody',
+      recent: [...OPENED, { who: 'lead', text: "Yes, I'm interested." }],
+      moves: [{ move: 'busy' }, { move: 'ask_time', day: null }],
+      mustSay: [['busy', 'tied up', 'on other calls', 'with other calls', 'available'], ['time', 'when']],
+      mustNotSay: ['connect you', 'transfer'],
+      asks: true,
+    },
+    {
+      id: 'specialist_nobody',
+      who: 'nobody',
+      recent: [...OPENED, { who: 'lead', text: 'Who is your CEO?' }],
+      moves: [{ move: 'specialist', again: false }, { move: 'return_to', open: 'interest' }],
+      mustSay: [['specialist', 'specialists', 'team']],
+      mustNotSay: ['connect', "don't have that", "don't have the", "don't have it", "don't have this", "can't", 'cannot', "i don't know", 'not able'],
+      asks: true,
+    },
+    {
+      id: 'specialist_again_callback',
+      who: 'nobody',
+      recent: [
+        ...OPENED,
+        { who: 'lead', text: 'Who is your CEO?' },
+        { who: 'seri', text: "That's a question our specialists can answer for you. Would the offer be something you'd like to hear more about?" },
+        { who: 'lead', text: "I'm asking you who is your CEO." },
+      ],
+      moves: [{ move: 'specialist', again: true }, { move: 'offer', kind: 'callback' }],
+      mustSay: [['specialist', 'specialists', 'team'], ['call back', 'call you back', 'callback', 'give you a call']],
+      mustNotSay: ['connect', "don't have that", "don't have the", "don't have it", "don't have this", "can't", 'cannot', "i don't know", 'not able'],
+      asks: true,
+    },
+    {
+      id: 'ask_why',
+      who: 'free',
+      recent: [...OPENED, { who: 'lead', text: "No, I'm not interested." }],
+      moves: [{ move: 'ask_why' }],
+      mustSay: [['timing', 'time', 'right now']],
+      mustNotSay: ['link', 'text you', 'connect'],
+      asks: true,
+    },
+    {
+      id: 'confirm_time',
+      who: 'nobody',
+      recent: [...OPENED, { who: 'lead', text: 'Call me tomorrow.' }, { who: 'seri', text: 'Sure, what time tomorrow works for you?' }, { who: 'lead', text: 'Two.' }],
+      moves: [{ move: 'confirm_time', at: '2026-11-12T21:00:00.000Z', zone: 'America/Phoenix', spoken: 'tomorrow at 2 PM your time', instead: null, asked: null }],
+      mustSay: [['2 pm']],
+      mustNotSay: ['booked', 'goodbye', 'have a great day'],
+      asks: true,
+    },
+    {
+      id: 'confirm_time_instead_weekend',
+      who: 'nobody',
+      recent: [...OPENED, { who: 'lead', text: 'Can you call me tomorrow at two?' }],
+      moves: [
+        {
+          move: 'confirm_time',
+          at: '2026-11-16T21:00:00.000Z',
+          zone: 'America/Phoenix',
+          spoken: 'Monday at 2 PM your time',
+          instead: 'outside_hours',
+          asked: 'tomorrow at 2 PM your time',
+        },
+      ],
+      mustSay: [['monday at 2 pm'], ['monday to friday', 'weekend', 'weekdays', "isn't available", 'not available', 'works', 'only']],
+      mustNotSay: ['booked', 'goodbye'],
+      asks: true,
+    },
+    {
+      // Call 122: "How about Sunday?" was asked "what time on Sunday?" - then refused once a time came.
+      id: 'ask_time_closed_day',
+      who: 'nobody',
+      recent: [...OPENED, { who: 'lead', text: "Yes, I'm interested." }, { who: 'seri', text: 'Everyone on our team is busy right now. When would be a good time for a call back?' }, { who: 'lead', text: 'How about Sunday?' }],
+      moves: [{ move: 'ask_time', day: 'monday', instead: { asked: 'Sunday', why: 'closed_day' } }],
+      mustSay: [['monday'], ['monday to friday', 'weekdays', "don't work", "doesn't work", 'do not work', 'does not work', "aren't available", 'not available', 'closed', "aren't open", 'not open', 'only work', 'only available', "isn't available", "isn't open"]],
+      mustNotSay: ['time on sunday', 'sunday at', 'sunday would'],
+      asks: true,
+    },
+    {
+      id: 'ask_repeat',
+      who: 'free',
+      recent: [...OPENED, { who: 'lead', text: 'Please do so scan.' }],
+      moves: [{ move: 'ask_repeat' }],
+      mustSay: [['catch', 'say that again', 'repeat', 'say it again', 'missed']],
+      asks: true,
+    },
+    {
+      id: 'virtual_then_connect',
+      who: 'free',
+      recent: [...OPENED, { who: 'lead', text: 'Wait, am I talking to a real person?' }],
+      moves: [{ move: 'virtual' }, { move: 'offer', kind: 'connect' }],
+      mustSay: [['virtual assistant'], ['connect', 'talk to someone', 'speak with', 'put you through']],
+      asks: true,
+    },
+    {
+      id: 'end_transfer',
+      who: 'free',
+      recent: [...OPENED, { who: 'lead', text: 'Yes, put me through.' }],
+      moves: [{ move: 'end', handoff: { action: 'transfer_to_agent' } }],
+      mustSay: [['connect', 'connecting']],
+      ending: true,
+    },
+    {
+      id: 'end_booked',
+      who: 'nobody',
+      recent: [...OPENED, { who: 'lead', text: 'Call me tomorrow at two.' }, { who: 'seri', text: "So that's tomorrow at 2 PM your time?" }, { who: 'lead', text: 'Yes.' }],
+      moves: [{ move: 'end', handoff: { action: 'book_callback', at: '2026-11-12T21:00:00.000Z', timeZone: 'America/Phoenix', reason: 'Asked for a call back.' } }],
+      mustSay: [['booked', 'scheduled', 'set', 'all set', 'call you', 'talk to you', 'give you a call', 'got you down', 'call back', 'tomorrow at 2']],
+      ending: true,
+    },
+    {
+      id: 'end_link',
+      who: 'free',
+      recent: [...OPENED, { who: 'lead', text: 'Just text me the link.' }],
+      moves: [{ move: 'end', handoff: { action: 'send_link' } }],
+      mustSay: [['link', 'text']],
+      ending: true,
+    },
+    {
+      id: 'end_wrong_person',
+      who: 'free',
+      recent: [{ who: 'seri', text: 'Hi, is this John?' }, { who: 'lead', text: 'No, sorry, wrong number.' }],
+      moves: [{ move: 'end', handoff: { action: 'end_call', reason: 'wrong_person' } }],
+      mustSay: [['sorry', 'apolog']],
+      ending: true,
+    },
+  ];
+}

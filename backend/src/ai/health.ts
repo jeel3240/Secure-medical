@@ -1,23 +1,26 @@
 /**
  * Whether Seri can take calls, asked before the robot places any - A17,
- * docs/AI-AGENT.md section 6.
+ * docs/AI-AGENT.md section 6 - per bucket since B41.
  *
  * Each lead gets one robot call, so a call that reaches a broken Seri spends
- * it on the script's backup at best. Before a look that would place calls,
- * with her switched on:
+ * it on a goodbye at best. Before a look that would place calls, for
+ * each bucket whose calls go to her - its calls on, a knowledge pack, her key
+ * (`seriBucketIds`, settings.ts; one switch since B58):
  *
+ * - **Its last three calls of hers did not all fall back** (`fallbackStreak`).
+ *   Three in a row, the latest started within the pause - 15 minutes, as the
+ *   robot pauses when Twilio refuses (T28) - and none of that bucket's leads is
+ *   called; then OpenAI is checked again, and its next call tells. Each further
+ *   fallback starts the pause again. A bucket's own: a pack that sends her wrong
+ *   in one bucket holds back that bucket alone (B41).
  * - **OpenAI answers** - a one-word request to each of her two models, speak's
  *   and understand's, together (`openAiProbe`, since A30), at most once a
- *   minute (`cachedProbe`). An error, a refused key or no answer
- *   in 5 seconds is down: nothing is placed, and it is asked again a minute on.
- * - **Her last three calls did not all fall back** (`fallbackStreak`). Three
- *   in a row, the latest started within the pause - 15 minutes, as the robot
- *   pauses when Twilio refuses (T28) - and nothing is placed; then OpenAI is
- *   checked again, and the next call tells. Each further fallback starts the
- *   pause again.
+ *   minute (`cachedProbe`), and only for buckets not already paused. An error, a
+ *   refused key or no answer in 5 seconds is down: every bucket of hers is held
+ *   back, as OpenAI is the same for all, and it is asked again a minute on.
  *
- * Off - the switch, or no key - none of this is asked: the calls get the
- * script, which needs no OpenAI. The worker wires it (`worker/index.ts`).
+ * A bucket she is off for - or every bucket, without her key - none of this is
+ * asked for: none of its leads is called anyway. The worker wires it (`worker/index.ts`).
  */
 
 import OpenAI from 'openai';
@@ -25,14 +28,24 @@ import type { Db } from '../db/flows';
 import { SERI_MODEL, UNDERSTAND_EFFORT, UNDERSTAND_MODEL } from './model';
 import { plainError } from './openai';
 
+/**
+ * A bucket whose calls are held back for Seri: OpenAI did not answer, or
+ * refused - `openai_down` - or its last three calls of hers all fell back, the
+ * latest within the pause - `ai_fallbacks` (B41). The names the robot's stops
+ * had when they stopped every call (A17).
+ */
+export interface SeriHold {
+  bucketId: number;
+  why: 'openai_down' | 'ai_fallbacks';
+}
+
 /** What the robot is told before it places calls. */
-export type SeriState =
-  | { state: 'off' }
-  | { state: 'ready' }
-  /** OpenAI did not answer, or refused; `err` is its status and code, never its message (`plainError`). */
-  | { state: 'openai_down'; err: string }
-  /** Her last three calls all fell back, the latest within the pause. */
-  | { state: 'fallbacks' };
+export interface SeriReadiness {
+  /** The buckets held back, by id - none when she is ready, or off, everywhere. */
+  held: SeriHold[];
+  /** OpenAI's failure when it was down: its status and code, never its message (`plainError`). */
+  err: string | null;
+}
 
 /** How long a check of OpenAI is trusted. */
 export const PROBE_CACHE_MS = 60_000;
@@ -93,41 +106,54 @@ export function cachedProbe(probe: () => Promise<Probe>, opts: { ttlMs?: number;
 }
 
 /**
- * Whether her last `FALLBACK_STREAK` calls whose part has ended all ended with
- * the fallback, the latest started within `pauseMinutes`. A call the lead hung
- * up on before she ended it has no `ai_ended_with`, and neither breaks nor
- * adds to the streak.
+ * Whether the last `FALLBACK_STREAK` calls of hers in the bucket `bucketId` whose
+ * part has ended all ended with the fallback, the latest started within
+ * `pauseMinutes` (B41: a bucket's own - a call's bucket is its conversation's,
+ * B15). A call the lead hung up on before she ended it has no `ai_ended_with`,
+ * and neither breaks nor adds to the streak.
  */
-export async function fallbackStreak(q: Db, pauseMinutes: number): Promise<boolean> {
+export async function fallbackStreak(q: Db, pauseMinutes: number, bucketId: number): Promise<boolean> {
   const { rows } = await q.query(
     `SELECT count(*)::int AS n,
             count(*) FILTER (WHERE ai_ended_with = 'fallback')::int AS fallbacks,
             COALESCE(max(ai_started_at) > now() - make_interval(mins => $2), false) AS recent
      FROM (
-       SELECT ai_ended_with, ai_started_at FROM calls
-       WHERE ai_ended_with IS NOT NULL
-       ORDER BY ai_started_at DESC, id DESC
+       SELECT c.ai_ended_with, c.ai_started_at FROM calls c
+       JOIN conversations v ON v.id = c.conversation_id
+       JOIN flows f ON f.id = v.flow_id
+       WHERE c.ai_ended_with IS NOT NULL AND f.bucket_id = $3
+       ORDER BY c.ai_started_at DESC, c.id DESC
        LIMIT $1
      ) last`,
-    [FALLBACK_STREAK, pauseMinutes]
+    [FALLBACK_STREAK, pauseMinutes, bucketId]
   );
   const r = rows[0];
   return r.n === FALLBACK_STREAK && r.fallbacks === FALLBACK_STREAK && r.recent;
 }
 
 /**
- * Seri's state for the robot, in order: off - nothing else asked; paused
- * after three fallbacks - OpenAI not asked meanwhile; then OpenAI.
+ * Seri's readiness for the robot, per bucket, in order: the buckets whose calls
+ * go to her - none, and nothing else is asked; each one paused after three
+ * fallbacks - OpenAI not asked for it meanwhile; then OpenAI, once, for the rest:
+ * down, and every one of them is held back.
  */
-export function seriState(deps: {
-  on: () => Promise<boolean>;
-  paused: () => Promise<boolean>;
+export function seriReadiness(deps: {
+  /** The buckets whose robot calls go to her now (`seriBucketIds`). */
+  buckets: () => Promise<number[]>;
+  paused: (bucketId: number) => Promise<boolean>;
   probe: () => Promise<Probe>;
-}): () => Promise<SeriState> {
+}): () => Promise<SeriReadiness> {
   return async () => {
-    if (!(await deps.on())) return { state: 'off' };
-    if (await deps.paused()) return { state: 'fallbacks' };
+    const held: SeriHold[] = [];
+    const rest: number[] = [];
+    for (const bucketId of await deps.buckets()) {
+      if (await deps.paused(bucketId)) held.push({ bucketId, why: 'ai_fallbacks' });
+      else rest.push(bucketId);
+    }
+    if (rest.length === 0) return { held, err: null };
     const probe = await deps.probe();
-    return probe.ok ? { state: 'ready' } : { state: 'openai_down', err: probe.err };
+    if (probe.ok) return { held, err: null };
+    const down: SeriHold[] = rest.map((bucketId) => ({ bucketId, why: 'openai_down' }));
+    return { held: [...held, ...down].sort((a, b) => a.bucketId - b.bucketId), err: probe.err };
   };
 }

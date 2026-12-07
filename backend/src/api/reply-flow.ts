@@ -54,7 +54,7 @@ export async function loadNewestConversation(
     `SELECT id, flow_id, status, step, current_question_id, invalid_count, score, tier,
             end_outcome, agent_took_over_at,
             -- Rule 2d: a phone call since this conversation began.
-            ${phoneTookOverAtSql('conversations.lead_id', 'conversations.created_at')} AS phone_took_over_at,
+            ${phoneTookOverAtSql('conversations')} AS phone_took_over_at,
             question_sent_at IS NOT NULL AS question_sent,
             -- updated_at is when it was put on this question: nothing saves
             -- the conversation again until the text for it has gone.

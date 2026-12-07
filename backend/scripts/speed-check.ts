@@ -4,14 +4,14 @@
  *
  * Loads fake leads into an empty scratch database - with their conversations,
  * answers, messages, calls - the robot's too, and the call backs Seri books -
- * notes, callbacks and outcomes, in the proportions
+ * notes, callbacks, outcomes, pick-ups and people held for a second bucket, in the proportions
  * a year or two of real use would leave - then times the function behind each
  * screen, and the reply path, the way the API calls them.
  *
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE speed'
  *   DATABASE_URL=postgres://app:app@localhost:5433/speed node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/speed JWT_SECRET=x EZT_USERNAME=x \
- *     EZT_PASSWORD=x EZT_GROUP=weightloss EZT_SEND_GROUP=weightloss npm run speed -- 50000
+ *     EZT_PASSWORD=x EZT_SEND_GROUP=weightloss npm run speed -- 50000
  *
  * It writes rows, so it refuses a database that already holds leads. Nothing
  * is sent anywhere. The numbers depend on the machine: compare runs on the
@@ -19,6 +19,7 @@
  */
 import { applyReply } from '../src/api/reply-flow';
 import { getAdminConfig } from '../src/db/admin-config';
+import { leadsToCall } from '../src/db/auto-dial';
 import { getOverview } from '../src/db/admin-overview';
 import { listCallbacks } from '../src/db/callbacks';
 import { getLeadDetail } from '../src/db/lead-detail';
@@ -26,6 +27,7 @@ import { listAdminLeads } from '../src/db/leads';
 import { pool } from '../src/db/pool';
 import { listQueue } from '../src/db/queue';
 import { getTimeline } from '../src/db/timeline';
+import { bucketInsertSql } from './seed';
 
 const LEADS = Math.max(1000, Number(process.argv[2]) || 50_000);
 
@@ -47,8 +49,10 @@ async function load(): Promise<void> {
   await q(`CREATE TABLE speed_plan AS
            SELECT g AS n, now() - (random() * interval '540 days') AS at, (random() * 100)::int AS kind
            FROM generate_series(1, ${LEADS}) g`);
-  await q(`INSERT INTO leads (id, phone, first_name, last_name, source, group_name, ezt_added_at, created_at)
-           SELECT n, '+1555' || lpad(n::text, 7, '0'), 'Lead' || n, 'Test', 'API', 'weightloss', at, at FROM speed_plan`);
+  // In bulk, not through `seedLead` (scripts/seed.ts): 50,000 one at a time would
+  // take minutes. The same three rows each - lead, conversation, arrival - B10.
+  await q(`INSERT INTO leads (id, phone, first_name, last_name, source, ezt_added_at, created_at)
+           SELECT n, '+1555' || lpad(n::text, 7, '0'), 'Lead' || n, 'Test', 'API', at, at FROM speed_plan`);
   await q(`SELECT setval('leads_id_seq', ${LEADS})`);
   await q(`INSERT INTO conversations (id, lead_id, status, step, flow_id, current_question_id, end_outcome, score, tier,
                                       invalid_count, expires_at, question_sent_at, completed_at, created_at, updated_at)
@@ -72,6 +76,11 @@ async function load(): Promise<void> {
              at, at + interval '20 minutes'
            FROM speed_plan`);
   await q(`SELECT setval('conversations_id_seq', ${LEADS})`);
+  // Each lead's arrival, as the poller writes it: `blocked` for a suppressed one.
+  await q(`INSERT INTO bucket_arrivals (lead_id, bucket_id, arrived_at, ezt_added_at, source, result, conversation_id)
+           SELECT n, (SELECT bucket_id FROM flows WHERE id = ${flow}), at, at, 'API',
+                  CASE WHEN kind >= 98 THEN 'blocked' ELSE 'started' END, n
+           FROM speed_plan`);
 
   const answer = (key: string, position: number, heading: string, choice: string, label: string, points: string, where: string, after: string) =>
     q(`INSERT INTO conversation_answers (conversation_id, lead_id, question_id, question_key, position, heading, choice, label, points, created_at)
@@ -93,8 +102,9 @@ async function load(): Promise<void> {
            SELECT a.lead_id, 'outbound', 'Great. The next question follows here for the lead to answer.', 'r' || a.id, NULL, a.created_at + interval '2 seconds'
            FROM conversation_answers a`);
 
-  await q(`INSERT INTO dispositions (lead_id, agent_id, value, created_at)
-           SELECT n, 1 + (n % 10), 'closed', at + interval '1 day' FROM speed_plan
+  // Why each was closed, and its conversation, as the app writes them since B04.
+  await q(`INSERT INTO dispositions (lead_id, agent_id, value, reason, conversation_id, created_at)
+           SELECT n, 1 + (n % 10), 'closed', (ARRAY['sold', 'not_interested', 'wrong_number'])[1 + n % 3], n, at + interval '1 day' FROM speed_plan
            WHERE kind >= 40 AND kind < 88 AND kind NOT BETWEEN 75 AND 82 AND at < now() - interval '3 days' AND n % 20 <> 0`);
   await q(`INSERT INTO notes (lead_id, agent_id, body, created_at)
            SELECT n, 1 + (n % 10), 'Spoke to the lead, will call back.', at + interval '1 hour' FROM speed_plan
@@ -106,10 +116,11 @@ async function load(): Promise<void> {
   // The robot's call to every lead who never answered, an hour after the first
   // text (AUTO-CALLS.md), ending as such calls do. A "yes" nobody took was
   // called back by an agent an hour later - except in the last day, so a few
-  // are still waiting, first in the queue (T22).
-  await q(`INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, ended_at, duration_sec, outcome, direction,
+  // are still waiting, first in the queue (T22). Each for the lead's one
+  // conversation, whose id is the lead's here (B15).
+  await q(`INSERT INTO calls (lead_id, conversation_id, agent_id, twilio_call_sid, started_at, ended_at, duration_sec, outcome, direction,
                               script_result, created_at)
-           SELECT n, CASE WHEN n % 20 = 18 THEN 1 + (n % 10) END, 'RB' || n, at + interval '1 hour',
+           SELECT n, n, CASE WHEN n % 20 = 18 THEN 1 + (n % 10) END, 'RB' || n, at + interval '1 hour',
                   at + interval '1 hour 1 minute', 60,
                   CASE WHEN n % 20 < 8 THEN 'no_answer' WHEN n % 20 < 12 THEN 'voicemail' ELSE 'answered' END, 'automated',
                   CASE WHEN n % 20 < 8 THEN 'unanswered' WHEN n % 20 < 12 THEN 'voicemail_left' WHEN n % 20 < 14 THEN 'not_interested'
@@ -137,20 +148,70 @@ async function load(): Promise<void> {
            FROM speed_plan WHERE kind >= 40 AND kind < 75 AND n % 10 = 0`);
   await q(`UPDATE leads SET assigned_to = 1 + (id % 10), assigned_at = now() - interval '10 minutes' WHERE id % 500 = 0`);
   await q(`UPDATE leads SET has_unread_inbound = true WHERE id % 700 = 0`);
-  await q(`DROP TABLE speed_plan`);
+  // The rest of the activity log, a dozen records a lead - texts, calls, replies
+  // read, notes, outcomes (docs/AUDIT.md) - so a read of it is timed against a log
+  // of the size real use leaves, not one of pick-ups alone: with those only,
+  // Postgres read the whole log for the held people's pick-ups (B28).
+  await q(`INSERT INTO activity_log (at, actor_id, action, lead_id, detail)
+           SELECT p.at + k * interval '10 minutes', 1 + (p.n % 10),
+                  (ARRAY['sms.sent', 'call.started', 'call.ended', 'call.answered_by', 'call.recorded', 'call.transcribed',
+                         'reply.read', 'note.added', 'callback.booked', 'callback.done', 'outcome.set', 'lead.released'])[k],
+                  p.n, '{}'::jsonb
+           FROM speed_plan p, generate_series(1, 12) k`);
   await q(`ANALYZE`);
 }
 
-async function time(name: string, fn: () => Promise<unknown>, runs = 7): Promise<void> {
+/**
+ * A second bucket with its held people, and the log's pick-ups that clear them -
+ * loaded once Admin > Configuration has been timed: it reads the one bucket, and
+ * refuses two until B31 (`onlyBucket`).
+ */
+async function loadSecondBucket(): Promise<void> {
+  const q = (sql: string) => pool.query(sql);
+  // A second bucket, and one person in a hundred sent to it while busy in the
+  // first: held (B28), halfway between their arrival and now. Those held more
+  // than two days ago have been picked up since; the rest wait, tagged Needs
+  // review · 2 buckets.
+  await q(bucketInsertSql('weightloss', 'Weight loss'));
+  await q(`INSERT INTO bucket_arrivals (lead_id, bucket_id, arrived_at, ezt_added_at, source, result)
+           SELECT n, (SELECT id FROM buckets WHERE key = 'weightloss'), at + (now() - at) / 2, at, 'API', 'held'
+           FROM speed_plan WHERE n % 100 = 1 AND kind < 98`);
+  // Every pick-up in the log, as the app writes one (db/claims.ts): each lead an
+  // agent worked, an hour in, and each held one picked up since.
+  await q(`INSERT INTO activity_log (at, actor_id, action, lead_id, detail)
+           SELECT at + interval '1 hour', 1 + (n % 10), 'lead.picked_up', n, '{}'::jsonb FROM speed_plan WHERE kind >= 40 AND kind < 75
+           UNION ALL
+           SELECT a.arrived_at + interval '1 hour', 1 + (a.lead_id % 10), 'lead.picked_up', a.lead_id, '{}'::jsonb FROM bucket_arrivals a
+           WHERE a.result = 'held' AND a.arrived_at < now() - interval '2 days'`);
+  // And whoever holds a lead now picked it up, as the app records.
+  await q(`INSERT INTO activity_log (at, actor_id, action, lead_id, detail)
+           SELECT assigned_at, assigned_to, 'lead.picked_up', id, '{}'::jsonb FROM leads WHERE assigned_to IS NOT NULL`);
+  await q(`DROP TABLE speed_plan`);
+  // Vacuumed as well as analysed - the state autovacuum keeps a live database
+  // in. Bulk-loaded and only analysed, every page looks unvisited: Postgres
+  // prices each index-only read as a read of the table too, and chose worse
+  // plans than production would (B28).
+  await q(`VACUUM ANALYZE`);
+}
+
+/** `fn`'s times over `runs` runs, fastest first. */
+async function measure(fn: () => Promise<unknown>, runs = 7): Promise<number[]> {
   const ms: number[] = [];
   for (let i = 0; i < runs; i++) {
     const started = process.hrtime.bigint();
     await fn();
     ms.push(Number(process.hrtime.bigint() - started) / 1e6);
   }
-  ms.sort((a, b) => a - b);
+  return ms.sort((a, b) => a - b);
+}
+
+function report(name: string, ms: number[]): void {
   const fmt = (n: number) => n.toFixed(1).padStart(8);
-  console.log(`  ${name.padEnd(40)} median ${fmt(ms[Math.floor(runs / 2)])} ms   slowest ${fmt(ms[runs - 1])} ms`);
+  console.log(`  ${name.padEnd(40)} median ${fmt(ms[Math.floor(ms.length / 2)])} ms   slowest ${fmt(ms[ms.length - 1])} ms`);
+}
+
+async function time(name: string, fn: () => Promise<unknown>): Promise<void> {
+  report(name, await measure(fn));
 }
 
 async function main(): Promise<void> {
@@ -162,6 +223,8 @@ async function main(): Promise<void> {
 
   console.log(`loading ${LEADS.toLocaleString()} leads...`);
   await load();
+  const config = await measure(() => getAdminConfig());
+  await loadSecondBucket();
   const count = async (table: string) => (await pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n.toLocaleString();
   console.log(
     `  ${await count('leads')} leads, ${await count('conversation_answers')} answers, ${await count('messages')} messages, ` +
@@ -178,6 +241,7 @@ async function main(): Promise<void> {
   await time('one tier', () => listQueue({ tier: ['HOT'] }));
   await time('a name search', () => listQueue({ q: 'Lead123' }));
   await time('the last 7 days', () => listQueue({ since: new Date(Date.now() - 7 * 864e5) }));
+  await time('one bucket (B27)', () => listQueue({ bucket: ['antibiotics'] }));
 
   console.log('\nAdmin > Leads');
   await time('every lead, first page', () => listAdminLeads({}));
@@ -186,6 +250,8 @@ async function main(): Promise<void> {
   await time('a name search', () => listAdminLeads({ q: 'Lead4999' }));
   await time('one call result (T23)', () => listAdminLeads({ call: 'voicemail_left' }));
   await time('Seri\'s call backs (A15)', () => listAdminLeads({ call: 'callback_booked' }));
+  await time('one bucket (B29)', () => listAdminLeads({ bucket: ['antibiotics'] }));
+  await time('Needs review, held people with it (B29)', () => listAdminLeads({ status: 'needs_review' }));
 
   console.log('\none lead');
   await time('the lead card', () => getLeadDetail(finished));
@@ -203,10 +269,14 @@ async function main(): Promise<void> {
     });
   }
 
+  console.log('\nthe robot - a look every half minute (AUTO-CALLS.md)');
+  const now = new Date();
+  await time('the leads due (B17)', () => leadsToCall({ now, since: new Date(now.getTime() - 864e5), waitMinutes: 60, only: null, limit: 50 }));
+
   console.log('\nthe rest');
   await time('My Callbacks, today', () => listCallbacks({ agentId: 3, when: 'today', timeZone: 'America/Phoenix' }));
   await time('Admin > Overview, 30 days', () => getOverview('30d', 'America/Phoenix'));
-  await time('Admin > Configuration', () => getAdminConfig());
+  report('Admin > Configuration (one bucket)', config);
 
   await pool.end();
 }

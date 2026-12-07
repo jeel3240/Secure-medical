@@ -12,16 +12,17 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE timeline_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/timeline_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/timeline_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/timeline-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/timeline-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { callsOnFor, startRobotCall } from './robot-call';
+import { seedArrival, seedBucket, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { createCallback, updateCallback } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
 import { addNote } from '../src/db/notes';
 import { getTimeline } from '../src/db/timeline';
-import { startConversation } from '../src/db/flows';
-import { failAutomatedCall, keepAnswer, linkAutomatedCall, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
+import { failAutomatedCall, linkAutomatedCall, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
 import { endAiCall, saveTurn, startAiCall } from '../src/ai/relay-store';
 import { replyAs } from './live-flow';
 
@@ -44,12 +45,12 @@ async function makeUser(name: string): Promise<number> {
 }
 
 async function makeLead(phone: string, receivedAgo: string): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source, ezt_added_at)
-     VALUES ($1, 'Jordan', 'CORE-G-27', now() - interval '${receivedAgo}') RETURNING id`,
-    [phone]
-  );
-  return rows[0].id;
+  return (await seedLead(pool, { phone, firstName: 'Jordan', source: 'CORE-G-27', received: { ago: receivedAgo }, conversation: null })).leadId;
+}
+
+/** A lead the robot calls: waiting on its first question, the conversation the call is for (B15). */
+async function calledLead(phone: string, receivedAgo: string): Promise<number> {
+  return (await seedLead(pool, { phone, firstName: 'Jordan', source: 'CORE-G-27', received: { ago: receivedAgo }, conversation: { start: 'open' } })).leadId;
 }
 
 const kinds = (entries: { kind: string }[]) => entries.map((e) => e.kind);
@@ -58,16 +59,14 @@ const events = (entries: { kind: string; detail: any }[]) =>
 
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
+  // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
+  await callsOnFor(pool);
   const maya = await makeUser('Maya');
 
   console.log('\na full conversation');
   {
     const lead = await makeLead('+15550000301', '2 hours');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, q1, q2, q3, score, tier)
-       VALUES ($1, 'completed', 3, '3', '1', '1', 100, 'HOT')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'completed', step: 3, q1: '3', q2: '1', q3: '1', score: 100, tier: 'HOT' });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, ezt_message_id, created_at)
        VALUES ($1, 'outbound', 'Question 1', 'm1', now() - interval '110 minutes')`,
@@ -81,7 +80,7 @@ async function main(): Promise<void> {
 
     const t = (await getTimeline(lead))!;
     check('merges system and message rows', kinds(t), ['system', 'sms', 'inbound', 'system']);
-    check('derives received and scored', events(t), ['lead_received', 'scored']);
+    check('derives its arrival and its score', events(t), ['arrived', 'scored']);
 
     // Nothing records when a score was reached, so it is placed at the reply
     // that earned it. Those share a timestamp, and the reply must read first.
@@ -96,11 +95,9 @@ async function main(): Promise<void> {
     // Until 2026-09-29 "Scored" sat at the newest reply, so a later "Hi" moved
     // it down under itself. It now sits at completed_at.
     const lead = await makeLead('+15550000309', '2 hours');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, q1, q2, q3, score, tier, completed_at)
-       VALUES ($1, 'completed', 3, '2', '2', '3', 60, 'WARM', now() - interval '60 minutes')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, {
+      status: 'completed', step: 3, q1: '2', q2: '2', q3: '3', score: 60, tier: 'WARM', completedAt: { ago: '60 minutes' },
+    });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at)
        VALUES ($1, 'inbound', 'Hi', '15550000309', now() - interval '5 minutes', now() - interval '5 minutes')`,
@@ -139,11 +136,7 @@ async function main(): Promise<void> {
   console.log('\nordering across every table');
   {
     const lead = await makeLead('+15550000302', '3 hours');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, q1, score, tier)
-       VALUES ($1, 'open', 2, '3', 25, 'LOW')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'open', step: 2, q1: '3', score: 25, tier: 'LOW' });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at)
        VALUES ($1, 'inbound', '3', '15550000302', now() - interval '150 minutes', now() - interval '150 minutes')`,
@@ -196,11 +189,7 @@ async function main(): Promise<void> {
   console.log('\nagent SMS versus automated');
   {
     const lead = await makeLead('+15550000303', '1 hour');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, score, agent_took_over_at)
-       VALUES ($1, 'open', 1, 10, now() - interval '30 minutes')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'open', step: 1, score: 10, agentTookOverAt: { ago: '30 minutes' } });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, ezt_message_id, created_at)
        VALUES ($1, 'outbound', 'Question 1', 'm2', now() - interval '50 minutes')`,
@@ -223,11 +212,7 @@ async function main(): Promise<void> {
   console.log('\nan expired conversation');
   {
     const lead = await makeLead('+15550000304', '10 days');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, score, tier, expires_at)
-       VALUES ($1, 'expired', 1, 10, 'LOW', now() - interval '3 days')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'expired', step: 1, score: 10, tier: 'LOW', expiresAt: { ago: '3 days' } });
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at)
        VALUES ($1, 'inbound', 'what?', '15550000304', now() - interval '9 days', now() - interval '9 days')`,
@@ -240,15 +225,11 @@ async function main(): Promise<void> {
   console.log('\na live conversation');
   {
     const lead = await makeLead('+15550000305', '1 hour');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, score, expires_at)
-       VALUES ($1, 'open', 1, 0, now() + interval '7 days')`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'open', step: 1, score: 0, expiresAt: { in: '7 days' } });
 
     // expires_at is set on every send, so an open conversation always has a
     // future one. It has not expired, and the timeline must not say it has.
-    check('does not claim it expired', events((await getTimeline(lead))!), ['lead_received']);
+    check('does not claim it expired', events((await getTimeline(lead))!), ['arrived']);
   }
 
   console.log('\neach reply, with the answer it was recorded as');
@@ -257,7 +238,7 @@ async function main(): Promise<void> {
     // walked the answers in order and matched digits, so "yes" was skipped and
     // the later "1" took question 1's label.
     const lead = await makeLead('+15550001900', '10 minutes');
-    await startConversation(pool, lead, 'open');
+    await seedConversation(pool, lead, { start: 'open' });
     for (const text of ['yes', 'hmm', '2', '1']) await replyAs(lead, text, { stored: true });
     const replies = ((await getTimeline(lead)) ?? []).filter((e) => e.kind === 'inbound');
     check(
@@ -268,7 +249,7 @@ async function main(): Promise<void> {
 
     // A second walk on the same lead: the first walk's replies keep their own answers.
     await pool.query(`UPDATE conversations SET status = 'expired' WHERE lead_id = $1 AND status = 'open'`, [lead]);
-    await startConversation(pool, lead, 'open');
+    await seedConversation(pool, lead, { start: 'open' });
     await replyAs(lead, 'no', { stored: true });
     const after = ((await getTimeline(lead)) ?? []).filter((e) => e.kind === 'inbound');
     check(
@@ -277,14 +258,17 @@ async function main(): Promise<void> {
       ['Yes', null, 'No', 'I know which antibiotic', 'No']
     );
 
-    const scored = ((await getTimeline(lead)) ?? []).find((e) => e.kind === 'system' && e.detail.event === 'scored');
-    check('the scored line says how the questions ended, or that they have not', scored?.detail.endOutcome, null);
+    const scored = ((await getTimeline(lead)) ?? []).filter((e) => e.kind === 'system' && e.detail.event === 'scored');
+    check('the newest scored line says how the questions ended, or that they have not', scored.at(-1)?.detail.endOutcome, null);
+    check('and the first conversation keeps its own (B12)', scored.length, 2);
   }
 
+  // A robot call on the script, as placed before B54: nothing places one now, but
+  // its answers are the record of what the lead said, and the timeline shows them.
   console.log('\nthe robot\'s call: how its script ended, and what the lead said (T21)');
   {
-    const lead = await makeLead('+15550000307', '30 minutes');
-    const started = await startAutomatedCall({ leadId: lead, mayRing: () => true });
+    const lead = await calledLead('+15550000307', '30 minutes');
+    const started = await startRobotCall(lead);
     const callId = started.ok ? started.callId : 0;
     await linkAutomatedCall(callId, 'CA-T21-1');
     const going = (await getTimeline(lead))!.find((e) => e.kind === 'call')!;
@@ -292,8 +276,13 @@ async function main(): Promise<void> {
 
     const { rows: steps } = await pool.query(`SELECT id, key FROM call_steps ORDER BY position`);
     const q1 = { id: steps[0].id, key: steps[0].key };
+    /** One answer, as the robot's script kept it until B54 - written directly, as nothing writes one now. */
     const answer = (attempt: 1 | 2, spoken: { heard?: string; digits?: string }, record: { result: 'choice' | 'unclear'; choiceKey: string | null; choiceLabel: string | null }) =>
-      keepAnswer({ callId, step: q1, attempt, spoken: { confidence: 0.9, ...spoken }, record, result: null, blockNumber: false });
+      pool.query(
+        `INSERT INTO call_answers (call_id, lead_id, step_id, step_key, attempt, heard, confidence, digits, result, choice_key, choice_label)
+         SELECT id, lead_id, $2, $3, $4, $5, 0.9, $6, $7, $8, $9 FROM calls WHERE id = $1`,
+        [callId, q1.id, q1.key, attempt, spoken.heard ?? null, spoken.digits ?? null, record.result, record.choiceKey, record.choiceLabel]
+      );
     await answer(1, { heard: 'what is this' }, { result: 'unclear', choiceKey: null, choiceLabel: null });
     await answer(2, { digits: '1' }, { result: 'choice', choiceKey: '1', choiceLabel: 'Yes' });
     await takeTransfer(callId, maya);
@@ -324,11 +313,11 @@ async function main(): Promise<void> {
   console.log('\na call Seri took: what was said, and how her part ended (A19)');
   {
     const seriCall = async (phone: string, sid: string) => {
-      const lead = await makeLead(phone, '20 minutes');
-      const started = await startAutomatedCall({ leadId: lead, mayRing: () => true });
+      const lead = await calledLead(phone, '20 minutes');
+      const started = await startRobotCall(lead);
       const callId = started.ok ? started.callId : 0;
       await linkAutomatedCall(callId, sid);
-      await startAiCall(pool, { callId, callSid: sid, knowledgeVersion: 'v' });
+      await startAiCall(pool, { callId, callSid: sid, knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
       return { lead, callId };
     };
     // A call's detail is typed loosely (`Record<string, unknown>`): her part as the timeline builds it.
@@ -385,6 +374,9 @@ async function main(): Promise<void> {
     const t = (await getTimeline(lead))!;
     check('still shows it arrived', events(t), ['lead_received']);
     check('and nothing else', t.length, 1);
+    // No arrival: "received" when its row was made (RECEIVED_SQL's fallback, B11).
+    const { rows } = await pool.query(`SELECT created_at FROM leads WHERE id = $1`, [lead]);
+    check('placed when its row was made', t[0].at, rows[0].created_at.toISOString());
   }
 
   console.log('\na lead that does not exist');
@@ -392,10 +384,91 @@ async function main(): Promise<void> {
 
   console.log('\na robot call Twilio never placed - not on the timeline');
   {
-    const lead = await makeLead('+15550000398', '30 minutes');
-    const started = await startAutomatedCall({ leadId: lead, mayRing: () => true });
+    const lead = await calledLead('+15550000398', '30 minutes');
+    const started = await startRobotCall(lead);
     await failAutomatedCall(started.ok ? started.callId : 0, { status: 401, code: 20003, forTheNumber: false });
     check('it never reached the lead: no call on its timeline', (await getTimeline(lead))!.filter((e) => e.kind === 'call').length, 0);
+  }
+
+  // Last, as it adds a second bucket. Each arrival is an event, and every
+  // conversation keeps its markers - the first bucket's score and expiry stay on
+  // the timeline once the second begins (B12).
+  console.log('\narrivals, and every conversation\'s markers (B12)');
+  {
+    const lead = await makeLead('+15550000501', '3 days');
+    const { conversationId: antibiotics } = await seedConversation(pool, lead, { status: 'expired', step: 1, score: 30, tier: 'LOW', startedAt: { ago: '3 days' }, expiresAt: { ago: '1 day' } });
+    const reply = (ago: string, body: string) =>
+      pool.query(
+        `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at)
+         VALUES ($1, 'inbound', $2, '15550000501', now() - $3::interval, now() - $3::interval)`,
+        [lead, body, ago]
+      );
+    await reply('2 days', '1');
+    const { bucketId: second } = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+    await seedArrival(pool, lead, {
+      bucket: second, result: 'started', at: { ago: '2 hours' }, source: 'WebInterface',
+      conversation: { status: 'completed', step: 1, score: 80, tier: 'HOT', startedAt: { ago: '2 hours' }, completedAt: { ago: '1 hour' } },
+    });
+    await reply('90 minutes', '2');
+
+    const ago = async (iso: string) => Math.round(((await pool.query(`SELECT now() AS t`)).rows[0].t.getTime() - Date.parse(iso)) / 60_000);
+    const story = async () => {
+      const lines = [];
+      for (const e of (await getTimeline(lead))!.filter((e) => e.kind === 'system')) {
+        lines.push([e.detail.event, e.detail.bucket ?? null, await ago(e.at)]);
+      }
+      return lines;
+    };
+    check('both arrivals, both scores, the first one\'s expiry - in time order, each named', await story(), [
+      ['arrived', 'Antibiotics', 3 * 1440],
+      ['scored', 'Antibiotics', 2 * 1440],
+      ['conversation_expired', 'Antibiotics', 1440],
+      ['arrived', 'Weight loss', 120],
+      ['scored', 'Weight loss', 60],
+    ]);
+    const arrivals = (await getTimeline(lead))!.filter((e) => e.detail.event === 'arrived').map((e) => [e.detail.result, e.detail.source]);
+    check('each arrival with what came of it and its source then', arrivals, [['started', 'CORE-G-27'], ['started', 'WebInterface']]);
+    check('the first score stays at its own reply - the second bucket\'s reply does not move it', (await story())[1][2], 2 * 1440);
+
+    await seedArrival(pool, lead, { result: 'held', at: 'now', source: 'API' });
+    const held = (await getTimeline(lead))!.filter((e) => e.detail.event === 'arrived').at(-1)!;
+    check('a held arrival names where the person was active', [held.detail.bucket, held.detail.result, held.detail.activeIn], ['Antibiotics', 'held', 'Weight loss']);
+    check('and comes last', (await story()).at(-1)![0], 'arrived');
+
+    const oneBucket = (await getTimeline(await makeLead('+15550000502', '1 day')))!;
+    check('a lead with no arrival still reads "received", with no bucket', events(oneBucket), ['lead_received']);
+    const single = await makeLead('+15550000503', '2 days');
+    await seedConversation(pool, single, { status: 'expired', step: 1, score: 10, tier: 'LOW', expiresAt: { ago: '1 day' } });
+    await pool.query(
+      `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at) VALUES ($1, 'inbound', '1', '15550000503', now() - interval '36 hours', now() - interval '36 hours')`,
+      [single]
+    );
+    const markers = (await getTimeline(single))!.filter((e) => e.kind === 'system' && e.detail.event !== 'arrived');
+    check('in one bucket, no marker names it - the line would only repeat it', markers.map((e) => [e.detail.event, e.detail.bucket]), [
+      ['scored', null],
+      ['conversation_expired', null],
+    ]);
+    // The opener goes out as the lead arrives: at the same instant, the arrival first.
+    await pool.query(
+      `INSERT INTO messages (lead_id, direction, body, ezt_message_id, created_at)
+       SELECT $1, 'outbound', 'Question 1', 'm-b12', arrived_at FROM bucket_arrivals WHERE lead_id = $1`,
+      [single]
+    );
+    const first = (await getTimeline(single))!.slice(0, 2).map((e) => e.detail.event ?? e.kind);
+    check('an arrival and the opener at one instant: the arrival first', first, ['arrived', 'sms']);
+
+    // A robot call names its bucket - its own conversation's, not the newest's -
+    // once the person has been in two, as the markers do (B16).
+    const robotCallOf = async (leadId: number) => (await getTimeline(leadId))!.find((e) => e.kind === 'call' && e.detail.direction === 'automated');
+    const firstBucketsCall = await startAutomatedCall({ leadId: lead, conversationId: antibiotics!, mayRing: () => true, seriOn: true });
+    if (!firstBucketsCall.ok) throw new Error(`the robot's call was refused: ${firstBucketsCall.reason}`);
+    check('a robot call placed for the first bucket names it, though a second has begun since', (await robotCallOf(lead))?.detail.bucket, 'Antibiotics');
+    const singleCall = await startRobotCall(single);
+    if (!singleCall.ok) throw new Error(`the robot's call was refused: ${singleCall.reason}`);
+    check('in one bucket, it names none', (await robotCallOf(single))?.detail.bucket, null);
+    await pool.query(`INSERT INTO calls (lead_id, agent_id, direction, outcome, started_at) VALUES ($1, $2, 'outbound', 'answered', now())`, [lead, maya]);
+    const agentsCall = (await getTimeline(lead))!.filter((e) => e.kind === 'call' && e.detail.direction === 'outbound');
+    check('nor does an agent\'s call name one - a call to a person is about the person', [agentsCall.length, agentsCall.some((e) => 'bucket' in e.detail)], [1, false]);
   }
 
   console.log(verdict());

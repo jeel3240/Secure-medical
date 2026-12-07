@@ -1,5 +1,5 @@
-import { cachedProbe, fallbackStreak, openAiProbe, seriState } from '../ai/health';
-import { readAiAgentOn } from '../ai/settings';
+import { cachedProbe, fallbackStreak, openAiProbe, seriReadiness, type SeriHold } from '../ai/health';
+import { readSeriCallsAnywhere, seriBucketIds } from '../ai/settings';
 import { config } from '../config';
 import { readAutoCalls, readAutoCallTestNumbers } from '../auto-calls-settings';
 import {
@@ -12,12 +12,14 @@ import {
   stillDue,
   withDialLock,
 } from '../db/auto-dial';
+import { checkBucketGroups, type GroupsLook } from '../db/bucket-groups';
 import { readCallHours } from '../db/call-script';
 import { withTryLock } from '../db/locks';
 import { pool } from '../db/pool';
 import { DEFAULT_POLL_INTERVAL_SECONDS, pollIntervalSeconds } from '../db/sql';
-import { dialDueLeads, stopChange, worthLogging, type DialDeps, type DialLook } from './auto-calls';
+import { dialDueLeads, holdChanges, stopChange, worthLogging, type DialDeps, type DialLook } from './auto-calls';
 import { expireStaleConversations } from './expiry';
+import { groupsLogLines } from './groups';
 import { placeAutoCall } from './place-auto-call';
 import { pollOnce } from './poller';
 import { errText, log } from '../lib/log';
@@ -34,10 +36,13 @@ async function pollIntervalMs(): Promise<number> {
 /**
  * The robot placing its calls (T20, `worker/auto-calls.ts`) - only with
  * `AUTO_CALLS` on and calling set up; null otherwise. Outside production, only
- * the test numbers are ever looked at (`AUTO_CALL_TEST_NUMBERS`). With Seri
- * switched on, she is asked about first (A17, `ai/health.ts`): the switch is
- * read on every look, as the API reads it on every call; OpenAI at most once a
- * minute; the pause after three fallbacks as long as Twilio's (T28).
+ * the test numbers are ever looked at (`AUTO_CALL_TEST_NUMBERS`). For each
+ * bucket whose calls go to Seri (B35), she is asked about first (A17, per
+ * bucket since B41, `ai/health.ts`): the switches are read on every look, as the
+ * API reads the call's bucket's on every call; OpenAI at most once a minute; the
+ * pause after a bucket's three fallbacks as long as Twilio's (T28). Each
+ * bucket's own switch is read with its leads (`callableBucketSql`) and again as
+ * each call is placed (`startAutomatedCall`).
  */
 function autoDialler(): DialDeps | null {
   if (!readAutoCalls(process.env).on || config.twilio.status !== 'on') return null;
@@ -51,13 +56,14 @@ function autoDialler(): DialDeps | null {
     autoCallsSince,
     readCallHours: () => readCallHours(pool),
     dialRoom,
+    seriOn: () => readSeriCallsAnywhere(pool, config.openai.apiKey),
     leadsToCall: (opts) => leadsToCall({ ...opts, only }),
     stillDue: (opts) => stillDue({ ...opts, only }),
-    placeAutoCall: (leadId) => placeAutoCall({ leadId, settings, numbers }),
+    placeAutoCall: (call) => placeAutoCall({ ...call, settings, numbers }),
     withDialLock,
-    seriReady: seriState({
-      on: () => readAiAgentOn(pool, config.openai.apiKey),
-      paused: () => fallbackStreak(pool, REFUSED_PAUSE_MINUTES),
+    seriReady: seriReadiness({
+      buckets: () => seriBucketIds(pool, config.openai.apiKey),
+      paused: (bucketId) => fallbackStreak(pool, REFUSED_PAUSE_MINUTES, bucketId),
       probe: cachedProbe(openAiProbe(config.openai.apiKey)),
     }),
   };
@@ -67,10 +73,10 @@ const dialler = autoDialler();
 
 /**
  * Why the robot stopped - a lead waited on hold too long to be real, Twilio
- * went silent, Twilio refused our calls, no script, OpenAI down or Seri's
- * calls falling back (A17) - logged once when it starts and once when it ends,
- * not every half minute (T20 review). Waiting on hold is the robot working as
- * it should, so it is not an alarm.
+ * went silent, Twilio refused our calls, every bucket's calls switched off
+ * (B34), nobody to answer - logged once when it starts and once when it ends, not
+ * every half minute (T20 review). Waiting on hold is the robot working as it
+ * should, so it is not an alarm; nor is calls switched off, someone's decision.
  */
 let stoppedFor: DialLook['stopped'] = null;
 function noteStop(look: DialLook): void {
@@ -79,33 +85,84 @@ function noteStop(look: DialLook): void {
   const { now } = change;
   if (now === 'silent') log.error('auto_call.webhooks_silent', { calls: look.silent });
   else if (now === 'refused') log.error('auto_call.twilio_refusing', {});
-  else if (now === 'no_script') log.error('auto_call.no_script', {});
-  else if (now === 'openai_down') log.error('ai_agent.openai_down', { err: look.aiError });
-  else if (now === 'ai_fallbacks') log.error('ai_agent.fallbacks_paused', { minutes: REFUSED_PAUSE_MINUTES });
+  else if (now === 'calls_off') log.info('auto_call.calls_off', {});
+  else if (now === 'no_caller') log.error('auto_call.no_caller', {});
   else log.info('auto_call.dialling_again', { after: stoppedFor });
   stoppedFor = now;
+}
+
+/**
+ * The buckets held back for Seri - OpenAI down, or the bucket's calls of hers
+ * falling back (A17, per bucket since B41) - each logged once when its hold
+ * starts, naming the bucket, and once when it ends; the other buckets' calls go
+ * on meanwhile, so these are not the robot stopping.
+ */
+let heldFor: SeriHold[] = [];
+function noteHolds(look: DialLook): void {
+  const change = holdChanges(heldFor, look);
+  if (!change) return;
+  for (const { bucketId, why } of change.started) {
+    if (why === 'openai_down') log.error('ai_agent.openai_down', { bucketId, err: look.aiError });
+    else log.error('ai_agent.fallbacks_paused', { bucketId, minutes: REFUSED_PAUSE_MINUTES });
+  }
+  for (const { bucketId, why } of change.ended) log.info('auto_call.dialling_again', { bucketId, after: why });
+  heldFor = look.held;
 }
 
 /** The advisory lock that keeps the worker to one cycle at a time, however many run. */
 const WORKER_LOCK = 'worker_cycle';
 
+/** What the last look found not filled - so `bucket.group_not_filled` is logged once, not every cycle. */
+let groupNotFilled: GroupsLook['notFilled'] = null;
+
 /**
- * One cycle: the poll, the expiry sweep, the opener retry, transcripts and the
- * robot's calls - each apart, so one failing never stops the rest.
+ * One cycle: the buckets' groups, the poll, the expiry sweep, the opener retry,
+ * transcripts and the robot's calls - each apart, so one failing never stops the
+ * rest.
  */
 async function cycle(): Promise<void> {
+  // The buckets' EZ Texting groups, first, so the poll reads them as they are
+  // now (B21, `checkBucketGroups`): antibiotics' main group filled from
+  // EZT_GROUP while it is empty - when it is set: production's, at the first
+  // cycle after Phase 8's deploy; optional since B25, gone in B55 - a rename
+  // followed, a gone group marked, and a bucket whose group is gone not read (B24).
+  try {
+    const look = await checkBucketGroups(pool, { envGroup: config.ezt.group });
+    for (const line of groupsLogLines(look, groupNotFilled)) log[line.level](line.event, line.fields);
+    groupNotFilled = look.notFilled;
+  } catch (err) {
+    log.error('bucket.groups_check_failed', { err: errText(err) });
+  }
+
   try {
     const stats = await pollOnce();
-    log.info('poll.tick', {
-      fetched: stats.fetched,
-      inserted: stats.inserted,
-      skipped: stats.skipped,
-      suppressed: stats.suppressed,
-      openers: stats.openersSent,
-      ms: stats.durationMs,
-    });
+    // One line a bucket read (B24); none with no bucket to read - health's
+    // `groups` check says why.
+    for (const b of stats.buckets) {
+      log.info('poll.tick', {
+        bucketId: b.bucketId,
+        fetched: b.fetched,
+        inserted: b.inserted,
+        returned: b.returned,
+        noted: b.noted,
+        skipped: b.skipped,
+        lagging: b.lagging,
+        suppressed: b.suppressed,
+        openers: b.openersSent,
+        moved: b.moved,
+        settled: b.settled,
+        failed: b.failed,
+        whole: b.whole,
+        // A switch-over's read (B25): how many from before were moved without a text.
+        ...(b.switchingOver ? { switchingOver: true, fromBefore: b.fromBefore } : {}),
+        ms: b.durationMs,
+      });
+      if (b.switchedOver) log.info('bucket.switched_over', { bucketId: b.bucketId, ...b.switchedOver });
+    }
+    if (stats.rateLimited) log.warn('poll.rate_limited', { ms: stats.durationMs });
   } catch (err) {
-    // Checkpoint is left where it was, so the next tick retries this ground.
+    // The buckets could not be read from the database, or the read not recorded.
+    // Everyone waits in their group: the next cycle reads them.
     log.error('poll.failed', { err: errText(err) });
   }
 
@@ -162,15 +219,19 @@ async function cycle(): Promise<void> {
     try {
       const look = await dialDueLeads(dialler);
       if (worthLogging(look)) log.info('auto_call.dial', { ...look });
-      if (look.inside && !look.locked) noteStop(look);
+      if (look.inside && !look.locked) {
+        noteStop(look);
+        noteHolds(look);
+      }
     } catch (err) {
       log.error('auto_call.dial_failed', { err: errText(err) });
     }
   }
 }
 
-// Serialised on purpose: one cycle at a time, so the checkpoint can't be
-// advanced by two overlapping runs - and, since 2026-11-22, one cycle at a time
+// Serialised on purpose: one cycle at a time, so two overlapping runs never
+// read, take in and move the same people (the checkpoint, before B24) - and,
+// since 2026-11-22, one cycle at a time
 // whatever runs it (review M14): a second worker on the same database, by
 // mistake, polled and retried alongside the first, and sent a retried first
 // question twice. A cycle another worker holds is skipped, said once.

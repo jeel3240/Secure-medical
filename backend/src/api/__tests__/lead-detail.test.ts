@@ -44,6 +44,8 @@ const A_LEAD: LeadDetail = {
     { code: 'responded', label: 'Responded', points: 10 },
     { code: 'q1_1', label: 'Yes', points: 20 },
   ],
+  buckets: [{ key: 'antibiotics', name: 'Antibiotics', current: true, held: false }],
+  bucketCount: 1,
   claimedBy: null,
   closed: null,
   aiCallback: null,

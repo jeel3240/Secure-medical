@@ -6,7 +6,7 @@
  * the brain (brain.ts - understand, decide, speak), and sends Twilio what she
  * says, a sentence at a time:
  *
- *   the lead speaks    the stop check first - the script's stop words, or key
+ *   the lead speaks    the stop check first - the bucket's stop words, or key
  *                      9, end the call as an opt-out whatever she would say;
  *                      then who is there now, and the brain with the whole call
  *   each sentence      checked (safety.ts) and sent the moment it is whole; a
@@ -26,7 +26,7 @@
  * turn - the lead's with a note of who is there (`leadMessage`), hers as the
  * lead heard them. Until 2026-11-19 it was sent to OpenAI whole, with today's
  * brain's instructions and notes after the lead's turns; the new brain reads
- * it instead, and those were removed (docs/AI-AGENT.md section 12).
+ * it instead, and those were removed (docs/AI-BRAIN.md).
  *
  * The limits (A12), counted from `start()` on `timers` - a fake clock in tests:
  *
@@ -39,7 +39,7 @@
  *                      reply she is saying, if she has started one, given
  *                      10 seconds more at most
  *   OpenAI slow        no first word from the brain in 4 seconds: "One moment..."; none 4
- *                      seconds later: `fallback` - the script takes the call (A14)
+ *                      seconds later: `fallback` - a goodbye and a call back (A14, B51)
  *   OpenAI failing     `fallback`; so does the socket or the relay failing (`fail`)
  *
  * Voicemail (A18): an action that ends the call - a goodbye, the link, a call
@@ -68,7 +68,7 @@ export function leadMessage(who: WhoIsThere, said: string): ChatCompletionMessag
   return { role: 'user', content: `${whoIsThereNote(who)} ${said}` };
 }
 
-/** The stop key, as on the script (T13). */
+/** The stop key, as the robot's script had it (T13). */
 export const STOP_KEY = '9';
 
 /**
@@ -158,9 +158,11 @@ export interface ConversationSetup {
   /** What Twilio said when the lead picked up - `welcomeGreeting`. */
   greeting: string;
   hours: CallHours;
-  /** The script's stop line, and its stop words. */
+  /** The bucket's stop line, and its stop words (B50). */
   stopLine: string;
   optOutWords: readonly string[];
+  /** The call's pack's offer: the one percentage the safety check lets her say (B39). */
+  offerPercentage: number;
   /** False when the lead's area code does not tell their zone: a call back's time is then said as Arizona time (review H11). */
   zoneKnown?: boolean;
   /**
@@ -419,8 +421,8 @@ export class Conversation {
 
   /**
    * Seri cannot go on - OpenAI, the socket or the relay failed: whatever she
-   * was saying is closed, and the session ends with `fallback`, so the script
-   * takes the call (A14).
+   * was saying is closed, and the session ends with `fallback`: a goodbye, and
+   * a person calls them back (A14, B51).
    */
   fail(why: string): void {
     if (this.over) return;
@@ -585,7 +587,7 @@ export class Conversation {
     this.afterReply();
   }
 
-  /** OpenAI has not started her reply: the filler at 4 seconds, the script at 8 (section 6). */
+  /** OpenAI has not started her reply: the filler at 4 seconds, the fallback at 8 (section 6). */
   private slow(reply: Reply): void {
     if (reply.done || this.over || reply.firstWordAt !== null) return;
     const waitedMs = Date.now() - reply.heardAt;
@@ -610,7 +612,7 @@ export class Conversation {
   private speak(reply: Reply, sentence: string): boolean {
     const words = spokenWords(sentence);
     if (!words) return true;
-    const check = checkSentence(words);
+    const check = checkSentence(words, this.setup.offerPercentage);
     const said = check.reason ? specialistLine(reply.who) : withTone(sentence);
     this.deps.send(textMessage(`${said} `, false));
     reply.sent.push(said);
@@ -811,7 +813,7 @@ export class Conversation {
     this.deps.keep({ who: 'seri', text: line, latencyMs });
   }
 
-  /** The lead asked to stop: the script's stop line, then the opt-out - whatever she was saying. */
+  /** The lead asked to stop: the bucket's stop line, then the opt-out - whatever she was saying. */
   private optOut(via: 'words' | 'key'): void {
     if (this.reply) this.finish(this.reply, { cut: true });
     this.deps.keep({ who: 'system', text: stopNote(via) });

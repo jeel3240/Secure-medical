@@ -1,4 +1,5 @@
-import { KnowledgeError, loadKnowledge, type Knowledge } from '../ai/knowledge';
+import http from 'http';
+import { KnowledgeError, loadPacks, packKeys, unknownPacks, type Knowledge } from '../ai/knowledge';
 import { Brain } from '../ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../ai/openai';
 import { attachRelay, type Relay } from '../ai/relay';
@@ -6,6 +7,7 @@ import { pgRelayStore } from '../ai/relay-store';
 import { readAutoCalls } from '../auto-calls-settings';
 import { config } from '../config';
 import { recordActivity } from '../db/activity';
+import { bucketPackKeys } from '../db/buckets';
 import { callsOnHold, settleAutomatedCall } from '../db/auto-calls';
 import { readHoldMaxSeconds } from '../db/call-script';
 import { callsLeftOpen, finishCall } from '../db/calls';
@@ -16,7 +18,7 @@ import { callEnd, recheckHold, sendToOffer } from '../integrations/twilio-calls'
 import { createApp } from './app';
 import { watchHolds } from './hold-watch';
 import { closeFromTwilio, LEFT_OPEN_MINUTES, watchLeftOpen } from './left-open';
-import { log } from '../lib/log';
+import { errText, log } from '../lib/log';
 import { startupProblems } from './startup-checks';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -37,17 +39,18 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-// Seri's knowledge files - AI-AGENT.md section 5. A broken one must never
-// reach a call, so it stops the start, whether or not the AI agent is on: the
-// files are in the repo, so a broken one is a bug, found here on the first
-// start rather than when she is switched on.
-let knowledge: Knowledge;
+// Seri's knowledge packs - AI-KNOWLEDGE.md, one per bucket (B36). A broken one
+// must never reach a call, so it stops the start, whether or not the AI agent is
+// on: the packs are in the repo, so a broken one is a bug, found here on the
+// first start rather than when she is switched on (decision 7, 2026-11-27).
+// The relay gets them all, and each call its bucket's (B40).
+let packs: ReadonlyMap<string, Knowledge>;
 try {
-  knowledge = loadKnowledge();
+  packs = loadPacks();
 } catch (err) {
   if (!(err instanceof KnowledgeError)) throw err;
   for (const problem of err.problems) {
-    log.error('api.refused_start', { reason: 'ai_knowledge_invalid', problem });
+    log.error('api.refused_start', { reason: 'ai_knowledge_invalid', pack: err.pack, problem });
   }
   process.exit(1);
 }
@@ -74,18 +77,13 @@ const app = createApp({
   twilio: config.twilio.status === 'on' ? config.twilio.settings : null,
   autoCalls,
   openAiKey: config.openai.apiKey,
+  textsSending: Boolean(config.ezt.sendGroup),
   activity: { record: (entry) => recordActivity(pool, entry) },
 });
 
 const port = process.env.PORT || 3000;
-const server = app.listen(port, () => {
-  log.info('api.started', {
-    port,
-    calling: config.twilio.status,
-    autoCalls: autoCalls ? 'on' : 'off',
-    knowledge: knowledge.version,
-  });
-});
+// Made now, listening only once every bucket's pack is known to be here (below).
+const server = http.createServer(app);
 
 // Seri's relay - the WebSocket Twilio opens when a call goes to her (A10,
 // A11, AI-AGENT.md). Only with automated calls on, like their webhooks: she
@@ -94,7 +92,7 @@ const relay: Relay | null =
   autoCalls && config.twilio.status === 'on'
     ? attachRelay(server, {
         twilio: config.twilio.settings,
-        knowledge,
+        packs,
         store: pgRelayStore(pool),
         // Her brain (A30): understand, decide, speak - one per call.
         brain: (setup) => new Brain(setup, { understand: openAiUnderstand(config.openai.apiKey), speak: openAiSpeak(config.openai.apiKey) }),
@@ -111,7 +109,7 @@ const closeIfOver = twilioSettings
 if (closeIfOver) watchLeftOpen({ callsLeftOpen: () => callsLeftOpen(LEFT_OPEN_MINUTES), closeIfOver });
 
 // A lead on hold is looked at every 30 seconds, not only when a track of hold
-// music ends, and offered to whoever is free - AUTO-CALLS.md "The hold line".
+// music ends, and offered to whoever is free - AUTO-CALL-TRANSFER.md "The hold line".
 // Only with automated calls on.
 if (autoCalls && twilioSettings && closeIfOver) {
   const settings = twilioSettings;
@@ -151,3 +149,33 @@ function stop(signal: string): void {
 }
 process.on('SIGTERM', () => stop('SIGTERM'));
 process.on('SIGINT', () => stop('SIGINT'));
+
+// Every bucket's Seri pack is one compiled in (B36) - a key the build never
+// imported would leave her calls in that bucket with nothing to say - or the
+// api refuses to start, naming each. The database not answering is not a
+// reason to refuse: the api starts as it always has, and says so.
+void bucketPackKeys(pool).then(
+  (buckets) => {
+    const unknown = unknownPacks(buckets, packKeys());
+    // `pack`, not `knowledgeKey`: a field ending in "key" is redacted (LOGGING.md, "Redaction"), and a pack's key is no secret.
+    for (const { bucketId, knowledgeKey } of unknown) log.error('api.refused_start', { reason: 'ai_pack_unknown', bucketId, pack: knowledgeKey });
+    if (unknown.length > 0) process.exit(1);
+    listen();
+  },
+  (err) => {
+    log.warn('api.packs_unchecked', { err: errText(err) });
+    listen();
+  }
+);
+
+function listen(): void {
+  server.listen(port, () => {
+    log.info('api.started', {
+      port,
+      calling: config.twilio.status,
+      autoCalls: autoCalls ? 'on' : 'off',
+      // Each pack and its version - "antibiotics approved-2026-11-23".
+      knowledge: [...packs.values()].map((p) => `${p.key} ${p.version}`).join(', '),
+    });
+  });
+}

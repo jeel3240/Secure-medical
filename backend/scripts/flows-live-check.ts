@@ -5,27 +5,27 @@
  * antibiotics flow. No table, no column and no code is added for it.
  *
  * Also proves what migration 012 seeded, and that the two flows do not leak
- * into each other: a lead stays in the flow it started in.
+ * into each other: a lead stays in the flow it started in; what 026 (B07)
+ * and 027 (B08) made of it - every flow in a bucket, one active flow per bucket
+ * and no longer one in all; and that a lead starts in its own bucket's flow.
  *
  * It writes rows, so it refuses to run against a database that holds any:
  * `scripts/live-checks.sh flows` gives it a scratch database.
  */
-import { check, failureCount, verdict } from './check';
+import { check, failureCount, rolledBack, verdict } from './check';
+import { bucketInsertSql, seedLead } from './seed';
 import { getAdminConfig } from '../src/db/admin-config';
+import { bucketByKey, MoreThanOneBucket, onlyBucket } from '../src/db/buckets';
 import { loadFlow, startConversation } from '../src/db/flows';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { pool } from '../src/db/pool';
 import { listQueue } from '../src/db/queue';
-import { replyAs, startFlow } from './live-flow';
+import { antibiotics, replyAs, startFlow } from './live-flow';
 
 
 let nextPhone = 900;
 async function makeLead(name: string): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source) VALUES ($1, $2, 'API') RETURNING id`,
-    [`+15550000${nextPhone++}`, name]
-  );
-  return rows[0].id;
+  return (await seedLead(pool, { phone: `+15550000${nextPhone++}`, firstName: name, source: 'API', conversation: null })).leadId;
 }
 
 const conversationOf = async (leadId: number) =>
@@ -64,10 +64,15 @@ async function main(): Promise<void> {
     check('every text names eDrugstore, never Secure Medical',
       antibiotics.questions.some((q) => /secure medical/i.test(q.body + q.clarifyBody)) || /secure medical/i.test(antibiotics.reviewBody), false);
     let refused = '';
-    await pool.query(`INSERT INTO flows (key, name, responded_points, review_body, is_active) VALUES ('second', 'Second', 10, 'x', true)`).catch((err: Error) => {
-      refused = err.message;
-    });
-    check('only one flow can be the one new leads get', /flows_one_active/.test(refused), true);
+    await pool
+      .query(
+        `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id)
+         VALUES ('second', 'Second', 10, 'x', true, (SELECT id FROM buckets WHERE key = 'antibiotics'))`
+      )
+      .catch((err: Error) => {
+        refused = err.message;
+      });
+    check('only one flow in a bucket can be the one its new leads get', /flows_one_active_per_bucket/.test(refused), true);
 
     // The rules a migration adding a flow is held to, by the database.
     const refusedBy = async (sql: string) => {
@@ -80,7 +85,10 @@ async function main(): Promise<void> {
     check(
       'a flow cannot award nothing for replying: "score above 0" is how a reply is known',
       /responded_points/.test(
-        await refusedBy(`INSERT INTO flows (key, name, responded_points, review_body) VALUES ('zero', 'Zero', 0, 'x')`)
+        await refusedBy(
+          `INSERT INTO flows (key, name, responded_points, review_body, bucket_id)
+           VALUES ('zero', 'Zero', 0, 'x', (SELECT id FROM buckets WHERE key = 'antibiotics'))`
+        )
       ),
       true
     );
@@ -94,6 +102,123 @@ async function main(): Promise<void> {
       ),
       true
     );
+  }
+
+  console.log('\nevery flow in a bucket, one active per bucket (026, 027)');
+  {
+    check('one bucket, antibiotics', (await pool.query(`SELECT key, name FROM buckets ORDER BY id`)).rows, [
+      { key: 'antibiotics', name: 'Antibiotics' },
+    ]);
+    check(
+      'both flows are in it - the retired one too, which every conversation from before 2026-10-05 is on',
+      (await pool.query(`SELECT f.key, b.key AS bucket FROM flows f JOIN buckets b ON b.id = f.bucket_id ORDER BY f.id`)).rows,
+      [
+        { key: 'wellness', bucket: 'antibiotics' },
+        { key: 'antibiotics', bucket: 'antibiotics' },
+      ]
+    );
+
+    // A flow as a migration adding one would write it, in the bucket named.
+    const flow = (key: string, bucket: string, active: boolean) =>
+      `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id)
+       VALUES ('${key}', '${key}', 10, 'x', ${active}, (SELECT id FROM buckets WHERE key = '${bucket}'))`;
+    const twoBuckets = bucketInsertSql('second', 'Second');
+
+    check(
+      'one active flow in all is no longer a rule: its index is gone (027)',
+      (await pool.query(`SELECT to_regclass('public.flows_one_active') IS NULL AS gone`)).rows[0].gone,
+      true
+    );
+    check(
+      'a second active flow in the same bucket is refused, by the bucket\'s index',
+      await rolledBack(pool, (tried) => tried(flow('again', 'antibiotics', true))),
+      'flows_one_active_per_bucket'
+    );
+    check(
+      'an active flow in each of two buckets is allowed',
+      await rolledBack(pool, async (tried) => {
+        await tried(twoBuckets);
+        return tried(flow('other', 'second', true));
+      }),
+      'allowed'
+    );
+
+    const noBucket = await rolledBack(pool, (tried) =>
+      tried(`INSERT INTO flows (key, name, responded_points, review_body) VALUES ('loose', 'Loose', 10, 'x')`)
+    );
+    check('a flow in no bucket is refused', /null value in column "bucket_id"/.test(noBucket), true);
+    check(
+      'a flow in a bucket that does not exist is refused',
+      await rolledBack(pool, (tried) =>
+        tried(`INSERT INTO flows (key, name, responded_points, review_body, bucket_id) VALUES ('ghost', 'Ghost', 10, 'x', 999999)`)
+      ),
+      'flows_bucket_fk'
+    );
+    const noFlow = await rolledBack(pool, async (tried, client) => {
+      await seedLead(client, { phone: '+15550000899', firstName: 'Loose', source: 'API', conversation: null });
+      return tried(`INSERT INTO conversations (lead_id, status, step) SELECT id, 'open', 1 FROM leads WHERE phone = '+15550000899'`);
+    });
+    check('a conversation in no flow is refused: it would be in no bucket', /null value in column "flow_id"/.test(noFlow), true);
+  }
+
+  console.log('\na second bucket, with its own flow (B08)');
+  {
+    check('with one bucket, the only bucket is antibiotics', await onlyBucket(pool), await antibiotics());
+
+    const seen = await rolledBack(pool, async (tried, client) => {
+      await tried(bucketInsertSql('second', 'Second'));
+      await tried(
+        `INSERT INTO flows (key, name, responded_points, review_body, is_active, bucket_id)
+         SELECT 'other', 'Other', 10, 'x', true, id FROM buckets WHERE key = 'second'`
+      );
+      await tried(
+        `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
+         SELECT id, 'o1', 10, 'The second bucket asks this first?', 'Reply 1 or 2.', 'Other 1' FROM flows WHERE key = 'other'`
+      );
+      // The lead only: the conversation is `startConversation`'s, which this proves.
+      const lead = async (phone: string): Promise<number> =>
+        (await seedLead(client, { phone, firstName: 'Two', source: 'API', conversation: null })).leadId;
+      const firstQuestion = async (leadId: number) =>
+        (
+          await client.query(
+            `SELECT f.key AS flow, q.key AS question
+             FROM conversations c JOIN flows f ON f.id = c.flow_id JOIN flow_questions q ON q.id = c.current_question_id
+             WHERE c.lead_id = $1`,
+            [leadId]
+          )
+        ).rows[0];
+
+      const inAntibiotics = await lead('+15550000896');
+      const inSecond = await lead('+15550000897');
+      await startConversation(client, inAntibiotics, 'open', await antibiotics());
+      await startConversation(client, inSecond, 'open', (await bucketByKey(client, 'second'))!);
+
+      let only = '';
+      await onlyBucket(client).then(
+        (id) => (only = `bucket ${id}`),
+        (err: Error) => (only = err instanceof MoreThanOneBucket ? `MoreThanOneBucket: ${err.count}` : err.message)
+      );
+
+      // A bucket with no active flow: nothing to start, and it says which.
+      await tried(bucketInsertSql('third', 'Third'));
+      const third = (await bucketByKey(client, 'third'))!;
+      let none = '';
+      await startConversation(client, await lead('+15550000898'), 'open', third).catch((err: Error) => (none = err.message));
+
+      return {
+        antibiotics: await firstQuestion(inAntibiotics),
+        second: await firstQuestion(inSecond),
+        only,
+        none: none.startsWith(`Bucket ${third} has no active flow`),
+      };
+    });
+    check('each bucket\'s lead starts on its own flow\'s first question', [seen.antibiotics, seen.second], [
+      { flow: 'antibiotics', question: 'q1' },
+      { flow: 'other', question: 'o1' },
+    ]);
+    check('with two buckets, "the only bucket" refuses - a dev script stops rather than guess', seen.only, 'MoreThanOneBucket: 2');
+    check('a bucket with no active flow starts nothing, and the error names it', seen.none, true);
+    check('and none of it outlives the check', (await pool.query(`SELECT count(*)::int AS n FROM buckets`)).rows[0].n, 1);
   }
 
   console.log('\na lead in the antibiotics flow');
@@ -118,7 +243,7 @@ async function main(): Promise<void> {
       );
 
     const twice = await makeLead('Twice');
-    await startConversation(pool, twice, 'open');
+    await startConversation(pool, twice, 'open', await antibiotics());
     const tooSoon = await replyAs(twice, 'yes', { beforeOurText: true });
     check('a text before the first question has gone out is not an answer to it', [tooSoon?.result.answer, (await conversationOf(twice)).score], [null, 0]);
 
@@ -135,7 +260,7 @@ async function main(): Promise<void> {
 
     // Two unclear texts in a row used to use up the one "sorry" and send the lead to review.
     const fumble = await makeLead('Fumble');
-    await startConversation(pool, fumble, 'open');
+    await startConversation(pool, fumble, 'open', await antibiotics());
     await replyAs(fumble, 'huh');
     await replyAs(fumble, 'huh?', { beforeOurText: true });
     check('two unclear texts in a row cost one "sorry", not a trip to review', (await conversationOf(fumble)).status, 'open');
@@ -167,8 +292,8 @@ async function main(): Promise<void> {
     // What a migration for a new group would contain - nothing but inserts.
     await pool.query(`UPDATE flows SET is_active = false`);
     await pool.query(
-      `INSERT INTO flows (key, name, responded_points, completed_points, review_body, is_active)
-       VALUES ('weight', 'Weight loss', 5, 15, 'Thanks! Someone will be in touch.', true)`
+      `INSERT INTO flows (key, name, responded_points, completed_points, review_body, is_active, bucket_id)
+       VALUES ('weight', 'Weight loss', 5, 15, 'Thanks! Someone will be in touch.', true, (SELECT id FROM buckets WHERE key = 'antibiotics'))`
     );
     await pool.query(
       `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
@@ -193,7 +318,7 @@ async function main(): Promise<void> {
     );
 
     const all = await makeLead('AllFive');
-    await startConversation(pool, all, 'open');
+    await startConversation(pool, all, 'open', await antibiotics());
     check('a new lead now starts in the new flow, on its first question', await conversationOf(all), {
       flow: 'weight',
       status: 'open',
@@ -223,7 +348,7 @@ async function main(): Promise<void> {
     check('five answers, five rows', answers.map((a) => `${a.question_key}:${a.label}`), ['w1:W1A', 'w2:W2A', 'w3:W3A', 'w4:W4A', 'w5:W5A']);
 
     const skipper = await makeLead('Skipper');
-    await startConversation(pool, skipper, 'open');
+    await startConversation(pool, skipper, 'open', await antibiotics());
     await replyAs(skipper, '1');
     const jumped = await replyAs(skipper, 'b');
     check('its branch works: choice 2 of question 2 skips to question 5', [jumped?.result.conversation.step, jumped?.result.send], [5, ['Weight question 5? Reply 1 or 2.']]);

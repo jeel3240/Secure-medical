@@ -1,13 +1,14 @@
 /**
  * Understand (A28): the prompt, the answer's shape, reading it back, and the
- * fast path - without OpenAI. How well OpenAI labels is `npm run ai:eval:understand`.
+ * fast path - without OpenAI. How well OpenAI labels is `npm run ai:eval:understand -- <pack>`.
  */
-import { criticalPrecision, gradeUnderstand, loadUnderstandCases, type UnderstandCase } from './evals/understand-grade';
-import { loadKnowledge } from './knowledge';
-import { REAL_PERSON, UNCOVERED, type Act } from './policy';
+import { packsWithCases, understandSet } from './evals/sets';
+import { criticalPrecision, gradeUnderstand, type UnderstandCase } from './evals/understand-grade';
+import { pack } from './knowledge';
+import { REAL_PERSON, REQUIRED_IDS, UNCOVERED, type Act } from './policy';
 import { actLabel, actLabels, fastPath, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError } from './understand';
 
-const knowledge = loadKnowledge();
+const knowledge = pack('antibiotics');
 
 describe('the labels', () => {
   it('the plain acts, a question for every approved answer and the two of our own, and the objections that are not already an act', () => {
@@ -29,10 +30,13 @@ describe('the labels', () => {
     expect(format.json_schema.schema.properties.acts.items.enum).toEqual(actLabels(knowledge));
   });
 
-  it('every label in the labelled set is one OpenAI can write - a typo there would fail for ever', () => {
-    const known = new Set([...actLabels(knowledge), 'not_interested:closed', 'not_interested:timing', 'not_interested:product']);
-    for (const c of loadUnderstandCases()) {
-      for (const label of [...c.want.flatMap((g) => g.split('|')), ...c.allow]) expect([c.id, label, known.has(label)]).toEqual([c.id, label, true]);
+  it('every label in each pack\'s labelled set - its own and the shared - is one OpenAI can write with that pack (B42): a typo there would fail for ever', () => {
+    for (const key of packsWithCases('understand')) {
+      const set = understandSet(key);
+      const known = new Set([...actLabels(set.knowledge), 'not_interested:closed', 'not_interested:timing', 'not_interested:product']);
+      for (const c of set.cases) {
+        for (const label of [...c.want.flatMap((g) => g.split('|')), ...c.allow]) expect([key, c.id, label, known.has(label)]).toEqual([key, c.id, label, true]);
+      }
     }
   });
 });
@@ -155,5 +159,18 @@ describe('marking an answer (evals/understand-grade.ts)', () => {
       { c: c({ want: ['wants_person'] }), labels: ['wants_person'] },
     ];
     expect(criticalPrecision(results)).toEqual({ stop: { read: 2, right: 1 }, wrong_person: { read: 0, right: 0 }, wants_person: { read: 1, right: 1 } });
+  });
+});
+
+describe('the ids its labels name (B39)', () => {
+  it('each one every pack must have - REQUIRED_IDS, the loader refusing a pack without', () => {
+    const prompt = understandSystem(knowledge);
+    const labels = prompt.slice(0, prompt.indexOf('## Answer topics'));
+    const named = [...labels.matchAll(/\b(asks|objection):([a-z_]+)/g)].filter((m) => m[2] !== UNCOVERED && m[2] !== REAL_PERSON);
+    expect(named.length).toBeGreaterThan(0);
+    for (const [, kind, id] of named) expect(kind === 'asks' ? REQUIRED_IDS.answers : REQUIRED_IDS.objections).toContain(id);
+    // Named bare: "who will call them back ... (never customer_service)".
+    expect(labels).toMatch(/\bcustomer_service\b/);
+    expect(REQUIRED_IDS.answers).toContain('customer_service');
   });
 });

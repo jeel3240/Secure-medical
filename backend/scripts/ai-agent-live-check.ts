@@ -15,29 +15,26 @@
  *
  *   scripts/live-checks.sh ai-agent
  */
-import { check, failureCount, verdict } from './check';
+import { check, eventually, failureCount, refusedBy, verdict } from './check';
+import { newestConversationOf } from './robot-call';
+import { seedBucket, seedLead } from './seed';
+import { DROPPED_CALLBACK_NOTE } from '../src/ai/after';
 import { seriGreeting } from '../src/ai/answer';
-import { fallbackStreak } from '../src/ai/health';
-import { endAiCall, recordedHandoff, resumeAiCall, saveTurn, startAiCall, verdictState, whoIsThere } from '../src/ai/relay-store';
-import { switchAiAgent } from '../src/ai/settings';
+import { fallbackStreak, seriReadiness } from '../src/ai/health';
+import { endAiCall, pgRelayStore, recordedHandoff, resumeAiCall, saveTurn, startAiCall, verdictState, whoIsThere } from '../src/ai/relay-store';
+import { seriBucketIds } from '../src/ai/settings';
 import { actOnVerdict, keepCallResult, transferContext } from '../src/db/auto-calls';
+import { switchCalls } from '../src/db/buckets';
 import { recordAnsweredBy } from '../src/db/calls';
 import { getLeadDetail } from '../src/db/lead-detail';
-import { WORKED_SQL } from '../src/db/lead-state';
+import { workedSinceSql } from '../src/db/lead-state';
+import { listQueue } from '../src/db/queue';
 import { getTimeline } from '../src/db/timeline';
 import { pool } from '../src/db/pool';
 
 
 /** 'allowed', or the name of the check, trigger or rule that refused it. */
-async function attempt(sql: string, values: unknown[] = []): Promise<string> {
-  try {
-    await pool.query(sql, values);
-    return 'allowed';
-  } catch (err) {
-    const e = err as { constraint?: string; message: string };
-    return e.constraint ?? e.message;
-  }
-}
+const attempt = (sql: string, values: unknown[] = []): Promise<string> => refusedBy(() => pool.query(sql, values));
 
 async function refuseIfNotEmpty(): Promise<void> {
   const { rows } = await pool.query(
@@ -50,15 +47,22 @@ async function refuseIfNotEmpty(): Promise<void> {
 }
 
 let phones = 0;
-async function makeLead(): Promise<number> {
+/**
+ * A lead with an open conversation - in antibiotics, started at its first
+ * question; or, in the bucket given, written as a row: a check's bucket has no
+ * questions to start at (`seedBucket`).
+ */
+async function makeLead(bucket?: number): Promise<number> {
   phones++;
-  const { rows } = await pool.query(`INSERT INTO leads (phone) VALUES ($1) RETURNING id`, [`+1555000${String(phones).padStart(4, '0')}`]);
-  return rows[0].id;
+  const phone = `+1555000${String(phones).padStart(4, '0')}`;
+  const conversation = bucket === undefined ? ({ start: 'open' } as const) : ({ status: 'open', step: 10 } as const);
+  return (await seedLead(pool, { phone, bucket, conversation })).leadId;
 }
 
 async function makeCall(leadId: number, direction: 'automated' | 'outbound', agentId: number | null = null): Promise<number> {
   const { rows } = await pool.query(
-    `INSERT INTO calls (lead_id, agent_id, direction, twilio_call_sid) VALUES ($1, $2, $3, $4) RETURNING id`,
+    `INSERT INTO calls (lead_id, agent_id, direction, twilio_call_sid, conversation_id)
+     VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'automated' THEN ${newestConversationOf('$1::int')} END) RETURNING id`,
     [leadId, agentId, direction, `CA-check-${leadId}-${direction}`]
   );
   return rows[0].id;
@@ -71,10 +75,13 @@ async function main(): Promise<void> {
   );
   const maya = users[0].id;
 
+  // Antibiotics' calls switch - hers too since B58 - the only bucket until a check makes another.
+  const antibiotics: number = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id;
+
   console.log('\nthe switch');
   {
-    const { rows } = await pool.query(`SELECT value FROM settings WHERE key = 'ai_agent'`);
-    check('starts off: every call gets the script', rows[0]?.value, 'off');
+    const { rows } = await pool.query(`SELECT calls_on FROM buckets WHERE id = $1`, [antibiotics]);
+    check('starts off: 044 joined it with her switch, off there - none of its leads is called (B54, B58)', rows[0].calls_on, false);
   }
 
   console.log('\nSeri\'s part of a call');
@@ -97,6 +104,10 @@ async function main(): Promise<void> {
     }
     check('ended with anything else: refused', await set(call, `ai_ended_with = 'maybe'`), 'calls_ai_ended_with_check');
     check('on an agent\'s own call: refused', await set(agentCall, `ai_started_at = now(), ai_knowledge_version = 'v'`), 'calls_ai_is_automated');
+    // Her pack's key (B36): only on a call she took. Required with it from B13 - the code before 037 writes none.
+    const neverHers = await makeCall(await makeLead(), 'automated');
+    check('a pack key on a call she never took: refused', await set(neverHers, `ai_knowledge_key = 'antibiotics'`), 'calls_ai_key_only_when_started');
+    check('started with the key and the version', await set(neverHers, `ai_started_at = now(), ai_knowledge_version = 'v', ai_knowledge_key = 'antibiotics'`), 'allowed');
     check('her new result, callback_booked, on a robot call', await set(call, `script_result = 'callback_booked'`), 'allowed');
     check('every earlier result still allowed', await set(call, `script_result = 'not_placed'`), 'allowed');
     check('a result that is not one: refused', await set(call, `script_result = 'maybe'`), 'calls_script_result_check');
@@ -165,9 +176,11 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE leads SET first_name = 'John' WHERE id = $1`, [lead]);
     const call = await makeCall(lead, 'automated');
     const sid = `CA-check-${lead}-automated`;
-    const start = (callId: number, callSid = sid) => startAiCall(pool, { callId, callSid, knowledgeVersion: 'approved-test' });
+    const start = (callId: number, callSid = sid) => startAiCall(pool, { callId, callSid, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     const started = (callId: number) =>
-      pool.query(`SELECT ai_started_at IS NOT NULL AS started, ai_knowledge_version AS version FROM calls WHERE id = $1`, [callId]).then((r) => r.rows[0]);
+      pool
+        .query(`SELECT ai_started_at IS NOT NULL AS started, ai_knowledge_key AS key, ai_knowledge_version AS version FROM calls WHERE id = $1`, [callId])
+        .then((r) => r.rows[0]);
     const records = (callId: number) =>
       pool
         .query(`SELECT actor_id, lead_id, detail FROM activity_log WHERE action = 'ai_agent.started' AND (detail->>'callId')::int = $1`, [callId])
@@ -178,16 +191,16 @@ async function main(): Promise<void> {
       ok: true,
       call: { callId: call, leadId: lead, firstName: 'John', phone: phoneRows[0].phone },
     });
-    check('the row marked, with the knowledge version', await started(call), { started: true, version: 'approved-test' });
-    check('recorded, by the system, with the call', await records(call), [
-      { actor_id: null, lead_id: lead, detail: { callId: call, knowledgeVersion: 'approved-test' } },
+    check('the row marked, with the pack and its version (B36)', await started(call), { started: true, key: 'antibiotics', version: 'approved-test' });
+    check('recorded, by the system, with the call, the pack and its version', await records(call), [
+      { actor_id: null, lead_id: lead, detail: { callId: call, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' } },
     ]);
     check('a second connection for the call: refused', await start(call), { ok: false, reason: 'already_started' });
     check('and recorded once', (await records(call)).length, 1);
 
     const other = await makeCall(await makeLead(), 'automated');
     check('another Twilio call naming this row: refused', await start(other, 'CA-someone-else'), { ok: false, reason: 'other_call' });
-    check('and the row left alone', await started(other), { started: false, version: null });
+    check('and the row left alone', await started(other), { started: false, key: null, version: null });
     check('nothing recorded for a refusal', (await records(other)).length, 0);
 
     const agentLead = await makeLead();
@@ -202,7 +215,7 @@ async function main(): Promise<void> {
     const resultLead = await makeLead();
     const withResult = await makeCall(resultLead, 'automated');
     await pool.query(`UPDATE calls SET script_result = 'voicemail_left' WHERE id = $1`, [withResult]);
-    check('a call the script has a result for: refused', await start(withResult, `CA-check-${resultLead}-automated`), {
+    check('a call with a result already: refused', await start(withResult, `CA-check-${resultLead}-automated`), {
       ok: false,
       reason: 'over',
     });
@@ -242,7 +255,7 @@ async function main(): Promise<void> {
   {
     const lead = await makeLead();
     const call = await makeCall(lead, 'automated');
-    await startAiCall(pool, { callId: call, callSid: `CA-check-${lead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: call, callSid: `CA-check-${lead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     const records = () =>
       pool
         .query(`SELECT actor_id, lead_id, detail FROM activity_log WHERE action = 'ai_agent.ended' AND (detail->>'callId')::int = $1`, [call])
@@ -263,7 +276,7 @@ async function main(): Promise<void> {
 
     const otherLead = await makeLead();
     const other = await makeCall(otherLead, 'automated');
-    await startAiCall(pool, { callId: other, callSid: `CA-check-${otherLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: other, callSid: `CA-check-${otherLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await endAiCall(pool, other, { action: 'transfer_to_agent' });
     check(
       'any other action: no reason in the record',
@@ -274,7 +287,7 @@ async function main(): Promise<void> {
     console.log('\nher part failing: the fallback (A12)');
     const failLead = await makeLead();
     const failed = await makeCall(failLead, 'automated');
-    await startAiCall(pool, { callId: failed, callSid: `CA-check-${failLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: failed, callSid: `CA-check-${failLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     check('recorded', await endAiCall(pool, failed, { action: 'fallback', why: 'model_slow' }), true);
     check('on the call as fallback - what the robot counts (A17)', (await pool.query(`SELECT ai_ended_with FROM calls WHERE id = $1`, [failed])).rows[0].ai_ended_with, 'fallback');
     check(
@@ -285,7 +298,7 @@ async function main(): Promise<void> {
 
     const silentLead = await makeLead();
     const silent = await makeCall(silentLead, 'automated');
-    await startAiCall(pool, { callId: silent, callSid: `CA-check-${silentLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: silent, callSid: `CA-check-${silentLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await endAiCall(pool, silent, { action: 'end_call', reason: 'no_response' });
     check(
       'the relay\'s own ending - silence - is end_call, with its reason',
@@ -310,7 +323,7 @@ async function main(): Promise<void> {
     check('a call she never took: not picked up - the relay takes it from her greeting', await resume(call), { ok: false, reason: 'not_started' });
     check('nothing recorded for it', (await records(call)).length, 0);
 
-    await startAiCall(pool, { callId: call, callSid: sid, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: call, callSid: sid, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     const { rows: startedRows } = await pool.query(`SELECT ai_started_at FROM calls WHERE id = $1`, [call]);
     await saveTurn(pool, { callId: call, who: 'seri', text: 'Hi, is this Ivy?' });
     await saveTurn(pool, { callId: call, who: 'lead', text: 'Yes.' });
@@ -327,6 +340,7 @@ async function main(): Promise<void> {
         { who: 'lead', text: 'Who?' },
       ],
       ended: null,
+      knowledgeKey: 'antibiotics',
     });
     check('recorded, by the system, with the attempt', await records(call), [
       { actor_id: null, lead_id: lead, detail: { ended: false, callId: call, attempt: 1 } },
@@ -344,7 +358,7 @@ async function main(): Promise<void> {
 
     const endedLead = await makeLead();
     const endedCall = await makeCall(endedLead, 'automated');
-    await startAiCall(pool, { callId: endedCall, callSid: `CA-check-${endedLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: endedCall, callSid: `CA-check-${endedLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await endAiCall(pool, endedCall, { action: 'transfer_to_agent' });
     const noTurn = await resume(endedCall, `CA-check-${endedLead}-automated`);
     check('her part recorded as over with no action kept: given back as a fallback', noTurn.ok ? noTurn.ended : noTurn, {
@@ -359,14 +373,14 @@ async function main(): Promise<void> {
     check('no such call: refused', await resume(999999), { ok: false, reason: 'no_such_call' });
     const overLead = await makeLead();
     const over = await makeCall(overLead, 'automated');
-    await startAiCall(pool, { callId: over, callSid: `CA-check-${overLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: over, callSid: `CA-check-${overLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await pool.query(`UPDATE calls SET ended_at = now(), outcome = 'completed' WHERE id = $1`, [over]);
     check('a call already over: refused', await resume(over, `CA-check-${overLead}-automated`), { ok: false, reason: 'over' });
     const resultLead = await makeLead();
     const withResult = await makeCall(resultLead, 'automated');
-    await startAiCall(pool, { callId: withResult, callSid: `CA-check-${resultLead}-automated`, knowledgeVersion: 'approved-test' });
+    await startAiCall(pool, { callId: withResult, callSid: `CA-check-${resultLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
     await pool.query(`UPDATE calls SET script_result = 'link_sent' WHERE id = $1`, [withResult]);
-    check('a call the script has a result for: refused', await resume(withResult, `CA-check-${resultLead}-automated`), { ok: false, reason: 'over' });
+    check('a call with a result already: refused', await resume(withResult, `CA-check-${resultLead}-automated`), { ok: false, reason: 'over' });
     check('nothing recorded for a refusal', (await records(over)).length + (await records(withResult)).length + (await records(agentCall)).length, 0);
   }
 
@@ -395,6 +409,66 @@ async function main(): Promise<void> {
     check('on a call with the switch off: nobody - never rung for a transfer', await whoIsThere(pool, call), 'nobody');
   }
 
+  console.log('\neach call its bucket\'s pack (B40)');
+  {
+    const store = pgRelayStore(pool);
+    // A bucket with no pack yet - as a new bucket is until its Seri is written (B49).
+    const weight = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', calls: true });
+    const antibioticsLead = await makeLead();
+    const antibioticsCall = await makeCall(antibioticsLead, 'automated');
+    const weightLead = await makeLead(weight.bucketId);
+    await pool.query(`UPDATE leads SET first_name = 'Wren' WHERE id = $1`, [weightLead]);
+    const weightCall = await makeCall(weightLead, 'automated');
+    const agentCall = await makeCall(await makeLead(), 'outbound', maya);
+    const packOf = async (callId: number) => (await store.callSettings(callId)).knowledgeKey;
+
+    check('a call in antibiotics: its bucket\'s pack', await packOf(antibioticsCall), 'antibiotics');
+    check('a call in a bucket with no pack: none', await packOf(weightCall), null);
+    check('an agent\'s call: none - no robot call of a bucket\'s', await packOf(agentCall), null);
+    await switchCalls(pool, antibiotics, true);
+    await switchCalls(pool, weight.bucketId, true);
+    check('calls on in both: the antibiotics call is hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
+    check('calls on in both: the call in the bucket with no pack is not hers - a goodbye and a call back (B51, B54)', await seriGreeting(pool, weightCall, 'sk-test'), null);
+
+    await pool.query(`UPDATE buckets SET knowledge_key = 'acme' WHERE id = $1`, [weight.bucketId]);
+    check('its bucket names a pack: that one', await packOf(weightCall), 'acme');
+    check('a pack this build lacks: still not hers - never another pack', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [weight.bucketId]);
+    check('a pack the build has: hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
+
+    // Two buckets, calls on in one: each call follows its own bucket's switch, hers too (B58).
+    await switchCalls(pool, weight.bucketId, false);
+    check('calls off in weight loss, on in antibiotics: the weight-loss call is not hers, pack or not', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    check('and the antibiotics call still hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), 'Hi there!');
+    await switchCalls(pool, antibiotics, false);
+    await switchCalls(pool, weight.bucketId, true);
+    check('the other way round: the weight-loss call hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
+    check('and the antibiotics call not hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), null);
+    await switchCalls(pool, weight.bucketId, false);
+
+    // Each call saves the pack and version it was taken with - what the relay passes from the pack it chose.
+    await startAiCall(pool, { callId: antibioticsCall, callSid: `CA-check-${antibioticsLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-a' });
+    await startAiCall(pool, { callId: weightCall, callSid: `CA-check-${weightLead}-automated`, knowledgeKey: 'acme', knowledgeVersion: 'approved-b' });
+    check(
+      'the key and version saved per call',
+      (await pool.query(`SELECT id, ai_knowledge_key AS key, ai_knowledge_version AS version FROM calls WHERE id IN ($1, $2) ORDER BY id`, [antibioticsCall, weightCall])).rows,
+      [
+        { id: antibioticsCall, key: 'antibiotics', version: 'approved-a' },
+        { id: weightCall, key: 'acme', version: 'approved-b' },
+      ]
+    );
+    const resumedKey = async (callId: number, callSid: string) => {
+      const r = await resumeAiCall(pool, { callId, callSid, attempt: 1 });
+      return r.ok ? r.knowledgeKey : r.reason;
+    };
+    check('picked back up: the pack it was taken with, whatever its bucket names now', await resumedKey(weightCall, `CA-check-${weightLead}-automated`), 'acme');
+    const oldLead = await makeLead();
+    const oldCall = await makeCall(oldLead, 'automated');
+    // As the code before B36 starts her call: a version, no key.
+    await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'approved-old' WHERE id = $1`, [oldCall]);
+    check('a call the code before B36 started: no key - the relay takes its bucket\'s', await resumedKey(oldCall, `CA-check-${oldLead}-automated`), null);
+  }
+
   console.log('\nthe call goes to her (A13)');
   {
     const named = await makeLead();
@@ -402,14 +476,14 @@ async function main(): Promise<void> {
     const call = await makeCall(named, 'automated');
     const nameless = await makeCall(await makeLead(), 'automated');
 
-    await switchAiAgent(pool, 'off');
-    check('switched off: the script', await seriGreeting(pool, call, 'sk-test'), null);
-    await switchAiAgent(pool, 'on');
-    check('switched on, with a key: her, greeting the lead by name', await seriGreeting(pool, call, 'sk-test'), 'Hi, is this Dana?');
+    await switchCalls(pool, antibiotics, false);
+    check('its bucket\'s calls off: not hers - a goodbye and a call back (B54)', await seriGreeting(pool, call, 'sk-test'), null);
+    await switchCalls(pool, antibiotics, true);
+    check('its calls on, with a key: her, greeting the lead by name', await seriGreeting(pool, call, 'sk-test'), 'Hi, is this Dana?');
     check('a lead with no first name: "Hi there!"', await seriGreeting(pool, nameless, 'sk-test'), 'Hi there!');
-    check('switched on, no key: the script', await seriGreeting(pool, call, ''), null);
-    await switchAiAgent(pool, 'off');
-    check('switched off again: the script, at once', await seriGreeting(pool, call, 'sk-test'), null);
+    check('its calls on, no key: not hers', await seriGreeting(pool, call, ''), null);
+    await switchCalls(pool, antibiotics, false);
+    check('its calls off again: not hers, at once', await seriGreeting(pool, call, 'sk-test'), null);
   }
 
   console.log('\nafter her part (A14)');
@@ -446,7 +520,7 @@ async function main(): Promise<void> {
     const { rows: phone } = await pool.query(`SELECT phone FROM leads WHERE id = $1`, [stopLead]);
     await keepCallResult({ callId: stopCall, result: 'opted_out', blockNumber: true });
     check(
-      'a stop: opted_out, and the number blocked as a stop on the script blocks it',
+      'a stop: opted_out, and the number blocked - call_opt_out',
       (await pool.query(`SELECT reason FROM dnc_list WHERE phone = $1 AND released_at IS NULL`, [phone[0].phone])).rows.map((r) => r.reason),
       ['call_opt_out']
     );
@@ -480,14 +554,15 @@ async function main(): Promise<void> {
       callbackId: null,
     });
 
-    const { rows: first } = await pool.query(
-      `SELECT s.id FROM call_steps s JOIN call_scripts sc ON sc.id = s.script_id WHERE sc.is_active ORDER BY s.position LIMIT 1`
-    );
-    const seriCall = await makeCall(await makeLead(), 'automated');
-    const scriptCall = await makeCall(await makeLead(), 'automated');
+    // Her transfer rings as a yes from the lead - no robot script's step to name since B54.
+    const seriLead = await makeLead();
+    const seriCall = await makeCall(seriLead, 'automated');
     await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [seriCall]);
-    check('her transfer rings as a yes to the offer, the script\'s first step', (await transferContext(seriCall))?.yesStepId, first[0].id);
-    check('a script call with no answer yet: none, as before', (await transferContext(scriptCall))?.yesStepId, null);
+    const { rows: seriPhone } = await pool.query(`SELECT phone FROM leads WHERE id = $1`, [seriLead]);
+    check('her transfer rings with the lead, nobody holding them - no script step (B54)', await transferContext(seriCall), {
+      lead: { id: seriLead, name: '', phone: seriPhone[0].phone },
+      heldBy: null,
+    });
   }
 
   console.log('\nthe call backs she books (A15)');
@@ -504,7 +579,7 @@ async function main(): Promise<void> {
     const booking = async (leadId: number) =>
       (await pool.query(`SELECT agent_id, reason, note, scheduled_at, booked_by_call_id FROM callbacks WHERE lead_id = $1`, [leadId])).rows;
     const worked = async (leadId: number) =>
-      (await pool.query(`SELECT ${WORKED_SQL} AS worked FROM leads l WHERE l.id = $1`, [leadId])).rows[0].worked;
+      (await pool.query(`SELECT ${workedSinceSql(null)} AS worked FROM leads l WHERE l.id = $1`, [leadId])).rows[0].worked;
 
     const open = await makeLead();
     const openCall = await makeCall(open, 'automated');
@@ -569,32 +644,62 @@ async function main(): Promise<void> {
     );
   }
 
-  console.log('\nher fallbacks pause the robot (A17)');
+  console.log('\nher fallbacks pause the robot - per bucket (A17, B41)');
   {
     // Every earlier section's calls are hers no longer: only these count.
-    await pool.query(`UPDATE calls SET ai_started_at = NULL, ai_knowledge_version = NULL, ai_ended_with = NULL WHERE ai_started_at IS NOT NULL`);
-    const seriCall = async (endedWith: string | null, minutesAgo: number) => {
-      const id = await makeCall(await makeLead(), 'automated');
+    await pool.query(`UPDATE calls SET ai_started_at = NULL, ai_knowledge_version = NULL, ai_knowledge_key = NULL, ai_ended_with = NULL WHERE ai_started_at IS NOT NULL`);
+    const skin = (await seedBucket(pool, { key: 'skincare', name: 'Skin care' })).bucketId;
+    /** One call of hers that ended `endedWith`, started `minutesAgo` - in antibiotics, or the bucket given. */
+    const seriCall = async (endedWith: string | null, minutesAgo: number, bucket?: number) => {
+      const id = await makeCall(await makeLead(bucket), 'automated');
       await pool.query(
         `UPDATE calls SET ai_started_at = now() - make_interval(mins => $2), ai_knowledge_version = 'v', ai_ended_with = $3 WHERE id = $1`,
         [id, minutesAgo, endedWith]
       );
       return id;
     };
-    check('no calls of hers: not paused', await fallbackStreak(pool, 15), false);
+    const paused = (bucketId = antibiotics) => fallbackStreak(pool, 15, bucketId);
+    check('no calls of hers: not paused', await paused(), false);
     await seriCall('fallback', 40);
     await seriCall('fallback', 30);
-    check('two fallbacks: not paused', await fallbackStreak(pool, 15), false);
+    check('two fallbacks: not paused', await paused(), false);
+    await seriCall('fallback', 20, skin);
+    check('and a third in another bucket: still not paused - a streak is a bucket\'s own (B41)', [await paused(), await paused(skin)], [false, false]);
     const third = await seriCall('fallback', 5);
-    check('three in a row, the latest 5 minutes ago: paused', await fallbackStreak(pool, 15), true);
+    check('three in a row in antibiotics, the latest 5 minutes ago: paused', await paused(), true);
+    check('skin care not - one fallback of its own', await paused(skin), false);
     await seriCall(null, 2);
-    check('a lead who hung up on her before she ended: neither breaks nor adds to it', await fallbackStreak(pool, 15), true);
+    check('a lead who hung up on her before she ended: neither breaks nor adds to it', await paused(), true);
     await pool.query(`UPDATE calls SET ai_started_at = now() - interval '20 minutes' WHERE id = $1`, [third]);
-    check('the latest 20 minutes ago: the pause is over - OpenAI asked again, the next call tells', await fallbackStreak(pool, 15), false);
+    check('the latest 20 minutes ago: the pause is over - OpenAI asked again, the next call tells', await paused(), false);
     await seriCall('fallback', 1);
-    check('one more fallback: paused again', await fallbackStreak(pool, 15), true);
+    check('one more fallback: paused again', await paused(), true);
+
+    // Which buckets are hers, and the robot's readiness for them, with the real streak.
+    await switchCalls(pool, antibiotics, true);
+    await switchCalls(pool, skin, true);
+    check('the buckets whose calls go to her: antibiotics - skin care, on, has no pack', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [skin]);
+    check('given a pack: both', await seriBucketIds(pool, 'sk-test'), [antibiotics, skin]);
+    await switchCalls(pool, skin, false);
+    check('its calls off: antibiotics alone again', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
+    await switchCalls(pool, skin, true);
+    check('without her key: none', await seriBucketIds(pool, ''), []);
+    const readiness = seriReadiness({
+      buckets: () => seriBucketIds(pool, 'sk-test'),
+      paused: (bucketId) => fallbackStreak(pool, 15, bucketId),
+      probe: async () => ({ ok: true }),
+    });
+    check('three fallbacks in antibiotics pause antibiotics, not skin care', await readiness(), { held: [{ bucketId: antibiotics, why: 'ai_fallbacks' }], err: null });
+    await seriCall('fallback', 3, skin);
+    await seriCall('fallback', 2, skin);
+    check('and three in skin care pause it too', (await readiness()).held.map((h) => h.bucketId), [antibiotics, skin]);
+    await seriCall('send_link', 1, skin);
+    check('a skin care call she ended herself breaks its streak, not antibiotics\'', [await paused(skin), await paused()], [false, true]);
     await seriCall('send_link', 0);
-    check('a call she ended herself: the streak is broken', await fallbackStreak(pool, 15), false);
+    check('a call she ended herself: the streak is broken', await paused(), false);
+    await switchCalls(pool, antibiotics, false);
+    await switchCalls(pool, skin, false);
   }
 
   console.log('\nthe voicemail verdict while she talks (A18)');
@@ -615,10 +720,10 @@ async function main(): Promise<void> {
     const silent = await onCall([]);
     check('a machine, nothing said to her: the voicemail message', (await actOnVerdict(silent, 'machine', takesOver))?.action, 'voicemail');
     const greeted = await onCall(["John isn't available right now."]);
-    check('a machine, no beep, after words she heard - the greeting, or a person: carry on, as on the script', (await actOnVerdict(greeted, 'machine', takesOver))?.action, 'carry_on');
+    check('a machine, no beep, after words she heard - the greeting, or a person: carry on', (await actOnVerdict(greeted, 'machine', takesOver))?.action, 'carry_on');
     const beeped = await onCall(["John isn't available. Leave a message after the tone."]);
     check('the beep, after the greeting she heard: the voicemail message - the beep decides', (await actOnVerdict(beeped, 'beep', takesOver))?.action, 'voicemail');
-    check('kept as on the script', await result(beeped), 'voicemail_left');
+    check('kept: voicemail_left', await result(beeped), 'voicemail_left');
     const pressed = await onCall(['(pressed 1)']);
     check('a key pressed while she talked: a person, whatever Twilio says', (await actOnVerdict(pressed, 'beep', takesOver))?.action, 'carry_on');
 
@@ -628,6 +733,49 @@ async function main(): Promise<void> {
     check('a verdict come', await verdictState(pool, greeted), 'in');
     check('the message took the call', await verdictState(pool, beeped), 'taken');
     check('no such call: not held', await verdictState(pool, 999999), 'in');
+  }
+
+  // Seri failing (B51) - in any bucket, none has a robot script to take the call
+  // since B54: what /auto/ai-after keeps - her fallback recorded, then the result
+  // and a call back, in one transaction.
+  console.log('\nshe failed: a call back, due now, open to everyone (B51)');
+  {
+    const bare = (await seedBucket(pool, { key: 'haircare', name: 'Hair care' })).bucketId;
+    const lead = await makeLead(bare);
+    const callId = await makeCall(lead, 'automated');
+    await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [callId]);
+    await endAiCall(pool, callId, { action: 'fallback', why: 'model_failed' });
+    const kept = await keepCallResult({
+      callId,
+      result: 'callback_booked',
+      blockNumber: false,
+      callback: { at: new Date(), note: DROPPED_CALLBACK_NOTE, timeZone: 'America/Phoenix' },
+    });
+    check('a call back booked', kept.callbackId !== null, true);
+    // Due now by the api's clock; the database's may be a moment behind - about 14 ms in
+    // Docker on a laptop - so it is due there that moment later (CALLBACKS.md).
+    const booked = await eventually(
+      async () =>
+        (
+          await pool.query(
+            `SELECT agent_id, reason, scheduled_at <= now() AS due, note, booked_by_call_id, done_at FROM callbacks WHERE id = $1`,
+            [kept.callbackId]
+          )
+        ).rows[0],
+      (row) => row.due === true
+    );
+    check('open to everyone, Seri\'s, due now, its note saying why, not done', booked, {
+      agent_id: null, reason: 'ai_booked', due: true, note: "Seri's call dropped - call them back.", booked_by_call_id: callId, done_at: null,
+    });
+    check('the call: callback_booked, her part a fallback with why',
+      (await pool.query(`SELECT script_result, ai_ended_with FROM calls WHERE id = $1`, [callId])).rows[0], { script_result: 'callback_booked', ai_ended_with: 'fallback' });
+    check('recorded: callback.booked, the system\'s, via Seri',
+      (await pool.query(`SELECT actor_id, detail->>'via' AS via FROM activity_log WHERE action = 'callback.booked' AND (detail->>'callbackId')::int = $1`, [kept.callbackId])).rows,
+      [{ actor_id: null, via: 'seri' }]);
+    const row = (await listQueue({ limit: 500 })).leads.find((l) => l.id === lead);
+    check('in the queue as a call back due - bold, first (A16)', [row?.tag?.kind, row?.tag?.kind === 'callback' && row.tag.due], ['callback', true]);
+    const again = await keepCallResult({ callId, result: 'callback_booked', blockNumber: false, callback: { at: new Date(), note: DROPPED_CALLBACK_NOTE, timeZone: 'America/Phoenix' } });
+    check('Twilio asking again: nothing booked twice', [again.saved, again.callbackId, (await pool.query(`SELECT count(*)::int AS n FROM callbacks WHERE lead_id = $1`, [lead])).rows[0].n], [false, null, 1]);
   }
 
   console.log(verdict());

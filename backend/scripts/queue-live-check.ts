@@ -11,43 +11,50 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE queue_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/queue_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/queue_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/queue-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/queue-live-check.ts
  *
  * Re-running needs a fresh database: DROP and re-migrate - or
- * `scripts/live-checks.sh queue`. 84 checks as of 2026-11-12.
+ * `scripts/live-checks.sh queue`.
  */
 import { check, failureCount, verdict } from './check';
+import { callsOnFor, startRobotCall } from './robot-call';
+import { seedArrival, seedBucket, seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
-import { startFlow } from './live-flow';
-import { listQueue } from '../src/db/queue';
+import { ANTIBIOTICS_FLOW, startFlow } from './live-flow';
+import { bucketKeys, listQueue } from '../src/db/queue';
 import { getLeadDetail } from '../src/db/lead-detail';
-import { keepCallResult, startAutomatedCall, missTransfer } from '../src/db/auto-calls';
+import { keepCallResult, missTransfer } from '../src/db/auto-calls';
 import { createCallback, listCallbacks } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
 import { startCall } from '../src/db/calls';
 import { setDisposition } from '../src/db/dispositions';
+import { bucketByKey } from '../src/db/buckets';
+import { takeIn } from '../src/db/take-in';
 
 async function lead(opts: {
   phone: string; first: string; source: string; ageMin: number;
   /** Null: no conversation yet - the caller starts one through the real flow. */
-  status: string | null; q1?: string | null; q2?: string | null; q3?: string | null;
-  score: number; tier: string | null; unread?: boolean; assignedTo?: number | null;
+  status: ConversationRow['status'] | null; q1?: string | null; q2?: string | null; q3?: string | null;
+  score: number; tier: ConversationRow['tier']; unread?: boolean; assignedTo?: number | null;
+  /** Received at this moment, in place of `ageMin` - for two leads that arrive at once. */
+  at?: Date;
 }) {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, last_name, source, ezt_added_at, has_unread_inbound, assigned_to)
-     VALUES ($1,$2,'Test',$3, now() - ($4 || ' minutes')::interval, $5, $6) RETURNING id`,
-    [opts.phone, opts.first, opts.source, String(opts.ageMin), opts.unread ?? false, opts.assignedTo ?? null]
-  );
-  const id = rows[0].id as number;
-  if (opts.status === null) return id;
   // Placed by hand: these cases are about the queue's rules, which read the
   // conversation's status and score. The answer columns are no longer read.
-  await pool.query(
-    `INSERT INTO conversations (lead_id, status, step, q1, q2, q3, score, tier, flow_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8, (SELECT id FROM flows WHERE is_active))`,
-    [id, opts.status, 1, opts.q1 ?? null, opts.q2 ?? null, opts.q3 ?? null, opts.score, opts.tier]
-  );
-  return id;
+  const { leadId } = await seedLead(pool, {
+    phone: opts.phone,
+    firstName: opts.first,
+    lastName: 'Test',
+    source: opts.source,
+    received: opts.at ?? { ago: `${opts.ageMin} minutes` },
+    unread: opts.unread ?? false,
+    assignedTo: opts.assignedTo ?? null,
+    conversation:
+      opts.status === null
+        ? null
+        : { status: opts.status, step: 1, q1: opts.q1 ?? null, q2: opts.q2 ?? null, q3: opts.q3 ?? null, score: opts.score, tier: opts.tier },
+  });
+  return leadId;
 }
 
 async function main() {
@@ -99,18 +106,21 @@ async function main() {
   const called = await lead({ phone: '+15550000008', first: 'Called', source: 'CORE-G-27', ageMin: 15, status: 'completed', q1: '2', q2: '2', q3: '2', score: 50, tier: 'WARM' });
 
   // history that must not multiply rows
-  await pool.query(`INSERT INTO conversations (lead_id, status, step, score, tier) VALUES ($1,'expired',1,20,'LOW')`, [hot]);
+  await pool.query(`INSERT INTO conversations (lead_id, flow_id, status, step, score, tier) VALUES ($1,${ANTIBIOTICS_FLOW},'expired',1,20,'LOW')`, [hot]);
   await pool.query(`UPDATE conversations SET created_at = now() - interval '2 days' WHERE lead_id = $1 AND status = 'expired'`, [hot]);
   await pool.query(`INSERT INTO calls (lead_id, agent_id, outcome) VALUES ($1,$2,'no_answer'),($1,$2,'no_answer')`, [called, michael]);
   await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at) VALUES ($1,$2, now() + interval '3 hours'),($1,$2, now() + interval '1 hour')`, [released, michael]);
   await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at, done_at) VALUES ($1,$2, now(), now())`, [stale, michael]);
 
   const all = await listQueue();
-  check('order: score desc then freshest', all.leads.map((l) => l.firstName), ['Hot', 'Held', 'Released', 'Stale', 'Tie-newer', 'Tie-older', 'Called', 'Busy', 'Back', 'Handover', 'Booked', 'Low']);
+  // Tier first, then newest - B01, Jeel 2026-11-27. The cases one by one are
+  // in "order: tier first, then newest", at the end.
+  check('order: tier first, then newest', all.leads.map((l) => l.firstName), ['Hot', 'Held', 'Tie-newer', 'Called', 'Released', 'Stale', 'Tie-older', 'Back', 'Busy', 'Booked', 'Handover', 'Low']);
   // Jeel, 2026-09-28: only leads that need a person. Warm answered one question
   // and is still open - not asked for a call yet, so not here.
   check('a lead partway through the questions is not in the queue', all.leads.some((l) => l.firstName === 'Warm'), false);
-  check('same score: the fresher lead is on top', all.leads.filter((l) => l.score === 55).map((l) => l.firstName), ['Tie-newer', 'Tie-older']);
+  check('within a tier, the newest on top, whatever the score', all.leads.filter((l) => l.tier === 'WARM').map((l) => [l.firstName, l.score]),
+    [['Tie-newer', 55], ['Called', 50], ['Released', 70], ['Stale', 60], ['Tie-older', 55]]);
   check('excluded the rest', all.total, 12);
   check('tier counts', all.counts, { all: 12, HOT: 2, WARM: 5, LOW: 5 });
   check('sources', all.sources, ['CORE-G-27', 'CORE-G-31']);
@@ -163,7 +173,7 @@ async function main() {
   check('limit is clamped, never rejected', (await listQueue({ limit: 9999 })).limit, 500);
 
   const combined = await listQueue({ tier: ['HOT', 'WARM'], source: ['CORE-G-27'], q: 'e' });
-  check('filters combine', combined.leads.map((l) => l.firstName), ['Hot', 'Held', 'Released', 'Stale', 'Tie-newer', 'Tie-older', 'Called']);
+  check('filters combine', combined.leads.map((l) => l.firstName), ['Hot', 'Held', 'Tie-newer', 'Called', 'Released', 'Stale', 'Tie-older']);
 
   // Never answered a question - score 0 - then texted after the conversation
   // ended. Flagged for a person, and until 2026-09-28 kept out by score > 0,
@@ -225,8 +235,10 @@ async function main() {
   // the real writes: the robot's call (`startAutomatedCall`), nobody taking it
   // (`missTransfer`), an agent's call (`startCall`), an outcome
   // (`setDisposition`). The robot calls only leads who never replied: no score.
+  // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
+  await callsOnFor(pool);
   const robotCall = async (leadId: number, minutesAgo: number, result: 'transfer_missed' | 'voicemail_left') => {
-    const started = await startAutomatedCall({ leadId, mayRing: () => true });
+    const started = await startRobotCall(leadId);
     if (!started.ok) throw new Error(`the robot's call was refused: ${started.reason}`);
     if (result === 'transfer_missed') await missTransfer(started.callId);
     else await pool.query(`UPDATE calls SET script_result = $2 WHERE id = $1`, [started.callId, result]);
@@ -247,7 +259,7 @@ async function main() {
   const queueNow = async () => (await listQueue({ limit: 200 })).leads;
   const at = (rows: { id: number }[], id: number) => rows.findIndex((l) => l.id === id);
   let rows = await queueNow();
-  check('a "yes" nobody took is first - before the 90-point lead - the longest waiting on top',
+  check('a "yes" nobody took is first - before every HOT lead - the longest waiting on top',
     rows.slice(0, 4).map((l) => l.firstName), ['YesCalled', 'YesClosed', 'YesTexted', 'Hot']);
   check('with no score, tagged Wants a call', [rows[0].score, rows[0].tag], [0, { kind: 'wants_call' }]);
   check('the lead card says so too', (await getLeadDetail(yesCalled))?.flags.missedYes, true);
@@ -276,7 +288,7 @@ async function main() {
   const placed = await startCall({ callSid: 'CA-T22-1', leadId: yesCalled, agentId: michael });
   check('the agent\'s call is placed', placed.ok, true);
   rows = await queueNow();
-  check('called: no longer first - still in, as Michael holds it, at its own score', [at(rows, yesCalled) > 0, rows[at(rows, yesCalled)]?.tag?.kind, (await getLeadDetail(yesCalled))?.flags.missedYes], [true, 'working', false]);
+  check('called: no longer first - still in, as Michael holds it, in its own place', [at(rows, yesCalled) > 0, rows[at(rows, yesCalled)]?.tag?.kind, (await getLeadDetail(yesCalled))?.flags.missedYes], [true, 'working', false]);
   await pool.query(`UPDATE leads SET assigned_to = NULL, assigned_at = NULL WHERE id = $1`, [yesCalled]);
   check('and once let go, out of the queue - it never replied', at(await queueNow(), yesCalled), -1);
 
@@ -295,7 +307,7 @@ async function main() {
   // lead up (`claimLead`). The robot calls only leads who never replied: no score.
   console.log('\nSeri\'s call backs (A16)');
   const seriBook = async (leadId: number, minutesFromNow: number) => {
-    const started = await startAutomatedCall({ leadId, mayRing: () => true });
+    const started = await startRobotCall(leadId);
     if (!started.ok) throw new Error(`the robot's call was refused: ${started.reason}`);
     const at = new Date(Date.now() + minutesFromNow * 60_000);
     await keepCallResult({ callId: started.callId, result: 'callback_booked', blockNumber: false, callback: { at, note: 'Wants to order', timeZone: 'America/New_York' } });
@@ -307,7 +319,7 @@ async function main() {
   await pool.query(`UPDATE callbacks SET scheduled_at = now() - interval '1 minute' WHERE lead_id = $1`, [seriLead]);
   const dueAt = (await pool.query(`SELECT scheduled_at FROM callbacks WHERE lead_id = $1`, [seriLead])).rows[0].scheduled_at.toISOString();
   rows = await queueNow();
-  check('due: in, and first - before the 90-point lead - with no score', [rows[0].firstName, rows[0].score, rows[1].firstName], ['SeriBooked', 0, 'Hot']);
+  check('due: in, and first - before every HOT lead - with no score', [rows[0].firstName, rows[0].score, rows[1].firstName], ['SeriBooked', 0, 'Hot']);
   check('tagged as a callback, nobody\'s yet, due', rows[0].tag, { kind: 'callback', at: dueAt, due: true });
 
   const late = await silentLead('+15550000312', 'SeriLate');
@@ -361,7 +373,7 @@ async function main() {
 
   await pool.query(`UPDATE users SET is_active = false WHERE id = $1`, [leaver]);
   rows = await queueNow();
-  check('deactivated: nobody\'s - no name, bold, ahead of the 90-point lead', [rows[at(rows, owed)]?.tag, at(rows, owed) < at(rows, hot)],
+  check('deactivated: nobody\'s - no name, bold, ahead of every HOT lead', [rows[at(rows, owed)]?.tag, at(rows, owed) < at(rows, hot)],
     [{ kind: 'callback', at: owedAt, due: true }, true]);
   check('nothing rewritten: the row still says whose it was',
     (await pool.query(`SELECT agent_id FROM callbacks WHERE lead_id = $1`, [owed])).rows[0].agent_id, leaver);
@@ -385,6 +397,206 @@ async function main() {
   check('put back: theirs, named - an active agent\'s, so not pushed up', (await releaseLead(owed, michael, false)).ok, true);
   rows = await queueNow();
   check('the row', rows[at(rows, owed)]?.tag, { kind: 'callback', agentId: michael, agentName: 'Michael', at: owedAt });
+
+  // Tier first, then newest, after the promised calls - B01, Jeel 2026-11-27
+  // (QUEUE.md, "The order"). Score first kept a HOT 90 that had waited five
+  // days above a HOT 85 that arrived two minutes ago.
+  console.log('\norder: tier first, then newest (B01)');
+  const tiered = (phone: string, first: string, ageMin: number, score: number, tier: ConversationRow['tier'], at?: Date) =>
+    lead({ phone, first, source: 'CORE-G-27', ageMin, status: 'completed', q1: '1', q2: '1', q3: '1', score, tier, at });
+  const oldNinety = await tiered('+15550000401', 'OldNinety', 5 * 1440, 90, 'HOT');
+  const newEightyFive = await tiered('+15550000402', 'NewEightyFive', 2, 85, 'HOT');
+  const newWarm = await tiered('+15550000403', 'NewWarm', 1, 74, 'WARM');
+  const newLow = await tiered('+15550000404', 'NewLow', 1, 44, 'LOW');
+  // Received at the same moment - the database's, ten hours ago.
+  const twinsAt: Date = (await pool.query(`SELECT now() - interval '600 minutes' AS at`)).rows[0].at;
+  const twinA = await tiered('+15550000405', 'TwinA', 600, 50, 'WARM', twinsAt);
+  const twinB = await tiered('+15550000406', 'TwinB', 600, 50, 'WARM', twinsAt);
+  // Texted us without answering anything: in the queue, with no tier - the newest lead of all.
+  const untiered = await lead({ phone: '+15550000407', first: 'Untiered', source: 'CORE-G-27', ageMin: 0, status: 'expired', score: 0, tier: null, unread: true });
+  const yesB01 = await silentLead('+15550000408', 'YesB01');
+  await robotCall(yesB01, 1, 'transfer_missed');
+  rows = await queueNow();
+  const ours = [oldNinety, newEightyFive, newWarm, newLow, twinA, twinB, untiered, yesB01];
+  check('the order of these, among the rest',
+    rows.filter((l) => ours.includes(l.id)).map((l) => l.firstName),
+    ['YesB01', 'NewEightyFive', 'OldNinety', 'NewWarm', 'TwinB', 'TwinA', 'NewLow', 'Untiered']);
+  check('a HOT 85 from two minutes ago above a HOT 90 from five days ago', at(rows, newEightyFive) < at(rows, oldNinety), true);
+  const rank: Record<string, number> = { HOT: 1, WARM: 2, LOW: 3 };
+  const withTier = rows.filter((l) => l.tier !== null);
+  check('across the whole queue: every HOT above every WARM, every WARM above every LOW, however new',
+    withTier.every((l, i) => i === 0 || rank[withTier[i - 1].tier!] <= rank[l.tier!]), true);
+  check('and inside each tier, the newest first',
+    withTier.every((l, i) => i === 0 || withTier[i - 1].tier !== l.tier || Date.parse(withTier[i - 1].receivedAt!) >= Date.parse(l.receivedAt!)), true);
+  check('a lead with no tier after every LOW, though it is the newest of all',
+    at(rows, untiered) > Math.max(...rows.map((l, i) => (l.tier === 'LOW' ? i : -1))), true);
+  check('a missed "yes" and a due call back of Seri\'s still come first',
+    [at(rows, yesB01) < at(rows, newEightyFive), at(rows, seriLead) >= 0 && at(rows, seriLead) < at(rows, newEightyFive)], [true, true]);
+  check('two identical rows: the higher id first, so they never swap', at(rows, twinB) + 1, at(rows, twinA));
+
+  // "Received" is the newest arrival that made the person new - B11, decision 3
+  // (BUCKETS.md). Someone who comes back counts as new that day; a re-delivery
+  // to someone mid-flow does not; a lead the old poller took in while 028 was
+  // deploying has no arrival, and reads when we saved it.
+  console.log('\n"Received" and "Source" from the newest arrival (B11)');
+  const minutesAgo = async (iso: string | null) =>
+    Math.round(((await pool.query(`SELECT now() AS t`)).rows[0].t.getTime() - Date.parse(iso!)) / 60_000);
+  const back = await tiered('+15550000411', 'Back', 90 * 1440, 60, 'WARM');
+  await seedArrival(pool, back, {
+    result: 'started', at: { ago: '3 minutes' }, source: 'WebInterface',
+    conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 60, tier: 'WARM' },
+  });
+  const redelivered = await tiered('+15550000412', 'Redelivered', 3 * 1440, 60, 'WARM');
+  await seedArrival(pool, redelivered, { result: 'mid_flow', at: { ago: '1 minute' }, source: 'WebInterface' });
+  const { leadId: gap } = await seedLead(pool, {
+    phone: '+15550000413', firstName: 'Gap', source: 'CORE-G-27', received: { ago: '2 days' },
+    conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 60, tier: 'WARM' }, arrival: false,
+  });
+  // The old column says otherwise, so the check shows which one is read.
+  await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
+  rows = await queueNow();
+  const rowOf = (id: number) => rows.find((l) => l.id === id)!;
+  check('back for a new arrival: received three minutes ago, from its source this time',
+    [await minutesAgo(rowOf(back).receivedAt), rowOf(back).source], [3, 'WebInterface']);
+  check('and sorted as new: above a WARM lead from ten hours ago', at(rows, back) < at(rows, twinB), true);
+  check('re-delivered mid-flow: still received three days ago, from its first source',
+    [await minutesAgo(rowOf(redelivered).receivedAt), rowOf(redelivered).source], [3 * 1440, 'CORE-G-27']);
+  check('and sorted as three days old: below the WARM lead from ten hours ago', at(rows, redelivered) > at(rows, twinA), true);
+  check('no arrival: received when its row was made, with no source',
+    [await minutesAgo(rowOf(gap).receivedAt), rowOf(gap).source], [2 * 1440, null]);
+
+  const ids = async (query: { source?: string[]; since?: Date }) => (await listQueue({ limit: 200, ...query })).leads.map((l) => l.id);
+  const ours11 = (list: number[]) => [back, redelivered, gap].filter((id) => list.includes(id));
+  check('the source filter reads the newest arrival: WebInterface', ours11(await ids({ source: ['WebInterface'] })), [back]);
+  check('the source filter: its first source still finds the re-delivered one', ours11(await ids({ source: ['CORE-G-27'] })), [redelivered]);
+  check('the dropdown offers the new source', (await listQueue()).sources.includes('WebInterface'), true);
+  const daysAgo = async (days: number) => (await pool.query(`SELECT now() - make_interval(days => $1) - interval '1 hour' AS t`, [days])).rows[0].t;
+  check('the last day: only the one back, not the re-delivery a minute ago', ours11(await ids({ since: await daysAgo(0) })), [back]);
+  check('the last two days and an hour: the one with no arrival too', ours11(await ids({ since: await daysAgo(2) })), [back, gap]);
+  check('the last three days and an hour: all three', ours11(await ids({ since: await daysAgo(3) })), [back, redelivered, gap]);
+
+  // Closed, then back for a new bucket - in the queue by the new conversation's
+  // rules, like a new lead (B19, decisions 4 and 5).
+  console.log('\nclosed, then back for a new conversation (B19)');
+  {
+    const inQueue = async (id: number) => (await queueNow()).some((l) => l.id === id);
+    const sold = await tiered('+15550000421', 'SoldBack', 5 * 1440, 90, 'HOT');
+    await setDisposition(sold, michael, 'closed', 'sold');
+    check('closed as sold: out of the queue', await inQueue(sold), false);
+    await seedArrival(pool, sold, {
+      result: 'started', at: { ago: '3 minutes' }, source: 'API',
+      conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 80, tier: 'HOT' },
+    });
+    check('back, its new questions answered HOT: in the queue, as a new lead', await inQueue(sold), true);
+    check('by the new conversation: HOT, 80', (await queueNow()).filter((l) => l.id === sold).map((l) => [l.tier, l.score]), [['HOT', 80]]);
+    await setDisposition(sold, michael, 'closed', 'not_interested');
+    check('closed in the newest: out, as today', await inQueue(sold), false);
+
+    const partway = await tiered('+15550000422', 'PartwayBack', 5 * 1440, 60, 'WARM');
+    await setDisposition(partway, michael, 'closed', 'not_interested');
+    await seedArrival(pool, partway, { result: 'started', at: { ago: '2 minutes' }, source: 'API', conversation: { status: 'open', step: 20, q1: '1', score: 20 } });
+    check('back, partway through the new questions: not in the queue - as any lead partway', await inQueue(partway), false);
+    check('and not Closed on its card', (await getLeadDetail(partway))?.closed ?? null, null);
+
+    // The old code's outcome, saved without its conversation while 025 deployed.
+    const oldCode = await tiered('+15550000423', 'OldCodeBack', 5 * 1440, 90, 'HOT');
+    await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value, created_at) VALUES ($1, $2, 'closed', now() - interval '1 day')`, [oldCode, michael]);
+    check('closed by the old code, no conversation saved: out', await inQueue(oldCode), false);
+    await seedArrival(pool, oldCode, {
+      result: 'started', at: { ago: '1 minute' }, source: 'API',
+      conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 85, tier: 'HOT' },
+    });
+    check('a new conversation begun after it: in the queue', await inQueue(oldCode), true);
+  }
+
+  // Each lead's bucket, and the filter (B27).
+  console.log('\nthe Bucket column and filter (B27)');
+  {
+    check('one bucket: every row antibiotics\', and the list holds it alone',
+      [[...new Set((await queueNow()).map((l) => l.bucket.key))], (await listQueue()).buckets.map((b) => b.key)], [['antibiotics'], ['antibiotics']]);
+    const weightloss = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+    const done = { status: 'completed' as const, step: 1, q1: '1', q2: '1', q3: '1', score: 80, tier: 'HOT' as const };
+    const { leadId: wendy } = await seedLead(pool, { phone: '+15550000431', firstName: 'Wendy', source: 'API', bucket: weightloss.bucketId, conversation: done });
+    const { leadId: wes } = await seedLead(pool, { phone: '+15550000432', firstName: 'Wes', source: 'CORE-G-31', bucket: weightloss.bucketId, conversation: { ...done, tier: 'LOW', score: 30 } });
+    // Back for weight loss after antibiotics: the newest conversation's bucket.
+    const switched = await tiered('+15550000433', 'Switched', 3 * 1440, 70, 'WARM');
+    await seedArrival(pool, switched, { result: 'started', at: { ago: '2 minutes' }, source: 'API', bucket: weightloss.bucketId, conversation: done });
+
+    const all = await listQueue({ limit: 500 });
+    const bucketOf = (id: number) => all.leads.find((l) => l.id === id)?.bucket;
+    check('a lead\'s bucket is its newest conversation\'s, with its name', [bucketOf(wendy), bucketOf(switched)], [
+      { key: 'weightloss', name: 'Weight loss' },
+      { key: 'weightloss', name: 'Weight loss' },
+    ]);
+    check('the rest: antibiotics', bucketOf(oldNinety), { key: 'antibiotics', name: 'Antibiotics' });
+    const inWeightloss = all.leads.filter((l) => l.bucket.key === 'weightloss').length;
+    check('every bucket listed, in the order made, each counted', all.buckets, [
+      { key: 'antibiotics', name: 'Antibiotics', n: all.total - inWeightloss },
+      { key: 'weightloss', name: 'Weight loss', n: 3 },
+    ]);
+    check('the filter keeps that bucket\'s leads alone', (await listQueue({ bucket: ['weightloss'], limit: 500 })).leads.map((l) => l.id).sort((a, b) => a - b),
+      [wendy, wes, switched].sort((a, b) => a - b));
+    const filtered = await listQueue({ bucket: ['weightloss'], limit: 500 });
+    check('with it, the tier pills and the total count that bucket', [filtered.counts, filtered.total], [{ all: 3, HOT: 2, LOW: 1 }, 3]);
+    check('and the bucket list still counts every bucket - its own filter ignored', filtered.buckets.map((b) => b.n), all.buckets.map((b) => b.n));
+    check('the sources offered are that bucket\'s', filtered.sources, ['API', 'CORE-G-31']);
+    const hotOnly = await listQueue({ tier: ['HOT'], limit: 500 });
+    check('the bucket counts follow the other filters: Hot only', hotOnly.buckets.find((b) => b.key === 'weightloss')?.n, 2);
+    check('both buckets at once: everyone', (await listQueue({ bucket: ['antibiotics', 'weightloss'], limit: 500 })).total, all.total);
+    check('the keys the filter takes, for the route\'s check', await bucketKeys(), ['antibiotics', 'weightloss']);
+  }
+
+  // Held for a second bucket - in the queue as Needs review · 2 buckets until an
+  // agent picks them up (B28, decision 1). Taken in by the poller's own
+  // transaction (`takeIn`, B23), so the queue reads what intake writes.
+  console.log('\nNeeds review · 2 buckets (B28)');
+  {
+    const weightloss = (await bucketByKey(pool, 'weightloss')) as number;
+    const contact = (phone: string) => ({
+      phone, firstName: null, lastName: null, email: null, source: 'API', createdAt: new Date().toISOString(), optOut: false, group: null,
+    });
+    const rowFor = async (id: number) => (await listQueue({ limit: 500 })).leads.find((l) => l.id === id) ?? null;
+    const partwayLead = (phone: string, first: string) =>
+      lead({ phone, first, source: 'CORE-G-27', ageMin: 1440, status: 'open', q1: '1', score: 20, tier: 'LOW' });
+
+    // Partway through antibiotics' questions, then sent to weight loss.
+    const twin = await partwayLead('+15550000441', 'TwoBuckets');
+    check('partway through the questions: not in the queue', await rowFor(twin), null);
+    const taken = await takeIn(contact('+15550000441'), weightloss);
+    check('sent to a second bucket meanwhile: held', taken.taken && taken.result, 'held');
+    const heldRow = await rowFor(twin);
+    check('in the queue, tagged Needs review · 2 buckets, under its current bucket', [heldRow?.tag, heldRow?.bucket.key], [{ kind: 'two_buckets' }, 'antibiotics']);
+    check('received now - a held arrival makes the person new (decision 3)', await minutesAgo(heldRow?.receivedAt ?? null), 0);
+    const tagged = async () => (await listQueue({ limit: 500 })).leads.filter((l) => l.tag?.kind === 'two_buckets').map((l) => l.id);
+    check('the one row so tagged - every other arrival was started, mid-flow or blocked', await tagged(), [twin]);
+
+    await claimLead(twin, michael);
+    check('picked up: Working - Michael', (await rowFor(twin))?.tag, { kind: 'working', agentId: michael, agentName: 'Michael' });
+    await releaseLead(twin, michael, false);
+    check('let go with nothing done: picked up since it arrived, so not tagged - and partway, so out of the queue', await rowFor(twin), null);
+
+    // An agent held them as they arrived: that pick-up was the first bucket's.
+    const busy = await tiered('+15550000442', 'BusyTwo', 60, 80, 'HOT');
+    await claimLead(busy, michael);
+    const busyTaken = await takeIn(contact('+15550000442'), weightloss);
+    check('picked up, then sent to a second bucket: held', busyTaken.taken && busyTaken.result, 'held');
+    check('while held by the agent: Working - Michael', (await rowFor(busy))?.tag?.kind, 'working');
+    await releaseLead(busy, michael, false);
+    check('let go: Needs review · 2 buckets - picked up before it arrived, never since', (await rowFor(busy))?.tag, { kind: 'two_buckets' });
+    await claimLead(busy, michael);
+    await releaseLead(busy, michael, false);
+    check('picked up again and let go: still in the queue for its finished questions, not tagged', [(await rowFor(busy))?.id, (await rowFor(busy))?.tag], [busy, null]);
+
+    // Held, then STOP: an opt-out is absolute.
+    const stopped = await partwayLead('+15550000443', 'StoppedTwo');
+    await takeIn(contact('+15550000443'), weightloss);
+    check('held: in the queue', (await rowFor(stopped))?.tag, { kind: 'two_buckets' });
+    await claimLead(twin, michael);
+    check('someone else picked up meanwhile: still tagged - only their own pick-up clears it', (await rowFor(stopped))?.tag, { kind: 'two_buckets' });
+    await releaseLead(twin, michael, false);
+    await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15550000443', 'sms_stop')`);
+    check('then on the DNC list: out, held or not', await rowFor(stopped), null);
+  }
 
   console.log(verdict());
   await pool.end();

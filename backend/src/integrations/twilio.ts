@@ -11,8 +11,8 @@ import twilio from 'twilio';
 import type VoiceResponse from 'twilio/lib/twiml/VoiceResponse';
 import { CALL_PARAMETER, RELAY_SETTINGS, relayUrl } from '../ai/relay-messages';
 import { greetingWithTone } from '../ai/tone';
-import { splitForListening, voicemailLine, type AskOrEnd, type CallScript, type CallStep } from '../core/call-script';
-import { identityFor, INCOMING_RING_SECONDS, MISSED_CALL_SPEECH, RECORDING_NOTICE } from '../core/calls';
+import { voicemailLine, type CallLines, type EndAction } from '../core/call-script';
+import { identityFor, INCOMING_RING_SECONDS, RECORDING_NOTICE } from '../core/calls';
 import type { TwilioSettings } from '../twilio-settings';
 
 /** An hour: long enough for a shift's calls, refreshed by the browser before it lapses. */
@@ -169,7 +169,7 @@ export function ringAgentTwiml(
 
 /**
  * Ring everyone free for a lead who is calling us and is nobody's - T19,
- * AUTO-CALLS.md "A lead calling back". As `ringAgentTwiml`, but each browser
+ * AUTO-CALL-TRANSFER.md "A lead calling back". As `ringAgentTwiml`, but each browser
  * is marked `ring=group`: the ring goes on without anyone who does not take
  * it, so it clears there with no "Missed call" notice, and a busy browser
  * turns it down (T11). The first to accept takes the call (`/incoming/claim`).
@@ -217,10 +217,10 @@ export function recordingNoticeTwiml(): string {
   return response.toString();
 }
 
-/** Nobody answered: tell the lead we will call back, then end the call. */
-export function missedCallTwiml(): string {
+/** Nobody answered: say `speech` - the lead's bucket's line, or the neutral one - then end the call. */
+export function missedCallTwiml(speech: string): string {
   const response = new twilio.twiml.VoiceResponse();
-  response.say(MISSED_CALL_SPEECH);
+  response.say(speech);
   response.hangup();
   return response.toString();
 }
@@ -251,8 +251,6 @@ export function hangupTwiml(): string {
  * Twilio's own id for the call may not have reached us yet.
  */
 export const AUTO_ANSWER_PATH = '/api/webhooks/twilio/auto/answer';
-/** The lead answered a question - or said nothing. */
-export const AUTO_GATHER_PATH = '/api/webhooks/twilio/auto/gather';
 export const AUTO_STATUS_PATH = '/api/webhooks/twilio/auto/status';
 /** Twilio's verdict on who picked up: a person or a machine. */
 export const AUTO_AMD_PATH = '/api/webhooks/twilio/auto/amd';
@@ -279,92 +277,30 @@ export function autoCallUrl(
   return `${settings.publicUrl}${path}?${query.toString()}`;
 }
 
-/**
- * How Twilio hears an answer - T13b, measured on recorded real calls
- * (2026-10-19): from the end of a spoken answer to Twilio reporting it.
- *
- * - Twilio's own model, `speechTimeout` auto: 3.3-3.4 s.
- * - Its own model, `speechTimeout` 1: 2.1 s, but 5.4 s when a noise on the
- *   line restarted the wait.
- * - **Deepgram's `nova-3`, `speechTimeout` 1: 1.6-1.7 s** on "yes", "no",
- *   "no thanks" and "stop calling me", and surer of them (0.53-0.999).
- * - Twilio's short-answer model, tried in T13: no faster, a clear "yes" 0.24.
- *
- * A provider's own model is not failed over by Twilio in an outage; a spoken
- * answer would then come back empty, and the call asks again for keys, which
- * need no speech service. Naming a model needs `speechTimeout` in whole
- * seconds (Twilio: "Don't use auto"): it stops after one second of quiet.
- */
-const SPEECH_MODEL = 'deepgram_nova-3';
-const SPEECH_TIMEOUT_SECONDS = '1';
-
-/** The script's voice, for `<Say>`. It is a row; Twilio's list of names is the type. */
-function scriptVoice(script: CallScript): VoiceResponse.SayAttributes {
-  return { voice: script.voice as VoiceResponse.SayAttributes['voice'] };
-}
-
-/** The words a step's answer may hold - Twilio listens harder for them. */
-function hintsFor(script: CallScript, step: CallStep): string {
-  const words = [...step.choices.flatMap((choice) => choice.words), ...script.optOutWords];
-  return [...new Set(words)].join(', ');
+/** The call's voice, for `<Say>` - its bucket's (B53). It is a row; Twilio's list of names is the type. */
+function lineVoice(lines: Pick<CallLines, 'voice'>): VoiceResponse.SayAttributes {
+  return { voice: lines.voice as VoiceResponse.SayAttributes['voice'] };
 }
 
 /**
- * What the automated call says and does next, in Twilio's words - T12.
- * `core/call-script.ts` decides it; this only writes it down.
- *
- * - **ask**: the lead-in said first, with nothing listening - a "Hello?" over
- *   the greeting is not the answer - then the question itself inside a
- *   `<Gather>` that listens for speech and one key from its first word
- *   (`splitForListening`; `bargeIn` on, so an answer over the end of the
- *   question is heard - T13, after answers were lost on the first real calls).
- *   `actionOnEmptyResult`: silence is reported too, so the server decides what
- *   silence means - ask again, or end. The answer goes to `/auto/gather`, with
- *   the step and which asking it was.
- * - **end**: the lines, then hang up.
- *
- * `pauseFirst`, when the lead has just picked up: a second of quiet first, so
- * the first words are not lost to a phone still coming to the ear.
+ * The lines said in the call's voice, then the call ends - a busy line, a
+ * transfer nobody took, Seri's goodbye when she failed (B51). Nothing is
+ * listened for.
  */
-export function autoCallTwiml(
-  settings: TwilioSettings,
-  opts: { callId: number; script: CallScript; action: AskOrEnd; pauseFirst?: boolean }
-): string {
-  const { script, action } = opts;
-  const voice = scriptVoice(script);
+export function endTwiml(lines: Pick<CallLines, 'voice'>, action: EndAction): string {
   const response = new twilio.twiml.VoiceResponse();
-  if (opts.pauseFirst) response.pause({ length: 1 });
-
-  if (action.kind === 'end') {
-    for (const line of action.say) response.say(voice, line);
-    response.hangup();
-    return response.toString();
-  }
-
-  const { leadIn, question } = splitForListening(action.say);
-  for (const line of leadIn) response.say(voice, line);
-  const gather = response.gather({
-    input: ['speech', 'dtmf'],
-    numDigits: 1,
-    speechModel: SPEECH_MODEL,
-    speechTimeout: SPEECH_TIMEOUT_SECONDS,
-    bargeIn: true,
-    actionOnEmptyResult: true,
-    hints: hintsFor(script, action.step),
-    action: autoCallUrl(settings, AUTO_GATHER_PATH, opts.callId, { step: action.step.id, try: action.attempt }),
-    method: 'POST',
-  });
-  if (question) gather.say(voice, question);
+  const voice = lineVoice(lines);
+  for (const line of action.say) response.say(voice, line);
+  response.hangup();
   return response.toString();
 }
 
 /**
- * The automated call connected to Seri - A13, docs/AI-AGENT.md section 2. In
- * place of the script's first question, when she is switched on.
+ * The automated call connected to Seri - A13, docs/AI-AGENT.md section 2.
  *
  * Twilio opens her relay's WebSocket and says `greeting` itself, warmly
- * (`greetingWithTone`), the moment it connects, with no wait on OpenAI - so
- * no second of quiet first, unlike the script. The `<Parameter>` names our
+ * (`greetingWithTone`), the moment it connects, with no wait on OpenAI. The
+ * `<Parameter>` names our
  * row, which the relay reads in `setup`; the relay's address carries
  * nothing, since Twilio signs it as written (A02).
  * Her voice and how she listens are `RELAY_SETTINGS`, as heard on the dev
@@ -389,21 +325,20 @@ export function seriTwiml(settings: TwilioSettings, opts: { callId: number; gree
 }
 
 /**
- * A "yes" put through to people - T15a, AUTO-CALLS.md "The transfer".
+ * A "yes" put through to people - T15a, AUTO-CALL-TRANSFER.md "The transfer".
  *
  * The lines, then - on a transfer's first ring of a recorded call - the
  * recording notice, then every person in `agentIds` rung together for
  * `ringSeconds`. The first to accept is connected; Twilio stops ringing the
  * rest. Each ring carries the lead and marks itself a transfer - `ring=group`,
- * `reason=transfer`, and the step said yes to - so the browsers show it as one
- * (T11). `ring=group` goes on the lead's own agent rung alone first (T15b) as
+ * `reason=transfer` - so the browsers show it as one (T11). `ring=group` goes on the lead's own agent rung alone first (T15b) as
  * well: the ring goes on without them if they do not take it, so their browser
  * treats it as it does any shared ring - it clears quietly, and is declined
  * while they are busy.
  *
  * Accepting runs `/auto/claim` on that person's leg before they are connected:
  * it makes the lead theirs. When the ringing is over, taken or not, Twilio
- * asks `/auto/after` - told the step, and who was rung: the lead's own agent
+ * asks `/auto/after` - told who was rung: the lead's own agent
  * alone (`holder`, so the others are rung next), or everyone together
  * (`rung`) - so it can tell who let it ring out (T15c). No per-person status
  * reports: Twilio reports a ring cut short by someone else answering exactly
@@ -417,7 +352,7 @@ export function transferTwiml(
     callId: number;
     /** The automated call's own id at Twilio - what its recording is reported against. */
     callSid: string;
-    script: CallScript;
+    lines: Pick<CallLines, 'voice'>;
     say: string[];
     /** Say the recording notice before ringing: a transfer's first ring - by a second, the lead has heard it. */
     notice: boolean;
@@ -427,18 +362,16 @@ export function transferTwiml(
     /** The ring is a lead on hold offered to whoever came free (T17): the end names the offer. */
     offerId?: number;
     lead: { id: number; name: string; phone: string };
-    /** The step the lead said yes to: its heading ("Offer") is shown on the ring. */
-    step: { id: number; heading: string };
     ringSeconds: number;
   }
 ): string {
-  const voice = scriptVoice(opts.script);
+  const voice = lineVoice(opts.lines);
   const response = new twilio.twiml.VoiceResponse();
   for (const line of opts.say) response.say(voice, line);
   if (opts.notice && settings.transcriptionServiceSid) response.say(voice, RECORDING_NOTICE);
-  // The end is told the step, and who was rung: an offer from hold, the lead's
-  // own agent alone, or everyone together.
-  const after: Record<string, string | number> = { step: opts.step.id };
+  // The end is told who was rung: an offer from hold, the lead's own agent
+  // alone, or everyone together.
+  const after: Record<string, string | number> = {};
   if (opts.offerId !== undefined) after.offer = opts.offerId;
   else if (opts.holderFirst) after.holder = opts.agentIds[0];
   else after.rung = opts.agentIds.join(',');
@@ -456,7 +389,6 @@ export function transferTwiml(
     client.parameter({ name: 'leadPhone', value: opts.lead.phone });
     client.parameter({ name: 'ring', value: 'group' });
     client.parameter({ name: 'reason', value: 'transfer' });
-    client.parameter({ name: 'step', value: opts.step.heading });
   }
   return response.toString();
 }
@@ -496,7 +428,7 @@ export function holdTrackIndex(played: unknown, waitedSeconds: number): number {
 }
 
 /**
- * A lead on hold - T16, AUTO-CALLS.md "The hold line". The lines, then - with
+ * A lead on hold - T16, AUTO-CALL-TRANSFER.md "The hold line". The lines, then - with
  * a `track` - the music, then back to `/auto/hold`, which says the place
  * again and decides whether they still wait. Without a track - a "yes" just
  * put on hold - straight on to `/auto/hold`.
@@ -505,7 +437,7 @@ export function holdTwiml(
   settings: TwilioSettings,
   opts: {
     callId: number;
-    script: CallScript;
+    lines: Pick<CallLines, 'voice'>;
     say: readonly string[];
     track: string | null;
     /** The count the hold page reads back after `track` ends - `holdTrackIndex` (review M21). */
@@ -518,7 +450,7 @@ export function holdTwiml(
     notice?: boolean;
   }
 ): string {
-  const voice = scriptVoice(opts.script);
+  const voice = lineVoice(opts.lines);
   const response = new twilio.twiml.VoiceResponse();
   for (const line of opts.say) response.say(voice, line);
   if (opts.notice && settings.transcriptionServiceSid) response.say(voice, RECORDING_NOTICE);
@@ -530,15 +462,15 @@ export function holdTwiml(
 
 /**
  * The voicemail message, left after the beep, then the call ends - T18,
- * AUTO-CALLS.md "Voicemail". Said in the script's voice, with our number - the
+ * AUTO-CALLS.md "Voicemail". Said in the call's voice - its bucket's (B53), with our number - the
  * one the lead saw - read out digit by digit. Replaces whatever the call was
  * doing (`replaceCall`), so nothing comes before it. A second's quiet before
  * hanging up: a voicemail can clip what was said just as the caller left - the
  * first real one's transcript stopped at "Thanks and have a" (call 58).
  */
-export function voicemailTwiml(settings: TwilioSettings, script: CallScript): string {
+export function voicemailTwiml(settings: TwilioSettings, lines: Pick<CallLines, 'voice' | 'voicemailBody'>): string {
   const response = new twilio.twiml.VoiceResponse();
-  response.say(scriptVoice(script), voicemailLine(script, settings.callerId));
+  response.say(lineVoice(lines), voicemailLine(lines, settings.callerId));
   response.pause({ length: 1 });
   response.hangup();
   return response.toString();

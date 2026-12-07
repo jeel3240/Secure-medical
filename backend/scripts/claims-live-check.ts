@@ -12,11 +12,12 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE claims_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/claims_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/claims_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/claims-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/claims-live-check.ts
  *
  * Re-running needs a fresh database: DROP and re-migrate.
  */
 import { check, failureCount, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { claimLead, releaseLead } from '../src/db/claims';
 
@@ -42,8 +43,7 @@ async function makeUser(name: string, active = true): Promise<number> {
 }
 
 async function makeLead(phone: string): Promise<number> {
-  const { rows } = await pool.query(`INSERT INTO leads (phone) VALUES ($1) RETURNING id`, [phone]);
-  return rows[0].id;
+  return (await seedLead(pool, { phone, conversation: null })).leadId;
 }
 
 async function holderOf(leadId: number): Promise<number | null> {

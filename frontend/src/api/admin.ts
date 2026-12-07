@@ -4,7 +4,9 @@ import { api, viewerTimeZone } from './client';
  * The three read-only admin screens: Configuration, Overview and the DNC list.
  *
  * There are no writers here, deliberately - Jeel's decision of 2026-09-23 -
- * but one: Seri's switch (`setAiAgent`, Jeel 2026-11-24). Scoring, copy and
+ * but a bucket's switches: its texts and its calls (`setBucketTexts`,
+ * `setBucketCalls`, B32) - its calls the one switch for Seri's calls since B58,
+ * which removed her own (Jeel, 2026-12-06). Scoring, copy and
  * the DNC list are changed through a numbered migration and a PR, not from a
  * screen. `ADMIN.md` has the reasoning.
  */
@@ -26,6 +28,10 @@ export interface ConfiguredMessage {
 }
 
 export interface AdminConfig {
+  /** The bucket shown - what every per-bucket part is (B31). */
+  bucket: { key: string; name: string };
+  /** Every bucket, oldest first: the picker's choices, shown with more than one. */
+  buckets: { key: string; name: string }[];
   messages: ConfiguredMessage[];
   scoring: {
     awards: { code: string; label: string | null; points: number }[];
@@ -48,11 +54,22 @@ export interface AdminConfig {
   longestFirstName: string;
   /** No name on file is longer than "there", the word used when a lead has none. */
   longestNameIsFallback: boolean;
-  /** The automated call's active script, every line in order; null when none is active (T24). */
-  callScript: { key: string; name: string; voice: string; lines: CallLine[] } | null;
+  /** The bucket's own call lines - stop, the notice, hold, busy, the voicemail - said on any of its calls (B31). */
+  callLines: { voice: string; lines: CallLine[] };
   callSettings: CallSettings;
-  /** Seri's switch as stored, and whether her key is set on the server (Jeel, 2026-11-24). */
-  aiAgent: { on: boolean; keySet: boolean };
+  /**
+   * The shown bucket's texts switch (B26) as stored, its EZ Texting main group's
+   * name - null until set - whether that group is missing on the account, and
+   * whether this server sends texts at all (`EZT_SEND_GROUP`). B32.
+   */
+  texts: { on: boolean; group: string | null; groupMissing: boolean; sending: boolean };
+  /**
+   * The shown bucket's calls switch (B34) as stored - the one switch for its
+   * calls, Seri's too since B58 - whether her key is set on the server, and
+   * whether the bucket has a knowledge pack for her. B32. Mirrors
+   * backend/src/db/admin-config.ts.
+   */
+  calls: { on: boolean; keySet: boolean; packed: boolean };
 }
 
 /** One thing the robot says - mirrors CallLine in backend/src/db/admin-config.ts. */
@@ -82,19 +99,37 @@ export interface CallSettings {
   ringSeconds: number;
   offerRingSeconds: number;
   holdMaxMinutes: number;
-  minConfidence: number;
   callsPerPerson: number;
   callbackNumber: string | null;
 }
 
-export async function getConfig(): Promise<AdminConfig> {
-  const { data } = await api.get<AdminConfig>('/admin/config');
+/** Admin > Configuration for the bucket `bucket` - the first when not given (B31). */
+export async function getConfig(bucket?: string): Promise<AdminConfig> {
+  const { data } = await api.get<AdminConfig>('/admin/config', { params: bucket ? { bucket } : undefined });
   return data;
 }
 
-/** Switches Seri on or off - the next robot call follows it. Superadmin only; on is refused without her key (`no_key`). */
-export async function setAiAgent(on: boolean): Promise<{ on: boolean; changed: boolean }> {
-  const { data } = await api.post<{ on: boolean; changed: boolean }>('/admin/config/ai-agent', { on });
+/**
+ * Switches a bucket's texts on or off (B26, B32) - the worker's next read follows
+ * it. Superadmin only; on is refused until its EZ Texting group is set
+ * (`no_group`).
+ */
+export async function setBucketTexts(bucketKey: string, on: boolean): Promise<{ on: boolean; changed: boolean }> {
+  return switchBucket(bucketKey, 'texts', on);
+}
+
+/**
+ * Switches a bucket's calls on or off (B34, B32) - the one switch for them, Seri's
+ * too since B58: the dialler's next look follows it. Superadmin only; on is
+ * refused without her key (`no_key`), or for a bucket with no knowledge pack
+ * (`no_pack`): every call is hers.
+ */
+export async function setBucketCalls(bucketKey: string, on: boolean): Promise<{ on: boolean; changed: boolean }> {
+  return switchBucket(bucketKey, 'calls', on);
+}
+
+async function switchBucket(bucketKey: string, which: 'texts' | 'calls', on: boolean): Promise<{ on: boolean; changed: boolean }> {
+  const { data } = await api.post<{ on: boolean; changed: boolean }>(`/admin/config/buckets/${encodeURIComponent(bucketKey)}/${which}`, { on });
   return data;
 }
 
@@ -112,6 +147,8 @@ export interface Overview {
     completed: number;
     /** Leads closed in the period - leads, not presses. */
     closed: number;
+    /** Of those, sold (B05): closed with the reason Sold, or the retired Sold. */
+    sold: number;
   };
   agents: {
     agentId: number;
@@ -120,6 +157,8 @@ export interface Overview {
     callbacksDue: number;
     holding: number;
     closed: number;
+    /** Leads they closed as sold in the period (B05). */
+    sold: number;
     lastActiveAt: string | null;
   }[];
   activity: {

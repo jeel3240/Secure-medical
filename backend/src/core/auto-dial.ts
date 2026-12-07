@@ -88,6 +88,17 @@ export function insideCallHours(now: Date, hours: CallHours): boolean {
   return hours.days.has(day) && minute >= hours.startMinute && minute < hours.endMinute;
 }
 
+/**
+ * A robot call that is due: the lead, and the conversation it is for - the
+ * lead's newest, whose first question went out unanswered. The call records the
+ * conversation (`calls.conversation_id`, B15), so each conversation gets its own
+ * call and its bucket's script.
+ */
+export interface DueCall {
+  leadId: number;
+  conversationId: number;
+}
+
 /** How many calls the robot may place now, from who can take a "yes" - `callsToPlace`. */
 export interface DialRoom {
   /** People free to take a transfer (`FREE_SQL`). */
@@ -103,8 +114,17 @@ export interface DialRoom {
    * end, no verdict: Twilio's reports are not reaching us (T20 review).
    */
   silent: number;
-  /** A call script is active - with none, a call has nothing to say. */
-  scripted: boolean;
+  /**
+   * Some bucket has its robot calls switched on (B34). None is a decision, not a
+   * fault - the stop it gives is said quietly (`worker/auto-calls.ts`).
+   */
+  callsOn: boolean;
+  /**
+   * One of those buckets can be answered - Seri on for it (B53, B54); without
+   * her, nobody would answer - so never while `callsOn` is false. Each call is
+   * then held to its own bucket's (`startAutomatedCall`, B34, B35).
+   */
+  callable: boolean;
   /**
    * Twilio refused one of its calls for our account's reasons, or never
    * confirmed placing it, a short while ago (`not_placed`): every call now
@@ -119,11 +139,12 @@ export interface DialRoom {
  * one (T29) - none while a lead waits on hold, and none when nobody is free.
  * None either while Twilio's reports are not reaching us - each call would
  * reach a lead as Twilio's error, and use up the one call they get - nor a
- * while after Twilio refused one for our account's reasons, nor with no
- * script to say.
+ * while after Twilio refused one for our account's reasons, nor with nobody to
+ * answer in a bucket whose calls are on - Seri off (B53, B54) - none
+ * when every bucket's are off (B34).
  */
 export function callsToPlace(room: DialRoom): number {
-  if (room.onHold || room.silent > 0 || room.refused || !room.scripted) return 0;
+  if (room.onHold || room.silent > 0 || room.refused || !room.callable) return 0;
   return Math.max(0, room.free * room.perPerson - room.underway);
 }
 

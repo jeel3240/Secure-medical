@@ -11,34 +11,40 @@
  * environment as the api answering them: calling set up with a public address
  * Twilio can reach (a tunnel), and `AUTO_CALLS=on`.
  *
- * One automated call per lead, as in production: a lead already called is
- * refused. Placed through `worker/place-auto-call.ts`, the dialler's own path.
+ * One automated call per conversation, as in production (B17): a lead already
+ * called for its newest conversation is refused. Placed through
+ * `worker/place-auto-call.ts`, the dialler's own path.
  *
  * Testing needs more calls than that to one phone (T13), so two flags, both
  * for this local database only and neither touching the production path:
  *
- * - `--again`: when the lead holding the number has had its call, the number
- *   is given to a fresh test lead - as if the partner had sent it new - and
- *   that lead is called. The old lead keeps all its history under a made-up
- *   number, `+1555` and its id; nothing is deleted.
+ * - `--again`: when the lead holding the number has had its call - for its
+ *   newest conversation, the one a call is for - the number is given to a
+ *   fresh test lead, as if the partner had sent it new, and that lead is
+ *   called. The old lead keeps all its history under a made-up number,
+ *   `+1555` and its id; nothing is deleted.
  * - `--unblock`: lifts the block a "stop" test left on the number, recorded as
  *   released for `dev_test`, so the next test can call it.
  *
  * A lead it calls has a text conversation, as every lead the poller saves
  * has: one with none - the fresh test lead, or one made by hand - is given
- * one, its first question marked as sent. Nothing is texted.
+ * one, its first question marked as sent. Nothing is texted. The call is for
+ * the lead's newest conversation, as the dialler's is (B15).
  *
  * Refuses in production - `NODE_ENV`: the file is not compiled into dist/, but
  * the server's image does hold scripts/.
  */
+import { readSeriCallsAnywhere } from '../src/ai/settings';
 import { mayRing, readAutoCalls, readAutoCallTestNumbers } from '../src/auto-calls-settings';
 import { config } from '../src/config';
 import { recordActivity } from '../src/db/activity';
+import { onlyBucket } from '../src/db/buckets';
 import { releaseNumber, RELEASE_REASONS } from '../src/db/dnc';
-import { startConversation } from '../src/db/flows';
+import { seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { readExpiryDays } from '../src/db/sql';
 import { placeAutoCall, type PlaceAutoCallResult } from '../src/worker/place-auto-call';
+import { newestConversationId, newestConversationOf } from './robot-call';
 import { phoneFromArg } from './dev-phone';
 
 async function main(): Promise<number> {
@@ -85,7 +91,11 @@ async function main(): Promise<number> {
     console.log(`Lead ${leadId} had no text conversation: given one, its first question marked as sent - nothing was texted.`);
   }
 
-  const result = await placeAutoCall({ leadId, settings: config.twilio.settings, numbers });
+  // Given one above if it had none.
+  const conversationId = (await newestConversationId(pool, leadId))!;
+  // Seri as the dialler reads her: some bucket's calls on with a pack, and her key - the lead's bucket's own switch is read as it is placed (B53, B58).
+  const seriOn = await readSeriCallsAnywhere(pool, config.openai.apiKey);
+  const result = await placeAutoCall({ leadId, conversationId, settings: config.twilio.settings, numbers, seriOn });
   console.log(`Lead ${leadId}: ${describe(result)}`);
   return result.kind === 'placed' ? 0 : 1;
 }
@@ -114,7 +124,9 @@ async function giveConversation(leadId: number): Promise<boolean> {
       await client.query('COMMIT');
       return false;
     }
-    await startConversation(client, leadId, 'open');
+    // In the one bucket's flow, as the poller gives every lead (B08) - with its
+    // arrival, as a lead the poller takes in has (B10).
+    await seedConversation(client, leadId, { start: 'open' }, await onlyBucket(client));
     const days = await readExpiryDays(client);
     await client.query(
       `UPDATE conversations
@@ -135,10 +147,10 @@ async function giveConversation(leadId: number): Promise<boolean> {
 }
 
 /**
- * The lead to call for `--again`: the one holding the number, unless it has
- * had its automated call - then a fresh test lead with the same name takes the
- * number, and the old one keeps its history under `+1555` and its id. One
- * transaction, with the old lead locked.
+ * The lead to call for `--again`: the one holding the number, unless its newest
+ * conversation has had its automated call (B17) - then a fresh test lead with
+ * the same name takes the number, and the old one keeps its history under
+ * `+1555` and its id. One transaction, with the old lead locked.
  */
 async function freshLeadIfCalled(phone: string): Promise<number | null> {
   const client = await pool.connect();
@@ -146,7 +158,7 @@ async function freshLeadIfCalled(phone: string): Promise<number | null> {
     await client.query('BEGIN');
     const { rows } = await client.query(
       `SELECT l.id, l.first_name, l.last_name,
-              EXISTS (SELECT 1 FROM calls c WHERE c.lead_id = l.id AND c.direction = 'automated') AS called
+              EXISTS (SELECT 1 FROM calls k WHERE k.conversation_id = ${newestConversationOf('l.id')} AND k.direction = 'automated') AS called
        FROM leads l WHERE l.phone = $1 FOR UPDATE`,
       [phone]
     );
@@ -159,21 +171,18 @@ async function freshLeadIfCalled(phone: string): Promise<number | null> {
       `UPDATE leads SET phone = '+1555' || lpad(id::text, 7, '0') WHERE id = $1 RETURNING phone`,
       [old.id]
     );
-    const fresh = await client.query(
-      `INSERT INTO leads (phone, first_name, last_name, source, ezt_added_at)
-       VALUES ($1, $2, $3, 'dev_test', now()) RETURNING id`,
-      [phone, old.first_name, old.last_name]
-    );
+    // Its conversation, and so its arrival, are giveConversation's, next.
+    const fresh = await seedLead(client, { phone, firstName: old.first_name, lastName: old.last_name, source: 'dev_test', conversation: null });
     // The number this lead had is kept here - the update above overwrote its only record (review Q9).
     await recordActivity(client, {
       action: 'dev.test_reset',
       actorId: null,
       leadId: old.id,
-      detail: { what: 'number_moved', phone, now: moved.rows[0].phone, freshLeadId: fresh.rows[0].id },
+      detail: { what: 'number_moved', phone, now: moved.rows[0].phone, freshLeadId: fresh.leadId },
     });
     await client.query('COMMIT');
-    console.log(`Lead ${old.id} has had its call: the number now belongs to fresh test lead ${fresh.rows[0].id}.`);
-    return fresh.rows[0].id;
+    console.log(`Lead ${old.id} has had its call: the number now belongs to fresh test lead ${fresh.leadId}.`);
+    return fresh.leadId;
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -187,7 +196,17 @@ function describe(result: PlaceAutoCallResult): string {
     case 'placed':
       return `placed, call ${result.callId}: the phone should ring now. How it ends is saved to the call.`;
     case 'refused':
-      return `not placed: ${result.reason}.${result.reason === 'already_called' ? ' Add --again to call a fresh test lead.' : result.reason === 'blocked' ? ' Add --unblock to lift a test block.' : ''}`;
+      return `not placed: ${result.reason}.${
+        result.reason === 'already_called'
+          ? ' Add --again to call a fresh test lead.'
+          : result.reason === 'blocked'
+            ? ' Add --unblock to lift a test block.'
+            : result.reason === 'bucket_off'
+              ? " Its bucket's calls are off - the one switch, Seri's too: npm run dev:bucket -- calls <key> on."
+              : result.reason === 'no_caller'
+                ? ' Seri cannot take it: OPENAI_API_KEY is not set, or its bucket has no knowledge pack.'
+                : ''
+      }`;
     case 'failed':
       return `Twilio refused the number for call ${result.callId}; it is saved as failed.`;
     case 'notPlaced':

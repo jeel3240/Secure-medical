@@ -108,9 +108,14 @@ export type CallRefusal = 'not_found' | 'not_holder' | 'blocked' | 'bad_request'
  */
 export const INCOMING_RING_SECONDS = 20;
 
-/** Said to a lead whose call nobody answered. A text saying the same follows - `message_missed_call`. */
-export const MISSED_CALL_SPEECH =
-  'Thank you for calling eDrugstore. Our team member is not available right now, and will call you back shortly. Goodbye.';
+/**
+ * Said when nobody answered a call from a number we hold no lead for, or when who
+ * is calling could not be read (B33). No brand - we do not know which campaign they
+ * are calling about - and no promise to call back: nothing books one for a number
+ * we hold no lead for. A lead hears their own bucket's line
+ * (`buckets.missed_call_speech`, `missedCallSpeech`), and is texted its words.
+ */
+export const NEUTRAL_MISSED_CALL_SPEECH = 'Thank you for calling. Our team member is not available right now. Goodbye.';
 
 /**
  * Said to the lead before they are connected, on every recorded call - the

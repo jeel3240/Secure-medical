@@ -4,11 +4,11 @@
 
 **Why:** The last step.
 
-**Depends on:** A21  ·  **Size:** Small (a few hours)
+**Depends on:** A34 · **Size:** S · **Status:** In progress - deployed 2026-11-24 with Seri off (PR #31, migrations 022-024); live since (Jeel, 2026-12-02), her first real calls not yet seen - no new leads are arriving for now
 
 ## Build
 
-The steps are `docs/WORKFLOW.md`'s, "Seri, the AI agent" - every command with
+The steps are `docs/DEPLOY.md`'s, "Seri, the AI agent" - every command with
 both `-f` files, as production runs:
 
 - Merge `dev` into `main`. Deploy after 5 PM Arizona time, when the robot is
@@ -41,6 +41,12 @@ both `-f` files, as production runs:
   (`docs/LOGGING.md`). The words are only in `call_ai_turns`, never the logs.
 - Off again at any time with `-- off`: a call already with her finishes; the
   next call gets the script.
+
+## Progress
+
+- **Deployed, 2026-11-24, with Seri off.** `dev` into `main` through PR #31 - every fix of the review (`docs/REVIEW-2026-11-22.md`) and her switch on Admin > Configuration with it. On the server: `OPENAI_API_KEY` in `.env`, `up -d --build` - Caddy and the worker recreated, Caddy by itself as its settings changed - and the migrations: 022, 023 and 024 applied at 23:29 UTC (4:29 PM Arizona time), read back from `schema_migrations`.
+- **Live** (Jeel, 2026-12-02). Her first real calls are not yet seen: no new leads are arriving for now. The bucket tickets that waited on this - B35, B41, B51 - go ahead meanwhile (Jeel, the same day).
+- **Next:** her first real calls watched, once leads arrive again. After the Phase 8 deploy her switch names the bucket: `npm run ai-agent -- antibiotics on` (B35, `DEPLOY.md`).
 
 ## Done when
 

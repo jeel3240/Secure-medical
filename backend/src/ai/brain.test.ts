@@ -3,7 +3,7 @@
  * conversation - only OpenAI faked. What the lead hears, and what the call does.
  */
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
-import { ANTIBIOTICS_CALL } from '../core/call-script-fixtures';
+import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import * as logModule from '../lib/log';
 import type { Handoff } from './actions';
 import { Brain, PREFETCH_SETTLE_MS, RECORD_NOTE, recordFromTurns, saidWithSpecialistLine } from './brain';
@@ -13,23 +13,29 @@ import { SPECIALIST_LINE } from './safety';
 import type { Turn } from './relay-store';
 import { FakeClock } from './fake-clock';
 import type { WhoIsThere } from './instructions';
-import { loadKnowledge } from './knowledge';
+import { pack, type Knowledge } from './knowledge';
+import { testPack } from './pack-fixtures';
 import type { SpeakModel, UnderstandModel } from './openai';
 
 /** Thursday 2026-11-12, noon in Arizona. */
 const NOW = new Date('2026-11-12T19:00:00Z');
-const knowledge = loadKnowledge();
+const knowledge = pack('antibiotics');
+/** The call's pack - antibiotics', but where a test hands the call another. */
+let callPack: Knowledge = knowledge;
 
 /** OpenAI's understand step, faked: each answer in turn, as JSON. */
 class FakeUnderstand implements UnderstandModel {
   answers: (string | Error)[] = [];
   asked: string[] = [];
+  /** The prompt's first part, each time. */
+  systems: string[] = [];
   /** Never answers - until the request is stopped. */
   hang = false;
   /** The next answer this late - sooner if the request is stopped. */
   slowMs = 0;
   async understand(messages: { content?: unknown }[], _format?: object, signal?: AbortSignal): Promise<string> {
     this.asked.push(String(messages[messages.length - 1].content));
+    this.systems.push(String(messages[0].content));
     if (this.hang) return new Promise<string>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('Request was aborted.'))));
     if (this.slowMs > 0) {
       const ms = this.slowMs;
@@ -86,11 +92,11 @@ beforeEach(() => {
     });
   }
   const brain = new Brain(
-    { callId: 7, knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259' },
+    { callId: 7, knowledge: callPack, lead: { firstName: 'John', phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259' },
     { understand, speak }
   );
   conversation = new Conversation(
-    { callId: 7, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_CALL.optOutBody, optOutWords: ANTIBIOTICS_CALL.optOutWords },
+    { callId: 7, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords, offerPercentage: callPack.campaign.offerPercentage },
     {
       model: brain,
       whoIsThere: async () => who,
@@ -152,6 +158,38 @@ describe('the opening', () => {
     speak.replies.push("[friendly] Yes, I'm here. [curious] Would that be something you'd like?");
     await says('Hello. Hello.');
     expect(speak.briefs[0]).toMatch(/1\. Say you're here.*\n2\. Come back, briefly and in new words, to your question: whether the offer/s);
+  });
+});
+
+describe('the call\'s own pack: its campaign, never antibiotics\' (B38, B40)', () => {
+  // The test pack (pack-fixtures.ts): Acme Health, up to 30% off the first month, its own no to the product.
+  beforeAll(() => {
+    callPack = testPack();
+  });
+  afterAll(() => {
+    callPack = knowledge;
+  });
+
+  it('her introduction, said by code: its own', async () => {
+    expect(await says('Yes.')).toBe('This is Seri from Acme Health, calling about our offer of up to 30% off your first month. Would you like to hear more about it?');
+  });
+
+  it('speak and understand told its brand and offer', async () => {
+    understand.answers.push(acts(['confirm_identity', 'asks:uncovered']));
+    speak.replies.push('[friendly] Our specialists can tell you that. [curious] Would you like to hear more?');
+    await says('Yes. Who is your CEO?');
+    expect(speak.briefs[0]).toMatch(/\n2\. Say who you are - Seri from Acme Health - and that you're calling about our offer of up to 30% off their first month,/);
+    expect(String(speak.messages[0][0].content)).toMatch(/^You are Seri, Acme Health's virtual assistant/);
+    expect(understand.systems[0]).toMatch(/^You read what a caller just said on a sales phone call from Seri, the virtual assistant of Acme Health,/);
+    expect(speak.briefs[0]).not.toMatch(/eDrugstore/);
+  });
+
+  it('the other products: its own', async () => {
+    await says('Yes.');
+    understand.answers.push(acts(['objection:dont_need_it']));
+    speak.replies.push('[understanding] Fair enough. [curious] Would any of those help?');
+    await says('I do not need it.');
+    expect(speak.briefs[0]).toContain('Say we also have meal plans and coaching, and ask if any of those would help.');
   });
 });
 
@@ -432,7 +470,7 @@ describe('the call closing while she thinks', () => {
 });
 
 describe('when OpenAI fails', () => {
-  it('the understand step failing: the script takes the call, as when OpenAI fails today (A12)', async () => {
+  it('the understand step failing: the fallback - a goodbye and a call back (A12, B51)', async () => {
     await says('Yes.');
     understand.answers.push(new Error('OpenAI 500'));
     conversation.heard('How much is it?');

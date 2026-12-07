@@ -1,10 +1,14 @@
 import { readTwilioSettings } from './twilio-settings';
 
 // REDIS_URL left this list on 2026-09-28: nothing reads it. Redis still runs in
-// the compose files - CLAUDE.md §2 plans it for a job queue - but the code has
+// the compose files - ARCHITECTURE.md: it was planned for a job queue - but the code has
 // never used it, and a required setting nothing reads only stops the app
 // starting.
-const required = ['DATABASE_URL', 'JWT_SECRET', 'EZT_USERNAME', 'EZT_PASSWORD', 'EZT_GROUP'];
+//
+// EZT_GROUP left it on 2026-12-03 (B25): each bucket's group is in the database
+// since B21, and the poller reads those since B24. It is read only to fill
+// antibiotics' main group while that is empty - see `group` below.
+const required = ['DATABASE_URL', 'JWT_SECRET', 'EZT_USERNAME', 'EZT_PASSWORD'];
 for (const key of required) {
   if (!process.env[key]) {
     console.error(`Missing required env var: ${key}`);
@@ -18,9 +22,12 @@ export const config = {
   ezt: {
     username: process.env.EZT_USERNAME!,
     password: process.env.EZT_PASSWORD!,
-    // The account holds ~120k real contacts; every contacts query must be
-    // scoped to this group.
-    group: process.env.EZT_GROUP!,
+    // Optional since B25. Read once, by the worker's look at the groups: while
+    // antibiotics' main group is empty, the group of exactly this name fills it
+    // (`checkBucketGroups`, B21) - production's, at the first cycle after Phase
+    // 8's deploy. Nothing else reads it: every contacts query is scoped to a
+    // bucket's group (B24). Retired, with that fill, in B55.
+    group: process.env.EZT_GROUP?.trim() || undefined,
     // Partner leads arrive as API. Contacts added by hand in the EZ Texting
     // dashboard arrive as WebInterface, so set this to WebInterface locally
     // to test with a contact you added yourself.
@@ -44,7 +51,7 @@ export const config = {
   /**
    * Seri, the AI agent on the automated call - AI-AGENT.md section 7. Not in
    * `required`: without a key the AI agent is off, whatever its switch says
-   * (ai/settings.ts), and every call gets today's script.
+   * (ai/settings.ts), and no bucket is called - every call is hers (B54).
    */
   openai: {
     apiKey: (process.env.OPENAI_API_KEY ?? '').trim(),

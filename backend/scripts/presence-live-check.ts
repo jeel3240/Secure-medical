@@ -1,6 +1,6 @@
 /**
  * Proves migrations 016 and 017 and db/presence.ts against a real Postgres -
- * T9 and T10, docs/AUTO-CALLS.md "Who is free".
+ * T9 and T10, docs/AUTO-CALL-TRANSFER.md "Who is free".
  *
  * What a mock cannot show: that "I can take a call" holds for two minutes and
  * then lapses by itself, so a closed or sleeping browser stops counting with
@@ -18,6 +18,8 @@
  * Run it with the others: scripts/live-checks.sh presence
  */
 import { check, failureCount, verdict } from './check';
+import { newestConversationOf } from './robot-call';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import {
   freePeople,
@@ -163,8 +165,8 @@ async function main(): Promise<void> {
   console.log('\nwho is free');
   {
     const lead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000901', 'Pat', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000901', firstName: 'Pat', conversation: { start: 'open' } })
+    ).leadId;
     const kim = await makeUser('kim@example.com');
     const boss = await makeUser('boss@example.com', 'superadmin');
     let sid = 0;
@@ -172,8 +174,9 @@ async function main(): Promise<void> {
     const call = async (agentId: number | null, opts: { direction?: string; outcome?: string; startedAgo?: string } = {}) =>
       (
         await pool.query(
-          `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, direction, outcome, ended_at)
-           VALUES ($1, $2, $3, now() - $4::interval, $5, $6::text, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END)
+          `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, direction, outcome, ended_at, conversation_id)
+           VALUES ($1, $2, $3, now() - $4::interval, $5, $6::text, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END,
+                   CASE WHEN $5 = 'automated' THEN ${newestConversationOf('$1::int')} END)
            RETURNING id`,
           [lead, agentId, `CA-free-${++sid}`, opts.startedAgo ?? '0 seconds', opts.direction ?? 'outbound', opts.outcome ?? null]
         )
@@ -218,11 +221,11 @@ async function main(): Promise<void> {
     await end(robot);
 
     const heldLead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000905', 'Hal', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000905', firstName: 'Hal', conversation: { start: 'open' } })
+    ).leadId;
     const held = (
       await pool.query(
-        `INSERT INTO calls (lead_id, twilio_call_sid, direction, held_at) VALUES ($1, 'CA-held-1', 'automated', now()) RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, held_at) VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-held-1', 'automated', now()) RETURNING id`,
         [heldLead]
       )
     ).rows[0].id as number;
@@ -242,11 +245,11 @@ async function main(): Promise<void> {
   console.log('\na transfer let ring out turns the switch off (T15c)');
   {
     const lead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000902', 'Lee', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000902', firstName: 'Lee', conversation: { start: 'open' } })
+    ).leadId;
     const transfer = (
       await pool.query(
-        `INSERT INTO calls (lead_id, twilio_call_sid, direction) VALUES ($1, 'CA-rang-1', 'automated') RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction) VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-rang-1', 'automated') RETURNING id`,
         [lead]
       )
     ).rows[0].id as number;
@@ -305,8 +308,8 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now() WHERE outcome IS NULL`);
     await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE ended_at > now() - interval '1 hour'`);
     const lead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000903', 'Kai', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000903', firstName: 'Kai', conversation: { start: 'open' } })
+    ).leadId;
     const zoe = await makeUser('zoe@example.com');
     check('nobody on a call', await someoneOnOrJustOffCall(pool, null), false);
 
@@ -342,29 +345,34 @@ async function main(): Promise<void> {
     check('a lead\'s call they missed, the browser quiet: not "just off a call"', await someoneOnOrJustOffCall(pool, null), false);
 
     // Another of the robot's calls ringing its transfer (T20 review): whoever
-    // it rings is free again in seconds, or on it.
-    const step = (await pool.query(`SELECT id, key FROM call_steps WHERE key = 'q1'`)).rows[0];
-    // One robot call per lead: each its own.
-    const robotCall = async (sid: string, phone: string, choiceKey: string, label: string): Promise<number> => {
+    // it rings is free again in seconds, or on it. Every one Seri's since B54:
+    // her part ended with `transfer_to_agent` is the "yes".
+    // One robot call per conversation: each its own lead's.
+    const robotCall = async (sid: string, phone: string, endedWith: string | null): Promise<number> => {
       const own = (
-        await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ($1, 'Pat', now()) RETURNING id`, [phone])
-      ).rows[0].id as number;
-      const id = (
+        await seedLead(pool, { phone, firstName: 'Pat', conversation: { start: 'open' } })
+      ).leadId;
+      return (
         await pool.query(
-          `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'automated', now()) RETURNING id`,
-          [own, sid]
+          `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version, ai_ended_with)
+           VALUES ($1, ${newestConversationOf('$1::int')}, $2, 'automated', now(), now(), 'v', $3) RETURNING id`,
+          [own, sid, endedWith]
         )
       ).rows[0].id as number;
-      await pool.query(
-        `INSERT INTO call_answers (call_id, lead_id, step_id, step_key, attempt, heard, result, choice_key, choice_label)
-         VALUES ($1, $2, $3, $4, 1, $5, 'choice', $6, $5)`,
-        [id, own, step.id, step.key, label, choiceKey]
-      );
-      return id;
     };
-    await robotCall('CA-RING-1', '+15550000911', '2', 'No');
-    check('a robot call whose lead said no rings nobody', await someoneOnOrJustOffCall(pool, null), false);
-    const yesCall = await robotCall('CA-RING-2', '+15550000912', '1', 'Yes');
+    await robotCall('CA-RING-1', '+15550000911', 'end_call');
+    check('a robot call whose lead said no to her rings nobody', await someoneOnOrJustOffCall(pool, null), false);
+    // A "yes" on the robot's script, kept before B54: no call is the script's now, so it rings nobody.
+    const step = (await pool.query(`SELECT id, key FROM call_steps WHERE key = 'q1'`)).rows[0];
+    const scriptYes = await robotCall('CA-RING-0', '+15550000910', null);
+    await pool.query(
+      `INSERT INTO call_answers (call_id, lead_id, step_id, step_key, attempt, heard, result, choice_key, choice_label)
+       SELECT id, lead_id, $2, $3, 1, 'Yes', 'choice', '1', 'Yes' FROM calls WHERE id = $1`,
+      [scriptYes, step.id, step.key]
+    );
+    check('a "yes" kept on the robot\'s script: rings nobody - only her transfer does (B54)', await someoneOnOrJustOffCall(pool, null), false);
+    await pool.query(`UPDATE calls SET script_result = 'hung_up', ended_at = now(), outcome = 'answered' WHERE id = $1`, [scriptYes]);
+    const yesCall = await robotCall('CA-RING-2', '+15550000912', 'transfer_to_agent');
     check('another robot call ringing its transfer: someone coming', await someoneOnOrJustOffCall(pool, null), true);
     check('never the call asking itself', await someoneOnOrJustOffCall(pool, yesCall), false);
     await pool.query(`UPDATE calls SET held_at = now() WHERE id = $1`, [yesCall]);
@@ -372,21 +380,21 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET held_at = NULL, script_result = 'transfer_missed' WHERE id = $1`, [yesCall]);
     check('over, nobody took it: rings nobody', await someoneOnOrJustOffCall(pool, null), false);
 
-    // Seri's transfer (Phase 7): no answer row on the script - her part ended
-    // with `transfer_to_agent` (ai_ended_with), and it rings the same way.
+    // Seri's transfer (Phase 7), from the start of her call: still talking, then
+    // her part ended with `transfer_to_agent` (ai_ended_with).
     const seriLead = (
-      await pool.query(`INSERT INTO leads (phone, first_name, ezt_added_at) VALUES ('+15550000913', 'Pat', now()) RETURNING id`)
-    ).rows[0].id as number;
+      await seedLead(pool, { phone: '+15550000913', firstName: 'Pat', conversation: { start: 'open' } })
+    ).leadId;
     const seriCall = (
       await pool.query(
-        `INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version)
-         VALUES ($1, 'CA-RING-3', 'automated', now(), now(), 'v') RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version)
+         VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-3', 'automated', now(), now(), 'v') RETURNING id`,
         [seriLead]
       )
     ).rows[0].id as number;
     check('Seri still talking: rings nobody', await someoneOnOrJustOffCall(pool, null), false);
     await pool.query(`UPDATE calls SET ai_ended_with = 'transfer_to_agent' WHERE id = $1`, [seriCall]);
-    check('Seri\'s transfer ringing: someone coming, as the script\'s', await someoneOnOrJustOffCall(pool, null), true);
+    check('Seri\'s transfer ringing: someone coming', await someoneOnOrJustOffCall(pool, null), true);
     check('never the call asking itself', await someoneOnOrJustOffCall(pool, seriCall), false);
     await pool.query(`UPDATE calls SET script_result = 'transferred', agent_id = $2 WHERE id = $1`, [seriCall, zoe]);
     check('taken: no longer ringing - its person is on it', await someoneOnOrJustOffCall(pool, seriCall), true);

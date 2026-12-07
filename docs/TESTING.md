@@ -1,0 +1,420 @@
+# Testing it
+
+Every way the app is tested, and the command for each: unit and route tests,
+lint and type checks, the live checks against a real Postgres, the upgrade
+checks of migrations that change existing rows, the speed check,
+the end-to-end script, Seri's test sets against OpenAI, walking a flow with one
+phone, and the docs check. What each area's tests prove is in its own doc's
+Tests table; this is how to run them. Running the app is `RUNNING.md`.
+
+## Before you start
+
+- The app runs locally (`RUNNING.md`): the live checks, the speed check and the
+  end-to-end script need this project's `postgres` container up.
+- The unit tests need nothing running: they mock the database.
+- Seri's test sets and replays need `OPENAI_API_KEY` in the shell, and cost
+  OpenAI calls: they are run by hand, never in CI.
+- Before a PR, the checks in `WORKFLOW.md`, "Before opening a PR".
+
+## Unit and route tests, lint, types
+
+```bash
+cd backend
+npm test                     # Jest - unit and route tests; the database mocked
+npm run lint                 # ESLint, src and scripts
+npx tsc --noEmit             # the app's types
+npm run typecheck:scripts    # scripts/ and the tests, with the app
+```
+
+A file's coverage, for a ticket that asks for it (B22): `npx jest
+src/core/arrivals.test.ts --coverage --collectCoverageFrom=src/core/arrivals.ts`.
+It writes a report to `backend/coverage/` - ignored by git (`.gitignore`); one was
+committed by mistake once.
+
+```bash
+cd frontend
+npm test                     # Vitest with jsdom and Testing Library, once
+npm run test:watch           # the same, watching
+npm run lint                 # ESLint, with the React hooks rules
+npm run build                # tsc then vite build - also what catches a type error in a test
+```
+
+The unit and route tests cover behaviour in isolation. The frontend's tests cover
+logic first: a screen is easy to judge by eye, a dropped response or an off-by-one
+is not. `vite.config.ts` lets Vitest load the stylesheets under `src/styles` for
+real, which the type-system test needs (`FRONTEND-STYLE.md`, "What the type-system
+test enforces").
+
+## Live checks
+
+A mocked pool says nothing about aggregates, date windows, transactions or races,
+so the SQL is proved against a real Postgres by the live checks,
+`backend/scripts/*-live-check.ts`. Run them each on its own freshly migrated
+scratch database:
+
+```bash
+cd backend
+scripts/live-checks.sh                        # all of them, the upgrade checks too
+scripts/live-checks.sh flows queue            # just these - the names without -live-check
+scripts/live-checks.sh harness-upgrade-check  # an upgrade check, by its whole name
+```
+
+- It uses this project's own postgres (`docker compose ps -q postgres`), the one on
+  `localhost:5433`, and never touches the `leads` database.
+- A migration that fails stops that check with the migration's own error.
+- It prints one line per check, with how many passed and its verdict, and exits 1
+  if any failed.
+- Each check refuses to run against a database that holds leads (the presence
+  check: users). Its header comment gives the command to run it by hand.
+- Every check uses the one `check()` in `backend/scripts/check.ts`, which compares
+  values whatever the order of their keys and prints the verdict the runner reads.
+  Beside it, `refusedBy` names the constraint that refused a row, and `rolledBack`
+  tries statements - or the app's own functions, on its connection - in a
+  transaction that is always rolled back: for a check that must drop an index, or
+  add a second bucket, without the checks after it seeing that. `eventually` reads
+  again until a condition holds, 5 seconds at most: for work done after a response
+  has gone, and for a time set by the api's clock that the database reads - "due
+  now" is the api's, and the database's clock may be a moment behind
+  (`CALLBACKS.md`, "Seri's call backs"). `live-flow.ts`
+  gives a check the antibiotics bucket (`antibiotics()`) and, for a conversation
+  seeded by hand, its active flow (`ANTIBIOTICS_FLOW`). `backend/scripts/live-flow.ts` puts a check's lead somewhere in a flow through
+  the real reply path, so it has the rows a real lead has. Nothing is sent.
+- A check that runs the real poller stands EZ Texting in with
+  `backend/scripts/fake-ezt.ts` (B24): an account of groups and contacts that
+  answers the read, a contact read alone, the groups, the move and the send as EZ
+  Texting does - one contact per phone, the name filter taking any case, an add
+  making a contact; with `listLag`, its list a set number of reads behind each move,
+  as the account's lags (B56) - and keeps every text, move and read alone for the
+  check to read. `install()` puts it in place of
+  the client's calls; the end-to-end script uses its `http` side instead, keeping
+  the client's own code. Nothing leaves the process.
+- Every lead a check makes is seeded with `seedLead` - next.
+
+Which check proves what is in each area doc's Tests table.
+
+### Seeding a lead
+
+A lead the poller takes in is three rows written together: the lead, its
+conversation and its arrival in the bucket (`bucket_arrivals`, `SCHEMA.md`). Every
+lead a live check, the end-to-end script or a dev script makes comes from
+`backend/scripts/seed.ts`, with the same three - so when a reader moves from one
+table to another, as "Received" and "Source" move to the arrival (B11), the seed
+changes in one place, not in every check.
+
+| Call | Writes |
+|---|---|
+| `seedLead(db, { phone, ..., conversation })` | The lead - its names, source, `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival, both dated `received`: the conversation begins then, as the poller's (B14) |
+| `seedConversation(db, leadId, spec)` | A conversation for a lead made earlier, for a check that starts it later - after a call, say. With it the lead's arrival, unless it has one in that bucket: asking again is not arriving again. `startFlow` (`live-flow.ts`) starts through it |
+| `seedBucket(db, { key, name, pack, calls, texts })`, `bucketInsertSql(key, name)` | A bucket of the check's own - its missed-call text and line (B33), its stop line, voicemail and link text (B50) and its hold, place-in-line and busy lines (B53) antibiotics' with its name in front, its stop words and voice antibiotics'; `bucketInsertSql` is its row alone, as SQL, for a check inside a transaction of its own - for a check about several: its flow, active, with no questions - its conversations are given as rows - and, with `pack: true`, antibiotics' pack, the only one compiled in, so Seri can take its calls (B54); with `calls: true`, its calls on - the one switch for them, hers too since B58 - off otherwise, as every new bucket's (B34); with `texts: true`, its texts on (B26) |
+| `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts, begun as it arrives), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as B24 will have. Written directly until B23 takes a person in |
+
+- **`conversation` is required:** `{ start: 'open' }` or `{ start: 'suppressed' }`
+  starts it as the poller does (`startConversation`); a row - `{ status, step,
+  score, tier, ... }` - writes it as given, on the bucket's active flow; `null` is
+  none, and so no arrival: a lead only a script makes, never intake. With
+  `arrival: false` the lead has its conversation and no arrival - one the old code
+  took in while 028 was deploying, which B13 fills in.
+- **Times are the database's:** `received`, `completedAt`, `expiresAt` and
+  `startedAt` - when a conversation began, a row's or `{ start }`'s, for a check
+  whose conversations follow one another in time (B12); when not given, the
+  lead's `received` with `seedLead`, the arrival's `at` with `seedArrival`, and
+  now with `seedConversation` (B14) - take
+  `'now'`, a `Date`, `{ ago: '3 days' }` or `{ in: '7 days' }`, worked out by
+  Postgres - the laptop's clock and Docker's can differ by seconds. Two leads that
+  must arrive at the same instant take one `Date` read from the database (the
+  queue check's twins).
+- **On a pool, its own transaction**, as the poller's; on a client - `rolledBack`'s,
+  a dev script's - inside the caller's.
+- **A lead is never re-dated afterwards:** an arrival cannot be changed
+  (`AUDIT.md`), so its time is given when it is seeded.
+- **Proved against the poller:** `scripts/arrivals-live-check.ts` seeds an open and
+  a blocked lead beside two the real poll took in, and checks the rows are the same.
+
+**A robot call** a check starts by hand goes through `startRobotCall`
+(`scripts/robot-call.ts`): the real `startAutomatedCall`, for the lead's newest
+conversation, as the dialler names it - so the lead needs a conversation, as every
+lead the robot calls has (B15). Every call is Seri's (B54), so she is taken as
+reachable, and the call is placed only with the lead's bucket's calls on - her
+switch too since B58: a fresh database has antibiotics' off (039 left her off
+there, and 044 kept calls on only where both were on), so a check turns them on
+first with `callsOnFor(db, bucket)` - written directly, no activity record, a
+check's setting.
+A check about her not being reachable calls `startAutomatedCall` itself. A check
+about the conversation itself - an earlier
+one, another lead's - calls `startAutomatedCall` with the one it means. A robot
+call's row written by hand names it too, with `newestConversationOf` - never left to
+030's bridge, which only `calls-upgrade-check` relies on, and which B13 drops; every
+other check passes with the bridge gone.
+
+Not through it: the upgrade checks, which seed an old version's shape by plain SQL
+("Upgrade checks"); the speed check's bulk load, which writes the same three rows
+for 50,000 leads in three statements; and `scripts/arrivals-live-check.ts`'s own
+arrivals, which are what it proves.
+
+## Upgrade checks
+
+A live check's database is empty when it is migrated, so a migration that changes
+or fills in existing rows - a backfill, a copy from one column to another, a "stops
+unless" guard - never runs over a row there. An upgrade check proves it on rows in
+the old shape, as production's database has them. Every such migration ships one
+(`WORKFLOW.md`, "Migrations").
+
+An upgrade check is `backend/scripts/<name>-upgrade-check.ts`. It:
+
+1. refuses a database that has been migrated (`refuseUnlessEmpty`);
+2. migrates its empty database to the version before the migration it proves -
+   `migrateTo('021')`, which runs `scripts/migrate.js --to 021`: every file up to
+   and including `021_*.sql`, then stops, recorded in `schema_migrations` as any
+   run is;
+3. seeds rows in that version's shape with plain SQL - never through
+   `src/db/`, whose functions expect today's shape. It reads them the same way:
+   a rule the code had then is written out in the check, not imported - a later
+   ticket changes it (`arrivals-upgrade-check` writes out 027's "Received", which
+   B11 moves to arrivals);
+4. takes the rows as they are (`rowsOf`), runs the migration it proves
+   (`migrateTo('025')`), and checks each row came through as the migration
+   promises - what it must not touch with `asBefore`, what it fills in by value -
+   with `scripts/check.ts`'s `check`;
+5. runs the rest (`migrateTo()`), so a later migration that cannot run over those
+   rows fails here too, and ends with `verdict()`.
+
+The helpers are `backend/scripts/upgrade.ts`; `scripts/harness-upgrade-check.ts`
+is the first and the pattern - 021's rows through 022 to 024. `live-checks.sh`
+makes an upgrade check's empty database but does not migrate it, and prints the
+same line as for any check. By hand, on a database of its own:
+
+```bash
+docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE upgrade_check'
+cd backend
+DATABASE_URL=postgres://app:app@localhost:5433/upgrade_check JWT_SECRET=x EZT_USERNAME=x \
+  EZT_PASSWORD=x npx ts-node --transpile-only scripts/harness-upgrade-check.ts
+```
+
+`migrate.js --to` takes a number of three digits and refuses anything else, a
+number with no file, and a database already past it.
+
+## The speed check
+
+How fast every screen's read is with a lot of leads: it loads 50,000 fake leads
+into an empty scratch database and times the function behind each screen, the
+reply path and the robot's look for the leads due, every half minute
+(`backend/scripts/speed-check.ts`; `QUEUE.md`, "How fast it is"). The leads
+come with a log of a dozen records each and a second bucket, one person in a
+hundred held for it; Admin > Configuration is timed before that bucket is added,
+as it reads one bucket until B31. The database is vacuumed once loaded, as
+autovacuum keeps a live one: only analysed, Postgres priced index-only reads as
+table reads and chose plans production would not. The numbers depend on the
+machine: compare runs on the same one, before and after a change - on a busy
+machine, the two versions in turn on one database.
+
+```bash
+docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE speed'
+cd backend
+DATABASE_URL=postgres://app:app@localhost:5433/speed node scripts/migrate.js
+DATABASE_URL=postgres://app:app@localhost:5433/speed JWT_SECRET=x EZT_USERNAME=x \
+  EZT_PASSWORD=x EZT_SEND_GROUP=weightloss npm run speed -- 50000
+```
+
+## The end-to-end script
+
+The whole system in one run (`backend/scripts/end-to-end.ts`): a lead arrives,
+answers the active flow's questions through the real webhook, is scored, reaches
+the queue, is claimed, worked, closed, and finally blocked. Then, with automated
+calls on, no robot script is active (B54): with Seri off nothing is placed
+(`no_caller`); switched on, she calls leads who never replied, through her real
+relay, one at a time as one agent is free - its database's five calls at once for
+each person free set to one: a transfer the agent takes, its ring with no step, a
+transfer nobody takes - first in the queue - and a "no", then the link, which is
+texted; that lead's "thanks" afterwards goes to a person (`STATE-MACHINE.md`, rule
+2d). The robot places nothing while OpenAI does not answer its check; then a call
+back booked, a stop blocked without OpenAI being asked, OpenAI failing mid-call -
+the goodbye and a call back due now, the lead first in the queue - and the api
+restarting mid-call, the call picked back up.
+
+Then two buckets (B43, `BUCKETS.md`). The worker's look fills antibiotics' group
+from a name, as production's first cycle will from `EZT_GROUP` (B21) - the script
+runs without the variable (B25); with no past on its database there is no
+switch-over to run (042). A lead added to the group arrives through the **real
+poller**, `pollOnce` - the group read whole, from a stand-in account
+(`scripts/fake-ezt.ts`) at EZ Texting's HTTP edge - is texted antibiotics' first
+question, and is moved to "Antibiotics - In app", which the app makes (B24) - and,
+the stand-in's list a read behind her move, the next read leaves her alone (B56); the
+health check says the poller
+never ran before it, and is fine after. A test bucket is added as a migration
+adding one would - its own flow and lines, each starting "E2E test: ", its calls
+on, a knowledge pack of its own and no robot script - its group set; its texts off,
+as a new bucket's, so the poller leaves it alone until they are switched on (B26),
+then reads both. That person, added to
+the test bucket while antibiotics' questions are open, is held: tagged **Needs
+review · 2 buckets** in the queue and Needs review on Admin > Leads, until an agent
+picks them up. A new person in the test bucket gets its first question; with no
+reply, Seri calls them with its pack - its brand and offer in her introduction and
+her brain's prompt, its key and version saved on the call - and the link she texts
+is its link text. With antibiotics' calls switched off - hers, one switch since
+B58 - its lead waiting is not called; switched off while a call of hers rings, the answered call gets the goodbye
+and a call back due now (`auto_call.seri_unavailable`). They ring back and nobody answers: its missed-call line and text. OpenAI
+fails on another call there: the goodbye, the call ends, and a call back due now
+puts that lead first in the queue, behind only call backs due before it; with the
+test bucket's calls switched off, its lead waiting is not even picked. Last,
+people closed in antibiotics arrive in it: Sold starts its questions, Wrong number
+records the arrival and nothing more. Each is added to the test bucket's group on
+the stand-in account and read by the real poll, then moved - one person in both
+buckets' in-app groups.
+
+The test bucket's pack is put in the registry by the script itself, under a key no
+production bucket uses, before anything loads it - so no test pack is compiled into
+production.
+
+```bash
+docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE e2e'
+docker compose cp backend/scripts/end-to-end.ts api:/app/scripts/
+docker compose cp backend/scripts/fake-ezt.ts api:/app/scripts/
+docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e api node scripts/migrate.js
+docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e -e EZT_SEND_GROUP=stub api npm run e2e
+```
+
+The api container must be on the current image - `docker compose up -d --no-deps
+api` after a build - or it lacks newer packages. The script writes rows, so it
+refuses a database that holds any; it sets that database's calling hours to every
+hour of every day, so it passes whenever it is run. Its header gives the same run
+from the laptop's shell.
+
+**What it proves, and what not.** EZ Texting and Twilio are stubbed at their HTTP
+boundaries - `axios.post` for a text, and `axios.get`, `axios.post` and
+`axios.delete` for the groups and contacts, answered by the stand-in account (its
+`http`), which fails the run on anything it does not know; the Twilio library's one
+request method, which
+answers only "place this call" and fails the run on anything else - and OpenAI is
+a local server that `OPENAI_BASE_URL` points at, answering Seri's brain with the
+acts and words each step scripts while the brain itself decides. Twilio's side of
+each call is its webhooks, posted to the real routes and signed as Twilio signs
+them, each at the address the previous answer gave; Seri's relay is the real
+WebSocket on a real server. So it proves everything up to the moment a text, a
+call or a question to the model would leave the building - and nothing about
+whether a real phone buzzes or rings, or what the real model would say.
+
+## Seri's test sets
+
+Run by hand against OpenAI before every change to her knowledge files or her
+brain's prompts (`AI-BRAIN.md`, "Tests", says what each checks). A test set runs one
+pack at a time - its own cases and the shared ones (B42): a change to a pack runs that
+pack's; a change to her brain, every pack's.
+
+```bash
+cd backend
+OPENAI_API_KEY=... npm run ai:eval:understand -- antibiotics
+OPENAI_API_KEY=... npm run ai:eval:speak -- antibiotics
+OPENAI_API_KEY=... npm run ai:replay -- --real turns.json --runs 10
+```
+
+No pack named, one not compiled in, or one with no cases of its own: the run stops
+before asking OpenAI, saying what is missing (exit 2). `ai:replay` is antibiotics'
+still - its calls were all antibiotics'.
+
+`ai:replay` says whole real calls - a local export of `call_ai_turns`, never
+committed - to the real brain, and exits 1 when a replay breaks a rule.
+
+## Testing a flow with one phone
+
+A real walk needs a real phone, and every path of a flow is several walks. The
+poller skips a number it already holds (`POLLER.md`, "Not done"), so a second walk
+would need a second phone or an emptied database. Instead, locally:
+
+```bash
+docker compose exec api npm run dev:ask-again -- +16025550123
+```
+
+It marks the lead's open conversation expired, if it has one, starts a new one in
+the flow its bucket's new leads get - the bucket of its newest conversation - and
+sends the first question the way the poller does.
+Nothing is deleted: the earlier walks and their answers stay on the lead, and the
+reset is a `dev.test_reset` row in the activity log.
+
+- **Local only.** It refuses when `NODE_ENV` is `production` - and the server's
+  image could not run it anyway: it holds only the compiled `dist/` and
+  `scripts/migrate.js`, with no ts-node.
+- **The lead must exist already** - the first walk comes in through the poller -
+  and it refuses a blocked number: after a walk that ends with STOP, text START
+  from the phone first.
+- **The lead keeps its agent history.** A lead somebody holds, closed or left a
+  note on still reads Working or Closed on Admin > Leads and in the queue,
+  whatever the new walk does. For an untouched lead's tags and statuses, use a
+  lead nobody has worked.
+- **Replies reach a local api only through a tunnel** and its own EZ Texting
+  subscription - `RUNNING.md`, "Receiving real replies locally". Delete the
+  subscription afterwards.
+
+## Real calls
+
+A real call needs a real phone and the dev number: `TWILIO-SETUP.md`, "Testing
+locally, on the dev number". The robot's call locally rings only
+`AUTO_CALL_TEST_NUMBERS`, placed by `npm run dev:auto-call` (`AUTO-CALLS.md`,
+"Trying it locally"). The real-phone checklists run so far are tickets: the
+robot's, `auto-call-tickets/T26-real-phone-then-live.md`; Seri's,
+`ai-agent-tickets/A34-a21-walked-again.md`.
+
+## The docs check
+
+```bash
+cd backend
+npm run docs:check                          # every doc
+npm run docs:check -- --strict              # also: every doc in the index
+node ../scripts/docs-check.mjs --self-test  # each rule catching its fault
+```
+
+What it checks is `DOCS.md`, "Checking a doc".
+
+## When it goes wrong
+
+| What you see | What it means | What to do |
+|---|---|---|
+| A live check prints `Refusing to run` | The database it was given holds leads (or users) | Run it through `scripts/live-checks.sh`, which makes a scratch database |
+| `postgres is not running` from `live-checks.sh` | This project's postgres container is down | `docker compose up -d postgres` |
+| `MIGRATION FAILED` beside a check | A migration does not apply to an empty database | Its own error is printed under the line; fix the migration |
+| An upgrade check prints `migrate.js --to ... failed`, or `migrate.js failed` on its last step | A migration does not apply over the rows the check seeded | The runner's error follows; fix the migration, or the seed if it is not the old shape |
+| An upgrade check prints `Refusing to run: this database has been migrated already` | It was given a migrated database; it migrates its own | Run it through `scripts/live-checks.sh`, or give it a new, empty one |
+| `npm run e2e` fails on a missing package | The api container runs an older image | `docker compose build api`, then `docker compose up -d --no-deps api` |
+| `ts-node: not found` | A dev script run in the server's production image | Dev scripts run only locally |
+| `npm run e2e` stops printing and never exits | Something it waits on never came. Seen once in about 100 runs (B43), after step 16's "saved: transferred", and not caught again | Run it again. To see what it waits on, run it with `NODE_OPTIONS="--report-on-signal --report-signal=SIGUSR2 --report-directory=<a folder>"`, and when it stops, `kill -USR2 <its pid>`: the report lists its open handles |
+| A test set or replay throws `OPENAI_API_KEY is not set` | The key is not in the shell | `OPENAI_API_KEY=... npm run ...` |
+
+## History
+
+- 2026-12-06 · `one-calls-switch-upgrade-check`, new; `seedBucket`'s `seri` now `pack` - the calls switch is hers; `seriOnFor` now `callsOnFor`, as a fresh database's 044 leaves antibiotics' calls off; the end-to-end script switches Seri with `switchCalls`; `poller-live-check` reads the switch-over's two records by name, as `bucket.switch%` caught 044's · B58
+- 2026-12-05 · The stand-in account reads a contact alone and, with `listLag`, lists it behind a move, as the account does; `poller-live-check` runs the switch-over with its list a read behind, and a person taken in listed again after their questions ended; the end-to-end script 217 checks to 218 - Kit listed after her move, left alone · B56
+- 2026-12-03 · `texts-switch-upgrade-check`, new; `seedBucket`'s `texts`, off when not given, as a new bucket's; the stand-in account keeps every read (`listed`); the end-to-end script 215 checks to 217 - the test bucket's texts off, then switched on · B26
+- 2026-12-03 · Every check, the speed check and the end-to-end script run without `EZT_GROUP`; `switch-over-upgrade-check`, new; `poller-live-check` opens with the switch-over; the end-to-end script 214 checks to 215 - no switch-over on its database (042) · B25
+- 2026-12-03 · `fake-ezt.ts`, the stand-in EZ Texting account, for every check that runs the real poller and the end-to-end script; `poller-live-check`, new; the end-to-end script 207 checks to 214 - both buckets read by the real poll and their people moved; `fake-ezt.ts` copied into the api container with it · B24
+- 2026-12-02 · Every call Seri's (B54): the end-to-end script 193 checks to 207 - Seri's calls in place of the script's, no ring step, her failing on antibiotics the goodbye and a call back, nobody called with her off, her switch turned off while a call rings; `seedBucket`'s `script` gone for `seri`; `startRobotCall` passes her as reachable and `seriOnFor` switches her on; `seri-only-upgrade-check` for 040 · B54
+- 2026-12-02 · `eventually` in `scripts/check.ts`, shared by the end-to-end script and the live checks; the Seri live check waits with it for a call back due now, which failed every run with the database's clock 14 ms behind · fix after B44
+- 2026-12-02 · The end-to-end script across two buckets, 144 checks to 193: the real poller, a test bucket with its own pack and no script - a person held for it, its words, Seri's call and her failing with no script, closed people arriving in it; "When it goes wrong", a run that never exits · B43
+- 2026-12-01 · The speed check: a log of real size, a second bucket with held people, a vacuumed database, and Admin > Configuration timed while there is one bucket · B28
+- 2026-12-01 · A file's coverage, and `coverage/` ignored - B22's report was committed by mistake and removed
+- 2026-12-01 · Seri's test sets name their pack, `-- antibiotics`; a pack with no cases refused · B42
+- 2026-11-30 · `packs-upgrade-check`; the start-up check for a bucket's pack proved by starting the api against a scratch database, as `index.ts` is no unit's · B36
+- 2026-11-30 · `bucketInsertSql` gives a bucket its transfer lines and voice; `transfer-lines-upgrade-check` · B53
+- 2026-11-30 · `bucketInsertSql` gives a bucket its call lines; it writes the database as it is now, so an upgrade check writes its buckets out itself - `calls-switch-upgrade-check` changed to; `call-lines-upgrade-check` runs 035's guard and copy · B50
+- 2026-11-30 · `seedBucket`'s `calls`; `calls-switch-upgrade-check`, which also runs its migration's own file in a transaction rolled back, to try the values production cannot have twice · B34
+- 2026-11-30 · `bucketInsertSql`; the checks that made a bucket by hand use it or `seedBucket`, now that a bucket needs its missed-call words; `missed-call-upgrade-check` · B33
+- 2026-11-30 · The speed check times the queue filtered to one bucket · B27
+- 2026-11-30 · `seedBucket`: a check's own bucket, with its own robot script when asked · B18
+- 2026-11-30 · The speed check times the robot's look (`leadsToCall`), which B17 changed from every lead's newest conversation to the open conversations · B17
+- 2026-11-29 · `startRobotCall` and `newestConversationOf` (`scripts/robot-call.ts`), the one way a check starts a robot call or writes one by hand, now that it names its conversation; `calls-upgrade-check`; the checks whose robot called a lead with no conversation give it one, as the robot never calls such a lead, and `harness-upgrade-check`'s conversation begins when its lead did · B15
+- 2026-11-29 · A seeded conversation begins as its lead or arrival does, not when the check ran, and `{ start }` takes `startedAt` too (`scripts/seed.ts`) · the retry and the resend count what happened since a conversation began, and a check's failed attempts, dated when its lead arrived, would have fallen before a conversation begun later; every check passed unchanged · B14
+- 2026-11-28 · A conversation row takes `startedAt` (`scripts/seed.ts`), for the timeline check's person in two buckets · B12
+- 2026-11-28 · `seedArrival` and `arrival: false` (`scripts/seed.ts`), for a lead back for a new arrival and one with none; `received-live-check`, the rule for "Received" and its three forms agreeing · B11
+- 2026-11-28 · `dev:ask-again` starts the walk in the lead's own bucket; `rolledBack` hands over its connection, and `live-flow.ts` the antibiotics bucket and its flow · B08
+- 2026-11-28 · "Seeding a lead": `seedLead` and `seedConversation` (`scripts/seed.ts`), the one way a check, the end-to-end script or a dev script makes a lead - with its conversation and arrival, as the poller - and the speed check's load writing arrivals beside it · twenty-four checks wrote leads by hand, setting `ezt_added_at` and `source`, which B11 stops reading and B13 removes · B10
+- 2026-11-28 · `arrivals-upgrade-check`, the fourth upgrade check; an upgrade check writes out the rules it reads by, as it seeds by plain SQL · importing `RECEIVED_SQL` would break the check once B11 makes it read a table 027 does not have · B09
+- 2026-11-28 · `check.ts`'s `refusedBy` (B04) and `rolledBack` written down; `buckets-upgrade-check`, the third upgrade check · B07
+- 2026-11-28 · "When it goes wrong": an upgrade check's last step, which migrates the rest, prints `migrate.js failed` with no `--to` (`scripts/upgrade.ts`, `migrateTo`) · review of B01-B06
+- 2026-11-28 · Upgrade checks: `migrate.js --to`, `scripts/upgrade.ts`, `live-checks.sh` leaving an upgrade check's database to it, and the first check, `harness-upgrade-check` · B03
+- 2026-11-27 · Written from `docs/README.md`'s "How to test", `FRONTEND.md`'s test commands and `FLOWS.md`'s "Testing a flow with one phone"; the counts of tests and checks dropped, as they drift; the claim that the server's image holds `scripts/` corrected - since review H13 it holds only `dist/`, `scripts/migrate.js` and the migrations · D06, D14, D29
+- 2026-11-23 · One `check()` for every live check and the end-to-end script, keys put in order before comparing, so a check no longer passes or fails on the order a query gave them · review Q9
+- 2026-11-22 · `live-checks.sh` uses this project's own postgres, and a migration that fails stops its check with its own error · review M37; `npm run typecheck:scripts` added; `ai:replay` exits 1 when a replay breaks a rule; the end-to-end script at 142 checks - 131 on 2026-11-12, 97 before Seri - beside twenty-three live checks
+- 2026-11-19 · The answer test set of the first brain, `npm run ai:eval`, removed with it; `npm run e2e` runs the new brain · A34
+- 2026-11-17 · `ai:eval:understand`, `ai:eval:speak` and `ai:replay` · A28, A29, A32
+- 2026-11-12 · The end-to-end script runs Seri's calls through her real relay, OpenAI a local server · A20
+- 2026-10-25 · The end-to-end script runs the robot's calls, Twilio stubbed at its HTTP boundary and its webhooks signed · T25
+- 2026-10-06 · The speed check, 50,000 leads · flows
+- 2026-09-28 · The end-to-end script and ESLint · Phase 3 tasks 28, 29

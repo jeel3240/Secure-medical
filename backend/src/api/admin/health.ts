@@ -3,8 +3,9 @@
  *
  * Superadmin only, per LOGGING.md. `GET /api/health` stays open and unchanged
  * for Caddy and container checks; this one reports the database round trip, the
- * last poll, the last inbound webhook, unswept expiries, whether sending is
- * configured, and whether calling is still wired to this server.
+ * last poll, the last inbound webhook, unswept expiries, each bucket's EZ
+ * Texting groups (B21), whether sending is configured, and whether calling is
+ * still wired to this server.
  *
  * **Consequence of the superadmin guard:** anything monitoring from outside has
  * to hold a session to read it, so an uptime service cannot poll this URL as it

@@ -1,14 +1,16 @@
-import { Fragment, useCallback, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { getConfig, setAiAgent, type AdminConfig } from '../../api/admin';
+import { getConfig, setBucketCalls, setBucketTexts, type AdminConfig } from '../../api/admin';
+import { toApiError } from '../../api/client';
 import { usePolling } from '../../api/usePolling';
 import { Banner } from '../../components/Banner';
-import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LiveStatus } from '../../components/LiveStatus';
 import { Segmented, type SegmentedOption } from '../../components/Segmented';
 import { Spinner } from '../../components/Spinner';
+import { Switch } from '../../components/Switch';
 import { TierSignal } from '../../components/TierSignal';
+import { namesBuckets } from '../../lib/buckets';
 import { clockText, daysText, minutesText } from '../../lib/call-settings';
 import { formatPhone } from '../../lib/format';
 
@@ -44,6 +46,22 @@ import { formatPhone } from '../../lib/format';
  * Texts (the messages and their settings), Scoring (points and tiers) and
  * Calls (the call script and its settings), on the navy switcher the other
  * pages use, the tab kept in the address.
+ *
+ * **One bucket at a time - B31.** With more than one bucket, a Bucket picker
+ * above the tabs, kept in the address beside the tab (`?bucket=`); each card that
+ * is the bucket's - Messages, Scoring, the call lines, its switches - names it,
+ * and each that every bucket shares says so. With one bucket the page is as it
+ * was. A bucket with no robot script shows its own call lines in the script's
+ * place: what Seri's calls say word for word.
+ *
+ * **A bucket's switches - B32.** The shown bucket's texts switch (a Texts card on
+ * Texts) and its calls switch (a Calls card on Calls; the settings every bucket
+ * shares, "Calls" until then, are "Call settings") - its calls the one switch for
+ * Seri's calls since B58, which removed her own card. Each is one `SwitchCard`: an
+ * on/off toggle (B57), one line on what follows, and a confirm before it
+ * switches, recorded by whoever clicked. Switching on cannot be done where it
+ * could do nothing - texts with no EZ Texting group, calls without Seri's key or
+ * a knowledge pack, the toggle disabled; off always works.
  */
 
 /**
@@ -113,13 +131,62 @@ export function readConfigTab(raw: string | null): ConfigTab {
   return TABS.find((tab) => tab.value === raw)?.value ?? 'texts';
 }
 
+/**
+ * The address for a tab and a bucket (B31): `?tab=calls&bucket=haircare`. The
+ * first tab and the first bucket are the plain address, as Texts always was.
+ */
+export function configAddress(tab: ConfigTab, bucket: string, firstBucket: string | undefined): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (tab !== 'texts') params.tab = tab;
+  if (bucket && bucket !== firstBucket) params.bucket = bucket;
+  return params;
+}
+
+/** A card's title, naming the shown bucket on a card that is the bucket's - only with more than one (B31). */
+export function bucketTitle(title: string, bucketName: string | null): string {
+  return bucketName ? `${title} · ${bucketName}` : title;
+}
+
+/** A shared card's note, saying it is every bucket's - only with more than one (B31). */
+export function sharedMeta(meta: string | null, named: boolean): string | null {
+  if (!named) return meta;
+  return meta ? `${meta} · every bucket` : 'Every bucket';
+}
+
+/** What the page fetched: the configuration, and a bucket in the address that is not one - the first shown instead. */
+interface Fetched {
+  config: AdminConfig;
+  unknownBucket: string | null;
+}
+
 export function ConfigPage() {
-  const fetcher = useCallback(() => getConfig(), []);
-  const { data, loading, error, updatedAt, refresh } = usePolling<AdminConfig>(fetcher);
   const [params, setParams] = useSearchParams();
   const tab = readConfigTab(params.get('tab'));
-  // Replaces the address, so Back leaves the page rather than stepping through tabs.
-  const show = (next: ConfigTab) => setParams(next === 'texts' ? {} : { tab: next }, { replace: true });
+  const asked = params.get('bucket') ?? '';
+  const fetcher = useCallback(async (): Promise<Fetched> => {
+    try {
+      return { config: await getConfig(asked || undefined), unknownBucket: null };
+    } catch (err) {
+      // An old link to a bucket there is not: the first instead, the address put right below.
+      if (asked && toApiError(err).code === 'invalid_bucket') return { config: await getConfig(), unknownBucket: asked };
+      throw err;
+    }
+  }, [asked]);
+  // A bucket picked keeps the last one's cards on screen, faded, until its own land.
+  const { data: fetched, loading, error, updatedAt, refresh, switching } = usePolling<Fetched>(fetcher, { keepPreviousData: true });
+  const data = fetched?.config ?? null;
+  const first = data?.buckets[0]?.key;
+  // The bucket the page is showing, or about to: the one asked for once it is known to be one.
+  const shownBucket = data && data.buckets.some((b) => b.key === asked) ? asked : (data?.bucket.key ?? '');
+  // Replaces the address, so Back leaves the page rather than stepping through tabs or buckets.
+  const go = (next: { tab?: ConfigTab; bucket?: string }) =>
+    setParams(configAddress(next.tab ?? tab, next.bucket ?? shownBucket, first), { replace: true });
+  const show = (next: ConfigTab) => go({ tab: next });
+
+  const unknownBucket = fetched?.unknownBucket ?? null;
+  useEffect(() => {
+    if (unknownBucket && unknownBucket === asked) setParams(configAddress(tab, '', undefined), { replace: true });
+  }, [unknownBucket, asked, tab, setParams]);
 
   if (loading) {
     return (
@@ -131,6 +198,10 @@ export function ConfigPage() {
 
   if (!data) return <Banner tone="error">{error ?? 'Configuration could not be loaded.'}</Banner>;
 
+  // The bucket's name on its cards, and "every bucket" on the shared ones - only with more than one.
+  const named = namesBuckets(data.buckets.length);
+  const bucketName = named ? data.bucket.name : null;
+
   return (
     <section>
       <div className="page-header">
@@ -138,10 +209,19 @@ export function ConfigPage() {
           <h1 className="page-title">Configuration</h1>
           <p className="page-subtitle">
             The live values the texts and the automated calls are using. Read-only - changes go
-            through a pull request - apart from Seri's switch, on Calls.
+            through a pull request - apart from the bucket's switches: its texts and its calls.
           </p>
         </div>
         <div className="page-header__status">
+          {named && (
+            <select className="select-input" value={shownBucket} onChange={(e) => go({ bucket: e.target.value })} aria-label="Bucket">
+              {data.buckets.map((b) => (
+                <option key={b.key} value={b.key}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          )}
           <Segmented label="Section" value={tab} onChange={show} options={TABS} />
           <LiveStatus updatedAt={updatedAt} paused={Boolean(error)} />
         </div>
@@ -151,25 +231,38 @@ export function ConfigPage() {
 
       {/* Each tab the same two columns: the long list on the left, its
           settings beside it. */}
-      <div className="config">
+      <div className={`config${switching ? ' is-switching' : ''}`}>
         {tab === 'texts' && (
           <>
-            <MessagesCard data={data} />
-            <SettingsCard settings={data.settings} />
+            <MessagesCard data={data} bucketName={bucketName} />
+            <div className="config__side">
+              <TextsCard bucket={data.bucket} texts={data.texts} onChanged={refresh} bucketName={bucketName} />
+              <SettingsCard settings={data.settings} named={named} />
+            </div>
           </>
         )}
         {tab === 'scoring' && (
           <>
-            <ScoringCard scoring={data.scoring} />
-            <TiersCard tiers={data.tiers} />
+            <ScoringCard scoring={data.scoring} bucketName={bucketName} />
+            <TiersCard tiers={data.tiers} named={named} />
           </>
         )}
         {tab === 'calls' && (
           <>
-            <CallScriptCard script={data.callScript} callbackNumber={data.callSettings.callbackNumber} />
+            <CallLinesCard
+              own={data.callLines}
+              callbackNumber={data.callSettings.callbackNumber}
+              bucketName={bucketName}
+            />
             <div className="config__side">
-              <SeriCard aiAgent={data.aiAgent} autoCalls={data.callSettings.on} onChanged={refresh} />
-              <CallSettingsCard settings={data.callSettings} />
+              <CallsCard
+                bucket={data.bucket}
+                calls={data.calls}
+                autoCalls={data.callSettings.on}
+                onChanged={refresh}
+                bucketName={bucketName}
+              />
+              <CallSettingsCard settings={data.callSettings} named={named} />
             </div>
           </>
         )}
@@ -179,11 +272,11 @@ export function ConfigPage() {
 }
 
 /** Every text a lead can receive, as it is sent, with its length and segments. */
-function MessagesCard({ data }: { data: AdminConfig }) {
+function MessagesCard({ data, bucketName }: { data: AdminConfig; bucketName: string | null }) {
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">Messages</h2>
+        <h2 className="card-head__title">{bucketTitle('Messages', bucketName)}</h2>
         <span className="card-head__meta">
           {data.flow ? `${data.flow.name} · as a lead receives them` : 'No flow is active'}
         </span>
@@ -223,11 +316,13 @@ function MessagesCard({ data }: { data: AdminConfig }) {
 }
 
 /** The values the texts' state machine reads that are not copy or scoring. */
-function SettingsCard({ settings }: { settings: AdminConfig['settings'] }) {
+function SettingsCard({ settings, named }: { settings: AdminConfig['settings']; named: boolean }) {
+  const meta = sharedMeta(null, named);
   return (
     <section className="card table-card">
       <header className="card-head">
         <h2 className="card-head__title">Settings</h2>
+        {meta && <span className="card-head__meta">{meta}</span>}
       </header>
       <dl className="kv">
         <div className="kv__row">
@@ -251,11 +346,11 @@ function SettingsCard({ settings }: { settings: AdminConfig['settings'] }) {
   );
 }
 
-function ScoringCard({ scoring }: { scoring: AdminConfig['scoring'] }) {
+function ScoringCard({ scoring, bucketName }: { scoring: AdminConfig['scoring']; bucketName: string | null }) {
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">Scoring</h2>
+        <h2 className="card-head__title">{bucketTitle('Scoring', bucketName)}</h2>
         <span className="card-head__meta">Points per answer</span>
       </header>
       <dl className="kv">
@@ -285,12 +380,12 @@ function ScoringCard({ scoring }: { scoring: AdminConfig['scoring'] }) {
   );
 }
 
-function TiersCard({ tiers }: { tiers: AdminConfig['tiers'] }) {
+function TiersCard({ tiers, named }: { tiers: AdminConfig['tiers']; named: boolean }) {
   return (
     <section className="card table-card">
       <header className="card-head">
         <h2 className="card-head__title">Tiers</h2>
-        <span className="card-head__meta">Score bands</span>
+        <span className="card-head__meta">{sharedMeta('Score bands', named)}</span>
       </header>
       <dl className="kv">
         {tiers.map((tier) => (
@@ -305,33 +400,38 @@ function TiersCard({ tiers }: { tiers: AdminConfig['tiers'] }) {
         ))}
       </dl>
       {/* Leads keep the score they were given; nothing rescores on its
-          own - CLAUDE.md §10. */}
+          own - ADMIN.md, "Decisions". */}
       <p className="card-note">A rule change does not rescore leads already scored.</p>
     </section>
   );
 }
 
-/** Every line the robot says, in the order a lead can hear them - T24. */
-function CallScriptCard({
-  script,
+/**
+ * The bucket's own call lines - stop, the recording notice, hold, busy, the
+ * voicemail - which Seri's calls say word for word, outside her own words (B31,
+ * T24). Every call is hers since B54, which removed the robot's script.
+ */
+function CallLinesCard({
+  own,
   callbackNumber,
+  bucketName,
 }: {
-  script: AdminConfig['callScript'];
+  own: AdminConfig['callLines'];
   callbackNumber: string | null;
+  bucketName: string | null;
 }) {
+  const shown = own.lines.length > 0 ? own : null;
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">Call script</h2>
-        <span className="card-head__meta">
-          {script ? `${script.name} · as a lead hears it` : 'No call script is active'}
-        </span>
+        <h2 className="card-head__title">{bucketTitle('Call lines', bucketName)}</h2>
+        <span className="card-head__meta">Said on its calls, outside Seri's words</span>
       </header>
 
-      {script && (
+      {shown && (
         <>
           <ol className="config-msgs">
-            {script.lines.map((line) => {
+            {shown.lines.map((line) => {
               const picked = pickedBy(line);
               return (
                 <li key={line.key} className="config-msg">
@@ -348,7 +448,7 @@ function CallScriptCard({
             })}
           </ol>
           <p className="card-note">
-            Spoken in the voice {script.voice}. The link it texts is under Texts, with the other
+            Spoken in the voice {shown.voice}. The link it texts is under Texts, with the other
             messages.
           </p>
         </>
@@ -357,92 +457,217 @@ function CallScriptCard({
   );
 }
 
-/**
- * What Seri's card says - pure, for the test. Whether the robot's calls go to
- * her: the switch on, her key set, and automated calls on.
- */
-export function seriState(aiAgent: AdminConfig['aiAgent'], autoCalls: boolean): {
+/** What a switch's card says: the switch, one line on what follows, and whether it can be switched on. */
+export interface SwitchState {
   label: 'On' | 'Off';
   note: string | null;
   canSwitchOn: boolean;
-} {
-  const label = aiAgent.on ? 'On' : 'Off';
-  if (!aiAgent.keySet) {
-    return {
-      label,
-      note: aiAgent.on ? 'On, but OPENAI_API_KEY is not set: calls get the script.' : 'OPENAI_API_KEY is not set on the server.',
-      canSwitchOn: false,
-    };
-  }
-  if (!autoCalls) return { label, note: 'Automated calls are off: no call goes to her either way.', canSwitchOn: true };
-  return {
-    label,
-    note: aiAgent.on ? 'Robot calls go to Seri.' : 'Robot calls use the script.',
-    canSwitchOn: true,
-  };
 }
 
 /**
- * Seri's switch - Jeel, 2026-11-24: the one thing on this page that changes
- * anything, so she can be stopped from a browser rather than a command on the
- * server. A confirm step, and the change is in the activity log by whoever
- * clicked. AI-AGENT.md section 7.
+ * What the Texts card says - pure, for the test (B32). Whether the bucket's new
+ * people are taken in and texted (B26): its switch on, its EZ Texting group set
+ * and on the account, and this server sending at all. With no group, on is not
+ * offered: there is nobody to read.
  */
-function SeriCard({
-  aiAgent,
-  autoCalls,
+export function textsState(texts: AdminConfig['texts']): SwitchState {
+  const label = texts.on ? 'On' : 'Off';
+  if (texts.group === null) {
+    return {
+      label,
+      note: texts.on ? 'On, but its EZ Texting group is not set: nobody is read.' : 'Its EZ Texting group is not set yet.',
+      canSwitchOn: false,
+    };
+  }
+  if (texts.groupMissing) return { label, note: `${texts.group} is missing on EZ Texting: nobody is read until it is back.`, canSwitchOn: true };
+  if (!texts.sending) return { label, note: 'Sending is off on this server: no text goes out either way.', canSwitchOn: true };
+  if (texts.on) return { label, note: `New people in ${texts.group} are taken in and texted.`, canSwitchOn: true };
+  return { label, note: `Nobody new is taken in: people wait in ${texts.group}.`, canSwitchOn: true };
+}
+
+/**
+ * What the Calls card says - pure, for the test (B32). Whether Seri calls the
+ * bucket's leads: its switch on - the one switch for its calls, hers too since
+ * B58 - her key set, a knowledge pack for the bucket, and automated calls on.
+ * Without the key or the pack it cannot be switched on: every call is hers (B54),
+ * and she could take none of them.
+ */
+export function callsState(calls: AdminConfig['calls'], name: string, autoCalls: boolean): SwitchState {
+  const label = calls.on ? 'On' : 'Off';
+  if (!calls.keySet) {
+    return {
+      label,
+      note: calls.on ? 'On, but OPENAI_API_KEY is not set: none of its leads is called.' : 'OPENAI_API_KEY is not set on the server, so Seri cannot take its calls.',
+      canSwitchOn: false,
+    };
+  }
+  if (!calls.packed) {
+    return {
+      label,
+      note: calls.on ? `On, but ${name} has no knowledge pack: none of its leads is called.` : `${name} has no knowledge pack, so Seri cannot take its calls.`,
+      canSwitchOn: false,
+    };
+  }
+  if (!autoCalls) return { label, note: 'Automated calls are off: nobody is called either way.', canSwitchOn: true };
+  if (!calls.on) return { label, note: 'None of its leads is called.', canSwitchOn: true };
+  return { label, note: 'Its leads are called, by Seri.', canSwitchOn: true };
+}
+
+/**
+ * A switch the page can change - the bucket's texts and calls (B32), its calls
+ * Seri's too since B58: an on/off toggle in its row (`Switch`, B57 - the header's
+ * "Taking calls" look, Jeel 2026-12-06), one line on what follows, and a confirm
+ * before it switches - the toggle flips only once the server has it. The change
+ * is in the activity log by whoever clicked; a refusal shows in the dialog, which
+ * stays open. It cannot be switched on where the state says that could do
+ * nothing - the toggle disabled, the line saying why; off always works.
+ */
+function SwitchCard({
+  title,
+  meta,
+  row,
+  on,
+  state,
+  ask,
+  consequence,
+  onSwitch,
   onChanged,
 }: {
-  aiAgent: AdminConfig['aiAgent'];
-  autoCalls: boolean;
+  title: string;
+  meta: string;
+  /** The row's name - "Texts", "Calls". */
+  row: string;
+  on: boolean;
+  state: SwitchState;
+  /** The confirm's title, for the way it would switch: "Switch texts on?". */
+  ask: string;
+  /** What follows, said in the confirm. */
+  consequence: string;
+  onSwitch: (on: boolean) => Promise<unknown>;
   onChanged: () => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const state = seriState(aiAgent, autoCalls);
-  const turningOn = !aiAgent.on;
+  const turningOn = !on;
+  const action = turningOn ? 'Switch on' : 'Switch off';
 
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">Seri</h2>
-        <span className="card-head__meta">The AI agent on the robot's calls</span>
+        <h2 className="card-head__title">{title}</h2>
+        <span className="card-head__meta">{meta}</span>
       </header>
       <dl className="kv">
         <div className="kv__row">
-          <dt>Seri</dt>
-          <dd>{state.label}</dd>
+          <dt>{row}</dt>
+          <dd>
+            <Switch
+              checked={on}
+              label={row}
+              text={state.label}
+              disabled={turningOn && !state.canSwitchOn}
+              title={turningOn && !state.canSwitchOn ? 'It cannot be switched on now - the line below says why.' : `${action} - asks first`}
+              onClick={() => setConfirming(true)}
+            />
+          </dd>
         </div>
       </dl>
       {state.note && <p className="card-note">{state.note}</p>}
-      <div className="card-actions">
-        <Button variant="secondary" disabled={turningOn && !state.canSwitchOn} onClick={() => setConfirming(true)}>
-          {turningOn ? 'Switch on' : 'Switch off'}
-        </Button>
-      </div>
       {confirming && (
         <ConfirmDialog
-          title={turningOn ? 'Switch Seri on?' : 'Switch Seri off?'}
-          confirmLabel={turningOn ? 'Switch on' : 'Switch off'}
+          title={ask}
+          confirmLabel={action}
           onConfirm={async () => {
-            await setAiAgent(turningOn);
+            await onSwitch(turningOn);
             setConfirming(false);
             await onChanged();
           }}
           onClose={() => setConfirming(false)}
         >
-          <p>
-            {turningOn
-              ? 'The next robot call goes to Seri. A call already under way goes on as it is.'
-              : 'The next robot call uses the script. A call already with Seri finishes with her.'}
-          </p>
+          <p>{consequence}</p>
         </ConfirmDialog>
       )}
     </section>
   );
 }
 
-/** The automated call's settings, as the robot reads them - T24. */
-function CallSettingsCard({ settings }: { settings: AdminConfig['callSettings'] }) {
+/**
+ * The bucket's texts switch - B32, as `npm run bucket -- texts` sets it (B26):
+ * on, the worker's next read takes in and texts everyone waiting in its EZ
+ * Texting group; off, nobody new is, and a conversation already going goes on.
+ * BUCKETS.md, "Switching a bucket on".
+ */
+function TextsCard({
+  bucket,
+  texts,
+  onChanged,
+  bucketName,
+}: {
+  bucket: AdminConfig['bucket'];
+  texts: AdminConfig['texts'];
+  onChanged: () => Promise<void>;
+  bucketName: string | null;
+}) {
+  return (
+    <SwitchCard
+      title={bucketTitle('Texts', bucketName)}
+      meta={texts.group ? `EZ Texting group: ${texts.group}` : 'No EZ Texting group yet'}
+      row="Texts"
+      on={texts.on}
+      state={textsState(texts)}
+      ask={texts.on ? 'Switch texts off?' : 'Switch texts on?'}
+      consequence={
+        texts.on
+          ? `Nobody new is taken into ${bucket.name} or texted until texts are on again; people wait in its EZ Texting group. A conversation already going goes on.`
+          : `Everyone waiting in ${texts.group ?? 'its EZ Texting group'} is taken in and sent the first question, however long ago they were added.`
+      }
+      onSwitch={(on) => setBucketTexts(bucket.key, on)}
+      onChanged={onChanged}
+    />
+  );
+}
+
+/**
+ * The bucket's calls switch - B32, as `npm run bucket -- calls` sets it (B34):
+ * the one switch for its calls, Seri's too since B58 - every call is hers (B54),
+ * and her own switch, on this tab beside it until then, said the same thing
+ * (Jeel, 2026-12-06). The dialler's next look follows it; a call already going
+ * goes on. AUTO-CALLS.md, "A bucket's switch".
+ */
+function CallsCard({
+  bucket,
+  calls,
+  autoCalls,
+  onChanged,
+  bucketName,
+}: {
+  bucket: AdminConfig['bucket'];
+  calls: AdminConfig['calls'];
+  autoCalls: boolean;
+  onChanged: () => Promise<void>;
+  bucketName: string | null;
+}) {
+  const name = bucket.name;
+  return (
+    <SwitchCard
+      title={bucketTitle('Calls', bucketName)}
+      meta="Whether Seri calls its leads"
+      row="Calls"
+      on={calls.on}
+      state={callsState(calls, name, autoCalls)}
+      ask={calls.on ? 'Switch calls off?' : 'Switch calls on?'}
+      consequence={
+        calls.on
+          ? `None of the ${name} leads is called until calls are on again. A call already going finishes.`
+          : `${name} leads are called again - those already waiting after every bucket's new leads.`
+      }
+      onSwitch={(on) => setBucketCalls(bucket.key, on)}
+      onChanged={onChanged}
+    />
+  );
+}
+
+/** The automated call's settings, as the call reads them - T24. */
+function CallSettingsCard({ settings, named }: { settings: AdminConfig['callSettings']; named: boolean }) {
   const rows: [string, string][] = [
     ['Automated calls', settings.on ? 'On' : 'Off'],
     ['Calls between', `${clockText(settings.startMinute)} - ${clockText(settings.endMinute)}`],
@@ -453,14 +678,13 @@ function CallSettingsCard({ settings }: { settings: AdminConfig['callSettings'] 
     ['A yes rings people for', `${settings.ringSeconds} seconds`],
     ['A lead on hold rings for', `${settings.offerRingSeconds} seconds`],
     ['On hold at most', minutesText(settings.holdMaxMinutes)],
-    ['Spoken answers trusted from', `${settings.minConfidence} confidence`],
     ['Call-back number', settings.callbackNumber ? formatPhone(settings.callbackNumber) : '-'],
   ];
   return (
     <section className="card table-card">
       <header className="card-head">
-        <h2 className="card-head__title">Calls</h2>
-        <span className="card-head__meta">The automated call</span>
+        <h2 className="card-head__title">Call settings</h2>
+        <span className="card-head__meta">{sharedMeta('The automated call', named)}</span>
       </header>
       <dl className="kv">
         {rows.map(([label, value]) => (

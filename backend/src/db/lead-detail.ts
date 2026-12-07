@@ -8,9 +8,10 @@
 
 import { pool } from './pool';
 import { questionShort } from '../core/questions';
-import { CLOSED_SQL, MISSED_CALL_SQL, MISSED_YES_SQL, newestConversation, phoneStoppedQuestionsAtSql, RECEIVED_SQL } from './lead-state';
+import { CLOSED_SQL, MISSED_CALL_SQL, MISSED_YES_SQL, newestConversation, phoneStoppedQuestionsAtSql, RECEIVED_SQL, SOURCE_SQL } from './lead-state';
 import { answerChips, scoreBreakdown, type SavedAnswer } from '../core/score-breakdown';
 import type { AnswerChip, BreakdownLine } from '../core/score-breakdown';
+import type { CloseReason } from '../core/dispositions';
 
 export interface LeadDetail {
   id: number;
@@ -50,15 +51,27 @@ export interface LeadDetail {
   chips: AnswerChip[];
   breakdown: BreakdownLine[];
 
+  /**
+   * Every bucket the person arrived in (B30) - from `bucket_arrivals` - with the
+   * bucket of their newest conversation, the current one, first, then the rest,
+   * newest arrival first. `held`: their newest arrival there was held - active in
+   * another bucket, so nothing started (BUCKETS.md, "One person, one lead"). The
+   * current bucket is listed even without an arrival of its own.
+   */
+  buckets: { key: string; name: string; current: boolean; held: boolean }[];
+  /** How many buckets there are: a screen names buckets only with more than one (B27). */
+  bucketCount: number;
+
   /** Who is working it, if anyone active. */
   claimedBy: { id: number; name: string; at: string } | null;
   /**
    * Set while the lead is closed - by the same rule the queue and Admin > Leads
-   * use, `db/lead-state.ts` - with who closed it and when. Null once a text or
-   * a later callback reopens it. Added 2026-09-29: without it the screen could
-   * not say a lead was closed, and an agent pressed Closed twice.
+   * use, `db/lead-state.ts` - with who closed it, when and why: Sold, Not
+   * interested or Wrong number (B04), null for an outcome from before it was
+   * asked. Null once a text or a later callback reopens it. Without it the
+   * screen could not say a lead was closed, and an agent pressed Closed twice.
    */
-  closed: { by: string | null; at: string } | null;
+  closed: { by: string | null; at: string; reason: CloseReason | null } | null;
 
   /**
    * The call back Seri booked, while it is open - A15, AI-AGENT.md section 4:
@@ -95,13 +108,14 @@ export interface LeadDetail {
  */
 const SQL = `
   SELECT
-    l.id, l.phone, l.first_name, l.last_name, l.email, l.source,
+    l.id, l.phone, l.first_name, l.last_name, l.email,
+    ${SOURCE_SQL} AS source,
     ${RECEIVED_SQL} AS received_at,
     l.has_unread_inbound,
     c.id   AS conversation_id,
     c.status, c.step, c.score, c.tier, c.end_outcome,
     c.expires_at, c.agent_took_over_at,
-    ${phoneStoppedQuestionsAtSql('c', 'l.id')} AS phone_took_over_at,
+    ${phoneStoppedQuestionsAtSql('c')} AS phone_took_over_at,
     f.key AS flow_key, f.responded_points, f.completed_points,
     cq.key AS question_key, cq.heading AS question_heading,
     -- What they answered, as it was saved - docs/FLOWS.md.
@@ -117,13 +131,27 @@ const SQL = `
     ${MISSED_CALL_SQL} AS missed_call,
     ${MISSED_YES_SQL} AS missed_yes,
     od.created_at AS outcome_at,
+    od.reason AS outcome_reason,
     ou.name AS outcome_by,
     ac.scheduled_at AS ai_callback_at,
     ac.note AS ai_callback_note,
-    ac.agent_name AS ai_callback_agent
+    ac.agent_name AS ai_callback_agent,
+    -- The person's buckets (B30): each one's newest arrival, and the current one - the newest conversation's.
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+              'key', b.key, 'name', b.name, 'current', b.id IS NOT DISTINCT FROM f.bucket_id, 'held', ba.result IS NOT DISTINCT FROM 'held')
+              ORDER BY b.id IS NOT DISTINCT FROM f.bucket_id DESC, ba.arrived_at DESC NULLS LAST, b.id), '[]'::jsonb)
+     FROM buckets b
+     LEFT JOIN LATERAL (
+       SELECT a.result, a.arrived_at FROM bucket_arrivals a
+       WHERE a.lead_id = l.id AND a.bucket_id = b.id
+       ORDER BY a.arrived_at DESC, a.id DESC
+       LIMIT 1
+     ) ba ON true
+     WHERE ba.result IS NOT NULL OR b.id = f.bucket_id) AS buckets,
+    (SELECT count(*)::int FROM buckets) AS bucket_count
   FROM leads l
   LEFT JOIN ${newestConversation(
-    `c.id, c.status, c.step, c.flow_id, c.current_question_id, c.end_outcome,
+    `c.id, c.lead_id, c.status, c.step, c.flow_id, c.current_question_id, c.end_outcome,
            c.score, c.tier, c.expires_at, c.agent_took_over_at, c.created_at`
   )}
   LEFT JOIN flows f ON f.id = c.flow_id
@@ -137,7 +165,7 @@ const SQL = `
   LEFT JOIN users u ON u.id = l.assigned_to AND u.is_active
   LEFT JOIN dnc_list d ON d.phone = l.phone AND d.released_at IS NULL
   LEFT JOIN LATERAL (
-    SELECT od.agent_id, od.created_at FROM dispositions od
+    SELECT od.agent_id, od.created_at, od.reason FROM dispositions od
     WHERE od.lead_id = l.id
     ORDER BY od.created_at DESC, od.id DESC
     LIMIT 1
@@ -212,12 +240,15 @@ export async function getLeadDetail(leadId: number): Promise<LeadDetail | null> 
     chips: answerChips(answers),
     breakdown: scored ? scoreBreakdown(scored, answers) : [],
 
+    buckets: r.buckets,
+    bucketCount: r.bucket_count,
+
     claimedBy: r.holder_id
       ? { id: r.holder_id, name: r.holder_name, at: r.assigned_at?.toISOString() ?? '' }
       : null,
 
     closed: r.is_closed
-      ? { by: r.outcome_by ?? null, at: r.outcome_at?.toISOString() ?? '' }
+      ? { by: r.outcome_by ?? null, at: r.outcome_at?.toISOString() ?? '', reason: r.outcome_reason ?? null }
       : null,
 
     aiCallback: r.ai_callback_at

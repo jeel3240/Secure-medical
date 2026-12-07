@@ -11,9 +11,10 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE detail_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/detail_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/detail_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/lead-detail-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/lead-detail-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedArrival, seedBucket, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { listQueue } from '../src/db/queue';
@@ -28,13 +29,19 @@ async function refuseIfNotEmpty(): Promise<void> {
   }
 }
 
-async function makeLead(phone: string, over: Record<string, unknown> = {}): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, last_name, source, has_unread_inbound, ezt_added_at)
-     VALUES ($1, $2, $3, $4, $5, now()) RETURNING id`,
-    [phone, over.firstName ?? 'Jordan', over.lastName ?? 'Meyer', over.source ?? 'API', over.unread ?? false]
-  );
-  return rows[0].id;
+async function makeLead(
+  phone: string,
+  over: { firstName?: string | null; lastName?: string | null; source?: string | null; unread?: boolean } = {}
+): Promise<number> {
+  const seeded = await seedLead(pool, {
+    phone,
+    firstName: over.firstName ?? 'Jordan',
+    lastName: over.lastName ?? 'Meyer',
+    source: over.source ?? 'API',
+    unread: over.unread ?? false,
+    conversation: null,
+  });
+  return seeded.leadId;
 }
 
 async function makeUser(name: string, active = true): Promise<number> {
@@ -92,10 +99,7 @@ async function main(): Promise<void> {
   console.log('\na blocked number');
   {
     const lead = await makeLead('+15550000203');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, score) VALUES ($1, 'suppressed', null, 10)`,
-      [lead]
-    );
+    await seedConversation(pool, lead, { status: 'suppressed', step: null, score: 10 });
     await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ($1, 'sms_stop')`, ['+15550000203']);
 
     check('raises the DNC flag', (await getLeadDetail(lead))?.flags.dnc, true);
@@ -111,27 +115,20 @@ async function main(): Promise<void> {
   console.log('\nflags');
   {
     const review = await makeLead('+15550000204', { unread: true });
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, invalid_count, score)
-       VALUES ($1, 'review', 1, 2, 10)`,
-      [review]
-    );
+    await seedConversation(pool, review, { status: 'review', step: 1, invalidCount: 2, score: 10 });
     const d = await getLeadDetail(review);
     check('needs review', d?.flags.needsReview, true);
     check('unread', d?.flags.unread, true);
 
     const expired = await makeLead('+15550000205');
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, score) VALUES ($1, 'expired', 1, 10)`,
-      [expired]
-    );
+    await seedConversation(pool, expired, { status: 'expired', step: 1, score: 10 });
     check('expired', (await getLeadDetail(expired))?.flags.expired, true);
   }
 
   console.log('\nwho is working it');
   {
     const lead = await makeLead('+15550000206');
-    await pool.query(`INSERT INTO conversations (lead_id, status, step, score) VALUES ($1, 'open', 1, 10)`, [lead]);
+    await seedConversation(pool, lead, { status: 'open', step: 1, score: 10 });
 
     const maya = await makeUser('Maya');
     await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [lead, maya]);
@@ -230,6 +227,78 @@ async function main(): Promise<void> {
       refused = err.message;
     });
     check('a saved answer cannot be edited', refused, 'conversation_answers is add-only: rows cannot be changed or deleted');
+  }
+
+  // The card's age and source are the newest arrival that made the person new -
+  // B11, decision 3 (BUCKETS.md) - as the queue's and Admin > Leads' are.
+  console.log('\n"Received" and "Source" from the newest arrival (B11)');
+  {
+    const completed = { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 90, tier: 'HOT' } as const;
+    const dbNow = async (): Promise<number> => (await pool.query(`SELECT now() AS t`)).rows[0].t.getTime();
+    const card = async (id: number) => {
+      const d = (await getLeadDetail(id))!;
+      return [Math.round(((await dbNow()) - Date.parse(d.receivedAt!)) / 60_000), d.source];
+    };
+    const { leadId: back } = await seedLead(pool, { phone: '+15550000301', source: 'OldSource', received: { ago: '90 days' }, conversation: completed });
+    await seedArrival(pool, back, { result: 'started', at: { ago: '3 minutes' }, source: 'WebInterface', conversation: completed });
+    check('back for a new arrival: received three minutes ago, from its source this time', await card(back), [3, 'WebInterface']);
+
+    const { leadId: redelivered } = await seedLead(pool, { phone: '+15550000302', source: 'API', received: { ago: '3 days' }, conversation: { start: 'open' } });
+    await seedArrival(pool, redelivered, { result: 'mid_flow', at: { ago: '1 minute' }, source: 'WebInterface' });
+    check('re-delivered mid-flow: still three days ago, from its first source', await card(redelivered), [3 * 1440, 'API']);
+
+    const { leadId: gap } = await seedLead(pool, { phone: '+15550000303', source: 'API', received: { ago: '2 days' }, conversation: completed, arrival: false });
+    await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
+    check('no arrival: when its row was made, with no source', await card(gap), [2 * 1440, null]);
+  }
+
+  console.log('\nthe person\'s buckets (B30)');
+  {
+    const open = { status: 'open', step: 10 } as const;
+    const done = { status: 'completed', step: 30, score: 40, tier: 'LOW' } as const;
+    const bucketsOf = async (id: number) => {
+      const d = (await getLeadDetail(id))!;
+      return { buckets: d.buckets, count: d.bucketCount };
+    };
+    const abx = { key: 'antibiotics', name: 'Antibiotics' };
+
+    const { leadId: one } = await seedLead(pool, { phone: '+15550000401', conversation: { start: 'open' } });
+    check('one bucket: its own, current - and one bucket there', await bucketsOf(one), { buckets: [{ ...abx, current: true, held: false }], count: 1 });
+
+    await seedBucket(pool, { key: 'weightloss', name: 'Weight loss' });
+    const wl = { key: 'weightloss', name: 'Weight loss' };
+
+    const { leadId: two } = await seedLead(pool, { phone: '+15550000402', received: { ago: '9 days' }, conversation: done });
+    await seedArrival(pool, two, { result: 'started', at: { ago: '1 hour' }, bucket: 'weightloss', conversation: open });
+    check('back for a second bucket: the new one current and first, then the first - two buckets there', await bucketsOf(two), {
+      buckets: [{ ...wl, current: true, held: false }, { ...abx, current: false, held: false }],
+      count: 2,
+    });
+
+    const { leadId: held } = await seedLead(pool, { phone: '+15550000403', received: { ago: '2 days' }, conversation: open });
+    await seedArrival(pool, held, { result: 'held', at: { ago: '1 hour' }, bucket: 'weightloss' });
+    check('arrived in a second bucket while active in the first: that one held, the first still current', await bucketsOf(held), {
+      buckets: [{ ...abx, current: true, held: false }, { ...wl, current: false, held: true }],
+      count: 2,
+    });
+
+    const { leadId: later } = await seedLead(pool, { phone: '+15550000404', received: { ago: '30 days' }, conversation: done });
+    await seedArrival(pool, later, { result: 'held', at: { ago: '20 days' }, bucket: 'weightloss' });
+    await seedArrival(pool, later, { result: 'started', at: { ago: '1 day' }, bucket: 'weightloss', conversation: open });
+    check('held once, then back there and started: held no longer - its newest arrival counts', (await bucketsOf(later)).buckets, [
+      { ...wl, current: true, held: false },
+      { ...abx, current: false, held: false },
+    ]);
+
+    const { leadId: older } = await seedLead(pool, { phone: '+15550000405', received: { ago: '30 days' }, bucket: 'weightloss', conversation: done });
+    await seedArrival(pool, older, { result: 'held', at: { ago: '2 days' }, bucket: 'antibiotics' });
+    check('the current one first even when another arrival is newer', (await bucketsOf(older)).buckets.map((b) => b.key), ['weightloss', 'antibiotics']);
+
+    const { leadId: none } = await seedLead(pool, { phone: '+15550000406', conversation: null });
+    check('no arrival and no conversation: none', await bucketsOf(none), { buckets: [], count: 2 });
+
+    const { leadId: noArrival } = await seedLead(pool, { phone: '+15550000407', conversation: open, arrival: false });
+    check('a conversation with no arrival of its own: its bucket all the same, current', (await bucketsOf(noArrival)).buckets, [{ ...abx, current: true, held: false }]);
   }
 
   console.log(verdict());

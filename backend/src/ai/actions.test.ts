@@ -5,7 +5,7 @@
  * hours ahead of Arizona in winter).
  */
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
-import { ANTIBIOTICS_CALL } from '../core/call-script-fixtures';
+import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import {
   ACTIONS,
   END_REASONS,
@@ -22,6 +22,10 @@ import {
   type Handoff,
 } from './actions';
 import { checkSentence } from './safety';
+import { pack } from './knowledge';
+
+/** Antibiotics' offer: the one percentage she may say on its calls (B39). */
+const OFFER = pack('antibiotics').campaign.offerPercentage;
 
 const NOW = new Date('2026-11-11T19:00:00Z');
 const NY = 'America/New_York';
@@ -270,7 +274,7 @@ describe('an action right after a question waits for the answer (A09)', () => {
 });
 
 describe('the line the relay adds after hers (A09)', () => {
-  const ctx = { stopLine: ANTIBIOTICS_CALL.optOutBody, now: NOW };
+  const ctx = { stopLine: ANTIBIOTICS_LINES.optOutBody, now: NOW };
   const booked: Handoff = { action: 'book_callback', at: '2026-11-12T20:00:00.000Z', timeZone: NY, reason: 'Wants to order' };
 
   it('no words before the action: its own last line', () => {
@@ -313,7 +317,7 @@ describe('the line the relay adds after hers (A09)', () => {
     ];
     for (const handoff of handoffs) {
       const line = lastLine(handoff, ctx)!;
-      for (const sentence of line.split(/(?<=[.?!])\s+/)) expect(checkSentence(sentence).reason).toBeNull();
+      for (const sentence of line.split(/(?<=[.?!])\s+/)) expect(checkSentence(sentence, OFFER).reason).toBeNull();
     }
   });
 });

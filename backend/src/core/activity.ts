@@ -35,7 +35,7 @@ export const ACTIVITY_ACTIONS = [
   'call.missed',
   /**
    * A person took a lead's call that rang everyone free - `detail.callId`
-   * (T19, AUTO-CALLS.md "A lead calling back"). Once per call: the first to
+   * (T19, AUTO-CALL-TRANSFER.md "A lead calling back"). Once per call: the first to
    * accept; the call is theirs from then.
    */
   'call.taken',
@@ -47,7 +47,7 @@ export const ACTIVITY_ACTIONS = [
   'call.transferred',
   /**
    * A "yes" nobody could take went on hold, waiting for someone on a call -
-   * `detail.callId` (T16, AUTO-CALLS.md "The hold line"). The system's doing.
+   * `detail.callId` (T16, AUTO-CALL-TRANSFER.md "The hold line"). The system's doing.
    */
   'call.held',
   /** Twilio's verdict on who picked up a call we placed - a person or a machine. */
@@ -61,7 +61,7 @@ export const ACTIVITY_ACTIONS = [
   'dnc.released',
   /**
    * The "Taking calls" switch went on or off - `detail.on`, and `detail.why`:
-   * `by_hand`, `sign_in` or `sign_out` (T10, AUTO-CALLS.md "Who is free"), or
+   * `by_hand`, `sign_in` or `sign_out` (T10, AUTO-CALL-TRANSFER.md "Who is free"), or
    * `missed_transfer` - the server turned it off after a ring was let run out,
    * with `detail.callId` (T15c).
    */
@@ -74,13 +74,84 @@ export const ACTIVITY_ACTIONS = [
    */
   'auto_calls.switched_on',
   /**
-   * Seri, the AI agent, switched on or off - `detail.from`, what
-   * `settings.ai_agent` said before (null when it was never set), `to`, and
-   * `via`: `command` - run on the server, so no actor - or `website`, the
-   * superadmin who clicked on Admin > Configuration (2026-11-24). AI-AGENT.md
-   * section 7.
+   * Seri, the AI agent, switched on or off for a bucket - `detail.bucketId`
+   * (B35), `from`, what its switch said before, `to`, and `via`: `command` - run
+   * on the server, so no actor - or `website`, the superadmin who clicked on
+   * Admin > Configuration (2026-11-24). Before B35 there was one switch,
+   * `settings.ai_agent`: no `bucketId`, and `from` null when it was never set.
+   * No longer written since B58: a bucket's calls switch is hers too
+   * (`bucket.switched`, `which: 'calls'`); kept for the rows that carry it.
+   * AI-AGENT.md section 7.
    */
   'ai_agent.switched',
+  /**
+   * A bucket's switch changed - `detail.bucketId`, `which` (`calls`, B34, or
+   * `texts`, B26), `from` and `to`, and `via`: `command` - run on the server, so
+   * no actor - or `website`, Admin > Configuration (B32), by the superadmin who
+   * clicked. Switching calls on overwrites `buckets.calls_since`,
+   * so `since` and `previousSince` keep both (AUTO-CALLS.md, "When a lead is
+   * called"). Only when it really changed. Since B58 a bucket's calls switch is
+   * Seri's too: on, she calls its leads.
+   */
+  'bucket.switched',
+  /**
+   * A bucket's two calls switches joined into one - B58, by migration 044, once
+   * per bucket: `detail.bucketId`, `callsOn` and `seriOn`, its calls switch and
+   * Seri's for it as they were, and `callsOnNow`, on only if both were - nothing
+   * off was switched on. Seri's (`buckets.ai_agent_on`) went with it, so this is
+   * its last record. The system's doing.
+   */
+  'bucket.switches_joined',
+  /**
+   * A bucket's EZ Texting group was set - `detail.bucketId`, `which` (`main` or
+   * `in_app`), `groupId` and `groupName`, `from` - the `{ id, name }` it
+   * replaced, null when it had none - and `via`: `environment` (the worker
+   * filling antibiotics' main group from `EZT_GROUP`, once), `command` (`npm run
+   * bucket -- group`, run on the server, so no actor) or `found` (the in-app
+   * group already on the account under its name). B21, BUCKETS.md.
+   */
+  'bucket.group_set',
+  /**
+   * The app created a bucket's in-app group on the EZ Texting account -
+   * `detail.bucketId`, `groupId`, `groupName`, and `from`, the `{ id, name }`
+   * of a gone one it replaced, else null. The system's doing (B21; first done by
+   * the switch-over, B25).
+   */
+  'bucket.in_app_group_created',
+  /**
+   * One of a bucket's groups carries a new name on the account, and the bucket
+   * follows it - `detail.bucketId`, `which`, `groupId`, `from` and `to`. Found by
+   * the worker's check, by id. The system's doing (B21).
+   */
+  'bucket.group_renamed',
+  /**
+   * One of a bucket's groups is gone from the account - its id no longer listed:
+   * `detail.bucketId`, `which`, `groupId`, `groupName`. Its intake waits until a
+   * group is set again (B24); health says so. The system's doing (B21).
+   */
+  'bucket.group_missing',
+  /**
+   * A group recorded gone is listed again - `detail.bucketId`, `which`,
+   * `groupId`, `groupName`, `missingSince`. The system's doing (B21).
+   */
+  'bucket.group_found',
+  /**
+   * A cycle of a bucket's switch-over (B25, POLLER.md "The switch-over"): people
+   * in its main group from before the two-group read moved to its in-app group
+   * without a text - `detail.bucketId`, `moved`, `takenIn` (contacts newer than
+   * the old checkpoint taken in as on any read), `fromGroupId`, `toGroupId`.
+   * Who they were is not kept: most the app never took in. The system's doing;
+   * only for a cycle that moved or took in someone.
+   */
+  'bucket.switch_over_moved',
+  /**
+   * A bucket's switch-over finished, once - `detail.bucketId`, `checkpoint` (the
+   * old poller's last `ezt_poll_checkpoint`, null when there was none - the
+   * only record of it once that row goes, B55), `moved` and `takenIn` (its
+   * cycles' totals) and `settled` (old arrivals of people no longer in the
+   * group, marked moved). With `buckets.switched_over_at`. The system's doing.
+   */
+  'bucket.switched_over',
   /**
    * Seri took an automated call: the relay's `setup` - `detail.callId` and
    * `knowledgeVersion`, the version of her knowledge files (A10, AI-AGENT.md
@@ -126,6 +197,13 @@ export const ACTIVITY_ACTIONS = [
 ] as const;
 
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+
+/**
+ * Who changed a switch: the server command, run by no user of the app, or a
+ * superadmin on the website - the actor. A bucket's texts (`switchTexts`) and
+ * calls (`switchCalls`); Seri's own until B58.
+ */
+export type SwitchedBy = { via: 'command' } | { via: 'website'; userId: number };
 
 export interface ActivityEntry {
   action: ActivityAction;

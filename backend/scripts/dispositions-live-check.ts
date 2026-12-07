@@ -13,15 +13,17 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE disp_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/disp_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/disp_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/dispositions-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/dispositions-live-check.ts
  */
-import { check, failureCount, verdict } from './check';
+import { check, failureCount, refusedBy, verdict } from './check';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { setDisposition } from '../src/db/dispositions';
 import { blockNumber, DNC_REASONS, releaseNumber } from '../src/db/dnc';
 import { listQueue } from '../src/db/queue';
 import { getTimeline } from '../src/db/timeline';
 import { getLeadDetail } from '../src/db/lead-detail';
+import { ANTIBIOTICS_FLOW } from './live-flow';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -42,17 +44,13 @@ async function makeUser(name: string): Promise<number> {
 
 /** A lead that answered, so it qualifies for the queue (score > 0). */
 async function makeQueuedLead(phone: string, name: string): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source) VALUES ($1, $2, 'API') RETURNING id`,
-    [phone, name]
-  );
-  const id = rows[0].id;
-  await pool.query(
-    `INSERT INTO conversations (lead_id, status, step, score, tier)
-     VALUES ($1, 'completed', 3, 100, 'HOT')`,
-    [id]
-  );
-  return id;
+  const { leadId } = await seedLead(pool, {
+    phone,
+    firstName: name,
+    source: 'API',
+    conversation: { status: 'completed', step: 3, score: 100, tier: 'HOT' },
+  });
+  return leadId;
 }
 
 const dncRow = async (phone: string) =>
@@ -155,8 +153,11 @@ async function main(): Promise<void> {
     check('closing marks it done', open.rows[0].n, 0);
 
     const after = await makeQueuedLead('+15550000524', 'After');
+    // Saved against its conversation, as the app saves every outcome (B04) - an
+    // hour back, so the callback after it is booked after it.
     await pool.query(
-      `INSERT INTO dispositions (lead_id, agent_id, value, created_at) VALUES ($1, $2, 'closed', now() - interval '1 hour')`,
+      `INSERT INTO dispositions (lead_id, agent_id, value, conversation_id, created_at)
+       VALUES ($1, $2, 'closed', (SELECT id FROM conversations WHERE lead_id = $1), now() - interval '1 hour')`,
       [after, maya]
     );
     await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at) VALUES ($1, $2, now() + interval '1 day')`, [after, maya]);
@@ -265,6 +266,51 @@ async function main(): Promise<void> {
       [unread]
     );
     check('and the reply is recorded read, by her, because of the outcome', read.rows, [{ actor_id: maya, because: 'outcome' }]);
+  }
+
+  console.log('\nwhy it was closed, and the conversation it closed (B04)');
+  {
+    // Two conversations: the outcome belongs to the newest, the one the agent saw.
+    const lead = await makeQueuedLead('+15550000601', 'Sold');
+    await pool.query(`UPDATE conversations SET created_at = now() - interval '2 days' WHERE lead_id = $1`, [lead]);
+    const { rows: newer } = await pool.query(
+      `INSERT INTO conversations (lead_id, flow_id, status, step, score, tier) VALUES ($1, ${ANTIBIOTICS_FLOW}, 'completed', 3, 90, 'HOT') RETURNING id`,
+      [lead]
+    );
+    const res = await setDisposition(lead, maya, 'closed', 'sold');
+    check('the reason and the newest conversation come back', res.ok && [res.disposition.reason, res.disposition.conversationId], ['sold', newer[0].id]);
+    check('and are saved in the row',
+      (await pool.query(`SELECT value, reason, conversation_id FROM dispositions WHERE lead_id = $1`, [lead])).rows,
+      [{ value: 'closed', reason: 'sold', conversation_id: newer[0].id }]);
+    check('the timeline says why', (await getTimeline(lead))?.filter((e) => e.kind === 'disposition').map((e) => e.detail),
+      [{ value: 'closed', reason: 'sold' }]);
+    check('so does the lead card', (await getLeadDetail(lead))?.closed?.reason, 'sold');
+
+    const none = await makeQueuedLead('+15550000602', 'NoReason');
+    const saved = await setDisposition(none, maya, 'closed');
+    check('a Closed with no reason - a page from before - is saved with none',
+      (await pool.query(`SELECT reason, conversation_id IS NOT NULL AS has_conversation FROM dispositions WHERE lead_id = $1`, [none])).rows,
+      [{ reason: null, has_conversation: true }]);
+    check('and reads Closed alone', [saved.ok && saved.disposition.reason, (await getLeadDetail(none))?.closed?.reason,
+      (await getTimeline(none))?.filter((e) => e.kind === 'disposition').map((e) => e.detail)], [null, null, [{ value: 'closed' }]]);
+
+    const dnc = await makeQueuedLead('+15550000603', 'DncNoReason');
+    const blocked = await setDisposition(dnc, maya, 'dnc');
+    check('DNC has no reason', blocked.ok && blocked.disposition.reason, null);
+
+    const bare = await seedLead(pool, { phone: '+15550000604', firstName: 'NoConversation', source: 'API', conversation: null });
+    const noConversation = await setDisposition(bare.leadId, maya, 'closed', 'wrong_number');
+    check('a lead with no conversation yet: saved, naming none', noConversation.ok && [noConversation.disposition.reason, noConversation.disposition.conversationId], ['wrong_number', null]);
+
+    const write = (value: string, reason: string | null, conversationId: number | null = null) =>
+      refusedBy(() => pool.query(`INSERT INTO dispositions (lead_id, agent_id, value, reason, conversation_id) VALUES ($1, $2, $3, $4, $5)`,
+        [lead, maya, value, reason, conversationId]));
+    check('the database refuses a reason on DNC', await write('dnc', 'sold'), 'dispositions_reason_only_closed');
+    check('and a reason it does not know', await write('closed', 'moved_away'), 'dispositions_reason_known');
+    check('and a conversation that does not exist', await write('closed', 'sold', 999999), 'dispositions_conversation_fk');
+    check('each of the three is allowed on Closed',
+      [await write('closed', 'sold'), await write('closed', 'not_interested'), await write('closed', 'wrong_number')],
+      ['allowed', 'allowed', 'allowed']);
   }
 
   console.log('\nan unknown lead');

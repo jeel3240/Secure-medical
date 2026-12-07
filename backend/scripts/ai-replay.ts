@@ -1,5 +1,5 @@
 /**
- * Whole-call replays - A32, docs/AI-AGENT.md section 12. By hand, never in CI:
+ * Whole-call replays - A32, docs/AI-BRAIN.md. By hand, never in CI:
  * it calls OpenAI.
  *
  *   OPENAI_API_KEY=... npm run ai:replay -- --real turns.json [--runs 5] [--call 112] [--show]
@@ -20,14 +20,14 @@
 
 import { readFileSync } from 'node:fs';
 import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
-import { ANTIBIOTICS_CALL } from '../src/core/call-script-fixtures';
+import { ANTIBIOTICS_LINES } from '../src/core/call-script-fixtures';
 import * as logModule from '../src/lib/log';
 import type { Handoff } from '../src/ai/actions';
 import { Brain, type BrainRecord } from '../src/ai/brain';
 import { Conversation } from '../src/ai/conversation';
 import { FakeClock } from '../src/ai/fake-clock';
 import type { WhoIsThere } from '../src/ai/instructions';
-import { loadKnowledge } from '../src/ai/knowledge';
+import { pack } from '../src/ai/knowledge';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { NEVER_SAY, says } from '../src/ai/evals/speak-grade';
 
@@ -47,13 +47,13 @@ async function replay(callId: number, lines: string[], apiKey: string): Promise<
   const records: BrainRecord[] = [];
   const kept: { who: string; text: string }[] = [];
   const ended: Handoff[] = [];
-  const knowledge = loadKnowledge();
+  const knowledge = pack('antibiotics');
   const brain = new Brain(
     { callId, knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259', keep: (r) => records.push(r) },
     { understand: openAiUnderstand(apiKey), speak: openAiSpeak(apiKey) }
   );
   const conversation = new Conversation(
-    { callId, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_CALL.optOutBody, optOutWords: ANTIBIOTICS_CALL.optOutWords },
+    { callId, greeting: 'Hi, is this John?', hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords, offerPercentage: knowledge.campaign.offerPercentage },
     { model: brain, whoIsThere: async () => who, keep: (t) => kept.push(t), ended: (h) => ended.push(h), send: () => undefined, now: () => NOW, timers: new FakeClock() }
   );
   conversation.start();

@@ -6,12 +6,14 @@ import { useAuth } from '../auth/store';
 import {
   getLead,
   getTimeline,
-  DISPOSITION_LABEL,
+  outcomeLabel,
+  type CloseReason,
   type Disposition,
   type LeadDetail,
   type TimelineEntry,
 } from '../api/workspace';
 import { Badge } from '../components/Badge';
+import { BucketBadges } from '../components/BucketBadges';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { Spinner } from '../components/Spinner';
@@ -19,6 +21,7 @@ import { Timeline } from '../components/Timeline';
 import { formatPhone, formatRelative, leadName } from '../lib/format';
 import { toApiError } from '../api/client';
 import { questionsLabel } from './workspace/LeadHeader';
+import { namesBuckets } from '../lib/buckets';
 
 /**
  * The read-only history of one lead: full width, with a summary sidebar.
@@ -36,7 +39,7 @@ import { questionsLabel } from './workspace/LeadHeader';
  * **Two rows of the brief's sidebar are missing and cannot be filled:** Consent
  * ref and the duplicate check. No data reaches us for either - the partner
  * sends no consent reference, and repeat-lead handling is not built
- * (CLAUDE.md §10). They are shown with what is actually known rather than left
+ * (BUCKETS.md plans it). They are shown with what is actually known rather than left
  * off, so nobody wonders whether the page forgot them.
  */
 
@@ -46,7 +49,8 @@ export interface Summary {
   smsIn: number;
   lastContact: { at: string; inbound: boolean } | null;
   nextCallback: { at: string; agent: string | null } | null;
-  dispositions: { at: string; value: Disposition; agent: string | null }[];
+  /** `reason` is why it was closed (B04) - null on an outcome from before it was asked, and on DNC. */
+  dispositions: { at: string; value: Disposition; reason: CloseReason | null; agent: string | null }[];
 }
 
 /** Exported for its tests: the sidebar is entirely this function's output. */
@@ -78,6 +82,7 @@ export function summarise(entries: TimelineEntry[]): Summary {
         summary.dispositions.push({
           at: entry.at,
           value: entry.detail.value as Disposition,
+          reason: typeof entry.detail.reason === 'string' ? (entry.detail.reason as CloseReason) : null,
           agent: entry.author,
         });
         break;
@@ -110,6 +115,22 @@ const whenFormat = new Intl.DateTimeFormat(undefined, {
   hour: 'numeric',
   minute: '2-digit',
 });
+
+/**
+ * The summary's Buckets row (B30): the person's buckets as badges - with more
+ * than one bucket only, as on the queue; with one, no row at all.
+ */
+export function SummaryBuckets({ lead }: { lead: Pick<LeadDetail, 'buckets' | 'bucketCount'> }) {
+  if (!namesBuckets(lead.bucketCount) || lead.buckets.length === 0) return null;
+  return (
+    <>
+      <dt>Buckets</dt>
+      <dd>
+        <BucketBadges buckets={lead.buckets} bucketCount={lead.bucketCount} />
+      </dd>
+    </>
+  );
+}
 
 export function LeadTimelinePage() {
   const { id } = useParams<{ id: string }>();
@@ -212,6 +233,8 @@ export function LeadTimelinePage() {
           <h2 className="timeline-page__side-title">Summary</h2>
 
           <dl className="summary">
+            <SummaryBuckets lead={lead} />
+
             <dt>Status</dt>
             <dd>{lead.conversation ? questionsLabel(lead.conversation) : 'No conversation'}</dd>
 
@@ -264,7 +287,7 @@ export function LeadTimelinePage() {
               {summary.dispositions.map((d, i) => (
                 <li key={`${d.at}-${i}`}>
                   <span className="summary__list-when">{whenFormat.format(new Date(d.at))}</span>
-                  <strong>{DISPOSITION_LABEL[d.value] ?? d.value}</strong>
+                  <strong>{outcomeLabel(d.value, d.reason)}</strong>
                   {d.agent && <span className="summary__list-who">{d.agent}</span>}
                 </li>
               ))}

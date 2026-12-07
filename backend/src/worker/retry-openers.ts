@@ -1,14 +1,14 @@
 /**
  * Retries openers that never went out.
  *
- * Phase 3 task 27. `POLLER.md`, "Retrying a failed opener".
+ * Phase 3 task 27. `OPENERS.md`, "Retrying a failed opener".
  *
  * **Why this exists.** When EZ Texting refuses or is unreachable, the poller
  * records the failure and moves on - the lead is in the database, scored
  * nothing, and is never contacted again. Nothing retried it. That is the worst
  * failure in the system: a lead the client paid for, sitting in a table,
  * silent, with no sign on any screen that anything went wrong. Deferred from
- * Week 2 (CLAUDE.md §10) into this task.
+ * Week 2 (ORIGINAL-PLAN.md) into this task.
  *
  * **Which leads.** `db/openers-never-sent.ts`, which also explains how a
  * failed opener is recognised - shared since 2026-10-16 with the resend after
@@ -35,10 +35,14 @@
  * database, which is the time to count from.
  *
  * **Never late by more than a day.** A lead whose opener has not gone out 24
- * hours after they arrived is not sent one. A first question days after they
- * asked reads as broken, and they have moved on -
+ * hours after they arrived for this conversation is not sent one. A first
+ * question days after they asked reads as broken, and they have moved on -
  * and without this cap the first deploy would text every old lead whose opener
  * never went out, however old. Found in review, 2026-09-28.
+ *
+ * **Per conversation** (B14): the attempts, the replies and the day are the open
+ * conversation's - a person back for a second bucket is retried as a new lead
+ * is (`db/openers-never-sent.ts`).
  *
  * **Giving up is deliberate,** at the attempt limit or the age limit: by then
  * the failure is not transient, and an endless queue of doomed sends would bury
@@ -62,17 +66,17 @@ const WAIT_AFTER_FAILURE_MINUTES = [5, 30, 120, 360];
 const MAX_ATTEMPTS = WAIT_AFTER_FAILURE_MINUTES.length + 1;
 
 /**
- * A lead older than this whose opener never went out is not sent one. The full
- * schedule finishes within about nine hours of the first failure, so this only
- * ever catches a lead that was never retried - the worker was down, or the
- * lead predates this code.
+ * A conversation older than this - from the person's arrival for it - whose
+ * opener never went out is not sent one. The full schedule finishes within
+ * about nine hours of the first failure, so this only ever catches a lead that
+ * was never retried - the worker was down, or the lead predates this code.
  */
 const MAX_AGE_HOURS = 24;
 
 /**
  * When the first attempt never happened at all - no failed row, e.g. the
  * worker stopped between saving the lead and sending - the first retry waits
- * this long after the lead arrived.
+ * this long after the person arrived for the conversation.
  */
 const FIRST_ATTEMPT_AFTER_MINUTES = 1;
 
@@ -92,8 +96,8 @@ export interface RetryStats {
 
 /**
  * Why this retry will never try a lead again, or null while it still will:
- * `abandoned` once the attempts are used up, `tooOld` once the lead is past the
- * age limit. A lead given up on is what the resend after an outage takes
+ * `abandoned` once the conversation's attempts are used up, `tooOld` once it is
+ * past the age limit from the person's arrival for it. A lead given up on is what the resend after an outage takes
  * (`worker/send-waiting-openers.ts`) - and only that, so the two never send to
  * the same lead.
  */

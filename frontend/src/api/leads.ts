@@ -38,6 +38,14 @@ export interface AdminLead {
    * Mirrors `LeadCall` in backend/src/db/leads.ts.
    */
   call: string | null;
+  /** The bucket of the lead's newest conversation (B29); null for a lead with none. */
+  bucket: AdminLeadBucket | null;
+}
+
+/** A bucket as Admin > Leads names it - AdminLeadBucket in backend/src/db/leads.ts. */
+export interface AdminLeadBucket {
+  key: string;
+  name: string;
 }
 
 export interface AdminLeadsResponse {
@@ -47,6 +55,8 @@ export interface AdminLeadsResponse {
   page: number;
   pageSize: number;
   sources: string[];
+  /** Every bucket, in the order they were made - the Bucket filter's choices (B29). */
+  buckets: AdminLeadBucket[];
   poll: { at: string | null; intervalSeconds: number };
 }
 
@@ -56,6 +66,8 @@ export interface AdminLeadsQuery {
   since?: string;
   /** '' or absent: every lead. `none`: not called. */
   call?: string;
+  /** Bucket keys (B29). */
+  bucket?: string[];
   q?: string;
   page?: number;
 }
@@ -66,6 +78,7 @@ export async function listAdminLeads(query: AdminLeadsQuery): Promise<AdminLeads
   if (query.source?.length) params.source = query.source.join(',');
   if (query.since && query.since !== 'all') params.since = query.since;
   if (query.call) params.call = query.call;
+  if (query.bucket?.length) params.bucket = query.bucket.join(',');
   if (query.q) params.q = query.q;
   if (query.page && query.page > 1) params.page = query.page;
 
@@ -74,7 +87,7 @@ export async function listAdminLeads(query: AdminLeadsQuery): Promise<AdminLeads
 }
 
 /** Mirrors QueueTag in backend/src/core/queue-tags.ts. */
-export type QueueTagKind = 'working' | 'missed_call' | 'inbound_reply' | 'callback' | 'wants_call' | 'needs_review';
+export type QueueTagKind = 'working' | 'missed_call' | 'inbound_reply' | 'callback' | 'wants_call' | 'two_buckets' | 'needs_review';
 
 export interface QueueTag {
   kind: QueueTagKind;
@@ -88,6 +101,12 @@ export interface QueueTag {
   due?: true;
 }
 
+/** A bucket, as the queue names it - QueueBucketName in backend/src/db/queue.ts. */
+export interface QueueBucketName {
+  key: string;
+  name: string;
+}
+
 /** Mirrors QueueRow in backend/src/db/queue.ts. */
 export interface QueueLead {
   id: number;
@@ -95,6 +114,8 @@ export interface QueueLead {
   firstName: string | null;
   lastName: string | null;
   source: string | null;
+  /** The bucket of the lead's newest conversation (B27). */
+  bucket: QueueBucketName;
   receivedAt: string | null;
   score: number;
   tier: string | null;
@@ -113,6 +134,8 @@ export interface QueueResponse {
   /** Per tier plus `all`, ignoring the tier filter, so the pills keep their numbers. */
   counts: Record<string, number>;
   sources: string[];
+  /** Every bucket, each with how many are queued in it, ignoring the bucket filter (B27). */
+  buckets: (QueueBucketName & { n: number })[];
   total: number;
   limit: number;
 }
@@ -120,6 +143,8 @@ export interface QueueResponse {
 export interface QueueQuery {
   tier?: string[];
   source?: string[];
+  /** Bucket keys (B27). */
+  bucket?: string[];
   since?: string;
   q?: string;
 }
@@ -128,6 +153,7 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueueResponse> 
   const params: Record<string, string> = {};
   if (query.tier?.length) params.tier = query.tier.join(',');
   if (query.source?.length) params.source = query.source.join(',');
+  if (query.bucket?.length) params.bucket = query.bucket.join(',');
   if (query.since && query.since !== 'all') params.since = query.since;
   if (query.q) params.q = query.q;
 

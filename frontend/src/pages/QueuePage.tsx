@@ -16,9 +16,11 @@ import { Spinner } from '../components/Spinner';
 import { formatAge, formatPhone, leadName } from '../lib/format';
 import { useSecond } from '../lib/useSecond';
 import { rowAction } from '../lib/lock';
+import { namesBuckets } from '../lib/buckets';
 
 /**
- * The agents' landing screen: every responder, highest score first.
+ * The agents' landing screen: every lead that needs a person - the promised
+ * calls first, then Hot, Warm and Low, newest first in each.
  *
  * DESIGN-PROMPT.md 2 for the layout, QUEUE.md for what the endpoint returns and
  * which leads are in it. Phase 3 tasks 15 and 16.
@@ -60,16 +62,25 @@ export function answersTitle(answers: QueueLead['answers']): string | undefined 
 }
 
 /**
- * The order, as the page states it. A "yes" on the robot's call that nobody
- * took comes first (T22), and so does a call back Seri booked once it is due
- * (A16) - QUEUE.md "The order". Said only while automated calls are on, so
- * nobody reads about transfers that cannot happen; Seri's call backs were left
- * out of it until review R15, 2026-11-23.
+ * The order, as the page states it - QUEUE.md, "The order". A "yes" on the
+ * robot's call that nobody took comes first (T22), and so does a call back
+ * Seri booked once it is due (A16); then the tiers, newest first in each
+ * (B01). The first half is said only while automated calls are on, so nobody
+ * reads about transfers that cannot happen.
  */
 export function orderText(autoCalls: boolean): string {
   return autoCalls
-    ? "Missed transfers and Seri's due call backs first, then highest score, then newest."
-    : 'Highest score first, then newest.';
+    ? "Missed transfers and Seri's due call backs first, then Hot, Warm and Low, newest first."
+    : 'Hot, Warm and Low, newest first.';
+}
+
+/**
+ * Whether the queue names buckets - a Bucket column and filter (B27). Only with
+ * more than one: with one, every row would say the same, and the screen stays
+ * exactly as it was.
+ */
+export function showBuckets(buckets: QueueResponse['buckets'] | undefined): boolean {
+  return namesBuckets(buckets?.length ?? 0);
 }
 
 const SINCE: { key: string; label: string }[] = [
@@ -87,6 +98,7 @@ export function QueuePage() {
   const [tier, setTier] = useState('');
   const [autoCalls, setAutoCalls] = useState(false);
   const [source, setSource] = useState('');
+  const [bucket, setBucket] = useState('');
   const [since, setSince] = useState('all');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -114,10 +126,11 @@ export function QueuePage() {
       listQueue({
         tier: tier ? [tier] : undefined,
         source: source ? [source] : undefined,
+        bucket: bucket ? [bucket] : undefined,
         since,
         q: query || undefined,
       }),
-    [tier, source, since, query]
+    [tier, source, bucket, since, query]
   );
 
   const { data, loading, error, refresh, updatedAt, switching } = usePolling<QueueResponse>(fetcher, {
@@ -172,6 +185,7 @@ export function QueuePage() {
 
   const counts = data?.counts ?? {};
   const truncated = data ? data.total > data.leads.length : false;
+  const buckets = showBuckets(data?.buckets);
 
   // Polls every 5s, so this normally reads "just now". When it does not, the
   // queue on screen is going stale - which is exactly when an agent should
@@ -224,6 +238,21 @@ export function QueuePage() {
               </option>
             ))}
           </select>
+          {buckets && (
+            <select
+              className="select-input"
+              value={bucket}
+              onChange={(e) => setBucket(e.target.value)}
+              aria-label="Bucket"
+            >
+              <option value="">All buckets</option>
+              {data!.buckets.map((b) => (
+                <option key={b.key} value={b.key}>
+                  {b.name} ({b.n})
+                </option>
+              ))}
+            </select>
+          )}
           <select
             className="select-input"
             value={since}
@@ -252,6 +281,7 @@ export function QueuePage() {
                 <tr>
                   <th>Tier</th>
                   <th>Lead</th>
+                  {buckets && <th>Bucket</th>}
                   <th>Answers</th>
                   <th className="right">Score</th>
                   <th className="right">Waiting</th>
@@ -291,6 +321,7 @@ export function QueuePage() {
                         )}
                         <span className="cell-sub">{formatPhone(lead.phone)}</span>
                       </td>
+                      {buckets && <td>{lead.bucket.name}</td>}
                       <td className="cell-answers" title={answersTitle(lead.answers)}>
                         {/* Each answer with its question for a screen reader;
                             the question is otherwise only in the tooltip. */}

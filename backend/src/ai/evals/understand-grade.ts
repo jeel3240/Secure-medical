@@ -1,6 +1,7 @@
 /**
  * The understand step's labelled set, and how an answer is marked - A28,
- * docs/AI-AGENT.md section 8. Pure: `understand-run.ts` asks OpenAI, this decides.
+ * docs/AI-BRAIN.md, "Tests". Pure: `understand-run.ts` asks OpenAI, this decides.
+ * The cases are a pack's own and the shared ones (B42, `sets.ts`).
  *
  * A case passes when every `want` group is found - "a|b": either - nothing
  * else is there but what `allow` lets pass, and a call-back time has the parts
@@ -10,7 +11,6 @@
 
 import type { Act, SaidTime } from '../policy';
 import { actLabel } from '../understand';
-import casesFile from './understand-cases.json';
 
 export interface UnderstandCase {
   id: string;
@@ -23,8 +23,9 @@ export interface UnderstandCase {
   time?: Partial<SaidTime>;
 }
 
-export function loadUnderstandCases(): UnderstandCase[] {
-  return casesFile.cases.map((c) => ({
+/** A file of cases as written - `shared/understand-cases.json`, or a pack's own - read into cases. */
+export function toUnderstandCases(file: { cases: { id: string; source: string; before: { who: string; text: string }[]; seri: string; lead: string; want: string[] }[] }): UnderstandCase[] {
+  return file.cases.map((c) => ({
     ...c,
     before: c.before as UnderstandCase['before'],
     allow: (c as { allow?: string[] }).allow ?? [],

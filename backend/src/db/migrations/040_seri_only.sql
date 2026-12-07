@@ -1,0 +1,24 @@
+-- Every call Seri's: the robot's script switched off - B54, 2026-12-02.
+-- docs/AUTO-CALLS.md; docs/AUTO-CALL-SCRIPT.md (kept as a record);
+-- docs/BUCKETS.md, decisions.
+--
+-- Jeel, 2026-12-02: no bucket keeps a robot script, antibiotics included - it was
+-- a second way of making the same call. Every bucket is Seri's: with her off for
+-- a bucket nobody in it is called, and when she fails on a call she says a
+-- goodbye and the lead goes first in the agents' queue (B51). B54's code no
+-- longer reads any script; this makes the rows say so.
+--
+-- Switched off, not deleted: past robot calls point at their script's steps and
+-- choices (`call_answers`), and the timeline shows them by those rows - nothing
+-- may be lost (docs/AUDIT.md). A script was only ever switched by a migration
+-- (015 switched this one on), so there is no activity record to write.
+--
+-- **The old code still runs while this migrates** (docs/DEPLOY.md, "Deploying"):
+-- with no script active, it places no new robot call, and a call of its still
+-- going ends at its next step. Production's leads are paused (2026-12-02), so
+-- none should be.
+--
+-- To bring the robot back: revert B54's commit, keeping this file - a migration
+-- that has run is never removed - and add one switching the script on again.
+
+UPDATE call_scripts SET is_active = false WHERE is_active;

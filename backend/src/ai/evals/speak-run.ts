@@ -1,8 +1,11 @@
 /**
- * Runs the speak step's cases against OpenAI - A29, docs/AI-AGENT.md section
- * 8. By hand, never in CI: it calls OpenAI.
+ * Runs the speak step's cases against OpenAI - A29, docs/AI-BRAIN.md, "Tests".
+ * By hand, never in CI: it calls OpenAI.
  *
- *   OPENAI_API_KEY=... npm run ai:eval:speak -- [--model gpt-4.1-mini] [--runs 10] [--case end_]
+ *   OPENAI_API_KEY=... npm run ai:eval:speak -- antibiotics [--model gpt-4.1-mini] [--runs 10] [--case end_]
+ *
+ * One pack a run (B42): its cases and the shared ones, with that pack - its
+ * persona, campaign and percentage (`sets.ts`). A pack with no cases is refused.
  *
  * Each reply is marked as the call would say it - her tones taken out, every
  * sentence through the safety check - and must hold what the case asks and
@@ -13,17 +16,18 @@
 import OpenAI from 'openai';
 import type { ReasoningEffort } from 'openai/resources/shared';
 import { DEFAULT_CALL_HOURS } from '../../core/auto-dial';
-import { loadKnowledge } from '../knowledge';
 import { SERI_MODEL } from '../model';
 import { startState } from '../policy';
 import { codeLines, replyBrief, speakMessages, speakSystem } from '../speak';
+import { EvalSetError, speakSet, takePack } from './sets';
 import { gradeSpeak } from './speak-grade';
-import { SPEAK_CASES } from './speak-cases';
 
 async function main(): Promise<void> {
+  // The pack first: a wrong one is said before any key is needed.
+  const { pack, rest: args } = takePack(process.argv.slice(2), 'speak');
+  const { knowledge, cases: all } = speakSet(pack);
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error('OPENAI_API_KEY is not set');
-  const args = process.argv.slice(2);
   const arg = (name: string, all = false) => {
     const values = args.flatMap((a, i) => (a === name ? [args[i + 1]] : []));
     return all ? values : values[0];
@@ -31,10 +35,9 @@ async function main(): Promise<void> {
   const [modelName, effort] = ((arg('--model') as string | undefined) ?? SERI_MODEL).split(':');
   const runs = Math.max(1, Number(arg('--runs') ?? 3));
   const prefixes = arg('--case', true) as string[];
-  const knowledge = loadKnowledge();
   // Wednesday noon in Arizona, unless a case is set on its own day (call 129: a Saturday).
   const systemAt = (now = '2026-11-11T19:00:00Z') => speakSystem({ knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS });
-  const cases = SPEAK_CASES.filter((c) => prefixes.length === 0 || prefixes.some((p) => c.id.startsWith(p)));
+  const cases = all.filter((c) => prefixes.length === 0 || prefixes.some((p) => c.id.startsWith(p)));
   const client = new OpenAI({ apiKey, timeout: 30_000, maxRetries: 0 });
   const jobs = cases.flatMap((c) => Array.from({ length: runs }, () => c));
   const results: { id: string; pass: boolean; ms: number }[] = [];
@@ -53,14 +56,14 @@ async function main(): Promise<void> {
             stream: true,
             max_completion_tokens: 200,
             prompt_cache_key: 'seri-speak',
-            messages: speakMessages(systemAt(c.now), c.recent, replyBrief(c.moves, { ...startState(), ...c.state }, c.who, 'John'), codeLines(c.moves, 'four eight zero, four seven zero, eight two five nine')),
+            messages: speakMessages(systemAt(c.now), c.recent, replyBrief(knowledge.campaign, c.moves, { ...startState(), ...c.state }, c.who, 'John'), codeLines(knowledge.campaign, c.moves, 'four eight zero, four seven zero, eight two five nine')),
           });
           for await (const chunk of stream) {
             const delta = chunk.choices[0]?.delta?.content;
             if (delta && first === null) first = Date.now() - started;
             text += delta ?? '';
           }
-          const graded = gradeSpeak(c, text);
+          const graded = gradeSpeak(c, text, knowledge.campaign.offerPercentage);
           results.push({ id: c.id, pass: graded.pass, ms: first ?? Date.now() - started });
           if (!graded.pass) {
             console.log(`FAIL  ${c.id.padEnd(30)} ${text.replace(/\s+/g, ' ').slice(0, 170)}`);
@@ -84,13 +87,17 @@ async function main(): Promise<void> {
   }
   const weak = [...byCase].filter(([, v]) => v.pass < v.all).map(([id, v]) => `${id} ${v.pass}/${v.all}`);
   console.log(
-    `\n${modelName}${effort ? `:${effort}` : ''}: ${passed}/${results.length} passed (${((100 * passed) / results.length).toFixed(1)}%); ` +
+    `\n${pack}, ${modelName}${effort ? `:${effort}` : ''}: ${passed}/${results.length} passed (${((100 * passed) / results.length).toFixed(1)}%); ` +
       `first word median ${(times[Math.floor(times.length / 2)] / 1000).toFixed(2)}s, 90% within ${(times[Math.floor(times.length * 0.9)] / 1000).toFixed(2)}s` +
       (weak.length ? `\n  not every run: ${weak.join(', ')}` : '')
   );
 }
 
 main().catch((err) => {
+  if (err instanceof EvalSetError) {
+    console.error(err.message);
+    process.exit(2);
+  }
   console.error(err);
   process.exit(1);
 });

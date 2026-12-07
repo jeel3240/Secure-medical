@@ -15,10 +15,11 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE retry_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/retry_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/retry_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x EZT_SEND_GROUP=x \
+ *     EZT_USERNAME=x EZT_PASSWORD=x EZT_SEND_GROUP=x \
  *     npx ts-node --transpile-only scripts/retry-openers-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedArrival, seedBucket, seedLead } from './seed';
 import axios from 'axios';
 
 let sent: { to: string[]; body: string }[] = [];
@@ -38,10 +39,11 @@ let stubId = 0;
   return { data: { id: `stub-${++stubId}` } };
 };
 
-import { startConversation } from '../src/db/flows';
 import { pool } from '../src/db/pool';
-import { retryFailedOpeners } from '../src/worker/retry-openers';
+import { retryFailedOpeners, retryGaveUp } from '../src/worker/retry-openers';
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
+import { findOpenersNeverSent } from '../src/db/openers-never-sent';
+import { switchTexts } from '../src/db/buckets';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -62,15 +64,14 @@ async function leadWithFailedOpener(
   phone: string,
   opts: { minutesAgo: number; attempts?: number; lastFailedMinutesAgo?: number }
 ): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, source, ezt_added_at)
-     VALUES ($1, 'Jordan', 'API', now() - ($2 || ' minutes')::interval) RETURNING id`,
-    [phone, String(opts.minutesAgo)]
-  );
-  const id = rows[0].id;
-
   // In the active flow, on its first question - as the poller leaves a new lead.
-  await startConversation(pool, id, 'open');
+  const { leadId: id } = await seedLead(pool, {
+    phone,
+    firstName: 'Jordan',
+    source: 'API',
+    received: { ago: `${opts.minutesAgo} minutes` },
+    conversation: { start: 'open' },
+  });
 
   const failedAgo = String(opts.lastFailedMinutesAgo ?? opts.minutesAgo);
   for (let i = 0; i < (opts.attempts ?? 1); i++) {
@@ -256,15 +257,13 @@ async function main(): Promise<void> {
   console.log('\na lead whose opener already succeeded');
   {
     sent = [];
-    const { rows } = await pool.query(
-      `INSERT INTO leads (phone, first_name, source, ezt_added_at)
-       VALUES ('+15550000905', 'Casey', 'API', now() - interval '1 hour') RETURNING id`
-    );
-    const fine = rows[0].id;
-    await pool.query(
-      `SELECT 1`
-    );
-    await startConversation(pool, fine, 'open');
+    const { leadId: fine } = await seedLead(pool, {
+      phone: '+15550000905',
+      firstName: 'Casey',
+      source: 'API',
+      received: { ago: '1 hour' },
+      conversation: { start: 'open' },
+    });
     await pool.query(`UPDATE conversations SET expires_at = now() + interval '7 days' WHERE lead_id = $1`, [fine]);
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, ezt_message_id)
@@ -336,6 +335,115 @@ async function main(): Promise<void> {
     // was retried here too - counted from arrival, its wait had "passed" - and
     // this check asserted that as correct.
     check('exactly these two were sent', sent.map((s) => s.to[0]).sort(), ['15550000907', '15550000908']);
+  }
+
+  console.log('\na person back for a second bucket (B14)');
+  {
+    // A second bucket, whose flow asks a first question of its own.
+    const { bucketId: second, flowId: flow } = await seedBucket(pool, { key: 'weightloss', name: 'Weight loss', texts: true });
+    await pool.query(
+      `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
+       VALUES ($1, 'q1', 10, 'Hi {first_name}, you asked about weight loss. Reply 1 or 2', 'Reply 1 or 2', 'Interest')`,
+      [flow]
+    );
+    const neverSent = async (leadId: number) => (await findOpenersNeverSent(pool, { where: 'l.id = $1', params: [leadId] }))[0];
+
+    // Antibiotics 40 days ago: five refused first attempts, then one that went
+    // out, a reply and a finished conversation. Weight loss 10 minutes ago, its
+    // first question refused as it was taken in.
+    sent = [];
+    const { leadId: back } = await seedLead(pool, {
+      phone: '+15550000920',
+      firstName: 'Jordan',
+      source: 'API',
+      received: { ago: '40 days' },
+      conversation: { status: 'completed', step: 1, score: 90, tier: 'HOT', completedAt: { ago: '39 days' } },
+    });
+    for (let i = 0; i < 5; i++) {
+      await pool.query(
+        `INSERT INTO messages (lead_id, direction, body, delivery_status, created_at) VALUES ($1, 'outbound', 'opener that failed', 'failed', now() - interval '40 days')`,
+        [back]
+      );
+    }
+    await pool.query(`INSERT INTO messages (lead_id, direction, body, ezt_message_id, created_at) VALUES ($1, 'outbound', 'the opener', 'real-920', now() - interval '40 days')`, [back]);
+    await pool.query(
+      `INSERT INTO messages (lead_id, direction, body, from_number, received_at, created_at) VALUES ($1, 'inbound', '1', '+15550000920', now() - interval '39 days', now() - interval '39 days')`,
+      [back]
+    );
+    const { conversationId: weightLoss, arrivalId } = await seedArrival(pool, back, {
+      bucket: second, result: 'started', at: { ago: '10 minutes' }, source: 'API', conversation: { start: 'open' },
+    });
+    // The poller's own attempt, at the very moment it was taken in: the instant
+    // the conversation began counts as its own.
+    await pool.query(
+      `INSERT INTO messages (lead_id, direction, body, delivery_status, created_at)
+       VALUES ($1, 'outbound', 'opener that failed', 'failed', (SELECT created_at FROM conversations WHERE id = $2))`,
+      [back, weightLoss]
+    );
+    const arrivedAt: Date = (await pool.query(`SELECT arrived_at FROM bucket_arrivals WHERE id = $1`, [arrivalId])).rows[0].arrived_at;
+
+    // Its bucket's texts switched off (B26): left alone - not a candidate, not retried.
+    await switchTexts(pool, second, false);
+    check('its bucket\'s texts off: not a candidate', await neverSent(back), undefined);
+    await retryFailedOpeners();
+    check('and not retried', sent.filter((x) => x.to[0] === '15550000920'), []);
+    await switchTexts(pool, second, true);
+
+    const found = await neverSent(back);
+    check('switched on again, found - though they replied to the first bucket and its first question went out', found !== undefined, true);
+    check('one attempt - the first bucket\'s five refused texts are not its', found?.attempts, 1);
+    check('its day runs from the second arrival', found?.arrivedAt.getTime(), arrivedAt.getTime());
+    await retryFailedOpeners();
+    check('retried, with the second bucket\'s first question', sent.filter((x) => x.to[0] === '15550000920').map((x) => x.body), [
+      'Hi Jordan, you asked about weight loss. Reply 1 or 2',
+    ]);
+    check('and its reply window opens', (await pool.query(`SELECT expires_at IS NOT NULL AS open FROM conversations WHERE id = $1`, [weightLoss])).rows[0].open, true);
+
+    // The same, but they have answered the second bucket since: moved on.
+    sent = [];
+    const { leadId: answered } = await seedLead(pool, {
+      phone: '+15550000921', firstName: 'Jordan', source: 'API', received: { ago: '40 days' },
+      conversation: { status: 'completed', step: 1, score: 90, tier: 'HOT', completedAt: { ago: '39 days' } },
+    });
+    await seedArrival(pool, answered, { bucket: second, result: 'started', at: { ago: '10 minutes' }, source: 'API', conversation: { start: 'open' } });
+    await pool.query(
+      `INSERT INTO messages (lead_id, direction, body, delivery_status, created_at) VALUES ($1, 'outbound', 'opener that failed', 'failed', now() - interval '9 minutes')`,
+      [answered]
+    );
+    await pool.query(`INSERT INTO messages (lead_id, direction, body, from_number, received_at) VALUES ($1, 'inbound', 'hi', '+15550000921', now())`, [answered]);
+    await retryFailedOpeners();
+    check('a reply since the second began still stops it', sent.some((x) => x.to[0] === '15550000921'), false);
+
+    // Asked about antibiotics 30 hours ago and never sent it; held for weight
+    // loss an hour ago. Their "Received" is the hour-old arrival - but the
+    // question waiting is antibiotics', a day and a half late.
+    sent = [];
+    const { leadId: held } = await seedLead(pool, {
+      phone: '+15550000922', firstName: 'Jordan', source: 'API', received: { ago: '30 hours' }, conversation: { start: 'open' },
+    });
+    await pool.query(
+      `INSERT INTO messages (lead_id, direction, body, delivery_status, created_at) VALUES ($1, 'outbound', 'opener that failed', 'failed', now() - interval '30 hours')`,
+      [held]
+    );
+    await seedArrival(pool, held, { bucket: second, result: 'held', at: { ago: '1 hour' }, source: 'API' });
+    const heldRow = await neverSent(held);
+    check('its day runs from its own arrival, not a later one\'s: too old', heldRow ? retryGaveUp(heldRow, Date.now()) : 'not found', 'tooOld');
+    await retryFailedOpeners();
+    check('and it is not texted', sent.some((x) => x.to[0] === '15550000922'), false);
+
+    // No arrival - taken in while 028 was deploying: its day runs from when the
+    // conversation began, not from when the lead's row was made.
+    sent = [];
+    const { leadId: noArrival } = await seedLead(pool, {
+      phone: '+15550000923', firstName: 'Jordan', source: 'API', received: { ago: '40 days' },
+      conversation: { start: 'open', startedAt: { ago: '20 minutes' } }, arrival: false,
+    });
+    await pool.query(
+      `INSERT INTO messages (lead_id, direction, body, delivery_status, created_at) VALUES ($1, 'outbound', 'opener that failed', 'failed', now() - interval '20 minutes')`,
+      [noArrival]
+    );
+    await retryFailedOpeners();
+    check('with no arrival, its day runs from when the conversation began: retried', sent.some((x) => x.to[0] === '15550000923'), true);
   }
 
   console.log(verdict());

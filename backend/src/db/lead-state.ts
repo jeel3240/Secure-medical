@@ -17,14 +17,108 @@
  */
 
 import { CLOSING_DISPOSITIONS } from '../core/dispositions';
+import { MAKES_NEW } from './arrivals';
 import { wordList } from './sql';
 
 /**
- * When a lead reached us, for `l` (leads): when EZ Texting says it was added,
- * else when we took it in - the queue's age, Admin > Leads' order and Overview's
- * count. One copy since review Q5, 2026-11-23.
+ * Which of a lead's arrivals (`bucket_arrivals`, B09) is its "Received", for
+ * arrivals named `a`: one that made the person new before one that did not,
+ * then the newest, then the highest id. Shared by every form below, so they
+ * cannot disagree, and the order of `bucket_arrivals_received_idx` (migration
+ * 029), so each look-up reads one index entry.
+ *
+ * - **New** - taken into a bucket and asked its questions (`started`), or held
+ *   for an agent to look at first (`held`): `MAKES_NEW`, db/arrivals.ts. A
+ *   re-delivery to someone mid-flow, a blocked number or a wrong number records
+ *   the delivery; it does not make the person new (QUEUE.md, "When a lead was received").
+ * - **With none that is new, the newest of the rest** - a number blocked when it
+ *   arrived, which has only its `blocked` arrival, keeps that arrival's date and
+ *   source rather than losing them.
+ *
+ * Constants, safe to inline (`wordList`).
  */
-export const RECEIVED_SQL = `COALESCE(l.ezt_added_at, l.created_at)`;
+const makesNew = wordList(MAKES_NEW);
+function receivedOrder(a: string): string {
+  return `(${a}.result IN (${makesNew})) DESC, ${a}.arrived_at DESC, ${a}.id DESC`;
+}
+
+/** One column of `l`'s "Received" arrival, or null for a lead with no arrival. */
+function receivedArrival(column: string): string {
+  return `(SELECT a.${column} FROM bucket_arrivals a
+     WHERE a.lead_id = l.id ORDER BY ${receivedOrder('a')} LIMIT 1)`;
+}
+
+/**
+ * When a lead reached us, for `l` (leads) - the queue's age and order, Admin >
+ * Leads' "Received" and order, the card's age, Overview's count. One copy since
+ * review Q5, 2026-11-23; filter on it with `receivedSinceSql`. The opener retry's
+ * 24 hours and the resend's window read the conversation's own arrival
+ * instead (`conversationArrivedSql`, B14).
+ *
+ * **The newest arrival** - B11, decision 3 (Jeel, 2026-11-27; BUCKETS.md): a
+ * person who comes back for a new bucket counts as new that day, and sorts as
+ * new (`receivedOrder`). It was `leads.ezt_added_at` - when EZ Texting says the
+ * contact was added, which never moves - and B13 drops that column.
+ *
+ * - **028's backfill dated every lead's arrival with that "Received"**, so no
+ *   lead from before changes its date.
+ * - **One the poller takes in is dated when it took it in** - at most a poll,
+ *   30 seconds by default, after EZ Texting's `createdAt`. A poll walks newest
+ *   first, so one poll's leads are dated in the reverse of their `createdAt`,
+ *   milliseconds apart. No tie-break: no two are equal, and `createdAt` could
+ *   not be one - a person moved into a second bucket keeps the contact's first
+ *   `createdAt` (B24).
+ * - **A lead with no arrival falls back to when we saved it**: one the old
+ *   poller took in while 028 was deploying, until B13 fills those in.
+ */
+export const RECEIVED_SQL = `COALESCE(${receivedArrival('arrived_at')}, l.created_at)`;
+
+/**
+ * Where a lead came from, for `l`: the contact's source at EZ Texting, as the
+ * arrival behind `RECEIVED_SQL` recorded it (B11) - `API`, `WebInterface`. Null
+ * for a lead with no arrival, which B13 fills in. It was `leads.source`, the
+ * first delivery's, which B13 drops.
+ */
+export const SOURCE_SQL = receivedArrival('source');
+
+/**
+ * Every lead's "Received" arrival as a table, joined for `l` and named `ra` -
+ * for a statement that needs it for every lead: one pass over the arrivals,
+ * in `bucket_arrivals_received_idx`'s order, instead of one look-up per lead.
+ * Admin > Leads' list at 50,000 leads: 11 ms against 21 (B11). Read it with
+ * `JOINED_RECEIVED_SQL` and `JOINED_SOURCE_SQL`, which are `RECEIVED_SQL` and
+ * `SOURCE_SQL` for a lead it is joined to.
+ *
+ * Not for a few leads: a join cannot look up only their arrivals, so the queue's
+ * couple of thousand, a card or a callback read `RECEIVED_SQL`.
+ */
+export const RECEIVED_JOIN = `LEFT JOIN (
+    SELECT DISTINCT ON (a.lead_id) a.lead_id, a.arrived_at, a.source
+    FROM bucket_arrivals a
+    ORDER BY a.lead_id, ${receivedOrder('a')}
+  ) ra ON ra.lead_id = l.id`;
+export const JOINED_RECEIVED_SQL = `COALESCE(ra.arrived_at, l.created_at)`;
+export const JOINED_SOURCE_SQL = `ra.source`;
+
+/**
+ * `RECEIVED_SQL >= at`, for `l`, read from the arrivals since `at` instead of
+ * every lead's: the leads whose "Received" arrival is that recent, and those
+ * with no arrival saved that recently. The queue's and Admin > Leads' window
+ * and Overview's count - with `RECEIVED_SQL` worked out for every lead, the
+ * queue's last 7 days took 31 ms at 50,000 leads instead of 12 (B11).
+ * `bucket_arrivals_arrived_idx` (029) finds the recent arrivals. `at` is a
+ * placeholder or an expression, used twice.
+ */
+export function receivedSinceSql(at: string): string {
+  return `l.id IN (
+    SELECT a.lead_id FROM bucket_arrivals a
+    WHERE a.arrived_at >= ${at}
+      AND a.id = (SELECT b.id FROM bucket_arrivals b WHERE b.lead_id = a.lead_id ORDER BY ${receivedOrder('b')} LIMIT 1)
+    UNION ALL
+    SELECT n.id FROM leads n
+    WHERE n.created_at >= ${at} AND NOT EXISTS (SELECT 1 FROM bucket_arrivals b WHERE b.lead_id = n.id)
+  )`;
+}
 
 /**
  * A lead's newest conversation, as a lateral join for `l` (leads), named `c` -
@@ -39,6 +133,57 @@ export function newestConversation(columns: string): string {
     ORDER BY c.created_at DESC, c.id DESC
     LIMIT 1
   ) c ON true`;
+}
+
+/**
+ * Whether conversation `c` - its `id`, `lead_id` and `created_at` - is its
+ * lead's newest: none of the lead's began after it, by `newestConversation`'s
+ * order. That rule turned round, for a read that starts from conversations or
+ * calls rather than from leads, and so need not find every lead's newest first:
+ * the dialler (`leadsToCall`, B17) and Admin > Leads' Call column
+ * (`CALL_COLUMN_CALLS`, B16).
+ */
+export function isNewestConversationSql(c: string): string {
+  return `NOT EXISTS (
+    SELECT 1 FROM conversations n
+    WHERE n.lead_id = ${c}.lead_id AND (n.created_at, n.id) > (${c}.created_at, ${c}.id)
+  )`;
+}
+
+/**
+ * A row of the lead's - a message, call, note, callback or outcome, named `row` -
+ * written since conversation `c` began: what belongs to that conversation, for a
+ * rule that must not see the person's earlier ones (B14). Neither `messages` nor
+ * the rest carries a conversation, so this is the scoping, written once.
+ *
+ * - **For the lead's newest conversation**, which is what a rule about the
+ *   conversation under way reads - the open one, or the newest expired. An
+ *   earlier one would take in the rows of every conversation after it.
+ * - **On `created_at`, our own clock** - as the unread flag's backfill compares
+ *   (003); an inbound's `received_at` is EZ Texting's. A reply stored once the
+ *   conversation began was read against it, by the reply flow, whatever it
+ *   answered.
+ * - **The instant it began included**: no row of an earlier conversation is
+ *   written in the transaction that starts a new one, so none shares its
+ *   instant.
+ */
+export function sinceConversationSql(row: string, c: string): string {
+  return `${row}.lead_id = ${c}.lead_id AND ${row}.created_at >= ${c}.created_at`;
+}
+
+/**
+ * When the person arrived for conversation `c`: the arrival that started it
+ * (`bucket_arrivals.conversation_id`, B09), else - a conversation with none,
+ * taken in by the old code while 028 was deploying - when it began. Not the
+ * lead's "Received" (`RECEIVED_SQL`): a later arrival - held for another bucket -
+ * moves that, and says nothing about how long this conversation's first
+ * question has waited (B14). Read by the lead's id, so it walks
+ * `bucket_arrivals_received_idx` (029) rather than every arrival.
+ */
+export function conversationArrivedSql(c: string): string {
+  return `COALESCE((SELECT a.arrived_at FROM bucket_arrivals a
+     WHERE a.lead_id = ${c}.lead_id AND a.conversation_id = ${c}.id
+     ORDER BY a.arrived_at, a.id LIMIT 1), ${c}.created_at)`;
 }
 
 /**
@@ -147,8 +292,13 @@ function nobodyGotBackSince(call: string): string {
  *
  * `MISSED_YES_SQL` says whether the lead has one; `MISSED_YES_AT_SQL` when
  * that call was made, or null - what the queue sorts on, the longest waiting
- * first. One automated call per lead (`calls_one_automated_per_lead`); the
- * LIMIT keeps it one value should a second try ever be allowed.
+ * first. A lead may have more than one robot call - one for each conversation
+ * (`calls_one_automated_per_conversation`, B17); the LIMIT keeps it one value,
+ * the first still waiting.
+ *
+ * **The lead's, whatever the conversation** (B16): the call back is owed to
+ * the person who said yes, so a missed "yes" on the first bucket's call still
+ * stands once a second bucket's conversation has begun.
  */
 const MISSED_YES_CALL = `yc.direction = 'automated' AND yc.script_result = 'transfer_missed'
     AND ${nobodyGotBackSince('yc')}`;
@@ -202,6 +352,41 @@ export const PROMISED_CALLBACK_DUE_SQL = `(EXISTS (SELECT 1 FROM callbacks dc WH
 export const PROMISED_CALLBACK_DUE_AT_SQL = `(SELECT min(dc.scheduled_at) FROM callbacks dc WHERE ${PROMISED_CALLBACK_DUE})`;
 
 /**
+ * Held for a second bucket, and nobody has picked them up since - B28,
+ * decision 1 (Jeel, 2026-11-27; BUCKETS.md, "Active in one bucket at a time").
+ * The person arrived in a new bucket while active in another, so nothing was
+ * sent for it (`held`, `decideArrival`), and a person must look: the queue lets
+ * them in on this alone and tags them **Needs review · 2 buckets**.
+ *
+ * **A pick-up clears it**, as reading an Inbound reply does: a `lead.picked_up`
+ * after the arrival - every way a lead becomes someone's records one
+ * (`db/claims.ts`), whoever it was and whether they still hold it. Nothing has
+ * to be marked, and it stays cleared once they let go. A pick-up from before
+ * the arrival does not count: an agent who held them as they arrived was
+ * working the first bucket, so once let go they are tagged until someone picks
+ * them up again.
+ *
+ * Any held arrival not yet picked up, not only the newest: a later arrival -
+ * a re-delivery to the first bucket, say - does not answer for it.
+ *
+ * Named after the tag: `HELD_SQL`, below, is an agent holding the lead. Written
+ * against the arrival's lead, never `l` beyond `ha.lead_id = l.id`, so Postgres
+ * works out every such arrival once per statement, as `nobodyGotBackSince` - from
+ * two partial indexes, the held arrivals and the pick-ups (migration 038; without
+ * them it read every arrival: QUEUE.md, "How fast it is").
+ */
+export const TWO_BUCKETS_SQL = `(
+  EXISTS (
+    SELECT 1 FROM bucket_arrivals ha
+    WHERE ha.lead_id = l.id AND ha.result = 'held'
+      AND NOT EXISTS (
+        SELECT 1 FROM activity_log hp
+        WHERE hp.lead_id = ha.lead_id AND hp.action = 'lead.picked_up' AND hp.at > ha.arrived_at
+      )
+  )
+)`;
+
+/**
  * Closed: the newest disposition is `closed` (or a retired value that meant
  * the same - `core/dispositions.ts`), and nothing has reopened it since. Four
  * things reopen a closed lead:
@@ -223,6 +408,21 @@ export const PROMISED_CALLBACK_DUE_AT_SQL = `(SELECT min(dc.scheduled_at) FROM c
  *   workspace showed Closed already selected to the agent holding it. Saving
  *   an outcome releases the lead, so it reads Closed again from then on.
  *
+ * **For the conversation it closed** (B19, `BUCKETS.md` decisions 4 and 5): the
+ * newest outcome counts only while the conversation it was saved against is
+ * still the lead's newest. A person back for a new bucket is a new lead there:
+ * its conversation - started only after Sold, Not interested or no reason
+ * (B22); a wrong number starts none - reopens them, and they read by its rules.
+ * An outcome saved without its conversation - on a lead with none, or by the old
+ * code while 025 deployed - is the newest one begun at or before it, 025's rule,
+ * read here rather than filled in: so the one deploy that carries 025 needs no
+ * second migration after it.
+ *
+ * **For `l` and its newest conversation `c`** (`newestConversation`, with `c.id`
+ * and `c.created_at`; null-extended for a lead with none), which every reader -
+ * the queue, Admin > Leads, the lead card - already joins: compared with it, not
+ * looked up again. Looked up, it took the queue from 83 ms to 99 at 50,000 leads.
+ *
  * Written as EXISTS rather than `latest IN (...)`: a lead with no disposition
  * has a NULL newest one, `NULL IN (...)` is NULL rather than false, and an
  * earlier version dropped every lead nobody had closed from the queue. The
@@ -232,12 +432,14 @@ export const CLOSED_SQL = `(
   EXISTS (
     SELECT 1
     FROM (
-      SELECT cd.value, cd.created_at FROM dispositions cd
+      SELECT cd.value, cd.created_at, cd.conversation_id FROM dispositions cd
       WHERE cd.lead_id = l.id
       ORDER BY cd.created_at DESC, cd.id DESC
       LIMIT 1
     ) newest
     WHERE newest.value IN (${closingList})
+      AND (newest.conversation_id = c.id
+           OR (newest.conversation_id IS NULL AND (c.id IS NULL OR newest.created_at >= c.created_at)))
       AND NOT EXISTS (
         SELECT 1 FROM callbacks rc
         WHERE rc.lead_id = l.id AND rc.done_at IS NULL AND rc.created_at > newest.created_at
@@ -258,22 +460,65 @@ export const CLOSED_SQL = `(
  *
  * A call back Seri booked (`ai_booked`, A15) is not a trace: no person has
  * been near the lead yet, as with a robot call nobody took (T4).
+ *
+ * **Since** `since` - a time, as SQL - the traces left from then on, the instant
+ * included: worked in this conversation, for a rule about it (B17, decision 4: a
+ * new bucket counts as a new lead) - the dialler's, and Admin > Leads' Working
+ * (B19). Whoever holds the lead now counts whenever they picked it up: they are
+ * working it now. Null: ever.
  */
-export const WORKED_SQL = `(
-  EXISTS (SELECT 1 FROM users wu WHERE wu.id = l.assigned_to AND wu.is_active)
-  OR EXISTS (SELECT 1 FROM notes wn WHERE wn.lead_id = l.id)
-  OR EXISTS (SELECT 1 FROM callbacks wc WHERE wc.lead_id = l.id AND wc.reason <> 'ai_booked')
-  OR EXISTS (SELECT 1 FROM dispositions wd WHERE wd.lead_id = l.id)
-  -- A call an agent placed or answered. A missed incoming call is the lead's
-  -- doing, not an agent's work; nor is an automated call nobody took (T4) -
-  -- answered by the lead, it still had no person on it.
-  OR EXISTS (
-    SELECT 1 FROM calls wk
-    WHERE wk.lead_id = l.id
-      AND (wk.direction = 'outbound' OR (wk.outcome = 'answered' AND wk.agent_id IS NOT NULL))
-  )
-  OR EXISTS (SELECT 1 FROM messages wm WHERE wm.lead_id = l.id AND wm.sent_by IS NOT NULL)
+export function workedSinceSql(since: string | null): string {
+  const from = (t: Trace) => (since === null ? '' : ` AND ${t.alias}.created_at >= ${since}`);
+  return `(
+  ${HELD_SQL}
+  ${TRACES.map((t) => `OR EXISTS (SELECT 1 FROM ${t.table} ${t.alias} WHERE ${t.alias}.lead_id = l.id${t.kept ? ` AND ${t.kept}` : ''}${from(t)})`).join('\n  ')}
 )`;
+}
+
+/**
+ * Someone holds the lead now - an active user. A trace of work, and on Admin >
+ * Leads what keeps a person held for a second bucket Working, not Needs review,
+ * while someone has them (B29).
+ */
+export const HELD_SQL = `EXISTS (SELECT 1 FROM users wu WHERE wu.id = l.assigned_to AND wu.is_active)`;
+
+/** A kind of trace an agent leaves: its table, alias, and which of its rows count. */
+interface Trace {
+  table: string;
+  alias: string;
+  kept: string | null;
+}
+
+const TRACES: Trace[] = [
+  { table: 'notes', alias: 'wn', kept: null },
+  { table: 'callbacks', alias: 'wc', kept: `wc.reason <> 'ai_booked'` },
+  { table: 'dispositions', alias: 'wd', kept: null },
+  // A call an agent placed or answered. A missed incoming call is the lead's
+  // doing, not an agent's work; nor is an automated call nobody took (T4) -
+  // answered by the lead, it still had no person on it.
+  { table: 'calls', alias: 'wk', kept: `(wk.direction = 'outbound' OR (wk.outcome = 'answered' AND wk.agent_id IS NOT NULL))` },
+  { table: 'messages', alias: 'wm', kept: `wm.sent_by IS NOT NULL` },
+];
+
+/**
+ * Worked in `l`'s newest conversation `c` - `workedSinceSql` from when it began -
+ * for a read of every lead: Admin > Leads' Working (B19). A lead with no
+ * conversation: worked ever.
+ *
+ * **Worked ever, when that is the same thing**: a conversation begun no later
+ * than its lead's row - every lead's one conversation, written with it by the
+ * poller - precedes everything anyone did to the lead, so all of it counts. Read
+ * so, each kind of trace is looked through once for every lead. Only a person
+ * whose newest conversation began after their row - back for a new bucket - is
+ * looked up from when it began. Looked up for every lead, it took Admin > Leads'
+ * first page from 92 ms to 140 at 50,000 leads; each trace checked against its
+ * lead's conversations, to 103.
+ */
+export const WORKED_IN_NEWEST_CONVERSATION_SQL = `(CASE
+  WHEN c.created_at IS NULL OR c.created_at <= l.created_at THEN ${workedSinceSql(null)}
+  ELSE ${workedSinceSql('c.created_at')}
+END)`;
+
 
 /**
  * When a phone call stopped the text questions of a conversation - 2026-10-27,
@@ -288,20 +533,25 @@ export const WORKED_SQL = `(
  * call - unless the voicemail message took that call over (T18, A18), when
  * what she heard was a machine's greeting, not the lead.
  *
- * `leadId` and `since` are SQL for the lead's id and the conversation's
- * `created_at`, so a call to an earlier conversation never stops a later one.
+ * For conversation `c` - its `id`, `lead_id` and `created_at` - an alias or
+ * the table's name. **Per conversation** (B16): the robot's answers and Seri's
+ * turns count only on the calls placed for it (`calls.conversation_id`, B15),
+ * so a late answer on the first bucket's call never stops the second's
+ * questions. **A lead ringing us stays the lead's**, from when `c` began: it is
+ * the person on the phone, whatever the bucket - and a call to an earlier
+ * conversation never stops a later one.
  */
-export function phoneTookOverAtSql(leadId: string, since: string): string {
+export function phoneTookOverAtSql(c: string): string {
   return `(
     SELECT min(pt.at) FROM (
-      SELECT ca.created_at AS at FROM call_answers ca
-      WHERE ca.lead_id = ${leadId} AND ca.result = 'choice' AND ca.created_at > ${since}
+      SELECT ca.created_at AS at FROM call_answers ca JOIN calls ac ON ac.id = ca.call_id
+      WHERE ca.lead_id = ${c}.lead_id AND ac.conversation_id = ${c}.id AND ca.result = 'choice' AND ca.created_at > ${c}.created_at
       UNION ALL
       SELECT ic.created_at FROM calls ic
-      WHERE ic.lead_id = ${leadId} AND ic.direction = 'inbound' AND ic.created_at > ${since}
+      WHERE ic.lead_id = ${c}.lead_id AND ic.direction = 'inbound' AND ic.created_at > ${c}.created_at
       UNION ALL
       SELECT st.created_at FROM call_ai_turns st JOIN calls sc ON sc.id = st.call_id
-      WHERE sc.lead_id = ${leadId} AND st.who = 'lead' AND st.created_at > ${since}
+      WHERE sc.conversation_id = ${c}.id AND st.who = 'lead' AND st.created_at > ${c}.created_at
         AND NOT COALESCE(sc.script_result = 'voicemail_left' OR (sc.script_result = 'unanswered' AND sc.answered_by = 'fax'), false)
     ) pt
   )`;
@@ -314,7 +564,7 @@ export function phoneTookOverAtSql(leadId: string, since: string): string {
  * stopped got there before any such call: none can get there after one, since
  * the replies that would take it there are no longer read.
  */
-export function phoneStoppedQuestionsAtSql(c: string, leadId: string): string {
-  const at = phoneTookOverAtSql(leadId, `${c}.created_at`);
+export function phoneStoppedQuestionsAtSql(c: string): string {
+  const at = phoneTookOverAtSql(c);
   return `(CASE WHEN ${c}.status = 'open' OR (${c}.status = 'expired' AND ${at} < ${c}.expires_at) THEN ${at} END)`;
 }

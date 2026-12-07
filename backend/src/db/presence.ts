@@ -86,9 +86,9 @@ export const FREE_SQL = `(
  * theirs, so they count as neither free nor on a call. A second "yes" then
  * waits on hold for them rather than hearing the busy line at once.
  *
- * The "yes" is a script answer whose choice ends in a transfer, or - on a
- * call Seri took, which keeps no script answer - her part ending with
- * `transfer_to_agent` (added 2026-11-13, found in the doc check after A20).
+ * The "yes" is Seri's part ending with `transfer_to_agent` (added 2026-11-13,
+ * found in the doc check after A20); a robot script's answer counted too until
+ * B54.
  */
 export const TRANSFER_RINGING_SQL = `EXISTS (
   SELECT 1 FROM calls tc
@@ -96,21 +96,14 @@ export const TRANSFER_RINGING_SQL = `EXISTS (
     AND tc.script_result IS NULL AND tc.outcome IS NULL
     AND tc.started_at > now() - interval '${UNDER_WAY_MINUTES} minutes'
     AND tc.id IS DISTINCT FROM $1::int
-    AND (
-      tc.ai_ended_with = 'transfer_to_agent'
-      OR EXISTS (
-        SELECT 1 FROM call_answers ta
-        JOIN call_choices tch ON tch.step_id = ta.step_id AND tch.key = ta.choice_key
-        WHERE ta.call_id = tc.id AND tch.ending = 'transfer'
-      )
-    )
+    AND tc.ai_ended_with = 'transfer_to_agent'
 )`;
 
 /**
  * Whether someone who takes transfers is on a call now, or has just finished
  * one and is writing its note - an active account, the switch on - and so will
  * be free soon: a "yes" nobody can take waits on hold for them (T16, T17,
- * AUTO-CALLS.md "The hold line"). Someone with the switch off would never be
+ * AUTO-CALL-TRANSFER.md "The hold line"). Someone with the switch off would never be
  * rung for it. So does another of the robot's calls ringing its transfer
  * (`TRANSFER_RINGING_SQL`); `exceptCallId` is the call asking.
  */
@@ -157,7 +150,7 @@ export async function setRingable(q: Querier, userId: number, available: boolean
 
 /**
  * `userId` let a transfer's ring run its course, untouched - T15c,
- * AUTO-CALLS.md "Who is free": their "Taking calls" switch goes off, so a desk
+ * AUTO-CALL-TRANSFER.md "Who is free": their "Taking calls" switch goes off, so a desk
  * left with it on stops being rung, and their screen says why.
  *
  * Only if it is still on, the account active, and they are not on a call by

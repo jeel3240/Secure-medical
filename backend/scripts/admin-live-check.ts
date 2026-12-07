@@ -12,16 +12,17 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE admin_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/admin_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/admin_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/admin-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/admin-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
+import { seedArrival, seedBucket, seedLead, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { getAdminConfig } from '../src/db/admin-config';
 import { getOverview } from '../src/db/admin-overview';
 import { listAdminLeads } from '../src/db/leads';
 import { listDnc } from '../src/db/admin-dnc';
 import { blockNumber, DNC_REASONS, releaseNumber } from '../src/db/dnc';
-import { ANTIBIOTICS_CALL } from '../src/core/call-script-fixtures';
+import { ANTIBIOTICS_LINES } from '../src/core/call-script-fixtures';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -44,9 +45,9 @@ interface LeadSpec {
   phone: string;
   first?: string;
   last?: string;
-  status?: string;
+  status?: ConversationRow['status'];
   score?: number;
-  tier?: string | null;
+  tier?: ConversationRow['tier'];
   /** Days ago the lead arrived. 0 is today. */
   daysAgo?: number;
   /** Days ago their first reply came. Defaults to when they arrived, if they scored. */
@@ -56,20 +57,23 @@ interface LeadSpec {
 }
 
 async function makeLead(spec: LeadSpec): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, last_name, source, ezt_added_at)
-     VALUES ($1, $2, $3, 'API', now() - ($4 || ' days')::interval) RETURNING id`,
-    [spec.phone, spec.first ?? 'Jordan', spec.last ?? null, String(spec.daysAgo ?? 0)]
-  );
-  const id = rows[0].id;
-  if (spec.status) {
-    const completedAgo = spec.status === 'completed' ? String(spec.completedDaysAgo ?? spec.daysAgo ?? 0) : null;
-    await pool.query(
-      `INSERT INTO conversations (lead_id, status, step, score, tier, completed_at)
-       VALUES ($1, $2, 3, $3, $4, CASE WHEN $5::text IS NULL THEN NULL ELSE now() - ($5 || ' days')::interval END)`,
-      [id, spec.status, spec.score ?? 0, spec.tier ?? null, completedAgo]
-    );
-  }
+  const completedAgo = spec.status === 'completed' ? spec.completedDaysAgo ?? spec.daysAgo ?? 0 : null;
+  const { leadId: id } = await seedLead(pool, {
+    phone: spec.phone,
+    firstName: spec.first ?? 'Jordan',
+    lastName: spec.last ?? null,
+    source: 'API',
+    received: { ago: `${spec.daysAgo ?? 0} days` },
+    conversation: spec.status
+      ? {
+          status: spec.status,
+          step: 3,
+          score: spec.score ?? 0,
+          tier: spec.tier ?? null,
+          completedAt: completedAgo === null ? null : { ago: `${completedAgo} days` },
+        }
+      : null,
+  });
   if ((spec.score ?? 0) > 0) {
     await pool.query(
       `INSERT INTO messages (lead_id, direction, body, created_at)
@@ -106,6 +110,11 @@ async function main(): Promise<void> {
     check('one that runs past 160 characters is flagged as two segments', [afterQ2No?.segments, afterQ2No?.costsExtraSegment], [2, true]);
     check('including the review message, sent after a second unclear reply', config.messages.some((m) => m.key === 'review'), true);
     check('and the eDrugstore missed-call text', config.messages.find((m) => m.key === 'missed_call')?.body.startsWith('eDrugstore:'), true);
+    check('the bucket\'s, not the settings row the old code reads (B33)',
+      config.messages.find((m) => m.key === 'missed_call')?.body,
+      (await pool.query(`SELECT missed_call_text FROM buckets WHERE key = 'antibiotics'`)).rows[0].missed_call_text);
+    await pool.query(`UPDATE settings SET value = 'old words' WHERE key = 'message_missed_call'`);
+    check('the settings row changed: still the bucket\'s', (await getAdminConfig()).messages.find((m) => m.key === 'missed_call')?.body.startsWith('eDrugstore:'), true);
     check('nothing still says Secure Medical', config.messages.some((m) => /secure medical/i.test(m.body)), false);
 
     check('the maximum is computed from the rules', config.scoring.maxScore, 100);
@@ -149,57 +158,67 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE flow_choices SET points = 45 WHERE ${talk}`);
   }
 
-  // T24, AUTO-CALLS.md: the automated call's script and settings, against
-  // migrations 015, 018-020 - the fixture is held to the same rows by
-  // call-script-live-check.
-  console.log('\nConfiguration reads the call script the robot uses');
+  // T24, AUTO-CALLS.md: the automated call's lines and settings, against
+  // migrations 019-021 and 035-036 - the fixture is held to the same rows by
+  // call-script-live-check. The robot's script is no longer shown: every call is
+  // Seri's since B54.
+  console.log('\nConfiguration reads the call lines and settings a call uses');
   {
     const config = await getAdminConfig();
-    const script = ANTIBIOTICS_CALL;
-    const [offer, link] = script.steps;
-    check('the active script', [config.callScript?.key, config.callScript?.name, config.callScript?.voice], [script.key, script.name, script.voice]);
-    const lines = config.callScript?.lines ?? [];
+    // The stop, the voicemail and the link (B50), hold, busy and the voice (B53): the bucket's.
+    const own = ANTIBIOTICS_LINES;
+    const lines = config.callLines.lines;
     const line = (key: string) => lines.find((l) => l.key === key);
+    check('its call lines, in the bucket\'s voice', config.callLines.voice, own.voice);
     check('every line, in the order a lead can hear them - no recording notice while calls are not recorded', lines.map((l) => l.key), [
-      'q1', 'q1_1', 'q1_2', 'repeat_q1', 'q2', 'q2_1', 'q2_2', 'repeat_q2',
-      'no_response', 'stop', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail',
+      'stop', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail',
     ]);
-    check('each question named as every screen names it, and when it is asked', [line('q1'), line('q2')].map((l) => [l?.name, l?.when]), [
-      ['Q1 · Offer', 'When the lead picks up'],
-      ['Q2 · Link', 'After Q1 · No'],
+    check('stop: key 9 and its words, any time on the call', [line('stop')?.press, line('stop')?.words, line('stop')?.when], [
+      '9', own.optOutWords, 'Any time on the call - the number is blocked',
     ]);
-    check('each answer: its reply, where it leads, its key and its words', [line('q1_1'), line('q1_2'), line('q2_1'), line('q2_2')].map((l) => [l?.name, l?.when, l?.press]), [
-      ['After Q1 · Yes', 'Then puts them through to a person', '1'],
-      ['After Q1 · No', 'Then Q2', '2'],
-      ['After Q2 · Yes', 'Then texts the link, and ends', '1'],
-      ['After Q2 · No', 'Then ends the call', '2'],
-    ]);
-    check('the words are the ones the call listens for', line('q1_1')?.words, offer.choices[0].words);
-    check('stop: key 9 and its words, on any question', [line('stop')?.press, line('stop')?.words], ['9', script.optOutWords]);
     check('every line word for word as the database has it', lines.map((l) => l.body), [
-      offer.body, offer.choices[0].reply, offer.choices[1].reply, offer.repeatBody,
-      link.body, link.choices[0].reply, link.choices[1].reply, link.repeatBody,
-      script.noResponseBody, script.optOutBody, script.holdBody, script.holdNextBody, script.holdPlaceBody,
-      script.busyBody, script.voicemailBody,
+      own.optOutBody, own.holdBody, own.holdNextBody, own.holdPlaceBody, own.busyBody, own.voicemailBody,
     ]);
     const texted = config.messages[config.messages.length - 1];
     check('the link it texts is under the texts, counted like them', [texted.key, texted.name, texted.body, texted.segments, texted.costsExtraSegment],
-      ['call_link', 'Call · link', script.linkText, 1, false]);
+      ['call_link', 'Call · link', own.linkText, 1, false]);
 
     check('the settings as the robot reads them - off, with calling not set up', config.callSettings, {
       on: false, startMinute: 660, endMinute: 1020, timeZone: 'America/Phoenix', days: ['mon', 'tue', 'wed', 'thu', 'fri'],
-      waitMinutes: 60, ringSeconds: 25, offerRingSeconds: 20, holdMaxMinutes: 10, minConfidence: 0.4, callsPerPerson: 5,
+      waitMinutes: 60, ringSeconds: 25, offerRingSeconds: 20, holdMaxMinutes: 10, callsPerPerson: 5,
       callbackNumber: null,
     });
 
-    const live = await getAdminConfig({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true });
+    const live = await getAdminConfig({ autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true, textsSending: true });
     check('on, with the number the voicemail gives', [live.callSettings.on, live.callSettings.callbackNumber], [true, '+14805308582']);
-    // Seri's switch, as stored, and whether her key is set (Jeel, 2026-11-24).
-    check("Seri's switch: off as migration 022 seeds it, the key set", live.aiAgent, { on: false, keySet: true });
+    // Its calls switch, as stored - the one switch for its calls, Seri's too since B58 - with whether her key is set and its pack.
+    check("the calls switch: antibiotics', off as 044 joined it with Seri's, off there (039); the key set; its pack there", live.calls, {
+      on: false, keySet: true, packed: true,
+    });
+    check('Seri has no card of her own: nothing called aiAgent', 'aiAgent' in live, false);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE key = 'antibiotics'`);
+    check('switched on: shown on, at once - the key not set here', (await getAdminConfig()).calls, { on: true, keySet: false, packed: true });
     await pool.query(`UPDATE settings SET value = 'on' WHERE key = 'ai_agent'`);
-    check('switched on: shown on, at once', (await getAdminConfig()).aiAgent, { on: true, keySet: false });
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE key = 'antibiotics'`);
+    check('the old settings row is not read - the bucket\'s switch is', (await getAdminConfig()).calls.on, false);
     await pool.query(`UPDATE settings SET value = 'off' WHERE key = 'ai_agent'`);
-    check('recorded: the notice, after a yes and before anyone joins', live.callScript?.lines.map((l) => l.key).slice(9, 12), ['stop', 'notice', 'hold']);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE key = 'antibiotics'`);
+    // Its texts and calls switches, as stored (B32): both on, as 043 and 034 leave antibiotics; its group not set yet.
+    check("the texts switch: antibiotics', on as 043 leaves it, no group yet, this server sending", live.texts, {
+      on: true, group: null, groupMissing: false, sending: true,
+    });
+    check('sending off on the server: the card is told', (await getAdminConfig()).texts.sending, false);
+    await pool.query(`UPDATE buckets SET texts_on = false, calls_on = false, ezt_group_id = 'g-1', ezt_group_name = 'Antibiotics' WHERE key = 'antibiotics'`);
+    const flipped = await getAdminConfig();
+    check('switched off, with its group set: shown at once, the group by name', [flipped.texts, flipped.calls], [
+      { on: false, group: 'Antibiotics', groupMissing: false, sending: false }, { on: false, keySet: false, packed: true },
+    ]);
+    await pool.query(`UPDATE buckets SET ezt_group_missing_since = now() WHERE key = 'antibiotics'`);
+    check('its group missing on the account: the card is told', (await getAdminConfig()).texts.groupMissing, true);
+    await pool.query(
+      `UPDATE buckets SET texts_on = true, calls_on = true, ezt_group_id = NULL, ezt_group_name = NULL, ezt_group_missing_since = NULL WHERE key = 'antibiotics'`
+    );
+    check('recorded: the notice, after a yes and before anyone joins', live.callLines.lines.map((l) => l.key).slice(0, 3), ['stop', 'notice', 'hold']);
 
     await pool.query(`UPDATE settings SET value = '30' WHERE key = 'auto_call_ring_seconds'`);
     await pool.query(`UPDATE settings SET value = '25:00' WHERE key = 'auto_call_hours_start'`);
@@ -211,10 +230,15 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE settings SET value = '11:00' WHERE key = 'auto_call_hours_start'`);
     await pool.query(`UPDATE settings SET value = '10' WHERE key = 'auto_call_hold_max_minutes'`);
 
-    await pool.query(`UPDATE call_scripts SET is_active = false`);
-    const none = await getAdminConfig();
-    check('no active script: no call script, and no link text', [none.callScript, none.messages.some((m) => m.key === 'call_link')], [null, false]);
+    // Its old script switched on again, as before 040: nothing reads it since B54.
     await pool.query(`UPDATE call_scripts SET is_active = true WHERE key = 'antibiotics'`);
+    const scripted = await getAdminConfig();
+    check('an old robot script active: nothing of it shown - the same call lines, the link still listed (B54)',
+      [scripted.callLines, scripted.messages.some((m) => m.key === 'call_link')], [config.callLines, true]);
+    await pool.query(`UPDATE call_scripts SET is_active = false`);
+    await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE key = 'antibiotics'`);
+    check('no knowledge pack: the Calls card knows it (B36, B58)', (await getAdminConfig()).calls.packed, false);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE key = 'antibiotics'`);
   }
 
   console.log('\nOverview counts leads in the period');
@@ -252,6 +276,20 @@ async function main(): Promise<void> {
 
     const sevenDay = await getOverview('7d');
     check('7d takes the 3-day-old lead and leaves the 10-day-old one', sevenDay.kpis.leadsReceived, 5);
+
+    // By "Received", the newest arrival that made the person new (B11): someone
+    // back today counts today - once, with two arrivals in the window; a
+    // re-delivery today does not make an old lead new; a lead with no arrival
+    // counts when its row was made, whatever the old column says.
+    const back = await makeLead({ phone: '+15550000721', status: 'expired', daysAgo: 20 });
+    await seedArrival(pool, back, { result: 'started', at: 'now', source: 'API', conversation: { start: 'open' } });
+    const redelivered = await makeLead({ phone: '+15550000722', status: 'open', daysAgo: 20 });
+    await seedArrival(pool, redelivered, { result: 'mid_flow', at: 'now', source: 'API' });
+    const { leadId: gap } = await seedLead(pool, { phone: '+15550000723', source: 'API', conversation: { start: 'open' }, arrival: false });
+    await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '20 days' WHERE id = $1`, [gap]);
+    check('today: the one back and the one with no arrival, not the re-delivery', (await getOverview('today')).kpis.leadsReceived, 6);
+    check('7d: the same two more', (await getOverview('7d')).kpis.leadsReceived, 7);
+    check('30d: all three more, the one back counted once', (await getOverview('30d')).kpis.leadsReceived, 9);
 
     // `since` is where the period starts, not when it was asked (review R14, 2026-11-23).
     const daysBack = (o: { since: string }) => Math.round((Date.now() - Date.parse(o.since)) / 86_400_000);
@@ -300,6 +338,45 @@ async function main(): Promise<void> {
     check('covers every agent action', kinds, ['callback', 'callback', 'callback', 'disposition', 'disposition', 'disposition', 'note']);
     check('newest first', after.activity[0].at >= after.activity[1].at, true);
     check('and names the lead', after.activity[0].leadName, 'Jordan');
+
+    // Sold (B05): a Closed whose reason is sold, or the retired sold. Every
+    // period here is the viewer's - Phoenix - so "today" does not hang on the
+    // hour the check runs.
+    console.log('\nsold (B05)');
+    const zone = 'America/Phoenix';
+    const phoenixMidnight = `(date_trunc('day', now() AT TIME ZONE '${zone}') AT TIME ZONE '${zone}')`;
+    const before = (await getOverview('today', zone)).kpis.sold;
+    const outcome = async (phone: string, agent: number, value: string, reason: string | null, at = 'now()') => {
+      const id = await makeLead({ phone, status: 'completed', score: 80, tier: 'HOT' });
+      // `at` is SQL written here, never input.
+      await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value, reason, created_at) VALUES ($1, $2, $3, $4, ${at})`, [id, agent, value, reason]);
+      return id;
+    };
+    const twice = await outcome('+15550000801', maya, 'closed', 'sold');
+    await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value, reason) VALUES ($1, $2, 'closed', 'sold')`, [twice, maya]);
+    const retiredSold = await outcome('+15550000802', sam, 'sold', null);
+    const notInterested = await outcome('+15550000803', maya, 'closed', 'not_interested');
+    await outcome('+15550000804', maya, 'closed', 'wrong_number');
+    const noReason = await outcome('+15550000805', maya, 'closed', null);
+    await outcome('+15550000806', maya, 'closed', 'sold', `now() - interval '10 days'`);
+    await outcome('+15550000807', sam, 'closed', 'sold', `${phoenixMidnight} - interval '1 minute'`);
+    await outcome('+15550000808', sam, 'closed', 'sold', `${phoenixMidnight} + interval '1 minute'`);
+
+    const soldToday = await getOverview('today', zone);
+    check('none before', before, 0);
+    check('today: a reason of sold, sold twice counted once, the retired sold, and one just after Phoenix midnight', soldToday.kpis.sold, 3);
+    check('not interested, wrong number and no reason are closed, not sold', soldToday.kpis.closed - soldToday.kpis.sold >= 3, true);
+    check('per agent: Maya one, Sam two', [soldToday.agents.find((a) => a.name === 'Maya')?.sold, soldToday.agents.find((a) => a.name === 'Sam')?.sold], [1, 2]);
+    const soldThirty = await getOverview('30d', zone);
+    check('30 days: also the one 10 days ago and the one just before Phoenix midnight', soldThirty.kpis.sold, 5);
+    check('and per agent', [soldThirty.agents.find((a) => a.name === 'Maya')?.sold, soldThirty.agents.find((a) => a.name === 'Sam')?.sold], [2, 3]);
+
+    // The feed carries why a lead was closed (B04), from the same row: the
+    // words on screen are `activityAfter`'s (OverviewPage.tsx).
+    const feedDetail = (leadId: number) => soldToday.activity.find((a) => a.kind === 'disposition' && a.leadId === leadId)?.detail;
+    check('the feed carries a Closed\'s reason', feedDetail(notInterested), { value: 'closed', reason: 'not_interested' });
+    check('and none for a Closed saved without one', feedDetail(noReason), { value: 'closed', reason: null });
+    check('and none for the retired sold, whose value says it', feedDetail(retiredSold), { value: 'sold', reason: null });
   }
 
   console.log('\nthe DNC list');
@@ -355,6 +432,68 @@ async function main(): Promise<void> {
     // The digits clean-up read 'D' for '\D' - template literal - and so
     // stripped the letter D rather than every non-digit.
     check('a number typed with a leading +1 still matches', (await listDnc({ q: '+1 555 000 0708' })).rows.length, 1);
+  }
+
+  // Last, as the buckets it adds stay: B31, one bucket at a time.
+  console.log('\nConfiguration shows one bucket at a time (B31)');
+  {
+    // Hair care: Seri off, no pack yet - as every new bucket. Skin care: Seri's, with a pack.
+    const hair = await seedBucket(pool, { key: 'haircare', name: 'Hair care' });
+    await seedBucket(pool, { key: 'skincare', name: 'Skin care', pack: true });
+    // Hair care's flow: one question, its best answer 40 - so its scoring is not antibiotics'.
+    const q = (
+      await pool.query(
+        `INSERT INTO flow_questions (flow_id, key, position, body, clarify_body, heading)
+         VALUES ($1, 'q1', 10, 'Hair care: Hi {first_name}, want to hear about our offer? Reply 1. Yes, 2. No.', 'Please reply 1 or 2.', 'Interested')
+         RETURNING id`,
+        [hair.flowId]
+      )
+    ).rows[0].id;
+    await pool.query(
+      `INSERT INTO flow_choices (flow_id, question_id, choice, label, points, reply_body, ending)
+       VALUES ($1, $2, '1', 'Yes', 40, 'Great!', 'completed'), ($1, $2, '2', 'No', 0, 'No problem.', 'declined')`,
+      [hair.flowId, q]
+    );
+    const calling = { autoCalls: true, callbackNumber: '+14805308582', recorded: true, openAiKeySet: true, textsSending: true };
+    const first = await getAdminConfig(calling);
+    const haircare = await getAdminConfig(calling, 'haircare');
+    const skincare = await getAdminConfig(calling, 'skincare');
+    check('none asked for: the first, antibiotics - every bucket listed, oldest first', [first.bucket, first.buckets.map((b) => b.key)], [
+      { key: 'antibiotics', name: 'Antibiotics' },
+      ['antibiotics', 'haircare', 'skincare'],
+    ]);
+    check('asked for: that one', [haircare.bucket.key, skincare.bucket.key], ['haircare', 'skincare']);
+    check('the flow and its scoring: the bucket\'s', [haircare.flow, haircare.scoring.maxScore, haircare.scoring.questions.map((x) => x.heading)], [
+      { key: 'haircare', name: 'Hair care' }, 50, ['Interested'],
+    ]);
+    check('antibiotics\' unchanged beside it', [first.flow?.key, first.scoring.maxScore], ['antibiotics', 100]);
+    const texts = (config: typeof first) => config.messages.map((m) => m.key);
+    check('its texts: its question, the replies, the unclear and review texts, its missed-call text and its link', texts(haircare), [
+      'q1', 'q1_1', 'q1_2', 'clarify_q1', 'review', 'missed_call', 'call_link',
+    ]);
+    const body = (config: typeof first, key: string) => config.messages.find((m) => m.key === key)?.body;
+    check('the missed-call text: each bucket\'s own', [body(first, 'missed_call')?.startsWith('eDrugstore:'), body(haircare, 'missed_call')?.startsWith('Hair care: ')], [true, true]);
+    check('the link text: its own - Seri texts it', body(haircare, 'call_link')?.startsWith('Hair care: '), true);
+    check('its calls off and no pack: the Calls card says so', [haircare.calls.on, haircare.calls.packed], [false, false]);
+    check('its texts and calls: off, as every new bucket - its own, not antibiotics\'', [haircare.texts.on, haircare.calls.on, first.texts.on, first.calls.on], [
+      false, false, true, true,
+    ]);
+    check('its call lines, in its voice, word for word its own: stop, the notice, hold, busy, the voicemail',
+      [haircare.callLines.lines.map((l) => l.key), haircare.callLines.lines.filter((l) => l.key !== 'notice').every((l) => l.body.startsWith('Hair care: '))],
+      [['stop', 'notice', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail'], true]);
+    check('skin care, with its pack: its calls off, as every new bucket, its call lines its own',
+      [skincare.calls, skincare.callLines.lines.every((l) => l.key === 'notice' || l.body.startsWith('Skin care: '))],
+      [{ on: false, keySet: true, packed: true }, true]);
+    await pool.query(`UPDATE buckets SET calls_on = true, knowledge_key = 'antibiotics' WHERE key = 'haircare'`);
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE key = 'antibiotics'`);
+    const switched = await getAdminConfig(calling, 'haircare');
+    check('the calls switch: the bucket\'s - on for hair care, antibiotics\' off', [switched.calls, (await getAdminConfig(calling)).calls.on], [
+      { on: true, keySet: true, packed: true }, false,
+    ]);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE key = 'antibiotics'`);
+    const shared = (config: typeof first) => [config.tiers, config.settings, config.callSettings, config.longestFirstName];
+    check('what every bucket shares, the same whichever is shown: tiers, the texts\' settings, the robot\'s, the longest name',
+      [shared(haircare), shared(skincare)], [shared(first), shared(first)]);
   }
 
   console.log(verdict());

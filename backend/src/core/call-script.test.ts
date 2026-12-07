@@ -1,14 +1,11 @@
 /**
- * What the automated call does next - T8, docs/AUTO-CALLS.md. Every path of
- * the script, on the script itself (the fixture the live check holds to the
- * database).
+ * What the automated call does around Seri's words - docs/AUTO-CALLS.md: a
+ * "yes" put through to a person, the hold that follows, Twilio's verdict on
+ * who answered and the voicemail message, in the bucket's own lines (the
+ * fixture the live check holds to the database). The robot's script was
+ * tested here until B54.
  */
-import type { SpokenMatch } from './answers';
 import {
-  afterAnswer,
-  answerRecord,
-  firstAsk,
-  handleAnswer,
   MAX_RUNG_AT_ONCE,
   holdGoesOn,
   machineVerdict,
@@ -19,250 +16,14 @@ import {
   planNobodyTook,
   planTransfer,
   rangOut,
-  splitForListening,
   voicemailLine,
-  type CallChoice,
-  type CallScript,
 } from './call-script';
-import { ANTIBIOTICS_CALL as SCRIPT, LINK_STEP, OFFER_STEP } from './call-script-fixtures';
-
-const [OFFER, LINK] = SCRIPT.steps;
-const pick = (step: typeof OFFER, label: string): SpokenMatch<CallChoice> => ({
-  result: 'choice',
-  choice: step.choices.find((c) => c.label === label)!,
-});
-
-describe('when the lead picks up', () => {
-  it('the first step is asked, in its own words', () => {
-    expect(firstAsk(SCRIPT)).toEqual({ kind: 'ask', step: OFFER, attempt: 1, say: [OFFER.body] });
-  });
-});
-
-describe('the offer', () => {
-  it('yes: the line, then a transfer to a person', () => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 1, pick(OFFER, 'Yes'))).toEqual({
-      kind: 'transfer',
-      say: ['Great, connecting you with a live agent now. Please hold.'],
-    });
-  });
-
-  it('no: the line, then the link question - said together', () => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 1, pick(OFFER, 'No'))).toEqual({
-      kind: 'ask',
-      step: LINK,
-      attempt: 1,
-      say: ["No problem - I'll just ask one more quick thing.", LINK.body],
-    });
-  });
-});
-
-describe('the link', () => {
-  it('yes: the line, the call ends, and the link is to be texted', () => {
-    expect(afterAnswer(SCRIPT, LINK_STEP, 1, pick(LINK, 'Yes'))).toEqual({
-      kind: 'end',
-      say: ["Perfect. Check your SMS. Thanks! You'll get the link shortly. Have a great day."],
-      result: 'link_sent',
-      sendLink: true,
-    });
-  });
-
-  it('no: thanked, and ended as not interested', () => {
-    expect(afterAnswer(SCRIPT, LINK_STEP, 1, pick(LINK, 'No'))).toEqual({
-      kind: 'end',
-      say: ['Thank you for your time. Have a great day.'],
-      result: 'not_interested',
-    });
-  });
-});
-
-describe('not understood, or silence - repeat once, then end', () => {
-  it.each(['unclear', 'silence'] as const)('%s the first time: the step again, with the repeat line asking for keys', (result) => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 1, { result })).toEqual({
-      kind: 'ask',
-      step: OFFER,
-      attempt: 2,
-      say: ["Sorry, I did not catch that. Press 1 for yes, 2 for no, or 9 to stop these calls."],
-    });
-    expect(afterAnswer(SCRIPT, LINK_STEP, 1, { result })).toMatchObject({ kind: 'ask', step: LINK, attempt: 2 });
-  });
-
-  it.each(['unclear', 'silence'] as const)('%s the second time: thanked, and ended as no response', (result) => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 2, { result })).toEqual({
-      kind: 'end',
-      say: ['Thank you for your time. Have a great day.'],
-      result: 'no_response',
-    });
-  });
-
-  it('an answer on the second asking counts like one on the first', () => {
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 2, pick(OFFER, 'Yes'))).toMatchObject({ kind: 'transfer' });
-    expect(afterAnswer(SCRIPT, OFFER_STEP, 2, pick(OFFER, 'No'))).toMatchObject({ kind: 'ask', step: LINK, attempt: 1 });
-  });
-});
-
-describe('stop', () => {
-  it.each([
-    [OFFER_STEP, 1],
-    [OFFER_STEP, 2],
-    [LINK_STEP, 1],
-    [LINK_STEP, 2],
-  ] as const)('on step %i, attempt %i: ends the call and blocks the number', (stepId, attempt) => {
-    expect(afterAnswer(SCRIPT, stepId, attempt, { result: 'opt_out' })).toEqual({
-      kind: 'end',
-      say: ["Okay, we will not call you again. Goodbye."],
-      result: 'opted_out',
-      blockNumber: true,
-    });
-  });
-});
-
-describe('a script that leads nowhere it may - ended politely, never a loop', () => {
-  const broken = (change: (s: CallScript) => CallScript) => change(structuredClone(SCRIPT) as CallScript);
-  const polite = { kind: 'end', say: ['Thank you for your time. Have a great day.'], result: 'no_response', brokenScript: true };
-
-  it('an answer to a step the script does not have', () => {
-    expect(afterAnswer(SCRIPT, 999, 1, pick(OFFER, 'Yes'))).toEqual(polite);
-  });
-
-  it('a choice leading to a step that is not there', () => {
-    const script = broken((s) => ({ ...s, steps: [s.steps[0]] }));
-    expect(afterAnswer(script, OFFER_STEP, 1, pick(script.steps[0], 'No'))).toEqual(polite);
-  });
-
-  it('a choice leading back to an earlier step - which could loop for ever', () => {
-    const script = broken((s) => {
-      const [offer, link] = s.steps;
-      const back = { ...link.choices[1], ending: null, nextStepId: offer.id };
-      return { ...s, steps: [offer, { ...link, choices: [link.choices[0], back] }] };
-    });
-    expect(afterAnswer(script, LINK_STEP, 1, pick(script.steps[1], 'No'))).toEqual(polite);
-  });
-
-  it('a script with no steps at all', () => {
-    expect(firstAsk({ ...SCRIPT, steps: [] })).toEqual(polite);
-  });
-});
-
-describe('the answer as it is kept', () => {
-  it('a choice keeps its key and its label as they are now', () => {
-    expect(answerRecord(pick(OFFER, 'No'))).toEqual({ result: 'choice', choiceKey: '2', choiceLabel: 'No' });
-  });
-
-  it.each(['unclear', 'silence', 'opt_out'] as const)('%s keeps no choice', (result) => {
-    expect(answerRecord({ result })).toEqual({ result, choiceKey: null, choiceLabel: null });
-  });
-});
-
-describe('one answer on a live call - handleAnswer (T13)', () => {
-  const answer = (stepId: number, attempt: 1 | 2, match: SpokenMatch<CallChoice>, hungUp = false) =>
-    handleAnswer(SCRIPT, stepId, attempt, match, hungUp);
-
-  it('yes to the offer: kept, and handed on as a transfer - who rings is planned against who is free (T15a)', () => {
-    expect(answer(OFFER_STEP, 1, pick(OFFER, 'Yes'))).toEqual({
-      answer: { result: 'choice', choiceKey: '1', choiceLabel: 'Yes' },
-      result: null,
-      blockNumber: false,
-      sendLink: false,
-      brokenScript: false,
-      next: { kind: 'transfer', say: ['Great, connecting you with a live agent now. Please hold.'] },
-    });
-  });
-
-  it('no to the offer: kept, and the link question asked - no result yet', () => {
-    const outcome = answer(OFFER_STEP, 1, pick(OFFER, 'No'));
-    expect(outcome).toMatchObject({ answer: { choiceLabel: 'No' }, result: null, next: { kind: 'ask', step: LINK } });
-  });
-
-  it('yes to the link: link_sent, and the link to be texted; no: not_interested', () => {
-    expect(answer(LINK_STEP, 1, pick(LINK, 'Yes'))).toMatchObject({ result: 'link_sent', sendLink: true, next: { kind: 'end' } });
-    expect(answer(LINK_STEP, 1, pick(LINK, 'No'))).toMatchObject({ result: 'not_interested', sendLink: false });
-  });
-
-  it('stop: kept as opt_out, the number to be blocked, and the call ended', () => {
-    expect(answer(LINK_STEP, 2, { result: 'opt_out' })).toMatchObject({
-      answer: { result: 'opt_out', choiceKey: null },
-      result: 'opted_out',
-      blockNumber: true,
-      next: { kind: 'end', say: ["Okay, we will not call you again. Goodbye."] },
-    });
-  });
-
-  it('silence: kept, asked again for keys; the second time, no_response', () => {
-    expect(answer(OFFER_STEP, 1, { result: 'silence' })).toMatchObject({
-      answer: { result: 'silence' },
-      result: null,
-      next: { kind: 'ask', attempt: 2 },
-    });
-    expect(answer(OFFER_STEP, 2, { result: 'silence' })).toMatchObject({ result: 'no_response', next: { kind: 'end' } });
-  });
-
-  describe('when the lead has hung up - Twilio still asks (found on the first real call, T12)', () => {
-    it('with nothing said: nothing kept at all - a hang-up, never silence', () => {
-      expect(answer(OFFER_STEP, 1, { result: 'silence' }, true)).toEqual({
-        answer: null,
-        result: null,
-        blockNumber: false,
-        sendLink: false,
-        brokenScript: false,
-        next: null,
-      });
-      expect(answer(OFFER_STEP, 2, { result: 'silence' }, true).result).toBeNull();
-    });
-
-    it('a stop said as they left still blocks, and a yes to the link is still texted', () => {
-      expect(answer(OFFER_STEP, 1, { result: 'opt_out' }, true)).toMatchObject({ result: 'opted_out', blockNumber: true, next: null });
-      expect(answer(LINK_STEP, 1, pick(LINK, 'Yes'), true)).toMatchObject({ result: 'link_sent', sendLink: true, next: null });
-    });
-
-    it('but nothing that needs them on the line: no next question, no transfer, no no_response', () => {
-      expect(answer(OFFER_STEP, 1, pick(OFFER, 'No'), true)).toMatchObject({ answer: { choiceLabel: 'No' }, result: null, next: null });
-      expect(answer(OFFER_STEP, 1, pick(OFFER, 'Yes'), true)).toMatchObject({ answer: { choiceLabel: 'Yes' }, result: null, next: null });
-      expect(answer(OFFER_STEP, 2, { result: 'unclear' }, true)).toMatchObject({ answer: { result: 'unclear' }, result: null, next: null });
-    });
-  });
-
-  it('an answer to a step this script does not have: not kept, ended politely, and flagged as our mistake', () => {
-    expect(answer(999, 1, pick(OFFER, 'Yes'))).toMatchObject({
-      answer: null,
-      result: 'no_response',
-      brokenScript: true,
-      next: { kind: 'end' },
-    });
-  });
-});
-
-describe('an asking, split for listening - splitForListening (T13)', () => {
-  it('the opening: greeting and offer first, then the question alone', () => {
-    expect(splitForListening([OFFER.body])).toEqual({
-      leadIn: ["Hi, this is Seri calling from eDrugstore. Today we're offering 25% off antibiotics."],
-      question: 'Are you interested in ordering?',
-    });
-  });
-
-  it('a reply then the next question: the reply first, the question alone', () => {
-    expect(splitForListening(["No problem - I'll just ask one more quick thing.", LINK.body])).toEqual({
-      leadIn: ["No problem - I'll just ask one more quick thing."],
-      question: 'Can we send you a link to see all our medication at discount prices?',
-    });
-  });
-
-  it('the repeat: the apology first, the keys to press listened for', () => {
-    expect(splitForListening([OFFER.repeatBody])).toEqual({
-      leadIn: ["Sorry, I did not catch that."],
-      question: 'Press 1 for yes, 2 for no, or 9 to stop these calls.',
-    });
-  });
-
-  it('one sentence is all question; nothing is nothing', () => {
-    expect(splitForListening(['Are you there?'])).toEqual({ leadIn: [], question: 'Are you there?' });
-    expect(splitForListening([])).toEqual({ leadIn: [], question: '' });
-  });
-});
+import { ANTIBIOTICS_LINES as LINES } from './call-script-fixtures';
 
 describe('a yes to a transfer, planned against who is free - planTransfer (T15a, T15b)', () => {
   const transfer = { kind: 'transfer' as const, say: ['Great, connecting you with a live agent now. Please hold.'] };
   const plan = (free: number[], holder: number | null = null, onCall = false) =>
-    planTransfer(SCRIPT, transfer, { free, holder, onCall });
+    planTransfer(LINES, transfer, { free, holder, onCall });
 
   it('people free: the line, then all of them rung together', () => {
     expect(plan([16, 21])).toEqual({
@@ -283,7 +44,7 @@ describe('a yes to a transfer, planned against who is free - planTransfer (T15a,
   it('nobody free: the line, then the busy line - transfer_missed, so an agent calls back', () => {
     expect(plan([])).toEqual({
       kind: 'end',
-      say: ['Great, connecting you with a live agent now. Please hold.', SCRIPT.busyBody],
+      say: ['Great, connecting you with a live agent now. Please hold.', LINES.busyBody],
       result: 'transfer_missed',
     });
   });
@@ -291,7 +52,7 @@ describe('a yes to a transfer, planned against who is free - planTransfer (T15a,
   it('nobody free, but someone who takes transfers on a call: the line, then on hold (T16)', () => {
     expect(plan([], null, true)).toEqual({
       kind: 'hold',
-      say: ['Great, connecting you with a live agent now. Please hold.', SCRIPT.holdBody],
+      say: ['Great, connecting you with a live agent now. Please hold.', LINES.holdBody],
     });
   });
 
@@ -323,7 +84,7 @@ describe('a yes to a transfer, planned against who is free - planTransfer (T15a,
 
 describe('the lead\'s own agent let it ring out - planAfterHolder (T15b)', () => {
   it('everyone else free, together, at once - nothing said: the lead has been listening to it ring', () => {
-    expect(planAfterHolder(SCRIPT, { free: [16, 21, 30], holder: 21, onCall: false })).toEqual({
+    expect(planAfterHolder(LINES, { free: [16, 21, 30], holder: 21, onCall: false })).toEqual({
       kind: 'ring',
       say: [],
       agentIds: [16, 30],
@@ -333,18 +94,18 @@ describe('the lead\'s own agent let it ring out - planAfterHolder (T15b)', () =>
 
   it('never more than Twilio rings at once', () => {
     const free = Array.from({ length: 14 }, (_, i) => i + 1);
-    const ring = planAfterHolder(SCRIPT, { free, holder: 1, onCall: false });
+    const ring = planAfterHolder(LINES, { free, holder: 1, onCall: false });
     expect(ring.kind === 'ring' && ring.agentIds).toEqual(free.slice(1, 1 + MAX_RUNG_AT_ONCE));
   });
 
   it('nobody else free - or nobody at all: the busy line, transfer_missed', () => {
-    const busy = { kind: 'end', say: [SCRIPT.busyBody], result: 'transfer_missed' };
-    expect(planAfterHolder(SCRIPT, { free: [21], holder: 21, onCall: false })).toEqual(busy);
-    expect(planAfterHolder(SCRIPT, { free: [], holder: 21, onCall: false })).toEqual(busy);
+    const busy = { kind: 'end', say: [LINES.busyBody], result: 'transfer_missed' };
+    expect(planAfterHolder(LINES, { free: [21], holder: 21, onCall: false })).toEqual(busy);
+    expect(planAfterHolder(LINES, { free: [], holder: 21, onCall: false })).toEqual(busy);
   });
 
   it('nobody else free, but someone on a call: on hold (T16)', () => {
-    expect(planAfterHolder(SCRIPT, { free: [21], holder: 21, onCall: true })).toEqual({ kind: 'hold', say: [SCRIPT.holdBody] });
+    expect(planAfterHolder(LINES, { free: [21], holder: 21, onCall: true })).toEqual({ kind: 'hold', say: [LINES.holdBody] });
   });
 });
 
@@ -379,13 +140,13 @@ describe('who let a transfer ring out - rangOut (T15c)', () => {
 
 describe('the hold line (T16)', () => {
   it('nobody took it: on hold while someone is on a call, else the busy line', () => {
-    expect(planNobodyTook(SCRIPT, { onCall: true })).toEqual({ kind: 'hold', say: [SCRIPT.holdBody] });
-    expect(planNobodyTook(SCRIPT, { onCall: false })).toEqual({
+    expect(planNobodyTook(LINES, { onCall: true })).toEqual({ kind: 'hold', say: [LINES.holdBody] });
+    expect(planNobodyTook(LINES, { onCall: false })).toEqual({
       kind: 'end',
-      say: [SCRIPT.busyBody],
+      say: [LINES.busyBody],
       result: 'transfer_missed',
     });
-    expect(planNobodyTook(SCRIPT, { say: ['Please hold.'], onCall: false })).toMatchObject({ say: ['Please hold.', SCRIPT.busyBody] });
+    expect(planNobodyTook(LINES, { say: ['Please hold.'], onCall: false })).toMatchObject({ say: ['Please hold.', LINES.busyBody] });
   });
 
   it('waits on while someone may yet take them, and not past the safety stop', () => {
@@ -395,10 +156,10 @@ describe('the hold line (T16)', () => {
     expect(holdGoesOn({ waitedSeconds: 30, maxSeconds: 600, someoneComing: false })).toBe(false);
   });
 
-  it('the place in line, in the script\'s words', () => {
-    expect(placeLine(SCRIPT, 1)).toBe('You are next.');
-    expect(placeLine(SCRIPT, 2)).toBe('You are number 2 in line.');
-    expect(placeLine(SCRIPT, 11)).toBe('You are number 11 in line.');
+  it('the place in line, in the bucket\'s words', () => {
+    expect(placeLine(LINES, 1)).toBe('You are next.');
+    expect(placeLine(LINES, 2)).toBe('You are number 2 in line.');
+    expect(placeLine(LINES, 11)).toBe('You are number 11 in line.');
   });
 });
 
@@ -455,7 +216,7 @@ describe('Twilio\'s verdict on who answered (T18)', () => {
     ...over,
   });
 
-  it('a person, or Twilio not sure: the script carries on', () => {
+  it('a person, or Twilio not sure: the call carries on', () => {
     expect(onVerdict('person', call())).toBe('carry_on');
   });
 
@@ -481,7 +242,7 @@ describe('Twilio\'s verdict on who answered (T18)', () => {
     }
   });
 
-  it('the script over, or the call: nothing to leave', () => {
+  it('the call with its result, or over: nothing to leave', () => {
     expect(onVerdict('beep', call({ ended: true }))).toBe('carry_on');
     expect(onVerdict('machine', call({ ended: true }))).toBe('carry_on');
   });
@@ -489,13 +250,13 @@ describe('Twilio\'s verdict on who answered (T18)', () => {
 
 describe('the voicemail message as said (T18)', () => {
   it('our number read out digit by digit, in its groups', () => {
-    expect(voicemailLine(SCRIPT, '+14804708259')).toBe(
+    expect(voicemailLine(LINES, '+14804708259')).toBe(
       "Hi, this is Seri calling from eDrugstore with a quick message - we're offering antibiotics at 25% off right now. We'd love to connect. Please call us back at 4 8 0, 4 7 0, 8 2 5 9. Thanks, and have a great day!"
     );
   });
 
   it('a number that is not a US one: every digit, whole', () => {
-    expect(voicemailLine({ ...SCRIPT, voicemailBody: 'Call {callback_number}.' }, '+442071234567')).toBe(
+    expect(voicemailLine({ voicemailBody: 'Call {callback_number}.' }, '+442071234567')).toBe(
       'Call 4 4 2 0 7 1 2 3 4 5 6 7.'
     );
   });

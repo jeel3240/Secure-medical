@@ -12,6 +12,7 @@
  */
 
 import { activityInsertSql, recordActivity } from './activity';
+import { leadBucketIdSql } from './buckets';
 import { finishMissedCallCallbacks } from './callbacks';
 import { takeCallWithLead, type TakeCallResult } from './claims';
 import { pool } from './pool';
@@ -36,7 +37,7 @@ export type StartCallResult = { ok: true; phone: string } | { ok: false; reason:
  * The rules are the ones every other write on a lead follows: the agent must
  * be active and hold the lead (AGENT-WORKSPACE.md, "Rules"), and the number
  * must not be on the do-not-call list - a DNC blocks calls as well as texts
- * (CLAUDE.md §6). The lead row is locked so a release or a DNC cannot land
+ * (AGENT-WORKSPACE.md, "Blocking a number"). The lead row is locked so a release or a DNC cannot land
  * between the check and the insert.
  *
  * A retry from Twilio carries the same CallSid: the row already exists, the
@@ -276,7 +277,7 @@ export type IncomingCall =
  * **Whose.** The agent holding the lead; failing that, the agent who last
  * called them, since theirs is the call being returned. Only an active agent
  * counts, switch or not. With neither, and `ringFree` - automated calls on
- * (T19, AUTO-CALLS.md "A lead calling back") - everyone free rings together
+ * (T19, AUTO-CALL-TRANSFER.md "A lead calling back") - everyone free rings together
  * (`FREE_SQL`, at most ten): a lead returning the robot's voicemail has no
  * agent yet. With nobody to ring, the call is saved as missed straight away,
  * so the lead is texted and shows in the queue.
@@ -425,6 +426,22 @@ export async function callsLeftOpen(olderThanMinutes: number): Promise<{ callId:
     [olderThanMinutes]
   );
   return rows;
+}
+
+/**
+ * The line a lead hears when nobody answered their call: their bucket's
+ * (`buckets.missed_call_speech`, B33) - the lead's newest conversation's. The
+ * lead is `leadId`, or the lead of the call `callSid` when not known. Null for no
+ * lead - a number we hold no lead for leaves no call row - or a lead with no
+ * conversation: the caller hears the neutral line (`NEUTRAL_MISSED_CALL_SPEECH`).
+ */
+export async function missedCallSpeech(who: { leadId?: number | null; callSid?: string }): Promise<string | null> {
+  const { rows } = await pool.query<{ speech: string }>(
+    `SELECT b.missed_call_speech AS speech FROM buckets b
+     WHERE b.id = ${leadBucketIdSql('COALESCE($1::int, (SELECT k.lead_id FROM calls k WHERE k.twilio_call_sid = $2 LIMIT 1))')}`,
+    [who.leadId ?? null, who.callSid ?? null]
+  );
+  return rows[0]?.speech ?? null;
 }
 
 /**

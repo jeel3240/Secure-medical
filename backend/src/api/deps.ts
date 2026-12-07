@@ -16,10 +16,16 @@ export interface AppDeps {
   autoCalls: boolean;
   /**
    * OpenAI's key, for Seri - AI-AGENT.md section 7. With automated calls on,
-   * an answered call goes to her when her switch is on and this is set; empty
-   * or missing, never (A13).
+   * an answered call goes to her when its bucket's calls are on - the one
+   * switch, hers too since B58 - and this is set; empty or missing, never (A13).
    */
   openAiKey?: string;
+  /**
+   * This server sends texts: `EZT_SEND_GROUP` set - ENVIRONMENT.md. Admin >
+   * Configuration's Texts card says so when it is not (B32): a bucket's texts
+   * switched on send nothing here.
+   */
+  textsSending?: boolean;
   /**
    * Writes the activity log - AUDIT.md. Sign-ins and account changes go
    * through here; the writes on a lead record themselves in their own SQL.

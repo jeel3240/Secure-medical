@@ -35,7 +35,7 @@ describe('her conversation under the call', () => {
 
   it('a fallback: the action line says the script took the call', () => {
     render(<SeriConversation detail={{ seri: { turns: turns.slice(0, 2), ended: { action: 'fallback', why: 'model_slow' } } }} />);
-    expect(screen.getByText('Seri stopped - the call went on with the script')).toBeDefined();
+    expect(screen.getByText('Seri stopped - the call did not finish with her')).toBeDefined();
   });
 
   it('she ended with nothing - the lead hung up: the chat alone', () => {
@@ -60,7 +60,7 @@ describe('how her part ended, in words', () => {
     [{ action: 'end_call', reason: 'no_response' }, 'Ended - no response'],
     [{ action: 'end_call', reason: 'time_limit' }, 'Ended - three minutes up'],
     [{ action: 'end_call', reason: 'other' }, 'Ended'],
-    [{ action: 'fallback', why: 'twilio_failed' }, 'Seri stopped - the call went on with the script'],
+    [{ action: 'fallback', why: 'twilio_failed' }, 'Seri stopped - the call did not finish with her'],
   ])('%j reads "%s"', (ended, words) => {
     expect(seriEndedText(ended)).toBe(words);
   });

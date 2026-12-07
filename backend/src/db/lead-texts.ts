@@ -8,10 +8,11 @@
  * - **The text after a missed call** - Jeel, 2026-10-01; TWILIO.md, "Incoming
  *   calls". "Our team member is not available right now and will call you
  *   back." They heard the same on the phone; the text is what is still there
- *   an hour later. Its words are `settings.message_missed_call`.
+ *   an hour later. Its words are the lead's bucket's, `buckets.missed_call_text`
+ *   (B33) - none for a lead with no conversation, and so no bucket.
  * - **The link** - T14, AUTO-CALLS.md: a lead who said yes to it on the
- *   automated call. Its words are the active call script's `link_text`, the
- *   link the SMS flow already sends.
+ *   automated call. Its words are that call's bucket's, `buckets.link_text`
+ *   (B18, B50) - the link the SMS flow already sends.
  *
  * Never throw. The call has already been recorded; a text that could not be
  * sent must not turn Twilio's request into a failure it retries.
@@ -19,6 +20,7 @@
 
 import { renderMessage } from '../core/messages';
 import { errText, log } from '../lib/log';
+import { leadBucketIdSql } from './buckets';
 import { sendAndRecord } from './outbound';
 import { pool } from './pool';
 
@@ -56,20 +58,39 @@ async function sendLeadText(leadId: number, key: string, template: string | null
   }
 }
 
-/** The text after a missed call. */
+/** The text after a missed call - the lead's bucket's (B33). */
 export async function sendMissedCallText(leadId: number): Promise<boolean> {
-  return sendWords(leadId, 'message_missed_call', `SELECT value AS words FROM settings WHERE key = 'message_missed_call'`);
+  return sendWords(
+    leadId,
+    'message_missed_call',
+    `SELECT b.missed_call_text AS words FROM buckets b WHERE b.id = ${leadBucketIdSql('$1::int')}`,
+    [leadId]
+  );
 }
 
-/** The link a lead said yes to on the automated call - the active script's `link_text`. */
-export async function sendCallLinkText(leadId: number): Promise<boolean> {
-  return sendWords(leadId, 'call_link_text', `SELECT link_text AS words FROM call_scripts WHERE is_active`);
+/**
+ * The link the lead `leadId` said yes to on the robot's call `callId` - that
+ * call's bucket's `link_text` (B18, B50): its conversation's, never another's.
+ * None when the call is not the lead's.
+ */
+export async function sendCallLinkText(leadId: number, callId: number): Promise<boolean> {
+  return sendWords(
+    leadId,
+    'call_link_text',
+    `SELECT b.link_text AS words
+     FROM calls k
+     JOIN conversations v ON v.id = k.conversation_id
+     JOIN flows f ON f.id = v.flow_id
+     JOIN buckets b ON b.id = f.bucket_id
+     WHERE k.id = $1 AND k.lead_id = $2 AND k.direction = 'automated'`,
+    [callId, leadId]
+  );
 }
 
 /** Reads a text's words with `sql`, then sends them. Missing words are `sms.no_template`. */
-async function sendWords(leadId: number, key: string, sql: string): Promise<boolean> {
+async function sendWords(leadId: number, key: string, sql: string, values: unknown[] = []): Promise<boolean> {
   try {
-    const { rows } = await pool.query<{ words: string }>(sql);
+    const { rows } = await pool.query<{ words: string }>(sql, values);
     return sendLeadText(leadId, key, rows[0]?.words ?? null);
   } catch (err) {
     log.error('sms.failed', { leadId, key, err: errText(err) });

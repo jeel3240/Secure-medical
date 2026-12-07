@@ -12,11 +12,13 @@
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE calls_check'
  *   DATABASE_URL=postgres://app:app@localhost:5433/calls_check node scripts/migrate.js
  *   DATABASE_URL=postgres://app:app@localhost:5433/calls_check JWT_SECRET=x \
- *     EZT_USERNAME=x EZT_PASSWORD=x EZT_GROUP=x npx ts-node --transpile-only scripts/calls-live-check.ts
+ *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/calls-live-check.ts
  *
  * Re-running needs a fresh database: DROP and re-migrate.
  */
 import { check, failureCount, verdict } from './check';
+import { newestConversationOf } from './robot-call';
+import { seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
 import { saveRecording } from '../src/db/transcripts';
@@ -52,17 +54,13 @@ async function makeUser(name: string, active = true): Promise<number> {
 
 /** A lead that finished the questions, held by `holder` if given. */
 async function makeLead(phone: string, name: string, holder: number | null): Promise<number> {
-  const { rows } = await pool.query(
-    `INSERT INTO leads (phone, first_name, assigned_to, assigned_at)
-     VALUES ($1, $2, $3, CASE WHEN $3::int IS NULL THEN NULL ELSE now() END) RETURNING id`,
-    [phone, name, holder]
-  );
-  await pool.query(
-    `INSERT INTO conversations (lead_id, status, step, q1, q2, q3, score, tier)
-     VALUES ($1, 'completed', 3, '1', '1', '1', 90, 'HOT')`,
-    [rows[0].id]
-  );
-  return rows[0].id;
+  const { leadId } = await seedLead(pool, {
+    phone,
+    firstName: name,
+    assignedTo: holder,
+    conversation: { status: 'completed', step: 3, q1: '1', q2: '1', q3: '1', score: 90, tier: 'HOT' },
+  });
+  return leadId;
 }
 
 /** Closes the lead the way an agent's Closed does, without the release. */
@@ -543,7 +541,7 @@ async function main(): Promise<void> {
     // Placed the way the server will place one: no agent until a person takes it.
     const automated = (leadId: number, sid: string, agentId: number | null = null) =>
       pool.query(
-        `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, direction) VALUES ($1, $2, $3, now(), 'automated')`,
+        `INSERT INTO calls (lead_id, conversation_id, agent_id, twilio_call_sid, started_at, direction) VALUES ($1, ${newestConversationOf('$1::int')}, $2, $3, now(), 'automated')`,
         [leadId, agentId, sid]
       );
     /** The constraint a statement broke, or 'accepted'. */
@@ -567,9 +565,9 @@ async function main(): Promise<void> {
       'calls_outbound_has_agent'
     );
     check(
-      'a second automated call to the same lead is refused - one per lead',
-      await refusedBy(`INSERT INTO calls (lead_id, twilio_call_sid, direction) VALUES ($1, 'AUTO-1B', 'automated')`, [robotOnly]),
-      'calls_one_automated_per_lead'
+      'a second automated call for the same conversation is refused - one per conversation (B17)',
+      await refusedBy(`INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction) VALUES ($1, ${newestConversationOf('$1::int')}, 'AUTO-1B', 'automated')`, [robotOnly]),
+      'calls_one_automated_per_conversation'
     );
     check(
       'a script result only on an automated call',

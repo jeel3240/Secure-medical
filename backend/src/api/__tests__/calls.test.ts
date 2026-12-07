@@ -28,8 +28,14 @@ jest.mock('../../db/calls', () => ({
   recordAnsweredBy: (...a: AnsweredArgs) => recordAnsweredBy(...a),
   takeIncomingCall: (callSid: string, agentId: number) => takeIncomingCall(callSid, agentId),
   incomingTakenBy: (callSid: string) => incomingTakenBy(callSid),
+  missedCallSpeech: (who: SpeechArgs[0]) => missedCallSpeech(who),
 }));
 const incomingTakenBy = jest.fn<Promise<number | null>, [string]>();
+type SpeechArgs = Parameters<typeof import('../../db/calls').missedCallSpeech>;
+const missedCallSpeech = jest.fn<Promise<string | null>, SpeechArgs>();
+/** A lead's bucket's line - B33. */
+const BUCKET_LINE = 'Thank you for calling the weight-loss line. We will call you back shortly. Goodbye.';
+const NEUTRAL_LINE = 'Thank you for calling. Our team member is not available right now. Goodbye.';
 
 type RecordingArgs = Parameters<typeof import('../../db/transcripts').saveRecording>;
 const saveRecording = jest.fn<Promise<boolean>, RecordingArgs>();
@@ -60,7 +66,7 @@ jest.mock('../../db/pool', () => ({ pool: { query: (...a: [string, unknown[]?]) 
 
 beforeEach(() => {
   poolQuery.mockClear();
-  startCall.mockReset().mockResolvedValue({ ok: true, phone: '+16026203572' });
+  startCall.mockReset().mockResolvedValue({ ok: true, phone: '+16025550147' });
   finishCall.mockReset().mockResolvedValue({ recorded: true, missedLeadId: null });
   startIncomingCall.mockReset().mockResolvedValue({ kind: 'unknown' });
   recordAnsweredBy.mockReset().mockResolvedValue(true);
@@ -68,6 +74,7 @@ beforeEach(() => {
   incomingTakenBy.mockReset().mockResolvedValue(19);
   saveRecording.mockReset().mockResolvedValue(true);
   sendMissedCallText.mockReset().mockResolvedValue(true);
+  missedCallSpeech.mockReset().mockResolvedValue(BUCKET_LINE);
   setRingable.mockReset().mockResolvedValue({ takingCalls: true, takingCallsWhy: 'by_hand' });
 });
 
@@ -264,7 +271,7 @@ describe('connecting a call', () => {
     expect(res.status).toBe(200);
     expect(res.type).toBe('text/xml');
     expect(res.text).toContain('callerId="+14804708259"');
-    expect(res.text).toMatch(/<Number[^>]*>\+16026203572<\/Number>/);
+    expect(res.text).toMatch(/<Number[^>]*>\+16025550147<\/Number>/);
     expect(startCall).toHaveBeenCalledWith({ callSid: 'CA100', leadId: 7, agentId: 21 });
     // Twilio is asked who picks up, and told which call to report it against.
     expect(res.text).toContain('amdStatusCallback="https://calls.example.com/api/webhooks/twilio/answered-by?call=CA100"');
@@ -284,7 +291,7 @@ describe('connecting a call', () => {
   });
 
   it.each([
-    ['no agent identity', { ...A_CALL, From: '+16026203572' }],
+    ['no agent identity', { ...A_CALL, From: '+16025550147' }],
     ['no lead', { ...A_CALL, leadId: '' }],
     ['no call id', { ...A_CALL, CallSid: '' }],
   ])('a request with %s is refused without a database lookup', async (_, params) => {
@@ -421,13 +428,13 @@ describe('a call\'s recording is ready', () => {
 describe('a lead calling our number', () => {
   const INCOMING = '/api/webhooks/twilio/incoming';
   const AFTER = '/api/webhooks/twilio/incoming/after';
-  const A_RING = { CallSid: 'CA300', From: '+16026203572', To: '+14804708259' };
+  const A_RING = { CallSid: 'CA300', From: '+16025550147', To: '+14804708259' };
 
   it('rings the lead’s agent, saying who is calling', async () => {
     startIncomingCall.mockResolvedValue({
       kind: 'ring',
       agentId: 21,
-      lead: { id: 7, name: 'Priya Sharma', phone: '+16026203572' },
+      lead: { id: 7, name: 'Priya Sharma', phone: '+16025550147' },
     });
     const { app } = await buildApp({ twilio: SETTINGS });
     const res = await fromTwilio(app, INCOMING, A_RING);
@@ -435,18 +442,37 @@ describe('a lead calling our number', () => {
     expect(res.type).toBe('text/xml');
     expect(res.text).toContain('<Identity>agent-21</Identity>');
     expect(res.text).toContain('<Parameter name="leadId" value="7"/>');
-    expect(startIncomingCall).toHaveBeenCalledWith({ callSid: 'CA300', fromPhone: '+16026203572', ringFree: false });
+    expect(startIncomingCall).toHaveBeenCalledWith({ callSid: 'CA300', fromPhone: '+16025550147', ringFree: false });
     expect(sendMissedCallText).not.toHaveBeenCalled();
   });
 
-  it('with no agent to ring: says we will call back, and texts the lead', async () => {
+  it('with no agent to ring: the lead\'s bucket\'s line, and the lead texted (B33)', async () => {
     startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 7, firstReport: true });
     const { app } = await buildApp({ twilio: SETTINGS });
     const res = await fromTwilio(app, INCOMING, A_RING);
 
-    expect(res.text).toContain('will call you back');
+    expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+    expect(missedCallSpeech).toHaveBeenCalledWith({ leadId: 7 });
     expect(res.text).not.toContain('<Dial');
     expect(sendMissedCallText).toHaveBeenCalledWith(7);
+  });
+
+  it('a lead whose bucket line cannot be found - no conversation: the neutral line', async () => {
+    startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 7, firstReport: true });
+    missedCallSpeech.mockResolvedValue(null);
+    const { app } = await buildApp({ twilio: SETTINGS });
+    expect((await fromTwilio(app, INCOMING, A_RING)).text).toContain(`<Say>${NEUTRAL_LINE}</Say>`);
+  });
+
+  it('the line cannot be read - the database failing: the neutral line, logged, never Twilio\'s error', async () => {
+    startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 7, firstReport: false });
+    missedCallSpeech.mockRejectedValue(new Error('connection refused'));
+    const error = jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
+    const { app } = await buildApp({ twilio: SETTINGS });
+    const res = await fromTwilio(app, INCOMING, A_RING);
+    expect([res.status, res.text.includes(`<Say>${NEUTRAL_LINE}</Say>`)]).toEqual([200, true]);
+    expect(error).toHaveBeenCalledWith('call.missed_line_failed', expect.objectContaining({ leadId: 7 }));
+    error.mockRestore();
   });
 
   it('a retried webhook does not text the lead a second time', async () => {
@@ -456,10 +482,11 @@ describe('a lead calling our number', () => {
     expect(sendMissedCallText).not.toHaveBeenCalled();
   });
 
-  it('from a number we hold no lead for: the message, and no text', async () => {
+  it('from a number we hold no lead for: the neutral line - no brand, no promise - and no text (B33)', async () => {
     const { app } = await buildApp({ twilio: SETTINGS });
     const res = await fromTwilio(app, INCOMING, A_RING);
-    expect(res.text).toContain('will call you back');
+    expect(res.text).toContain(`<Say>${NEUTRAL_LINE}</Say>`);
+    expect(missedCallSpeech).not.toHaveBeenCalled();
     expect(sendMissedCallText).not.toHaveBeenCalled();
   });
 
@@ -468,7 +495,7 @@ describe('a lead calling our number', () => {
     const { app } = await buildApp({ twilio: SETTINGS });
     const res = await fromTwilio(app, INCOMING, A_RING);
     expect(res.status).toBe(200);
-    expect(res.text).toContain('will call you back');
+    expect(res.text).toContain(`<Say>${NEUTRAL_LINE}</Say>`);
   });
 
   it('is refused unsigned, like every Twilio webhook', async () => {
@@ -481,7 +508,7 @@ describe('a lead calling our number', () => {
     it.each(['no-answer', 'busy', 'failed', 'canceled'])('%s: the lead hears that we will call back', async (status) => {
       const { app } = await buildApp({ twilio: SETTINGS });
       const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: status });
-      expect(res.text).toContain('will call you back');
+      expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
     });
 
     it('records the missed call itself - an agent with no browser open sends no report of their own', async () => {
@@ -497,7 +524,7 @@ describe('a lead calling our number', () => {
       const { app } = await buildApp({ twilio: SETTINGS });
       const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
       expect(res.status).toBe(200);
-      expect(res.text).toContain('will call you back');
+      expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
     });
 
     it('answered: nothing more is said', async () => {
@@ -511,12 +538,12 @@ describe('a lead calling our number', () => {
   describe('a lead nobody holds or has called: everyone free rings (T19)', () => {
     const CLAIM = '/api/webhooks/twilio/incoming/claim';
     const GROUP_AFTER = `${AFTER}?ring=group`;
-    const group = { kind: 'group' as const, agentIds: [16, 19], lead: { id: 7, name: 'Priya Sharma', phone: '+16026203572' } };
+    const group = { kind: 'group' as const, agentIds: [16, 19], lead: { id: 7, name: 'Priya Sharma', phone: '+16025550147' } };
 
     it('only with automated calls on: asked to ring everyone free', async () => {
       const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
       await fromTwilio(app, INCOMING, A_RING);
-      expect(startIncomingCall).toHaveBeenCalledWith({ callSid: 'CA300', fromPhone: '+16026203572', ringFree: true });
+      expect(startIncomingCall).toHaveBeenCalledWith({ callSid: 'CA300', fromPhone: '+16025550147', ringFree: true });
     });
 
     it('rings each of them, marked a shared ring, with the lead, the end taken from the whole ring', async () => {
@@ -604,7 +631,7 @@ describe('a lead calling our number', () => {
         const res = await fromTwilio(app, GROUP_AFTER, { CallSid: 'CA300', DialCallStatus: 'completed', DialCallDuration: '0' });
         expect(incomingTakenBy).toHaveBeenCalledWith('CA300');
         expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0 });
-        expect(res.text).toContain('will call you back');
+        expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
         expect(sendMissedCallText).toHaveBeenCalledWith(7);
       });
 
@@ -613,7 +640,8 @@ describe('a lead calling our number', () => {
         const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
         const res = await fromTwilio(app, GROUP_AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
         expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0 });
-        expect(res.text).toContain('will call you back');
+        expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+        expect(missedCallSpeech).toHaveBeenCalledWith({ callSid: 'CA300' });
         expect(sendMissedCallText).toHaveBeenCalledWith(7);
       });
 

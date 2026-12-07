@@ -1,5 +1,5 @@
 import type { TimelineEntry, TimelineKind } from '../api/workspace';
-import { DISPOSITION_LABEL, type Disposition } from '../api/workspace';
+import { outcomeLabel } from '../api/workspace';
 import { CALL_RESULT_WORDS } from '../lib/call-results';
 import { dayLabel, formatDay, formatTime, isSameDay } from '../lib/format';
 import { CallAnswers } from './CallAnswers';
@@ -79,6 +79,11 @@ function robotCallText(detail: Record<string, unknown>, author: string | null): 
  */
 export function callText(detail: Record<string, unknown>, author: string | null = null): string {
   const { outcome } = detail;
+  // A robot call names its bucket once the person has been in more than one -
+  // the server sends `bucket` only then, as on the markers (TIMELINE.md, B16).
+  if (detail.direction === 'automated' && typeof detail.bucket === 'string' && detail.bucket) {
+    return `${callText({ ...detail, bucket: null }, author)} · ${detail.bucket}`;
+  }
   // A lead calling us. Missed says it all; an answered one has a length.
   if (detail.direction === 'inbound') {
     if (typeof outcome !== 'string') return 'Incoming call · ringing';
@@ -165,21 +170,47 @@ function scoredAs(detail: Record<string, unknown>): string {
   return String(detail.status);
 }
 
-/** The words for a system event - shared with the workspace conversation. */
+/**
+ * What came of an arrival other than new questions (B12; `bucket_arrivals`).
+ * `started` needs no word: the questions that follow say it.
+ */
+function arrivalNote(detail: Record<string, unknown>): string | null {
+  switch (detail.result) {
+    case 'held':
+      return detail.activeIn ? `held - active in ${detail.activeIn}` : 'held';
+    case 'blocked':
+      return 'number blocked';
+    case 'wrong_number':
+      return 'closed as wrong number';
+    case 'mid_flow':
+      return 'already answering';
+    default:
+      return null;
+  }
+}
+
+/**
+ * The words for a system event - shared with the workspace conversation. A
+ * marker names its bucket once the person has been in more than one: the
+ * server sends `bucket` only then (TIMELINE.md, "System events").
+ */
 export function systemText(detail: Record<string, unknown>): string {
+  const inBucket = detail.bucket && detail.event !== 'arrived' ? ` · ${detail.bucket}` : '';
   switch (detail.event) {
+    case 'arrived':
+      return [`Arrived in ${detail.bucket}`, detail.source, arrivalNote(detail)].filter(Boolean).join(' · ');
     case 'lead_received':
       return `Lead received${detail.source ? ` from ${detail.source}` : ''}`;
     case 'scored':
-      return `Scored ${detail.score} · ${detail.tier ?? 'no tier'} · ${scoredAs(detail)}`;
+      return `Scored ${detail.score} · ${detail.tier ?? 'no tier'} · ${scoredAs(detail)}${inBucket}`;
     case 'agent_took_over':
       // Worth spelling out: this is why the automated questions stopped.
-      return 'Agent took over - automated questions stopped';
+      return `Agent took over - automated questions stopped${inBucket}`;
     case 'phone_took_over':
       // The lead answered the robot's call, or rang us (STATE-MACHINE.md 2d).
-      return 'Phone call - automated questions stopped';
+      return `Phone call - automated questions stopped${inBucket}`;
     case 'conversation_expired':
-      return 'Conversation expired';
+      return `Conversation expired${inBucket}`;
     default:
       return String(detail.event ?? 'System event');
   }
@@ -205,10 +236,9 @@ function entryText(entry: TimelineEntry): string {
       }
       return d.doneAt ? `Callback completed (was ${when})` : `Callback scheduled for ${when}`;
     }
-    case 'disposition': {
-      const value = d.value as Disposition;
-      return `Disposition: ${DISPOSITION_LABEL[value] ?? value}`;
-    }
+    case 'disposition':
+      // "Closed · Sold" - why, when it was asked (B04).
+      return `Disposition: ${outcomeLabel(String(d.value), d.reason)}`;
     case 'activity':
       return activityText(d, entry.at);
     default:

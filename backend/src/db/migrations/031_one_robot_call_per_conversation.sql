@@ -1,0 +1,21 @@
+-- One robot call per conversation, no longer one per lead - B17, 2026-11-30.
+-- docs/AUTO-CALLS.md, "When a lead is called"; docs/SCHEMA.md, `calls`;
+-- docs/BUCKETS.md, decision 4.
+--
+-- A person back for a new bucket counts as a new lead, with its own robot call
+-- (Jeel, 2026-11-27). The robot asks whether the conversation has had its call,
+-- not the lead (`automatedCallUsedSql`, db/auto-calls.ts), and the database keeps
+-- one per conversation (`calls_one_automated_per_conversation`, 030, with the
+-- same `not_placed` exception). One per lead (014) would refuse the new bucket's
+-- call, so it goes.
+--
+-- **The old code still runs while this migrates** (docs/DEPLOY.md, "Deploying").
+-- It needs nothing from the index: before each insert it asks, with the lead
+-- locked, whether the lead has had its call (`startAutomatedCall`), so it still
+-- places one per lead; and 030's index still refuses a second call for one
+-- conversation, which with the old code is the lead's only one - its poller
+-- starts no second conversation for a phone it holds.
+--
+-- Nothing else changes: no row, no other index or rule.
+
+DROP INDEX calls_one_automated_per_lead;

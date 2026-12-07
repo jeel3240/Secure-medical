@@ -1,9 +1,10 @@
 /**
  * Admin > Configuration's words: a question's title, and - T24 - the call
- * script's placeholders and what picks a line.
+ * script's placeholders and what picks a line; the address, and - B31 - the
+ * bucket's name on its cards.
  */
 import { describe, expect, it } from 'vitest';
-import { pickedBy, placeholderText, questionTitle, readConfigTab } from './ConfigPage';
+import { bucketTitle, configAddress, pickedBy, placeholderText, questionTitle, readConfigTab, sharedMeta } from './ConfigPage';
 
 describe('a question\'s title', () => {
   it('joins the name to what it asks, and never says one twice', () => {
@@ -37,3 +38,26 @@ describe('the tabs', () => {
     expect(readConfigTab('nonsense')).toBe('texts');
   });
 });
+
+describe('one bucket at a time (B31)', () => {
+  it('keeps the tab and the bucket in the address - the first of each is the plain address', () => {
+    expect(configAddress('texts', 'antibiotics', 'antibiotics')).toEqual({});
+    expect(configAddress('calls', 'antibiotics', 'antibiotics')).toEqual({ tab: 'calls' });
+    expect(configAddress('texts', 'haircare', 'antibiotics')).toEqual({ bucket: 'haircare' });
+    expect(configAddress('scoring', 'haircare', 'antibiotics')).toEqual({ tab: 'scoring', bucket: 'haircare' });
+    expect(configAddress('scoring', '', 'antibiotics')).toEqual({ tab: 'scoring' });
+  });
+
+  it('names the bucket on its cards only with more than one', () => {
+    expect(bucketTitle('Messages', 'Hair care')).toBe('Messages · Hair care');
+    expect(bucketTitle('Messages', null)).toBe('Messages');
+  });
+
+  it('says a shared card is every bucket\'s only with more than one', () => {
+    expect(sharedMeta('Score bands', true)).toBe('Score bands · every bucket');
+    expect(sharedMeta(null, true)).toBe('Every bucket');
+    expect(sharedMeta('Score bands', false)).toBe('Score bands');
+    expect(sharedMeta(null, false)).toBeNull();
+  });
+});
+

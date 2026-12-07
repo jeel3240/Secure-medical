@@ -1,4 +1,4 @@
-/* Buttons, spinner, form fields, the Segmented switch, banners, badges, modal and drawer, the one-time secret.
+/* Buttons, spinner, form fields, the Segmented switch, the on/off Switch, banners, badges, modal and drawer, the one-time secret.
    Loaded by global.css, in its order: a later file can override an earlier one. */
 
 /* ---------- Buttons ---------- */
@@ -271,6 +271,80 @@
   box-shadow: var(--focus-ring);
 }
 
+/* ---------- Switch - Switch.tsx (B57) ----------
+   The header's "Taking calls" on a light surface: the same track and thumb, the
+   same green when on - the colour of a live call, kept for "this is happening".
+   It flips once the server has the change, never on the click. */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  margin: calc(-1 * var(--space-1));
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.switch:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.switch:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Cannot be switched that way now - the card says why. */
+.switch:disabled {
+  color: var(--color-text-subtle);
+  cursor: not-allowed;
+}
+
+.switch__track {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--color-border-strong);
+  transition: background 150ms ease;
+}
+
+.switch[aria-checked='true'] .switch__track {
+  background: var(--color-call-live);
+}
+
+.switch:disabled .switch__track {
+  opacity: 0.5;
+}
+
+.switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform 150ms ease;
+}
+
+.switch[aria-checked='true'] .switch__thumb {
+  transform: translateX(14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch__track,
+  .switch__thumb {
+    transition: none;
+  }
+}
+
 /* ---------- Banner ---------- */
 
 .banner {
@@ -342,6 +416,13 @@
 .badge--warning {
   background: var(--color-warm-soft);
   color: var(--color-warm);
+}
+
+/* A person's buckets (B30): a row of badges that wraps. */
+.bucket-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
 }
 
 .badge__dot {

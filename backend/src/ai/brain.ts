@@ -1,5 +1,5 @@
 /**
- * The new brain on the call - Phase 7, A30, docs/AI-AGENT.md section 12:
+ * The new brain on the call - Phase 7, A30, docs/AI-BRAIN.md:
  * understand, decide, speak, behind the same `SeriModel` the call already
  * asks (`conversation.ts`). One per call: it keeps the call's record.
  *
@@ -297,14 +297,14 @@ export class Brain implements SeriModel {
     }
 
     // Said by code first: the approved answers - the client's words exactly - then her saved introduction, when nothing else needs her words.
-    const byCode = codeLines(moves, spokenNumber(this.setup.callbackNumber));
+    const byCode = codeLines(this.setup.knowledge.campaign, moves, spokenNumber(this.setup.callbackNumber));
     for (const line of byCode) {
       pending.full += `${line} `;
       yield { type: 'text', text: `${line} ` };
     }
 
     if (needsSpeak(moves) && !(ending && ending.handoff.action === 'opt_out')) {
-      const brief = replyBrief(moves, decision.state, who, this.setup.lead.firstName, turn.namesSaid);
+      const brief = replyBrief(this.setup.knowledge.campaign, moves, decision.state, who, this.setup.lead.firstName, turn.namesSaid);
       const stream = this.models.speak.stream(speakMessages(this.system, turn.recent, brief, byCode), signal);
       if (ending) {
         // A last line never asks: a sentence with a question is not said (call 95).

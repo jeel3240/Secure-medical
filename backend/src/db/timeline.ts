@@ -14,7 +14,7 @@ import { fallbackHandoff, fromHandoff, type Handoff } from '../ai/actions';
 import type { CallDirection } from '../core/calls';
 import type { ActivityAction } from '../core/activity';
 import { questionShort } from '../core/questions';
-import { newestConversation, phoneStoppedQuestionsAtSql, RECEIVED_SQL } from './lead-state';
+import { phoneStoppedQuestionsAtSql, RECEIVED_SQL } from './lead-state';
 import { wordList } from './sql';
 import { pool } from './pool';
 
@@ -83,9 +83,15 @@ const QUERIES: { kind: TimelineKind; sql: string }[] = [
              c.outcome, c.duration_sec, c.direction, c.script_result,
              t.status AS transcript_status, t.sentences AS transcript_lines,
              ans.answers,
-             c.ai_started_at IS NOT NULL AS seri, c.ai_ended_with, seri.turns AS seri_turns
+             c.ai_started_at IS NOT NULL AS seri, c.ai_ended_with, seri.turns AS seri_turns,
+             kb.name AS bucket
       FROM calls c
       LEFT JOIN users u ON u.id = c.agent_id
+      -- A robot call's bucket: its conversation's flow's (B15, B16). None on a
+      -- person's call, which is about the person.
+      LEFT JOIN conversations kc ON kc.id = c.conversation_id
+      LEFT JOIN flows kf ON kf.id = kc.flow_id
+      LEFT JOIN buckets kb ON kb.id = kf.bucket_id
       -- Its transcript, if the call was recorded - TWILIO.md, "Recordings and
       -- transcripts". One per recording; the newest if a call ever had two.
       LEFT JOIN LATERAL (
@@ -104,7 +110,7 @@ const QUERIES: { kind: TimelineKind; sql: string }[] = [
         WHERE a.call_id = c.id
       ) ans ON true
       -- A call Seri took: her conversation, in the order it was said, and the
-      -- action she ended with (A19, AI-AGENT.md section 9). Empty otherwise.
+      -- action she ended with (A19, AI-AGENT.md, "Data"). Empty otherwise.
       LEFT JOIN LATERAL (
         SELECT json_agg(json_build_object('who', at.who, 'text', at.text) ORDER BY at.id) AS turns
         FROM call_ai_turns at
@@ -137,7 +143,7 @@ const QUERIES: { kind: TimelineKind; sql: string }[] = [
   {
     kind: 'disposition',
     sql: `
-      SELECT d.created_at AS at, u.name AS author, d.value
+      SELECT d.created_at AS at, u.name AS author, d.value, d.reason
       FROM dispositions d
       LEFT JOIN users u ON u.id = d.agent_id
       WHERE d.lead_id = $1
@@ -162,98 +168,115 @@ const QUERIES: { kind: TimelineKind; sql: string }[] = [
 const iso = (v: Date | null | undefined): string | null => v?.toISOString() ?? null;
 
 /**
- * The events that have no table.
+ * The events that have no table of their own - B12 for every bucket.
  *
- * "Lead received" is the only one with a timestamp of its own. The others -
- * scored, taken over by an agent or a phone call, expired - are placed at the
- * moment that caused them: a conversation carries its score
- * and status but no record of when it reached them, and `updated_at` moves on
- * every change, so it cannot be used. The last inbound reply is what earned the
- * final points, and `expires_at` is when the conversation lapsed - both are
- * accurate and already recorded.
+ * **Each arrival** (`bucket_arrivals`, B09) is one: when the person was taken
+ * into a bucket, what came of it - `started`, `held`, `blocked`, `wrong_number`,
+ * `mid_flow` - and the contact's source then. A held person is shown with the
+ * bucket they were active in: the bucket of their newest conversation before
+ * that arrival, as the arrival does not record it. A lead with no arrival - the
+ * old code took it in while 028 was deploying, or a script made it - shows
+ * "Lead received" at its "Received", which for it is when its row was made.
+ *
+ * **Every conversation's markers**, not only the newest's: scored, taken over
+ * by an agent or a phone call, expired. Each is placed at the moment that
+ * caused it: a conversation carries its score and status but no record of when
+ * it reached them, and `updated_at` moves on every change, so it cannot be
+ * used. The last inbound reply is what earned the final points, and
+ * `expires_at` is when the conversation lapsed - both are accurate and already
+ * recorded. Once a person has been in more than one bucket, each marker names
+ * its bucket (its flow's); with one, the line would only repeat it.
  *
  * An event with no timestamp to stand on is left out rather than guessed at.
+ *
+ * Returns, beside the events, whether the person has been in more than one
+ * bucket - when a robot call names its bucket too (B16).
  *
  * **A finished conversation is placed at `completed_at`** (migration 004).
  * Placing it at the last inbound reply was only right until the lead texted
  * again: every later "Hi" moved "Scored 60 · completed" down to sit under it -
  * found testing with a real lead, 2026-09-29. The last reply is still used for
- * a conversation that has not finished, where it is what earned the points.
+ * a conversation that has not finished, where it is what earned the points -
+ * the last before the next conversation began, so a later bucket's replies do
+ * not move an earlier one's score.
  */
-async function systemEvents(leadId: number): Promise<TimelineEntry[]> {
-  const { rows } = await pool.query(
-    `SELECT
-       ${RECEIVED_SQL} AS received_at,
-       l.source,
-       c.status, c.end_outcome, c.score, c.tier, c.expires_at, c.agent_took_over_at, c.completed_at,
-       ${phoneStoppedQuestionsAtSql('c', 'l.id')} AS phone_took_over_at,
-       (SELECT max(m.received_at) FROM messages m
-        WHERE m.lead_id = l.id AND m.direction = 'inbound') AS last_reply_at
-     FROM leads l
-     LEFT JOIN ${newestConversation('c.status, c.end_outcome, c.score, c.tier, c.expires_at, c.agent_took_over_at, c.completed_at, c.created_at')}
-     WHERE l.id = $1`,
+async function systemEvents(leadId: number): Promise<{ events: TimelineEntry[]; named: boolean }> {
+  const { rows: arrivals } = await pool.query(
+    `SELECT a.arrived_at, a.result, a.source, b.name AS bucket,
+            CASE WHEN a.result = 'held' THEN (
+              SELECT pb.name FROM conversations pc
+              JOIN flows pf ON pf.id = pc.flow_id JOIN buckets pb ON pb.id = pf.bucket_id
+              WHERE pc.lead_id = a.lead_id AND pc.created_at <= a.arrived_at
+              ORDER BY pc.created_at DESC, pc.id DESC LIMIT 1
+            ) END AS active_in
+     FROM bucket_arrivals a JOIN buckets b ON b.id = a.bucket_id
+     WHERE a.lead_id = $1
+     ORDER BY a.arrived_at, a.id`,
     [leadId]
   );
 
-  if (rows.length === 0) return [];
-  const r = rows[0];
-  const events: TimelineEntry[] = [];
+  const { rows: conversations } = await pool.query(
+    `SELECT c.status, c.end_outcome, c.score, c.tier, c.expires_at, c.agent_took_over_at, c.completed_at,
+            b.name AS bucket,
+            ${phoneStoppedQuestionsAtSql('c')} AS phone_took_over_at,
+            (SELECT max(m.received_at) FROM messages m
+             WHERE m.lead_id = c.lead_id AND m.direction = 'inbound'
+               AND (nx.created_at IS NULL OR m.received_at < nx.created_at)) AS last_reply_at
+     FROM conversations c
+     JOIN flows f ON f.id = c.flow_id
+     JOIN buckets b ON b.id = f.bucket_id
+     -- The conversation after it, whose start ends this one's replies.
+     LEFT JOIN LATERAL (
+       SELECT n.created_at FROM conversations n
+       WHERE n.lead_id = c.lead_id AND (n.created_at, n.id) > (c.created_at, c.id)
+       ORDER BY n.created_at, n.id LIMIT 1
+     ) nx ON true
+     WHERE c.lead_id = $1
+     ORDER BY c.created_at, c.id`,
+    [leadId]
+  );
 
-  if (r.received_at) {
-    events.push({
-      kind: 'system',
-      at: r.received_at.toISOString(),
-      author: null,
-      detail: { event: 'lead_received', source: r.source },
-    });
+  const events: TimelineEntry[] = [];
+  const system = (at: Date, detail: Record<string, unknown>) =>
+    events.push({ kind: 'system', at: at.toISOString(), author: null, detail });
+
+  for (const a of arrivals) {
+    system(a.arrived_at, { event: 'arrived', bucket: a.bucket, result: a.result, source: a.source, activeIn: a.active_in ?? null });
+  }
+  if (arrivals.length === 0) {
+    const { rows } = await pool.query(`SELECT ${RECEIVED_SQL} AS received_at FROM leads l WHERE l.id = $1`, [leadId]);
+    if (rows[0]?.received_at) system(rows[0].received_at, { event: 'lead_received', source: null });
   }
 
-  // When the flow finished, if it has; otherwise the reply that earned the
-  // points so far.
-  const scoredAt: Date | null = r.completed_at ?? r.last_reply_at;
-  if (r.score > 0 && r.tier && scoredAt) {
-    events.push({
-      kind: 'system',
-      at: scoredAt.toISOString(),
-      author: null,
+  const buckets = new Set([...arrivals.map((a) => a.bucket), ...conversations.map((c) => c.bucket)]);
+  const named = buckets.size > 1;
+
+  for (const c of conversations) {
+    const bucket = named ? c.bucket : null;
+
+    // When the flow finished, if it has; otherwise the reply that earned the
+    // points so far.
+    const scoredAt: Date | null = c.completed_at ?? c.last_reply_at;
+    if (c.score > 0 && c.tier && scoredAt) {
       // endOutcome: a lead who only asked for offers "completed" too, and the
       // line should not read as if the questions were answered.
-      detail: { event: 'scored', score: r.score, tier: r.tier, status: r.status, endOutcome: r.end_outcome ?? null },
-    });
+      system(scoredAt, { event: 'scored', score: c.score, tier: c.tier, status: c.status, endOutcome: c.end_outcome ?? null, bucket });
+    }
+
+    if (c.agent_took_over_at) system(c.agent_took_over_at, { event: 'agent_took_over', bucket });
+
+    // Rule 2d: a phone call stopped the questions - unless an agent's text
+    // already had, which says so above.
+    if (c.phone_took_over_at && !(c.agent_took_over_at && c.agent_took_over_at <= c.phone_took_over_at)) {
+      system(c.phone_took_over_at, { event: 'phone_took_over', bucket });
+    }
+
+    // Only when it actually expired: expires_at is set on every send, so a live
+    // conversation has a future one that has not happened yet.
+    if (c.status === 'expired' && c.expires_at) system(c.expires_at, { event: 'conversation_expired', bucket });
   }
 
-  if (r.agent_took_over_at) {
-    events.push({
-      kind: 'system',
-      at: r.agent_took_over_at.toISOString(),
-      author: null,
-      detail: { event: 'agent_took_over' },
-    });
-  }
-
-  // Rule 2d: a phone call stopped the questions - unless an agent's text
-  // already had, which says so above.
-  if (r.phone_took_over_at && !(r.agent_took_over_at && r.agent_took_over_at <= r.phone_took_over_at)) {
-    events.push({
-      kind: 'system',
-      at: r.phone_took_over_at.toISOString(),
-      author: null,
-      detail: { event: 'phone_took_over' },
-    });
-  }
-
-  // Only when it actually expired: expires_at is set on every send, so a live
-  // conversation has a future one that has not happened yet.
-  if (r.status === 'expired' && r.expires_at) {
-    events.push({
-      kind: 'system',
-      at: r.expires_at.toISOString(),
-      author: null,
-      detail: { event: 'conversation_expired' },
-    });
-  }
-
-  return events;
+  return { events, named };
 }
 
 /**
@@ -288,6 +311,8 @@ interface TimelineRow {
   seri?: boolean;
   ai_ended_with?: string | null;
   seri_turns?: { who: 'lead' | 'seri' | 'action'; text: string }[] | null;
+  /** A robot call's bucket - its conversation's (B16). */
+  bucket?: string | null;
   done_at?: Date | null;
   value?: string;
   action?: string;
@@ -348,7 +373,11 @@ function seriPart(turns: { who: string; text: string }[], endedWith: string | nu
   };
 }
 
-function toEntry(kind: TimelineKind, row: TimelineRow): TimelineEntry {
+/**
+ * One row as an entry. `named`: the person has been in more than one bucket, so
+ * a robot call says whose it was, as the markers do (B12, B16).
+ */
+function toEntry(kind: TimelineKind, row: TimelineRow, named: boolean): TimelineEntry {
   const at: string = row.at.toISOString();
 
   switch (kind) {
@@ -380,7 +409,11 @@ function toEntry(kind: TimelineKind, row: TimelineRow): TimelineEntry {
           // The robot's call: how its script ended - null while it is going -
           // and what the lead said (T21).
           ...(row.direction === 'automated'
-            ? { scriptResult: row.script_result ?? null, answers: callAnswers(row.answers ?? []) }
+            ? {
+                scriptResult: row.script_result ?? null,
+                answers: callAnswers(row.answers ?? []),
+                bucket: named ? (row.bucket ?? null) : null,
+              }
             : {}),
           // A call Seri took (A19): what was said, and how her part ended.
           ...(row.seri ? { seri: seriPart(row.seri_turns ?? [], row.ai_ended_with ?? null) } : {}),
@@ -415,7 +448,8 @@ function toEntry(kind: TimelineKind, row: TimelineRow): TimelineEntry {
         },
       };
     case 'disposition':
-      return { kind, at, author: row.author, detail: { value: row.value } };
+      // Why it was closed, when it was asked (B04): an outcome from before has none.
+      return { kind, at, author: row.author, detail: { value: row.value, ...(row.reason ? { reason: row.reason } : {}) } };
     default:
       return { kind, at, author: null, detail: {} };
   }
@@ -435,20 +469,20 @@ export async function getTimeline(leadId: number): Promise<TimelineEntry[] | nul
 async function buildTimeline(leadId: number): Promise<TimelineEntry[]> {
   // One query at a time: each is quick, and seven at once took seven of the pool's ten connections on a screen
   // polled every 5 seconds - a few people on it, and everything else waited (review M18, 2026-11-22).
-  const system = await systemEvents(leadId);
+  const { events: system, named } = await systemEvents(leadId);
   const tables: TimelineEntry[][] = [];
   for (const { kind, sql } of QUERIES) {
     const { rows } = await pool.query<TimelineRow>(sql, [leadId]);
-    tables.push(rows.map((r) => toEntry(kind, r)));
+    tables.push(rows.map((r) => toEntry(kind, r, named)));
   }
 
   const all = [...system, ...tables.flat()];
 
   // Ties are common and the order within them matters to how the story reads.
-  // "Lead received" comes before the opener it triggered; a reply comes before
-  // the score it earned, which shares its timestamp.
+  // An arrival - or "Lead received" - comes before the opener it triggered; a
+  // reply comes before the score it earned, which shares its timestamp.
   const rank = (e: TimelineEntry): number => {
-    if (e.kind === 'system') return e.detail.event === 'lead_received' ? -1 : 6;
+    if (e.kind === 'system') return e.detail.event === 'arrived' || e.detail.event === 'lead_received' ? -1 : 6;
     return { inbound: 0, sms: 1, agent_sms: 1, call: 2, note: 3, callback: 4, disposition: 5, activity: 5 }[
       e.kind
     ]!;

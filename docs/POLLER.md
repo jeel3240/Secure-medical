@@ -1,431 +1,588 @@
 # Poller
 
-Pulls new leads out of EZ Texting into `leads`. Runs in the worker process,
-one cycle at a time, every 30 seconds.
+Takes people in from EZ Texting: each bucket's main group read whole, everyone in
+it taken in - a new person's lead saved, their first question sent - then moved to
+the bucket's in-app group, "<main group> - In app" (B24, the two-group read;
+`BUCKETS.md`, "Finding people: two groups per bucket"). It runs in the worker
+process, one cycle at a time, waiting `poll_interval_seconds` (30) after each
+cycle ends before the next. The code is `backend/src/worker/poller.ts` and the
+loop `backend/src/worker/index.ts`; sending question 1 is
+`backend/src/worker/opener.ts`, shared with the opener retry. The EZ Texting
+behaviour it depends on is in `EZTEXTING-API.md`.
 
-**Every 30 seconds, not 60 - Jeel, 2026-09-29, migration 005.** A test with a
-real lead took 108 seconds from adding the contact in EZ Texting to question 1
-going out. Two things add up: EZ Texting lists a new contact some time after
-creating it - that one was not visible 47 seconds in, and was 107 seconds in -
-and the next check can be a whole interval away. Nothing on our side shortens
-the first; halving the interval halves the second. The overlap window already
-means a contact that shows up late is not missed, only picked up a round
-later - **as long as it shows up within the overlap**, 5 minutes after its
-`createdAt`. One that EZ Texting lists later than that, or one added to the
-group more than 5 minutes after it was created (a contact moved into the group
-by hand, say), is older than the cutoff by the time it is seen, and is never
-taken in (review R12, 2026-11-23).
+**Not on production yet:** it reaches production in Phase 8's one deploy (B46),
+the switch-over first - the antibiotics group holds every lead the app has ever
+taken in, and older contacts it never took in, so its first read moves them
+without a text ("The switch-over", B25).
 
-Code: `backend/src/worker/poller.ts` and `backend/src/worker/index.ts`. Sending
-question 1 is `backend/src/worker/opener.ts`, shared with the opener retry
-(2026-09-28; each had its own copy until then).
-API behaviour it depends on: `docs/EZTEXTING-API.md`.
+## How it works
 
-The worker tick does four things, in this order: this poll, the expiry sweep
-in `worker/expiry.ts`, the retry of openers that never went out
-(`worker/retry-openers.ts`, "Retrying a failed opener" below), then fetching
-call transcripts (`TWILIO.md`) - each in its own try/catch so a failure
-on one does not stop the others. With automated calls on (`AUTO_CALLS`) and
-calling set up, a fifth, last: the robot's calls (`worker/auto-calls.ts`,
-T20, `AUTO-CALLS.md` "When a lead is called") - in its own try/catch too, so
-a failure placing calls never stops the poll, nor the poll's the calls. It
-runs after the others in the same tick, so a slow poll delays it. With Seri,
-the AI agent, switched on, it first asks whether she can take calls - OpenAI
-answering, at most once a minute, and her last calls not all falling back
-(A17, `AI-AGENT.md` section 6). **Every call to EZ
-Texting gives up after 30 seconds** (2026-10-06): without a limit one hung
-connection stopped all four, with nothing in the logs. Expiring is local work that must keep happening while EZ Texting is
-unreachable. The sweep's rules are in STATE-MACHINE.md, "Expiry"; what the
-poller owns is setting `expires_at` and `question_sent_at` when the opener
-goes out (`worker/opener.ts`) - the second is what lets the lead's first
-reply count as an answer, `STATE-MACHINE.md` rule 2c.
+### The worker cycle
 
-## Why polling
+One cycle does up to six things, in this order, each in its own try/catch so
+that a failure in one never stops the others:
 
-EZ Texting does not tell us when a contact appears, so we ask. There is also no
-date filter on the contacts endpoint - see EZTEXTING-API.md, where every
-plausible spelling was tested - so we cannot ask for "contacts since X" and let
-the server do the work.
+1. **A look at the buckets' EZ Texting groups** (`checkBucketGroups`,
+   `db/bucket-groups.ts`, B21; `BUCKETS.md`, "Finding people"). One `listGroups`
+   - none when no bucket holds a group and none is to be filled: antibiotics' main
+   group filled from `EZT_GROUP` while it is empty - the group of exactly that
+   name, once; optional since B25, set only on production's server for its first
+   cycle after Phase 8's deploy, retired in B55 - and every group a bucket holds
+   matched by id, a rename followed,
+   a gone group marked missing, which health shows. Each change is in the
+   activity log (`AUDIT.md`). The poll then reads the groups as they are now, and
+   leaves out a bucket whose group is gone.
+2. **This poll** - "A cycle", below.
+3. **The expiry sweep** (`worker/expiry.ts`). Expiring is local work that must
+   keep happening while EZ Texting is unreachable; its rules are
+   `STATE-MACHINE.md`, "Expiry".
+4. **The retry of first questions that never went out**
+   (`worker/retry-openers.ts`) - `OPENERS.md`, "Retrying a failed opener".
+5. **Fetching call transcripts** (`worker/transcripts.ts`, `TWILIO.md`,
+   "Recordings and transcripts").
+6. **The robot's calls** (`worker/auto-calls.ts`), only with automated calls on
+   (`AUTO_CALLS`) and calling set up - `AUTO-CALLS.md`, "When a lead is called".
+   It runs last, so a slow poll delays it in the same cycle. With Seri, the AI
+   agent, switched on, it first asks whether she can take calls - OpenAI
+   answering, checked at most once a minute, and her last calls not all falling
+   back (`AI-AGENT.md` section 6).
 
-Instead we ask for the group sorted newest-first and stop reading at the first
-contact we have already seen. The checkpoint does client-side what a date
-filter would have done server-side.
+Then the worker reads `poll_interval_seconds` again - each time, so a change
+takes effect without a restart - and waits that long. **Every call to EZ
+Texting gives up after 30 seconds**, so one hung connection cannot stall the
+cycle. **One cycle runs at a time, however many workers run**: each holds a
+Postgres advisory lock (`withTryLock`, `db/locks.ts` - the dialler's own lock is
+built on it). A second worker on the same database, started by mistake, skips
+its cycle and says so once (`worker.another_running`) rather than polling and
+retrying beside the first. The lock is the session's, so a worker that dies lets
+it go with its connection.
 
-## A cycle
+What the poller owns of expiry is setting `expires_at` and `question_sent_at`
+when the first question goes out (`worker/opener.ts`); the second is what lets
+the lead's first reply count as an answer (`STATE-MACHINE.md`, rule 2c).
 
-1. Read `ezt_poll_checkpoint` from `settings`. Absent means look back one hour.
-2. Subtract `poll_overlap_minutes` (5) to get the cutoff - 5 too when the
-   setting is missing, not a number, or not above 0 (`overlapMinutes`,
-   2026-11-22, review M16): none, and a contact listed a moment late was never
-   taken in.
-3. Request page 0 of the group, `sort=createdAt,desc`, 50 per page.
-4. Walk the page. Stop the whole cycle at the first contact at or older than the
-   cutoff - everything below it is older still.
-5. For each contact above the cutoff:
-   - confirm it is really in the group, by exact name against `groups[]`
-   - normalise the phone to E.164
-   - if `optOut`, or the phone is on `dnc_list`: insert the lead with a
-     `suppressed` conversation, and - when EZ Texting has it opted out and we
-     hold no live block for it - block the number
-   - otherwise insert the lead with an `open` conversation on its flow's first
-     question, then send that question and record it as an outbound message
-6. If the page was not the last, request the next one.
-7. Write the checkpoint to the newest `createdAt` actually seen - or, when
-   nothing new arrived, write the same value again. *(2026-09-28: every
-   successful poll now writes it, so `settings.updated_at` is the time of the
-   last poll. Before, a quiet account left it standing still and the health
-   check and Admin > Leads reported a healthy worker as stopped.)*
+### Why polling, and why by group
 
-## Why each piece is there
+EZ Texting does not tell us when a contact appears, so we ask - by membership,
+never by date. A contact already on the account keeps its `createdAt` when it joins
+another group, and has no `updatedAt` (`EZTEXTING-API.md`, "One contact per phone
+number"), so a date could never show a person added back, or added to a second
+bucket. Each bucket has two groups instead: the partner adds people to its main
+group, and the poller moves each person it takes in to its in-app group. So
+whoever is in a main group has not been taken in there yet, however long ago they
+were added - and someone added back is in it again.
 
-**The 5 minute overlap.** Deliberately re-reads contacts already processed, in
-case one becomes visible slightly after its `createdAt`. Re-reading is free
-because the insert dedupes. It covers a delay of up to 5 minutes, no more: the
-poll stops at the first contact older than the cutoff, so a contact that
-appears later than that - listed late, or moved into the group - is never
-reached (the top of this page).
+Nothing is missed for showing late: EZ Texting lists a new contact some time after
+creating it, and a contact stays in the main group until the poller moves it, so
+it is taken in by whichever cycle first sees it. Before B24 the poller read by
+`createdAt` back to a checkpoint, and a contact listed more than 5 minutes late was
+never taken in (review R12).
 
-**`ON CONFLICT (phone) DO NOTHING`.** The API has no per-contact id, so phone is
-the only stable identity. This is what stops a restart from duplicating every
-lead, and what makes the overlap window safe.
+### A cycle
 
-**The group re-check.** The `groupName` filter is a `like` match. Membership is
-verified against `groups[]` rather than trusted from the filter.
+For each bucket whose texts are on (`buckets.texts_on`, B26) and whose main group
+is set and on the account (B21's columns, kept by the cycle's look) - in bucket id
+order (`pollOnce`, `pollBucket`) - but a bucket whose switch-over is to run, which
+has that in place of this read ("The switch-over"):
 
-**Checkpoint written last, and only on success.** A throw anywhere leaves it
-untouched, so the next cycle re-covers the same ground rather than skipping it.
+1. **Read the main group whole** (`readGroup`): every page, 200 a page, by the
+   group's name and `EZT_SOURCE` (`listContacts`) - all of it before anyone is
+   moved, as moving people out while paging would shift the pages under the read.
+   A stop at 50 pages, 10,000 contacts: what was read is taken in, the rest wait in
+   the group for a later cycle, and the read is not whole.
+2. **Keep each contact really in the group** - by the group's **id** against its
+   `groups[]` (`groupWithId`), since the name filter is a `like` - and each phone
+   once. The rest are counted `skipped`.
+3. **Settle**, after a whole read: every unmoved arrival in the bucket of a person
+   not in the group is marked moved (`settleArrivals`, `db/arrivals.ts`) - "Why
+   each piece is there".
+4. **The in-app group**, found on the account by its name or created, once, before
+   the first move (`ensureInAppGroup`, `db/bucket-groups.ts`, B21) - not asked for
+   while the group is empty. One that cannot be had - a main group renamed past 16
+   characters, say - stops that bucket's read (`poll.bucket_failed`).
+5. **Each person, on their own** (`takeInAndMove`) - one that fails is logged,
+   counted in `failed`, and passed:
+   - **read alone first** (`readContact`, B56): out of the main group by that
+     read - or no contact at all - they are left alone, counted `lagging`: the
+     list lags a minute or more behind a move, so whoever a cycle just moved is
+     listed again by the next ("Why each piece is there"). Else taken in as that
+     read gives them;
+   - taken into the bucket, in one transaction (`takeIn`, `db/take-in.ts`, B23):
+     1. the lead, by phone, locked - or saved, a new person;
+     2. **only moved** when they already have an arrival in this bucket not yet
+        moved - a move that failed before: never a second arrival, never a second
+        text;
+     3. what happens is `decideArrival`'s (`core/arrivals.ts`, B22; `BUCKETS.md`,
+        "Active in one bucket at a time"), from every fact in one query
+        (`arrivalFacts`): **blocked** - on the DNC list, opted out, or suppressed
+        before - a new person saved with a `suppressed` conversation, and the
+        number blocked when EZ Texting has it opted out and we hold no live block
+        ("Who is never texted"); **started** - a conversation on the first question
+        of the bucket's active flow (`startConversation`, `db/flows.ts`), their
+        open conversation expired first when past its deadline; or **held**, a
+        **wrong number** or **mid-flow** - the arrival only;
+     4. the arrival (`recordArrival`, `db/arrivals.ts`) - the record of taking
+        them in: the bucket, the contact's `createdAt` and `source`, what it did,
+        and the conversation it started - in the same transaction, so neither is
+        ever saved without the other (rule 9);
+   - once committed, a started conversation's first question is sent and recorded
+     as an outbound message (`openLead`);
+   - **moved** from the main group to the in-app group - added there, then removed
+     from the main group (`moveContact`; `EZTEXTING-API.md`, "Moving a contact"),
+     two of the account's 200 requests a minute - and the arrival marked moved
+     (`markArrivalMoved`). Everyone taken in is moved, blocked and held people too:
+     the main group holds only people not yet taken in.
+6. Write `ezt_last_read_at` (`markEztRead`, `db/poll-state.ts`) when a bucket's
+   group was read - wholly, or cut short with contacts listed - or there was no
+   bucket to read: the worker is alive either way, and health's `groups` check says
+   why nobody is read. Not when every read failed. It is what the health check and
+   Admin > Leads' "Synced" call the last poll (`LAST_READ_AT_SQL`).
 
-*Tested since 2026-11-23 (review Q6):* `worker/poller.test.ts` reads the
-checkpoint and the overlap as two settings - before, its stub answered every
-key alike, so neither was ever tested. It now proves the cutoff (a contact
-inside the overlap taken in; one at the cutoff or older not, and no next page
-asked for), paging while every contact is newer, the newest time written back,
-the same value on a quiet poll, an oldest-first page refused with nothing
-written, a missing or unreadable checkpoint looking back an hour, and the
-overlap read from its own setting.
+### The switch-over
 
-**A failed opener does not fail the cycle.** The poller's `openLead` catches
-every error from `sendOpener`. The lead is already committed by then, so throwing would abandon the
-rest of the page and leave the checkpoint behind, re-polling every later contact
-because one send failed. The refused opener is kept as a failed message
-(`db/outbound.ts` marks its row failed; `db/failed-sends.ts` is the agent's
-own texts), so the lead's thread shows it with a red "!", and
-`openers` in the `poll.tick` line will be lower than `inserted`. *(Until 2026-09-28 it
-was not kept, and a lead with no opener showed only as a conversation with no
-outbound message.)*
+Once, before a bucket's first two-group read, while its `switched_over_at` is
+empty (B25, migration 042): antibiotics', on a database the date-based read ran
+on - one holding a lead or the old checkpoint. Every other bucket is filled in by
+042 or the column's default, and so is antibiotics on a database with no past: a
+new bucket's group, or a new server's, holds only people never taken in.
 
-**The opener is rendered before it is sent.** It is the first question of the
-flow new leads get (`db/flows.ts`, `openingQuestion`; `FLOWS.md`), which holds
-the copy, including `{first_name}`. *(Until 2026-10-05: `question_1` in
-`settings`.)* `core/messages.ts` substitutes the lead's
+The date-based read found people by `createdAt` and took nobody out of the group,
+so antibiotics' group holds everyone it took in and older contacts it never did.
+Each cycle, in place of the bucket's read (`switchOverBucket`, `worker/poller.ts`):
+
+1. **Read a page at a time**, newest first, until more people from before are found
+   than one cycle moves - 25, `SWITCH_OVER_BATCH` - or the group ends. Each kept by
+   the group's id, and once, as on any read.
+2. **A contact created after the old checkpoint** - `ezt_poll_checkpoint` as the
+   date-based read last wrote it (`fromBefore`, `core/switch-over.ts`) - is one it
+   had not read: taken in, texted when owed and moved, as on any read
+   (`takeInAndMove`), so nobody arriving at the switch-over is lost. One it had
+   taken in all the same, the checkpoint held back behind a contact that failed,
+   still has its backfilled arrival unmoved, so is only moved.
+3. **Everyone else is from before**: up to 25 moved to the in-app group - made here
+   the first time (`ensureInAppGroup`) - **without a text**, never taken in; the
+   arrival of each the app holds marked moved (`markMovedFromBefore`,
+   `db/switch-over.ts`). The cycle is recorded, `bucket.switch_over_moved`
+   (`AUDIT.md`), a 429 or not. Each is passed over by the cycles of the next ten
+   minutes, counted `lagging` (`movedLately`, B56): the list still lists them, and
+   the cycle goes on to the next 25. That memory is the worker's own: after a
+   restart, up to 25 may be moved a second time and counted again - never texted.
+4. **Finished** when the read reached the group's end and everyone from before it
+   found was moved (`finishSwitchOver`), in one transaction: every other unmoved
+   arrival in the bucket settled - but those of people just taken in whose move
+   failed, which the next read retries; `switched_over_at` filled; and
+   `bucket.switched_over` recorded with the cycles' totals and the old checkpoint's
+   value - its only record once the row goes (B55). From the next cycle, the
+   bucket's ordinary read.
+
+**25 a cycle** is 50 of the account's 200 requests a minute every 30 seconds - 100
+a minute with a page read, half the account's, so production's texts and reads go
+on beside it (`EZTEXTING-API.md`, "Rate limit"); 5,000 people from before take 200
+cycles, under two hours. A 429 stops the poll as on any read, and the next cycle
+goes on. **With no checkpoint**, or one that is not a time, everyone is from
+before: the switch-over takes nobody in.
+
+`ezt_poll_checkpoint` is read by nothing else since B24, and `poll_overlap_minutes`
+by nothing; B55 deletes both rows, in a deploy after the switch-over is seen done.
+
+### Why each piece is there
+
+**The whole group read before anyone is moved.** Paging and moving at once would
+shift the pages: moving page 0's people out makes page 1's the new page 0, and the
+read skips them. Reading first, then working, sees everyone listed; anyone missed
+by a page shifting under a partner's add is simply read next cycle, still in the
+group.
+
+**The group re-check, by id.** The `groupName` filter is a `like` match, whatever
+the case, and a group's name can change - its id never - so membership is checked
+against `groups[]` by the main group's id rather than trusted from the filter.
+
+**Each person read alone before they are taken in** (B56). The list - the read
+above - lags a minute or more behind a move, listing someone just moved in the
+group they left, by its id too, while the contact read alone shows the move at
+once (`EZTEXTING-API.md`, "The list lags behind a move"). Trusting the list, the
+next cycle took them in again: someone whose questions had ended - a "2" to the
+first, or expired - started again and texted again; in the switch-over, people from
+before taken in as new. B45 texted the test phone so, 30 s after the switch-over
+moved it. The read alone costs one request a person, and catches a real return at
+once: someone back in the group after a move is in it by that read.
+
+**The lead, locked by phone.** The API has no per-contact id, so phone is the
+only stable identity: a phone is one lead, found and locked (`FOR UPDATE`), or
+saved (`ON CONFLICT (phone) DO NOTHING`, then found). Two takes of one phone at
+once wait for each other: the second finds the first's unmoved arrival and only
+moves them - never a second lead, conversation or arrival. Without the lock, two
+takes of someone we hold raced into the one-arrival index and one failed (B23,
+seen in the live check).
+
+**The text before the move, the mark after it.** A person is saved and texted
+before they are moved, and their arrival marked moved only once they are. A move
+that fails leaves them in the main group with their arrival unmoved, so the next
+read finds them, sees it, and retries the move alone
+(`bucket_arrivals_one_unmoved`). Marking first would have the next read take them
+in again - a second arrival for every retried move, and every 429 in a backlog is
+one.
+
+**Settling.** An unmoved arrival is what tells the next read "only move them". One
+left behind by a person no longer in the group - moved by a move whose mark then
+failed, or taken out of the group by hand - would make a later return look like a
+move to retry: moved, never taken in, never texted. So after every whole read,
+every unmoved arrival in the bucket of a person it did not list is marked moved.
+Only after a whole read: one cut short could miss someone still waiting, who would
+be settled, then taken in again as mid-flow when read next.
+
+**One bucket never stops the rest; a 429 stops the poll.** A read that fails, or an
+in-app group that cannot be had, is logged (`poll.bucket_failed`) and the next
+bucket read; its people wait in its group. A 429 (`EztRateLimitError`) means the
+account's requests for the minute are spent - for every bucket, and for production
+too, on a shared account - so the poll stops there: whoever was not reached is
+read next cycle, still in the group; a person taken in whose move was refused has
+the move retried alone (`poll.rate_limited`).
+
+**A bucket with its texts off is not read.** Its people stay in its main group,
+untouched, so whoever arrived while it was off is still there when it is switched
+on, and that read takes them all in - the switch is a person's decision, as the
+resend is, so however long they waited they get the first question (`BUCKETS.md`,
+"Switching a bucket on"). Reading them and holding them back one by one would take
+them in and move them with no text, and switching on would then find nobody. The
+opener retry and the resend leave such a bucket's conversations alone too
+(`OPENERS.md`); a conversation already going goes on - its replies are answered.
+
+**In bucket id order.** When one person arrives in two buckets in one read, the
+lower id takes them in and the other holds them: the first `takeIn` has started a
+conversation by the time the second looks (`BUCKETS.md`, decision 6).
+
+**One person never stops the rest.** Each is taken in and moved inside their own
+`try`. One the database refuses - their lead, their facts, their conversation,
+their arrival or their block - is logged as `poll.contact_failed` with the bucket,
+the error's message and when EZ Texting listed them, never their phone or name; a
+move EZ Texting refuses, as `poll.move_failed` with the lead. Either is counted in
+`failed`, and the next goes on. The lead, its conversation and its arrival are one
+transaction (`takeIn`), so a failure leaves nothing half-written; they stay in the
+group, so the next poll reads them again.
+
+**When it last read EZ Texting.** `ezt_last_read_at` says when the account was last
+read, so the health check knows the worker is alive on a quiet account (B06); since
+B24 it is the only signal - the checkpoint is no longer written.
+
+**A failed first question does not fail the cycle.** `openLead` catches every
+error from `sendOpener`. The lead is committed by then; throwing would leave them
+unmoved and gain nothing, and the opener retry sends it (`OPENERS.md`,
+"Retrying a failed opener"). The refused text is kept as a failed message (`db/outbound.ts`), so the
+lead's thread shows it with a red "!", and `openers` in the `poll.tick` line is
+lower than `inserted`.
+
+**The first question is rendered before it is sent.** It is the first question
+of the flow the lead was started in (`openingQuestion`, `db/flows.ts`; `FLOWS.md`), which
+holds the copy, `{first_name}` included. `core/messages.ts` puts in the lead's
 first name, or "there" when EZ Texting gave none, and drops the name when
 keeping it would push the text past one 160-character segment - a long name
 would otherwise cost a second segment on every send. `messages.body` stores the
 rendered text, not the template.
 
-**The opener's message id is the link to the reply.** `sendMessage` returns an
-id, stored as `messages.ezt_message_id`. An inbound reply carries that same id
-in its payload, which is how a reply is tied to the question it answers - see
-WEBHOOKS.md.
+**Its message id is the link to the reply.** `sendMessage` returns an id,
+stored as `messages.ezt_message_id`; an inbound reply carries that id in its
+payload, which is how a reply is tied to the text it answers (`WEBHOOKS.md`).
 
-**Sending is gated on `EZT_SEND_GROUP`.** `sendMessage` throws when it is unset.
-The account holds real contacts, so this is the switch that stops a poll from
-texting people. The poll group and the send gate are separate settings on
-purpose.
+**Sending is gated on `EZT_SEND_GROUP`.** `sendMessage` throws when it is unset:
+it is the switch that stops a poll from texting people. The groups read and the
+send gate are separate settings on purpose (`ENVIRONMENT.md`).
 
-**`assertNewestFirst`.** An unrecognised sort field is ignored rather than
-rejected, and the default order is oldest-first. If the sort silently broke, the
-loop would stop on the first contact every cycle and never ingest anything, with
-no error. The guard turns that into a loud failure.
+### Who is never texted
 
-## Who is never texted
-
-Two checks stop a contact being messaged, and both save the lead so the arrival
+Two checks stop a contact being messaged, and both save the lead, so the arrival
 is still visible:
 
 | Check | What happens |
 |---|---|
-| EZ Texting has the contact `optOut: true` | Lead saved with a `suppressed` conversation, blocked with reason `ezt_opt_out` unless we already hold a live block for it, recorded in the activity log, nothing sent |
-| The phone is on our `dnc_list`, not released | Lead saved with a `suppressed` conversation, nothing sent |
+| EZ Texting has the contact `optOut: true` | Saved with a `suppressed` conversation; blocked with reason `ezt_opt_out` unless we already hold a live block for it; nothing sent |
+| The phone is on our `dnc_list`, not released | Saved with a `suppressed` conversation; nothing sent |
 
-**The block goes through `db/dnc.ts`, like every other - Jeel, 2026-10-01.**
-The company keeps a record of everything that happens (`AUDIT.md`), and this
-was the one block that left none: the poller had its own insert, `ON CONFLICT
-DO NOTHING`. It now calls `blockNumber` inside the lead's transaction, so the
-lead, its suppressed conversation, the block and a `dnc.blocked` record commit
-together. Two things follow:
+The block goes through `blockNumber` (`db/dnc.ts`) like every other - every
+path, its reason and what a block does are in `AGENT-WORKSPACE.md`, "Blocking a
+number" - inside the lead's transaction, so the lead, its suppressed conversation, the block and its
+`dnc.blocked` record commit together. So a number released by START that EZ
+Texting then delivers opted out is blocked again, the record keeping what the
+row said before; and a number we already hold a live block for is left exactly
+as it is - its own reason stands, and nothing is recorded because nothing
+changed.
 
-- A number whose block was released by START, and which EZ Texting then
-  delivers opted out, is blocked again, and the record keeps what the row said
-  before.
-- A number we already hold a live block for is left exactly as it is - its
-  own reason stands, and nothing is recorded because nothing changed.
+In practice EZ Texting removes an opted-out contact from every group, so the
+poller usually never sees one at all; the check is the second line of defence
+for a contact that arrives with the flag anyway.
 
-`scripts/activity-live-check.ts` runs the real poll for all three cases.
-
-In practice EZ Texting also removes an opted-out contact from every group, so
-the poller usually never sees one at all - observed 2026-09-22, when a number
-that texted STOP was struck through and left with no groups. The check is the
-second line of defence for a contact that arrives with the flag anyway.
-
-`worker/poller.test.ts` covers both, with EZ Texting and the database mocked.
-
-## Reading the log
+### Reading the log
 
 ```
-{"ts":"2026-09-28T23:50:24.426Z","level":"info","event":"poll.tick","svc":"worker","fetched":3,"inserted":1,"skipped":1,"suppressed":0,"openers":1,"ms":352}
+{"ts":"2026-12-03T23:50:24.426Z","level":"info","event":"poll.tick","svc":"worker","bucketId":1,"fetched":3,"inserted":1,"returned":0,"noted":1,"skipped":0,"suppressed":0,"openers":1,"moved":2,"settled":0,"failed":1,"whole":true,"ms":352}
 ```
 
-One JSON line per poll, event `poll.tick` - structured since 2026-09-28,
-`LOGGING.md`. The fields:
+One JSON line per bucket read, event `poll.tick` (`LOGGING.md`) - none with no
+bucket to read, and none for a bucket with its texts off:
 
-| | |
+| Field | |
 |---|---|
-| `fetched` | rows returned by the API |
-| `inserted` | new leads written |
-| `skipped` | examined but not written - already known, or not in the group |
-| `suppressed` | opted out at EZ Texting, or already on `dnc_list`; lead written, nothing sent, and blocked if it was not already |
-| `openers` | question 1 sent. Lower than `inserted` means a send failed |
+| `bucketId` | The bucket |
+| `fetched` | Contacts EZ Texting listed for its main group's name |
+| `inserted` | New people, saved and started |
+| `returned` | People we hold, taken into the bucket again - a new conversation started (B23) |
+| `noted` | An arrival recorded and nothing else - held, a wrong number, mid-flow (B23) |
+| `skipped` | Listed but not in the group by its id, or listed twice |
+| `lagging` | Listed in the main group but moved out of it - the list lags behind a move (B56): out of it read alone, or in a switch-over moved from before in the last ten minutes. Left alone |
+| `suppressed` | Blocked - opted out at EZ Texting, on `dnc_list`, or suppressed before: nothing sent; a new person saved with a suppressed conversation, the number blocked if it was not already |
+| `openers` | Question 1 sent. Lower than `inserted` and `returned` together means a send failed |
+| `moved` | Moved to the in-app group - just taken in, or a move retried |
+| `settled` | Unmoved arrivals of people no longer in the main group, marked moved |
+| `failed` | People not taken in, or not moved, each with its `poll.contact_failed` or `poll.move_failed` line; read again next poll |
+| `whole` | Every page read - false only past the 50-page stop; in a switch-over, every page to the group's end |
+| `switchingOver`, `fromBefore` | Only in a switch-over's read (B25): `true`, and how many from before were moved without a text |
+| `ms` | How long the bucket took |
 
-These do not have to add up. Contacts below the cutoff stop the cycle and are
-never examined, so `fetched` is usually larger than the rest combined. In
-steady state `inserted=0` with a small `skipped` is normal and correct.
+In steady state a bucket's line is all zeros but `whole`: its main group holds only
+people not yet taken in, and the last cycle moved them. `moved` above `inserted`,
+`returned`, `noted` and `suppressed` together means moves were retried; `lagging`
+for a cycle or a few after people were moved, the list catching up. A
+`poll.rate_limited` line means the poll stopped on a 429 - the buckets after the
+last `poll.tick` were not read this cycle. A `bucket.switched_over` line, once,
+means the bucket's switch-over finished: its totals, `moved`, `takenIn` and
+`settled`.
 
-## Configuration
+## Rules
 
-| | |
+1. **People are found by group membership, never by date**: whoever is in a
+   bucket's main group is read, and moved out once taken in.
+2. **One person never stops the rest, nor one bucket** - logged, counted, and read
+   again next cycle, still in its group.
+3. **One cycle at a time**, whatever runs it - the advisory lock.
+4. **A failed first question never fails the cycle**; it is kept as a failed
+   message.
+5. **Never a blocked number, never a second first question, never one more
+   than 24 hours late by itself** - only a person, through the resend, sends one
+   later (`OPENERS.md`).
+6. **No text without `EZT_SEND_GROUP`.**
+7. **Moved only once taken in, marked moved only once moved**: a failed move is
+   retried alone - never a second arrival, never a second text.
+8. **A 429 stops the poll**: the rest are read next cycle, where they still are.
+9. **No lead without its arrival.** The lead, its conversation, its arrival and
+   any block commit together or not at all; an arrival that cannot be written
+   takes the lead back, and the contact is read again next poll (rule 2).
+10. **What happens to a person is `decideArrival`'s** (B22) - never decided in the
+    poller or in SQL; `takeIn` gathers the facts and does what it says, and a
+    person we hold who is not started gets the arrival only, never a conversation
+    row (B23).
+11. **The switch-over first, once** (B25): everyone in antibiotics' group from
+    before the two-group read moved without a text, only a contact newer than the
+    old checkpoint taken in - then the ordinary read, for good.
+12. **A bucket with its texts off is not read at all** (B26): its people wait in
+    its group, and the read after it is switched on takes in and texts them all,
+    however long they waited.
+13. **Nobody taken in on the list's word alone** (B56): each person it lists is
+    read alone first, and left alone if that read has them out of the main group.
+
+## Data
+
+Reads the buckets' groups (`SCHEMA.md`, `buckets`, 041) and their texts switch
+(`texts_on`, 043). Writes, through
+`takeIn`: `leads` (locked by phone, or saved with `ON CONFLICT (phone) DO
+NOTHING`), a `conversations` row (`startConversation`) - and an open one past its
+deadline set `expired`, as the sweep would - a `bucket_arrivals` row
+(`recordArrival`); then the first question's `messages` row (`db/outbound.ts`),
+blocks through `db/dnc.ts` (`dnc_list` and its `dnc.blocked` activity row), and an
+arrival's `moved_at` (`markArrivalMoved`, `settleArrivals`). On EZ Texting: each
+person it takes in moved to the bucket's in-app group, and that group created once
+(`bucket.in_app_group_created`). In `settings`: `ezt_last_read_at` (written every
+poll that read EZ Texting) and `poll_interval_seconds` (read every cycle);
+`ezt_poll_checkpoint` read only by the switch-over, and `poll_overlap_minutes` not
+at all, since B24 - their seeds and fallbacks are in `SCHEMA.md`, "`settings`
+rows". The switch-over writes `buckets.switched_over_at` and its `activity_log`
+rows (B25). The variables it reads - `EZT_SOURCE`, `EZT_SEND_GROUP` - are in
+`ENVIRONMENT.md`; `EZT_GROUP`, optional, only the look at the groups reads, for
+antibiotics' main group, once. The look writes the buckets' group columns and
+their `activity_log` rows.
+
+## Code
+
+| File | What it does |
 |---|---|
-| `EZT_GROUP` | Group to read. Required. |
-| `EZT_SOURCE` | Defaults to `API`, how partner leads arrive. `WebInterface` for contacts added by hand. |
-| `EZT_SEND_GROUP` | Unset means `sendMessage` throws, so no opener goes out. |
-| `poll_interval_seconds` | In `settings`, read each tick, so it changes without a restart. 30 since migration 005; 60 before. |
-| `poll_overlap_minutes` | In `settings`. 5 when missing, not a number, or not above 0. |
+| `backend/src/worker/index.ts` | The loop: the cycle's six tasks under `withTryLock`, then the wait |
+| `backend/src/db/bucket-groups.ts` | `checkBucketGroups` - the look at the buckets' groups; `setMainGroup`; `readBucketGroups` - the buckets the poll reads; `ensureInAppGroup` - before a bucket's first move (B21) |
+| `backend/src/core/bucket-groups.ts` | The groups' rules, pure: `inAppGroupName`, `mainGroupNameRefusal`, `groupChanges`, `groupNamed`, `heldElsewhere` |
+| `backend/src/worker/groups.ts` | `groupsLogLines` - what the look logs, each change once |
+| `backend/src/worker/poller.ts` | `pollOnce` - every bucket in id order; `pollBucket` - one bucket's read; `readGroup` - every page; `takeInAndMove` - one person, read alone first (B56); `openLead` (B24); `switchOverBucket` - a cycle of the switch-over (B25); `movedFromBefore` - whom it moved, ten minutes, and `forgetMovesFromBefore`, for the tests (B56) |
+| `backend/src/db/buckets.ts` | `bucketsWithTextsOff` - the buckets the poll leaves alone; `switchTexts` - a bucket's texts switch, recorded (B26) |
+| `backend/src/cli/bucket.ts` | `npm run bucket -- texts <key> on\|off`, beside its calls and group (B26) |
+| `backend/src/db/switch-over.ts` | `bucketsSwitchingOver`, `readOldCheckpoint`, `markMovedFromBefore`, `recordSwitchOverCycle`, `finishSwitchOver` - the switch-over's rows (B25) |
+| `backend/src/core/switch-over.ts` | `SWITCH_OVER_BATCH`, `checkpointTime`, `fromBefore` - its rules, pure (B25); `MOVED_LATELY_MS`, `movedLately` (B56) |
+| `backend/src/db/take-in.ts` | `takeIn` - taking a person into a bucket, one transaction; `arrivalFacts` (B23) |
+| `backend/src/core/arrivals.ts` | `decideArrival` - what happens to a person arriving, pure (B22) |
+| `backend/src/db/poll-state.ts` | `markEztRead`, `LAST_READ_AT_SQL`, the two keys - when EZ Texting was last read |
+| `backend/src/db/arrivals.ts` | `recordArrival`, `ARRIVAL_RESULTS` - each lead's arrival; `markArrivalMoved`, `settleArrivals` - its `moved_at` (B24) |
+| `backend/src/worker/opener.ts` | `sendOpener` - the first question, recorded, its reply window opened |
+| `backend/src/integrations/ezt-client.ts` | `listContacts`, `readContact` (B56), `groupWithId`, `moveContact`, `toE164`, `sendMessage` - 30-second timeouts; a 429 thrown as `EztRateLimitError`. `listGroups` - the look at the groups, every cycle, and `ensureInAppGroup`; `createGroup` - `ensureInAppGroup` (`EZTEXTING-API.md`, "Groups") |
+| `backend/src/db/sql.ts` | `pollIntervalSeconds`, `DEFAULT_POLL_INTERVAL_SECONDS`; `pastExpirySql`, the deadline the sweep and `takeIn` share |
+| `backend/src/db/locks.ts` | `withTryLock` |
 
-**One cycle at a time, however many workers run** (2026-11-22, review M14).
-Each cycle - the poll, the expiry sweep, the opener retry, transcripts and the
-robot's calls - runs holding a Postgres advisory lock (`withTryLock`,
-`db/locks.ts`, the dialler's own lock built on it). A second worker on the same
-database, started by mistake, skips its cycle and says so once
-(`worker.another_running`) rather than polling and retrying alongside the first
-- which sent a retried first question twice. The lock is the session's, so a
-worker that dies lets it go with its connection.
+## Tests
 
-## Retrying a failed opener
-
-Built 2026-09-28, Phase 3 task 27 - `worker/retry-openers.ts`, run from the
-worker loop beside the poll and the expiry sweep.
-
-**The problem it solves.** When EZ Texting refuses or is unreachable, the poller
-records the failure and moves on. Before this, nothing ever tried again: the
-lead sat in the database, scored nothing, and was never contacted. That is the
-worst failure in the system - a lead the client paid for, silent, with nothing
-on any screen to say so.
-
-**How a failed opener is recognised.** The poller sets `expires_at` only once
-the opener is accepted, so a conversation still `open` with `expires_at IS NULL`
-and no successful outbound message never had one go out. No new column was
-needed. The attempt count comes from the failed message rows, so it survives a
-restart.
-
-**Only a lead still waiting on question 1 is retried** - on its flow's first
-question, score 0,
-with no message from the lead and no text of ours that went out or may have
-(a `sending` row counts). **Only automated failures count as attempts** -
-`sent_by IS NULL`. Both from review, 2026-09-28: an agent's own refused texts
-used to count, giving a lead up after five minutes; and a lead who replied
-anyway could be sent question 1 again, their next answer then scored against
-question 2.
-
-**The text after a missed call is an automated row too** (`sent_by` null,
-`db/lead-texts.ts`). It cannot reach a lead still waiting on question 1
-in normal use - a lead rings us back after an agent has called - but if it
-did, a sent one would count as a text of ours that went out and end the
-retries, and a refused one would count as an attempt.
-
-**Sent through `db/outbound.ts`**, which writes the row as `sending` before the
-send and records EZ Texting's id after. A text that went out is never marked
-refused and never retried because a database write after it failed - until
-2026-09-28 that case became a "failed" row and the retry sent the opener
-again. The poller's own opener, the reply flow and the missed-call text use
-the same helper.
-
-**The backoff,** each wait counted from the *last failed attempt*:
-
-| Attempt | When |
+| What | Where |
 |---|---|
-| 1 | The poller's own, as the lead arrives |
-| 2 | 5 minutes after attempt 1 failed |
-| 3 | 30 minutes after attempt 2 failed |
-| 4 | 2 hours after attempt 3 failed |
-| 5 | 6 hours after attempt 4 failed |
+| The two-group read with everything mocked (B24): what each person is handed to `takeIn` as, in their bucket; who is texted - a person started, new or returning, never one blocked, held, a wrong number or mid-flow; the order - taken in, texted, moved, marked; everyone moved; one not in the group by its id, or listed twice, skipped; every page read before anyone is moved; settling after a whole read, not after one cut short at 50 pages; the in-app group asked for once, not for an empty group; a refused move logged and retried next poll alone; a 429 on a read, a move or the in-app group stopping the poll; only buckets with a group on the account, in id order; one bucket's failing read, or in-app group, never stopping the next; a failed, refused, timed-out or blocked first question; when the read is recorded | `backend/src/worker/poller.test.ts` |
+| A bucket with its texts off, everything mocked (B26): not read - its group not asked for, nobody taken in; switched on, the next read takes in and texts everyone waiting; its switch-over not run while off; every bucket off - nobody read, the read still recorded | `backend/src/worker/poller.test.ts`, "a bucket with its texts off" |
+| A bucket with its texts off on a real database: made off; not read, its people waiting in its group, no lead, nothing sent; switched on, everyone waiting taken in and texted - one a week in the group too; off again, not read. The switch recorded, not when unchanged, two at once taking turns, by the website's user; 043 - antibiotics on, every other bucket off | `backend/scripts/poller-live-check.ts`, "a bucket with its texts off"; `backend/scripts/activity-live-check.ts`; `backend/scripts/texts-switch-upgrade-check.ts`; the command's arguments `backend/src/core/bucket-args.test.ts` |
+| The switch-over with everything mocked (B25): a contact newer than the checkpoint taken in, texted and moved, everyone from before only moved; no checkpoint - everyone from before; at most 25 a cycle, finished on the cycle that finds none beyond them, the next cycle an ordinary read; only the pages needed read; a move from before refused - not finished; a newer one's refused - finished, its arrival left; a 429 - who was moved marked and recorded; an empty group finished at once; only the bucket switching over, the checkpoint read once, and not at all with none | `backend/src/worker/poller.test.ts`, "the switch-over"; its rules `backend/src/core/switch-over.test.ts` |
+| The switch-over against a real database, as production meets it: old leads, contacts never taken in, one newer than the checkpoint taken in and texted, one newer already taken in only moved; two cycles; every old arrival moved, one no longer in the group settled; `switched_over_at` filled, each cycle and the end recorded with the checkpoint; once only. And 042: antibiotics left to switch over on a database with a past, every other bucket and a later one not, nothing else changed; filled in on one with none | `backend/scripts/poller-live-check.ts`, first section; `backend/scripts/switch-over-upgrade-check.ts` |
+| The real poll against a real database, from a stand-in account (`backend/scripts/fake-ezt.ts`): a new contact taken in, texted and moved to an in-app group the app made; a failed move retried the next cycle, no second arrival or text; a returning person mid-flow, and one closed as Sold started again; an unmoved arrival settled; a contact of the name's other case, or another source, left alone; two buckets in one read - the lower takes them, the higher holds them, both move them; a bucket whose group is gone not read; a 429 stopping the poll, the rest taken in next cycle | `backend/scripts/poller-live-check.ts` |
+| The real poll's arrivals on a real database, and what the table refuses; taking a person in (B23) - every decision of B22's end to end, the rows written and nothing else: a new person started, on the DNC list, released, opted out; someone we hold opted out, suppressed before, closed as each reason, a wrong number since followed by another conversation, finished, expired, answering this bucket's or another's, held by an agent - one since deactivated not - a callback open or done, in review, a review since followed, this bucket in hand; a stale conversation expired then started, or left for the sweep when they are held; the skip; two buckets in one read; two takes of one phone racing, new or known - one lead, one conversation, one arrival | `backend/scripts/arrivals-live-check.ts` |
+| The list lagging behind a move (B56), everything mocked: someone listed but out of the main group read alone - left alone, counted; as B45 met it - taken in, texted, moved, their questions ended, listed again, nothing sent; no contact read alone; back in the group read alone - taken in at once, as that read gives them; the read alone failing, or a 429. In the switch-over: the 25 just moved passed over with no request, the rest moved; someone newer listed again - left alone, not counted still in the group; the read after it finished leaving alone everyone it moved; forgotten after ten minutes - moved again, no text | `backend/src/worker/poller.test.ts`, "the list lags behind a move" and the switch-over's "the list lagging behind its moves"; `movedLately` `backend/src/core/switch-over.test.ts`; `readContact` `backend/src/integrations/ezt-client.test.ts` |
+| The list lagging on a real database, the stand-in's `listLag`: the switch-over with every move a read behind - the 25 passed over, New and Late read alone and left alone, the next read leaving alone the last two moved, no lead made of them; someone taken in and texted, their questions ended, listed for two reads - left alone, one text, one arrival. The e2e: Kit listed after her move - read alone, left alone, through the real client | `backend/scripts/poller-live-check.ts`, first section and "the list lagging behind a move"; `backend/scripts/end-to-end.ts`, step 21 |
+| One person failing - taking them in refused: the others taken in, texted and moved, `failed` 1, the log line without phone or name, they left in the group; the next poll taking them in | `backend/src/worker/poller.test.ts`, "one person never stops the rest" |
+| The look at the buckets' groups: antibiotics' filled from `EZT_GROUP` once, by exact name, and not again - not for a name not on the account, too long or another bucket's; a rename followed, a gone group marked and found, two swapping names; nothing written when it fails; the command's group and the in-app group | `backend/scripts/bucket-groups-live-check.ts`; the rules `backend/src/core/bucket-groups.test.ts`; which calls reach EZ Texting `backend/src/db/bucket-groups.test.ts`; its log lines `backend/src/worker/groups.test.ts` |
+| The last read as the health check and "Synced" see it: the row, else the checkpoint's time | `backend/scripts/health-live-check.ts`, `backend/scripts/admin-leads-live-check.ts` |
+| The real poll for an opted-out contact, one released by START, one already blocked - the block and its record | `backend/scripts/activity-live-check.ts` |
+| Antibiotics' group filled by the look, a contact added, read, asked its first question and moved; a second bucket's group set and both read; each test-bucket person added to its group and read by the real poll - held, started, sold, a wrong number - and moved, one person in both in-app groups | `backend/scripts/end-to-end.ts`, steps 21-28 |
 
-Then it stops, and logs `opener.gave_up` once. If attempt 1 never happened at
-all - no failed row - the first retry is a
-minute after the lead arrived.
+## Not done
 
-**Changed in review, 2026-09-28 - two faults found by testing, not reading:**
+- **Someone added back during the switch-over is moved without a text.** A
+  contact already on the account keeps its `createdAt`, older than the checkpoint,
+  so the switch-over takes it for one from before. Only while it runs - under two
+  hours for 5,000 - and production's leads are paused for the deploy (B46).
+- **The checkpoint, the overlap setting and `EZT_GROUP` stay until B55**, a deploy
+  after the switch-over is seen done: the switch-over reads the checkpoint until it
+  finishes, and production's first cycle fills antibiotics' group from
+  `EZT_GROUP`.
+- **A contact that fails every time is read again every poll, for ever** - logged
+  each time, never given up on. Nothing after it waits on it; the fix is its cause.
+- **A contact of another source stays in the main group**: the read filters by
+  `EZT_SOURCE`, so it is never listed, taken in or moved (`BUCKETS.md`, "What
+  changes in the code").
+- **A backlog is moved at the rate limit's pace.** Each person taken in costs a
+  read alone and two requests to move, beside the read's one per 200 and a text's one, from the
+  account's 200 a minute shared with production; past that, a 429 stops the poll
+  and the rest go next cycle. Not tried at volume: the test account is production's
+  too (`EZTEXTING-API.md`, "Rate limit").
+- **How long the list can lag is not known** - over a minute was seen, not watched
+  to its end (`EZTEXTING-API.md`, "The list lags behind a move"). Past the
+  switch-over's ten minutes, someone from before still listed is moved again: two
+  requests, never a text.
 
-- **The waits counted from when the lead arrived.** For a lead already older
-  than its schedule every wait had "passed", so all four retries fired on four
-  consecutive ticks - four minutes - and a short outage burned them all. The
-  branch's own check asserted the extra retry as correct. Every failed attempt
-  is a message row with a `created_at` set by the database, so the wait now
-  counts from the newest one.
-- **Nothing stopped a late first question.** A lead whose opener failed three
-  days ago was texted as soon as EZ Texting answered - and on the first deploy,
-  every lead whose opener never went out would have been, however old. A lead
-  more than **24 hours** old is now never sent a first question (`tooOld` in
-  the pass's stats). The full schedule finishes about nine hours after the first
-  failure, so the cap only ever catches a lead that was never retried. EZ Texting being down is usually minutes, not seconds, and a
-lead whose opener is an hour late is still worth having - but past the last
-attempt the failure is not transient, and an endless queue of doomed sends would
-bury a real outage in noise. The lead keeps its failed rows, so an agent opening
-it sees the red "!" and can text by hand.
+## Decisions
 
-**Three things it must never do,** all proved by
-`scripts/retry-openers-live-check.ts` against a real database:
+| Decision | By | Date |
+|---|---|---|
+| Poll every 30 seconds, not 60 (migration 005) | Jeel | 2026-09-29 |
+| A quiet poll still records that it read EZ Texting, so the time says the worker polled | Jeel | 2026-09-28 |
+| The poller's block goes through `db/dnc.ts`, like every other | Jeel | 2026-10-01 |
 
-- **Text a blocked number.** A live `dnc_list` row excludes the lead from the
-  query, and `sendMessage` checks again anyway. A retry loop is exactly where a
-  forgotten opt-out check would text someone who said STOP.
-- **Send a second opener.** A lead whose opener succeeded has `expires_at` set
-  and a non-failed outbound row, so it is never picked up. Texting a lead twice
-  is worse than not retrying at all.
-- **Send a first question days late.** A lead more than 24 hours old is left
-  alone - see "Changed in review" above. The one exception is a person's
-  decision after an outage, run by hand - "Resending after an outage", below.
+## History
 
-Oldest lead first: they have been silent the longest.
-
-## Resending after an outage
-
-Built 2026-10-16 - `npm run openers:send-waiting`,
-`worker/send-waiting-openers.ts`, its arguments in `core/resend-args.ts`.
-
-**Why it exists.** From 2026-10-14 EZ Texting blocked the account for two
-days: every first text failed. The retry above did what it should - five
-attempts in about nine hours, then nothing, and nothing at all for a lead more
-than a day old - so when the account came back, the leads from those two days
-had never been asked anything, and never would be. Paid for and silent.
-
-The retry's "never a day late" rule stays: it is right for something that runs
-by itself, on every lead, with nobody watching. Asking those leads anyway,
-days later, is a decision a person makes after looking at the list - so it is
-a command run by hand, not a change to the retry.
-
-**Which leads.** The same definition as the retry - `db/openers-never-sent.ts`,
-shared since this was built, so the two cannot drift: still on the first
-question, nothing answered, no reply, no text of ours that went out or may
-have, not blocked. Then, on top:
-
-- **Only leads the retry has given up on** - attempts used up, or past its
-  day (`retryGaveUp` in `worker/retry-openers.ts`). A lead the retry may still
-  send to is the retry's, so the two never text the same lead.
-- **Only leads that arrived in the window given** (`--from`, `--to`).
-- **Only leads nobody has worked**: not picked up, and no call, outcome,
-  callback, note or text of an agent's. Days later, a lead a person has dealt
-  with must not get an automated first question.
-
-A lead whose conversation expired before a first text went out (seven days)
-is listed apart and never sent to: its conversation is over.
-
-**How it sends.**
-
-- **One text at a time, 30 seconds apart** by default (`--every`; never under
-  10). Sending a few hundred of the same text back to back is how a sender gets
-  screened by the carriers.
-- **Checked again just before each text**, so a lead who replies, is blocked
-  or is picked up while it runs is skipped.
-- **Stops at the first text EZ Texting refuses or does not answer.** One
-  refusal after an outage most likely means more. Run the same command again
-  to carry on: a lead already sent to no longer matches, so nothing is sent
-  twice. A text EZ Texting did not answer in time may have gone out, and is
-  never sent again (`db/outbound.ts`).
-- **One run at a time** - an advisory lock; a second run is refused.
-- **Ctrl+C is safe.** A text in flight is recorded as possibly sent, and the
-  lock goes with the connection.
-
-It prints to the terminal and logs nothing of its own. Each text it sends is a
-`messages` row, as for every automated text (`AUDIT.md`), and goes through
-the same sender as the retry: rendered from the lead's flow, the reply window
-opened once it goes out.
-
-**Running it on the server**, in the worker container, which has EZ Texting's
-credentials - during the day, once EZ Texting is working again:
-
-```bash
-# 1. Who would get one. Sends nothing.
-docker compose exec worker npm run openers:send-waiting -- --from 2026-10-14 --dry-run
-
-# 2. Five, then check they arrived - in EZ Texting, or on the leads' timelines.
-docker compose exec worker npm run openers:send-waiting -- --from 2026-10-14 --limit 5
-
-# 3. The rest. The five already sent are not listed again.
-docker compose exec worker npm run openers:send-waiting -- --from 2026-10-14
-```
-
-A date or time without an offset is **Arizona time** (`2026-10-14`,
-`2026-10-14T09:30`); one with `Z` or an offset is taken as written. `--to`
-is now unless given. What a dry run prints:
-
-```
-Leads that arrived Oct 14, 2026, 12:00 AM to Oct 16, 2026, 9:48 AM, Arizona time.
-
-3 waiting for a first text, oldest first:
-  #1 Priya ··0142  arrived Oct 14, 2026, 4:48 PM  5 failed attempts
-  #2 Leo ··0188  arrived Oct 15, 2026, 3:48 AM  1 failed attempt
-  #3 - ··0199  arrived Oct 15, 2026, 1:48 PM  5 failed attempts
-Would send 3, one every 30 seconds - about 1 minute.
-Dry run: nothing was sent.
-```
-
-It exits 0 when it finished or after a dry run, and 1 when the arguments were
-wrong, another run was going, or it stopped at a text that did not go out.
-Proved by `scripts/send-waiting-openers-live-check.ts`: the leads it takes and
-the ones it must not, never twice across runs, the pace, stopping and carrying
-on, a lead that changes while it runs, and one run at a time.
-
-**Run on production, 2026-10-16**, the day EZ Texting unblocked the account.
-The dry run listed **174 leads**, every one with five failed attempts, in two
-batches: Oct 14, 3:23-5:32 AM, and Oct 15, 3:00-5:51 AM, Arizona time -
-the partner delivers its leads in the early morning, and none arrived after
-the client paused them on Oct 15. None had expired. The list was checked, then
-sent at one every 30 seconds - about 87 minutes. Gaps in the lead ids between
-the two batches are normal: every poll re-reads the last few minutes of
-contacts, and an insert that finds the phone already held still uses up an id.
-
-## The other two failures in task 27
-
-**EZ Texting unreachable mid-poll** was already safe and stays as it is: the
-checkpoint advances only when the whole cycle succeeds, so a throw leaves it
-untouched and the next tick re-covers the same ground. Nothing is lost; the
-leads simply arrive a poll later - 30 seconds.
-
-**Duplicate webhooks** were already handled - `WEBHOOKS.md`. EZ Texting retries,
-and the `(from_number, received_at)` unique index with `ON CONFLICT DO NOTHING`
-makes the second delivery a no-op that still answers 200, so the retries stop.
-
-## Not done yet
-
-**Returning leads are dropped.** A phone we already hold is skipped by
-`ON CONFLICT (phone) DO NOTHING`. *(2026-09-19: a future item, not
-Week 2 - CLAUDE.md §10, "Future: repeat leads". The decided rules are in
-STATE-MACHINE.md, "A number that comes back".)*
-
-What the poller has to change: instead of skipping a known phone, look up its
-newest conversation and apply those rules, keeping `leads.phone` unique and
-adding a conversation to the existing lead.
-
-**What it depends on, unverified:** whether a lead re-delivered by the partner
-reaches EZ Texting as a new contact, with a new `createdAt`, or only updates the
-existing contact. It cannot be the first: EZ Texting does not allow two
-contacts with the same number (verified 2026-09-19, EZTEXTING-API.md). What is
-still unchecked is whether updating the existing contact resets `createdAt`. The poller finds contacts by `createdAt` newer than its
-checkpoint, so if a re-delivery leaves `createdAt` unchanged, the poller never
-sees it and none of the rules ever run. This can be checked on the test account:
-add a contact through the API that already exists in the group, and see whether
-its `createdAt` moves.
-
-**No page cap.** A checkpoint set far in the past would walk the whole group in
-one cycle - 36 requests for a 1,773-contact group at 50 a page, far more for the full
-account. Harmless at 50-100 leads a day, but unbounded.
+- 2026-12-06 · Walked on the EZ Texting test account by B45, with a real phone - the switch-over, each bucket's read, holds, a renamed and a deleted group - so "Not done" loses its line · B45
+- 2026-12-05 · Each person the list gives read alone before they are taken in, left alone when that read has them out of the main group - `lagging` on `poll.tick`; the switch-over passing over for ten minutes those it moved. The list lags a minute or more behind a move: B45 found it, when the read after the switch-over texted the test phone it had just moved · B56
+- 2026-12-03 · A bucket with its texts off is not read: its people wait in its group, and the read after it is switched on takes them all in; `npm run bucket -- texts <key> on|off` (043) · B26
+- 2026-12-03 · Split: the opener retry and the resend after an outage, with their code, tests and decisions, to `OPENERS.md` - this doc had passed 600 lines (`DOCS.md`, rule 7) · docs split
+- 2026-12-03 · The switch-over: while a bucket's `switched_over_at` is empty - antibiotics', on a database with a past (042) - everyone in its group from before moved without a text, 25 a cycle, only a contact newer than the old checkpoint taken in; finished in one transaction with its record and the checkpoint's value. `EZT_GROUP` optional; the checkpoint, the overlap setting and `EZT_GROUP` go in B55 · B25
+- 2026-12-03 · Rewritten for the two-group read: each bucket's main group read whole, everyone taken in, texted when owed, then moved to its in-app group; a move retried alone, unmoved arrivals of people no longer in the group settled after a whole read; a 429 stops the poll; one `poll.tick` per bucket. The checkpoint, the overlap, `assertNewestFirst` and the one-bucket refusal gone - its Not done on returning leads and late contacts fixed by it · B24
+- 2026-12-03 · The cycle's first task: a look at the buckets' EZ Texting groups - antibiotics' filled from `EZT_GROUP` once, renames followed, gone groups marked; the poll still reads `EZT_GROUP` until B24 · B21
+- 2026-12-02 · The EZ Texting client's group calls and its 429, for the two-group read; the poller unchanged · B20
+- 2026-12-02 · Run by the end-to-end script: the real `pollOnce`, EZ Texting's group read at its HTTP edge, and its refusal with a second bucket; `takeInContact` exported for that bucket's contacts until B24 · B43
+- 2026-12-01 · Each contact taken in by `takeIn` (`db/take-in.ts`), one transaction - the lead locked or saved, skipped when already arrived in the bucket and not moved, what happens `decideArrival`'s, a stale conversation expired first; `insertLead` and the do-not-call check gone from the poller; `returned` and `noted` on `poll.tick`. With one bucket every phone we hold is still skipped · B23
+- 2026-11-29 · The retry and the resend look at the open conversation, not the lead's whole past: replies, texts, failed attempts and a person's work since it began, the day and the window from the person's arrival for it. Until then a person back for a second bucket, who had replied to the first, would never have had a failed first question retried; and a held arrival for another bucket would have restarted the day of a question already late. Timed at 50,000 leads with 183 waiting, the code before and after on the same laptop: the retry's read 1.9 ms before, 2.0 after; the resend's 1.8 and 2.1 · B14
+- 2026-11-28 · The retry's 24 hours and the resend's window count from "Received", the newest arrival that made the person new; the resend's own copy of the old rule, `ARRIVED_AT`, is gone · B11
+- 2026-11-28 · Each new lead's arrival is written in its transaction - `started`, or `blocked` for a suppressed one (rule 9) · the first record of which bucket a person was taken into · B09
+- 2026-11-28 · A new lead starts in its bucket's flow - the one bucket's, looked up once a poll (`onlyBucket`); with a second bucket the poll stops before reading anything (rule 8), until each arrival has a bucket of its own · B08
+- 2026-11-28 · Decisions: the quiet-poll row says what it records - it had read "A quiet poll still writes the checkpoint, so its time says the worker polled - since B06 the `ezt_last_read_at` row says it"; since B06 the record is `ezt_last_read_at` ("A cycle") · review of B01-B06
+- 2026-11-28 · One contact never stops the rest: each is taken in on its own, a failure logged (`poll.contact_failed`), counted (`failed`) and read again next poll, the checkpoint held just before it. Until then an error in `insertLead`, `isOnDnc` or `startConversation` for one contact failed the whole poll and left the checkpoint where it was. And `ezt_last_read_at`, when EZ Texting was last read, is what health and "Synced" read, in place of the checkpoint row's `updated_at` · B06
+- 2026-11-27 · Rewritten to the area template: the cycle's five tasks (it said
+  four), the wait after each cycle (it said every 30 seconds); the repeat-lead
+  check answered - `createdAt` does not move on a return; the resend's running
+  steps moved to `DEPLOY.md`; the production run and task 27's other two
+  failures moved here; the first sketch, from `EZTEXTING-API.md`, to History ·
+  `docs/DOCS.md` · D16, D12
+- 2026-11-23 · `worker/poller.test.ts` reads the checkpoint and the overlap as
+  two settings - before, its stub answered every key alike, so neither was ever
+  tested; the late-contact gap written down · review Q6, R12
+- 2026-11-22 · One cycle at a time, under an advisory lock: a second worker on
+  the same database polled and retried beside the first, and sent a retried
+  first question twice; `poll_overlap_minutes` read as 5 when it is not above 0 -
+  with none, a contact listed a moment late was never taken in · review M14, M16
+- 2026-11-12 · With Seri on, the robot's calls first ask whether she can take
+  calls · A17
+- 2026-10-24 · The robot's calls, the cycle's fifth task, last and on their own
+  · T20
+- 2026-10-16 · The resend after an outage built: from 2026-10-14 EZ Texting
+  blocked the account for two days and every first text failed. The retry did
+  what it should - five attempts in about nine hours, then nothing, and nothing
+  for a lead more than a day old - so when the account came back the leads of
+  those two days had never been asked anything, and never would be. Run on
+  production the day EZ Texting unblocked the account: the dry run listed 174
+  leads, each with five failed attempts, in two batches - Oct 14, 3:23-5:32 AM,
+  and Oct 15, 3:00-5:51 AM, Arizona time; the partner delivers in the early
+  morning, and none arrived after the client paused them on Oct 15. None had
+  expired. The list was checked, then sent one every 30 seconds - about 87
+  minutes. Gaps in the lead ids between the batches are normal: every poll
+  re-reads the last few minutes, and an insert that finds the phone held still
+  uses up an id · T0
+- 2026-10-06 · Every call to EZ Texting gives up after 30 seconds: without a
+  limit one hung connection stopped all four tasks the cycle then had, with
+  nothing in the logs · review of Phase 5
+- 2026-10-05 · The first question read from the flow's first question
+  (`FLOWS.md`) - it was `question_1` in `settings` · Phase 5
+- 2026-10-02 · Call transcripts fetched in the cycle, its fourth task
+  (`TWILIO.md`, "Recordings and transcripts") · Phase 4
+- 2026-10-01 · The poller's block through `db/dnc.ts`. It had its own insert,
+  `ON CONFLICT DO NOTHING`, the one block that left no record (`AUDIT.md`), and
+  a number released by START stayed unblocked when EZ Texting delivered it opted
+  out again · Phase 4
+- 2026-09-29 · Every 30 seconds, not 60, migration 005: a test with a real lead
+  took 108 seconds from adding the contact in EZ Texting to question 1 going
+  out - that contact was not listed 47 seconds in, and was 107 seconds in - and
+  halving the interval halves the wait for the next check
+- 2026-09-28 · Structured log lines (`LOGGING.md`); every successful poll writes
+  the checkpoint - before, a quiet account left it standing still, and the
+  health check and Admin > Leads reported a healthy worker as stopped; a refused
+  first question kept as a failed message - before, a lead with no first
+  question showed only as a conversation with no outbound message;
+  `worker/opener.ts` shared by the poller and the retry, which each had their
+  own copy; every automated send recorded around the send - before, a failed
+  write after a send became a "failed" row and the retry sent the first question
+  again. The retry built (Phase 3 task 27), and two faults found in its review by
+  testing, not reading: the waits counted from the lead's arrival, so for a lead
+  older than its schedule every wait had "passed" and all four retries fired on
+  four consecutive ticks - four minutes, a short outage burning them all, and
+  the branch's own check asserted the extra retry as correct; and nothing
+  stopped a late first question - a lead whose first question failed three days
+  before was texted as soon as EZ Texting answered, and on the first deploy every
+  lead whose first question never went out would have been, however old. Also
+  in review: an agent's own refused texts counted as attempts, giving a lead up
+  after five minutes, and a lead who replied anyway could be sent question 1
+  again, their next answer scored against question 2. Task 27's other two
+  failures needed nothing: EZ Texting unreachable mid-poll was already safe -
+  the checkpoint moves only when the whole cycle succeeds - and duplicate
+  webhooks were already handled by the `(from_number, received_at)` unique
+  index (`WEBHOOKS.md`) · Phase 3
+- 2026-09-22 · EZ Texting seen removing an opted-out contact from every group: a
+  number that texted STOP was struck through and left with no groups; the
+  expiry sweep added to the cycle (`STATE-MACHINE.md`)
+- 2026-09-19 · Verified: EZ Texting does not allow two contacts with the same
+  number (`EZTEXTING-API.md`). Repeat leads made a future item, not Week 2
+  (CLAUDE.md §10, "Future: repeat leads"); the decided rules were in
+  `STATE-MACHINE.md`. The plan was to look up a known phone's newest
+  conversation and apply those rules instead of skipping it, keeping
+  `leads.phone` unique and adding a conversation to the existing lead, once a
+  check showed whether a re-delivery moves `createdAt` - add, through the API,
+  a contact that already exists in the group and see. Checked 2026-11-27: it
+  does not
+- 2026-09-10 · The poller first sketched, in `EZTEXTING-API.md`, before it was
+  built: every 45 s, the checkpoint (now minus an hour at first), pages of
+  `GET /v1/contacts?filters[groupName][like]=weightloss&filters[source][eq]=API&sort=createdAt,desc&size=50`
+  read down to the checkpoint minus 5 minutes, the group checked by exact name,
+  an opted-out contact saved `suppressed` with a `dnc_list` row, a new lead
+  given an `open` conversation at step 1 and a `send_opener` job, the checkpoint
+  set to the newest `createdAt` seen - never advanced on an error, one poller
+  only, fetched, inserted, skipped and the time logged each tick. Built
+  differently: the interval from `settings` (30 s since migration 005), no job
+  queue - the first question
+  sent in the same cycle - the group and source from `EZT_GROUP` and
+  `EZT_SOURCE`, a phone already on `dnc_list` saved suppressed too, the
+  conversation on the active flow's first question, and the checkpoint written
+  on every successful poll · Phase 1

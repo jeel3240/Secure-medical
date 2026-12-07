@@ -3,7 +3,8 @@ import { buildApp, seedUser, signIn } from './helpers';
 import type { QueuePage, QueueQuery } from '../../db/queue';
 
 const listQueue = jest.fn<Promise<QueuePage>, [QueueQuery]>();
-jest.mock('../../db/queue', () => ({ listQueue: (q: QueueQuery) => listQueue(q) }));
+const bucketKeys = jest.fn<Promise<string[]>, []>();
+jest.mock('../../db/queue', () => ({ listQueue: (q: QueueQuery) => listQueue(q), bucketKeys: () => bucketKeys() }));
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -11,6 +12,7 @@ const PAGE: QueuePage = {
   leads: [],
   counts: { all: 0 },
   sources: [],
+  buckets: [{ key: 'antibiotics', name: 'Antibiotics', n: 0 }],
   total: 0,
   limit: 100,
 };
@@ -18,6 +20,7 @@ const PAGE: QueuePage = {
 beforeEach(() => {
   listQueue.mockReset();
   listQueue.mockResolvedValue(PAGE);
+  bucketKeys.mockReset().mockResolvedValue(['antibiotics', 'weightloss']);
 });
 
 async function setup() {
@@ -83,6 +86,7 @@ describe('the page it hands back', () => {
           firstName: 'Jeel',
           lastName: 'K',
           source: 'CORE-G-27',
+          bucket: { key: 'antibiotics', name: 'Antibiotics' },
           receivedAt: '2026-09-22T10:00:00.000Z',
           score: 90,
           tier: 'HOT',
@@ -97,6 +101,7 @@ describe('the page it hands back', () => {
       ],
       counts: { all: 3, HOT: 1, WARM: 2 },
       sources: ['CORE-G-27'],
+      buckets: [{ key: 'antibiotics', name: 'Antibiotics', n: 3 }],
       total: 3,
       limit: 100,
     };
@@ -184,6 +189,20 @@ describe('the filters an agent sets', () => {
     expect(askedFor().limit).toBe(25);
   });
 
+  it('takes several buckets at once, however they are typed - checked against the buckets there are (B27)', async () => {
+    const { agent } = await setup();
+    await agent.get('/api/leads?bucket=Antibiotics,weightloss');
+    expect(askedFor().bucket).toEqual(['antibiotics', 'weightloss']);
+    expect(bucketKeys).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no bucket asked for, does not read them', async () => {
+    const { agent } = await setup();
+    await agent.get('/api/leads?bucket=');
+    expect(askedFor().bucket).toBeUndefined();
+    expect(bucketKeys).not.toHaveBeenCalled();
+  });
+
   it('ignores empty filter values rather than filtering on nothing', async () => {
     const { agent } = await setup();
     await agent.get('/api/leads?tier=&source=&q=&limit=');
@@ -200,6 +219,8 @@ describe('filters that make no sense', () => {
     ['limit=0', 'invalid_limit'],
     ['limit=-5', 'invalid_limit'],
     ['limit=ten', 'invalid_limit'],
+    ['bucket=skincare', 'invalid_bucket'],
+    ['bucket=antibiotics,skincare', 'invalid_bucket'],
   ])('rejects ?%s with 400 %s and never runs the query', async (qs, code) => {
     const { agent } = await setup();
     const res = await agent.get(`/api/leads?${qs}`);
