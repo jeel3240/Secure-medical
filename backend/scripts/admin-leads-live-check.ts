@@ -299,9 +299,9 @@ async function main(): Promise<void> {
   };
   check('never polled: nothing to say', await minutesAgo(), null);
   await setting('ezt_poll_checkpoint', 20);
-  check('only the checkpoint: its time', await minutesAgo(), 20);
+  check('the old checkpoint is not read (B55): still nothing to say', await minutesAgo(), null);
   await setting('ezt_last_read_at', 3);
-  check('once EZ Texting has been read: that time, not the checkpoint\'s', await minutesAgo(), 3);
+  check('once EZ Texting has been read: that time', await minutesAgo(), 3);
   check('and the poll interval beside it', (await lastPollAt()).intervalSeconds, 30);
 
   // "Received" and "Source" are the newest arrival that made the person new -

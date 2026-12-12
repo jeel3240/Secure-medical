@@ -402,13 +402,14 @@ async function main(): Promise<void> {
         )
       ).rows.map((r) => [r.action, r.actor_id]);
 
-    await checkBucketGroups(pool, { envGroup: 'weightloss', list });
+    // Set by the command, as every main group is since B55 - the worker no longer fills one.
+    await setMainGroup(pool, antibiotics, 'weightloss', { list });
     await ensureInAppGroup(pool, antibiotics, { list, create });
     account = [{ id: '8', name: 'Antibiotics' }];
-    await checkBucketGroups(pool, { envGroup: 'weightloss', list });
+    await checkBucketGroups(pool, { list });
     account = [{ id: '8', name: 'Antibiotics' }, { id: '20', name: 'weightloss - In app' }];
-    await checkBucketGroups(pool, { envGroup: 'weightloss', list });
-    check('each recorded, by the system - filled, created, renamed, gone, found', await actions(), [
+    await checkBucketGroups(pool, { list });
+    check('each recorded, by the system - set, created, renamed, gone, found', await actions(), [
       ['bucket.group_set', null],
       ['bucket.in_app_group_created', null],
       ['bucket.group_renamed', null],
@@ -423,7 +424,6 @@ async function main(): Promise<void> {
     // give, over 25): neither written, neither recorded.
     const before = (await actions()).length;
     const failed = await checkBucketGroups(pool, {
-      envGroup: 'weightloss',
       list: async () => [{ id: '20', name: 'x'.repeat(26) }],
     }).catch((err) => err.constraint);
     check('a look whose write fails is thrown', failed, 'buckets_ezt_in_app_group_name_length');

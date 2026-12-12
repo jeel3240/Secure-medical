@@ -148,10 +148,9 @@ by `createdAt`, so it would never see a known person join a bucket.
    (B25).
 
 Each bucket holds both groups by id and name (`SCHEMA.md`, `buckets`; B21).
-Antibiotics' main group is filled from `EZT_GROUP` by the worker, by itself, once -
-production's, at the first cycle after Phase 8's deploy; optional since B25, and
-retired with that fill by B55; any
-bucket's is set with `npm run bucket -- group` (`ADD-A-BUCKET.md`). At the start
+Every bucket's main group is set with `npm run bucket -- group` (`ADD-A-BUCKET.md`);
+antibiotics' was filled by the worker from `EZT_GROUP`, once, at production's first
+cycle after Phase 8's deploy - a fill retired with the variable by B55. At the start
 of every cycle the worker looks at the account's groups - one request - and matches
 each group a bucket holds by id: a renamed group is followed, a gone one marked
 missing, which health shows, and the read skips that bucket until a group is set
@@ -200,7 +199,8 @@ Example, two buckets, so four groups:
   Only people added after that are new. It moves 25 a cycle, half the account's
   requests a minute; it runs once, while `buckets.switched_over_at` is empty -
   antibiotics only, on a database with a past (042) - and is recorded each cycle
-  and when it finishes, with the old checkpoint's value.
+  and when it finishes, with the old checkpoint's value. It ran on production after
+  Phase 8's deploy; its code went in B55, with the checkpoint row (046).
 - **What it also fixes.** A number the partner sends again lands in the main group
   again and is seen - the repeat-leads check (`STATE-MACHINE.md`, "A number that
   comes back") is answered by this. So is review R12 (`POLLER.md`): a contact moved
@@ -375,7 +375,7 @@ by the migration that adds it.
 
 | Area | Today | With buckets |
 |---|---|---|
-| Which group is read | Each bucket's main group, from the database, kept by the worker's look every cycle - built by B21 and B24 (`db/bucket-groups.ts`); `EZT_GROUP`, optional since B25, fills antibiotics' once, on production's first cycle; B55 retires it | Unchanged |
+| Which group is read | Each bucket's main group, from the database, kept by the worker's look every cycle - built by B21 and B24 (`db/bucket-groups.ts`); antibiotics' filled once from `EZT_GROUP` on production's first cycle, the variable retired by B55 | Unchanged |
 | How new people are found | Everyone in each bucket's main group, then moved to "- In app" - built by B24 (`POLLER.md`), after antibiotics' switch-over, once (B25); on production, `createdAt` newer than a checkpoint until Phase 8's deploy | Unchanged |
 | Which contacts count | Only the source in `EZT_SOURCE` - `API` in production | Unchanged; a contact of another source is left where it is |
 | `leads` | One per phone (`phone` unique, 001) | Unchanged |
@@ -408,8 +408,8 @@ calls per bucket - Seri's for every new bucket - then Seri per bucket.
 | Two buckets end to end: a held person, each bucket's words, calls only where on, every call Seri's | `npm run e2e`, across a test bucket - built by B43 (`TESTING.md`, "The end-to-end script"); the real poller reading both buckets' groups from a stand-in account, each person moved - since B24 |
 | The template a new bucket's migration is copied from: run as it is, everything off, a lead walked to 100 through its flow; not read with no group set | `scripts/bucket-template-live-check.ts` - built by B44 (`ADD-A-BUCKET.md`) |
 | The two-group read on a real database: taken in, texted, moved; a failed move retried alone; a return held or started; two buckets in one read; settling; a 429; a bucket whose group is gone not read | `scripts/poller-live-check.ts`, `src/worker/poller.test.ts` - built by B24 |
-| The switch-over: old leads and contacts never taken in moved without a text, one newer than the checkpoint taken in, 25 a cycle, every old arrival moved, finished and recorded once; 042 leaving antibiotics to switch over only on a database with a past | `scripts/poller-live-check.ts`, `src/worker/poller.test.ts`, `scripts/switch-over-upgrade-check.ts` - built by B25 |
-| Each bucket's two groups: 041's rules; antibiotics' main group filled from `EZT_GROUP` once, by exact name, and not again; the command's group and its refusals; the in-app group held, found or created once; a rename followed, a gone group marked and found, health's `groups` check; a failed look writing nothing | `scripts/bucket-groups-live-check.ts`, the rules `src/core/bucket-groups.test.ts` - built by B21, and run once on the test account (B21's As built) |
+| 042 leaving antibiotics to switch over only on a database with a past; 046 deleting the old checkpoint only once every switch-over is finished and its record keeps the value. The switch-over's own checks went with its code (B55) | `scripts/switch-over-upgrade-check.ts`, `scripts/retire-checkpoint-upgrade-check.ts` |
+| Each bucket's two groups: 041's rules; no group filled by the worker's look by itself (B55); the command's group and its refusals; the in-app group held, found or created once; a rename followed, a gone group marked and found, health's `groups` check; a failed look writing nothing | `scripts/bucket-groups-live-check.ts`, the rules `src/core/bucket-groups.test.ts` - built by B21, and run once on the test account (B21's As built) |
 | Every path on the test account and the dev number | B45, done 2026-12-06 - eighteen lines with a real phone: what it found, its "As built" - the list's lag fixed by B56 |
 | The antibiotics bucket exactly as today, before each step goes live | The gates in the tracker, "The rules every ticket keeps" |
 
@@ -540,6 +540,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-12 · `EZT_GROUP`, the old checkpoint and the switch-over's code retired (046), built for the deploy after Phase 8's: the checkpoint row deleted only once every switch-over is finished and `bucket.switched_over` keeps its value · B55
 - 2026-12-12 · What moved removed, built for the deploy after Phase 8's (045): the lead's source, createdAt, group and previous lead, `flows.ezt_group`, the old index, the robot-call bridge, the two old settings rows, the script's copy of the call lines; a lead with no arrival given one first; Seri's pack required on every call she took. Built beyond the ticket: every script checked, not only an active one - none is since 040; a lead's group checked by id against its bucket's main group, so a renamed group passes; a lead with no arrival checked too · B13
 - 2026-12-12 · Closed's reason required (B52), built for the deploy after Phase 8's · B52
 - 2026-12-06 · One switch for a bucket's calls: Seri's own joined into it (044) - on only where both were; a new bucket has two switches, texts and calls · Jeel: "call happen means seri used" · B58

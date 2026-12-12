@@ -13,15 +13,9 @@
  * group's name but not in it by its id, or of another source, left alone; a
  * bucket whose group is gone not read.
  *
- * And first, the switch-over (B25), as production meets it: a group holding the
- * leads the old poller took in, contacts it never took in, and contacts newer
- * than its checkpoint - only the new one texted; everyone moved, in two cycles;
- * every old arrival moved; `switched_over_at` filled and the record kept, once.
- *
- * The list lagging behind a move (B56), as the account's does: the switch-over
- * passing over those it just moved, and the read after it leaving alone the last
- * it moved - never taken in; someone just taken in, their questions ended, listed
- * again - left alone, never texted again.
+ * The list lagging behind a move (B56), as the account's does: someone just taken
+ * in, their questions ended, listed again - left alone, never texted again. The
+ * switch-over (B25), which ran once on production, and its part here went in B55.
  *
  * It writes rows, so it refuses to run against a database that holds any:
  *
@@ -35,11 +29,10 @@ import { FakeEzt } from './fake-ezt';
 import { seedBucket, seedLead } from './seed';
 import { pool } from '../src/db/pool';
 import { bucketByKey, switchTexts } from '../src/db/buckets';
-import { checkBucketGroups, readBucketGroups, setMainGroup } from '../src/db/bucket-groups';
+import { checkBucketGroups, setMainGroup } from '../src/db/bucket-groups';
 import { setDisposition } from '../src/db/dispositions';
 import { EztRateLimitError } from '../src/integrations/ezt-client';
 import { pollOnce, type BucketPoll } from '../src/worker/poller';
-import { SWITCH_OVER_BATCH } from '../src/core/switch-over';
 
 async function refuseIfNotEmpty(): Promise<void> {
   const { rows } = await pool.query(`SELECT (SELECT count(*) FROM leads)::int AS leads, (SELECT count(*) FROM users)::int AS users`);
@@ -70,9 +63,6 @@ const none = {
   settled: 0,
   failed: 0,
   whole: true,
-  switchingOver: false,
-  fromBefore: 0,
-  switchedOver: null,
 };
 
 /** A person's arrivals, oldest first: bucket key, result, moved. */
@@ -110,94 +100,6 @@ async function main(): Promise<void> {
   const main = ezt.group('Antibiotics');
   ezt.group('Antibiotics - sent');
   check('antibiotics given its main group by the command', (await setMainGroup(pool, abx, 'Antibiotics', { list: ezt.listGroups })).result, 'set');
-
-  console.log('\nthe switch-over - B25, as production meets it');
-  {
-    check('none to run on a database with no past: 042 filled antibiotics\' in', (await pool.query(`SELECT switched_over_at IS NOT NULL AS done FROM buckets WHERE id = $1`, [abx])).rows[0].done, true);
-    // Production's past: the old poller's checkpoint, half an hour ago, and
-    // 042 leaving antibiotics' switch-over to run.
-    const checkpoint = new Date(Date.now() - 30 * 60_000).toISOString();
-    await pool.query(`INSERT INTO settings (key, value) VALUES ('ezt_poll_checkpoint', $1)`, [checkpoint]);
-    await pool.query(`UPDATE buckets SET switched_over_at = NULL WHERE id = $1`, [abx]);
-    const daysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString();
-    const minuteAgo = new Date(Date.now() - 60_000).toISOString();
-    // Leads the old poller took in - each with its arrival, unmoved, as 028 backfilled it.
-    await seedLead(pool, { phone: '+15550000301', firstName: 'Old', received: { ago: '2 days' }, conversation: { status: 'completed', score: 40, tier: 'WARM', completedAt: { ago: '2 days' } } });
-    await seedLead(pool, { phone: '+15550000302', firstName: 'Mid', received: { ago: '1 hour' }, conversation: { start: 'open' } });
-    // One no longer in the group - taken out by hand, say: settled when it finishes.
-    await seedLead(pool, { phone: '+15550000303', firstName: 'Gone', received: { ago: '3 days' }, conversation: { status: 'completed', score: 10, tier: 'LOW', completedAt: { ago: '3 days' } } });
-    // One newer than the checkpoint the old poller had taken in all the same - behind a contact that failed.
-    await seedLead(pool, { phone: '+15550000304', firstName: 'Late', received: { ago: '2 minutes' }, conversation: { start: 'open' } });
-    ezt.add(main, '+15550000301', { firstName: 'Old', createdAt: daysAgo });
-    ezt.add(main, '+15550000302', { firstName: 'Mid', createdAt: daysAgo });
-    ezt.add(main, '+15550000304', { firstName: 'Late', createdAt: minuteAgo });
-    // Contacts it never took in - older than its first look back, or before the app.
-    const neverTaken = Array.from({ length: SWITCH_OVER_BATCH }, (_, i) => `+1555000${String(3100 + i)}`);
-    for (const phone of neverTaken) ezt.add(main, phone, { createdAt: daysAgo });
-    // And one the partner added after the old poller's last read: a lead to take in.
-    ezt.add(main, '+15550000399', { firstName: 'New', createdAt: minuteAgo });
-    const fromBefore = 2 + neverTaken.length;
-    // The account's list a read behind each move, as it lags on the account (B56).
-    ezt.listLag = 1;
-
-    const first = await pollOnce();
-    check(`the first cycle: ${SWITCH_OVER_BATCH} from before moved without a text; New taken in, texted, moved; Late only moved`, counts(first.buckets[0]), {
-      ...none,
-      bucketId: abx,
-      fetched: fromBefore + 2,
-      inserted: 1,
-      openersSent: 1,
-      moved: 2,
-      whole: true,
-      switchingOver: true,
-      fromBefore: SWITCH_OVER_BATCH,
-    });
-    check('not finished: some from before still in the group', [ezt.inGroup(main).length, (await pool.query(`SELECT switched_over_at FROM buckets WHERE id = $1`, [abx])).rows[0].switched_over_at], [fromBefore - SWITCH_OVER_BATCH, null]);
-
-    const second = await pollOnce();
-    check('the second: the rest moved, and finished - its totals, and Gone\'s arrival settled', [second.buckets[0]?.fromBefore, second.buckets[0]?.switchedOver], [
-      fromBefore - SWITCH_OVER_BATCH,
-      { moved: fromBefore, takenIn: 1, settled: 1 },
-    ]);
-    check(`the list still behind the first cycle's moves (B56): the ${SWITCH_OVER_BATCH} moved from before passed over, New and Late read alone and left alone`, [
-      second.buckets[0]?.fetched,
-      second.buckets[0]?.lagging,
-      ezt.readAlone.filter((p) => p === '+15550000399').length,
-    ], [fromBefore + 2, SWITCH_OVER_BATCH + 2, 2]);
-    const inApp = ezt.idOf('Antibiotics - In app');
-    check('the in-app group made on the account, "Antibiotics - In app", and held by the bucket', [inApp !== undefined, (await readBucketGroups(pool)).find((b) => b.bucketId === abx)?.inApp?.id], [true, inApp]);
-    check('everyone moved: the main group empty, all of them in the in-app group', [ezt.inGroup(main), ezt.inGroup(inApp!).length], [[], fromBefore + 2]);
-    check('only New texted', ezt.sent.map((t) => t.to), [['+15550000399']]);
-    check('every old arrival moved; New\'s and Late\'s their only one', [
-      await arrivals('+15550000301'), await arrivals('+15550000302'), await arrivals('+15550000303'), await arrivals('+15550000304'), await arrivals('+15550000399'),
-    ], [
-      [['antibiotics', 'started', true]], [['antibiotics', 'started', true]], [['antibiotics', 'started', true]], [['antibiotics', 'started', true]], [['antibiotics', 'started', true]],
-    ]);
-    check('nobody it never took in made a lead', (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = ANY($1)`, [neverTaken])).rows[0].n, 0);
-    check('Mid\'s questions still open, untouched', (await pool.query(`SELECT c.status FROM conversations c JOIN leads l ON l.id = c.lead_id WHERE l.phone = '+15550000302'`)).rows, [{ status: 'open' }]);
-    check('switched_over_at filled', (await pool.query(`SELECT switched_over_at IS NOT NULL AS done FROM buckets WHERE id = $1`, [abx])).rows[0].done, true);
-    const records = (await pool.query(`SELECT action, detail FROM activity_log WHERE action IN ('bucket.switch_over_moved', 'bucket.switched_over') ORDER BY id`)).rows;
-    check('recorded: each cycle\'s moves, then the end - with the old checkpoint, the only record of it', records, [
-      { action: 'bucket.switch_over_moved', detail: { bucketId: abx, moved: SWITCH_OVER_BATCH, takenIn: 1, fromGroupId: main, toGroupId: inApp } },
-      { action: 'bucket.switch_over_moved', detail: { bucketId: abx, moved: fromBefore - SWITCH_OVER_BATCH, takenIn: 0, fromGroupId: main, toGroupId: inApp } },
-      { action: 'bucket.switched_over', detail: { bucketId: abx, checkpoint, moved: fromBefore, takenIn: 1, settled: 1 } },
-    ]);
-
-    const third = await pollOnce();
-    check('once: the next cycle is a read like any - the list still behind the last two it moved, never taken in: read alone, left alone (B56)', counts(third.buckets[0]), {
-      ...none,
-      bucketId: abx,
-      fetched: 2,
-      lagging: 2,
-    });
-    check('still: no lead made of anyone it never took in, only New texted', [
-      (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = ANY($1)`, [neverTaken])).rows[0].n,
-      ezt.sent.map((t) => t.to),
-    ], [0, [['+15550000399']]]);
-    ezt.listLag = 0;
-    check('the list caught up: nothing listed, nothing of the switch-over', counts((await pollOnce()).buckets[0]), { ...none, bucketId: abx });
-    check('and nothing more recorded', (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action IN ('bucket.switch_over_moved', 'bucket.switched_over')`)).rows[0].n, 3);
-  }
 
   console.log('\na new contact: taken in, texted, moved');
   {
@@ -318,7 +220,7 @@ async function main(): Promise<void> {
 
     console.log('\na bucket whose group is gone: not read');
     ezt.deleteGroup(wlMain);
-    await checkBucketGroups(pool, { envGroup: undefined, list: ezt.listGroups });
+    await checkBucketGroups(pool, { list: ezt.listGroups });
     check('marked missing by the look, then left out of the poll', (await pollOnce()).buckets.map((b) => b.bucketId), [abx]);
   }
 

@@ -148,29 +148,18 @@ describe('ensureInAppGroup - "<main group> - In app" (B21)', () => {
 });
 
 describe('checkBucketGroups - the worker\'s look (B21)', () => {
-  it('asks EZ Texting nothing when no bucket holds a group and none is to be filled', async () => {
+  it('asks EZ Texting nothing when no bucket holds a group', async () => {
     const list = jest.fn(async () => ACCOUNT);
     const { pool, connect } = fakePool([antibiotics(), { ...antibiotics(), id: 2, key: 'other', name: 'Other' }]);
-    expect(await checkBucketGroups(pool, { envGroup: undefined, list })).toEqual({ listed: false, filled: null, notFilled: null, changes: [] });
+    expect(await checkBucketGroups(pool, { list })).toEqual({ listed: false, changes: [] });
     expect(list).not.toHaveBeenCalled();
     expect(connect).not.toHaveBeenCalled();
   });
 
-  it('fills antibiotics\' main group from EZT_GROUP by its exact name - "weightloss", not "weightloss - sent"', async () => {
+  it('fills nothing by itself: an empty main group stays empty, set only by the command (B55)', async () => {
+    const list = jest.fn(async () => ACCOUNT);
     const { pool } = fakePool([antibiotics()]);
-    expect(await checkBucketGroups(pool, { envGroup: 'weightloss', list: async () => ACCOUNT })).toEqual({
-      listed: true,
-      filled: { bucketId: 1, groupId: '8' },
-      notFilled: null,
-      changes: [],
-    });
-  });
-
-  it('leaves it empty, saying why, for a name not on the account exactly', async () => {
-    const { pool } = fakePool([antibiotics()]);
-    expect(await checkBucketGroups(pool, { envGroup: 'weight', list: async () => ACCOUNT })).toMatchObject({
-      filled: null,
-      notFilled: { bucketId: 1, why: 'not_found' },
-    });
+    expect(await checkBucketGroups(pool, { list })).toEqual({ listed: false, changes: [] });
+    expect(list).not.toHaveBeenCalled();
   });
 });

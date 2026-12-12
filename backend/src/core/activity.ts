@@ -105,10 +105,11 @@ export const ACTIVITY_ACTIONS = [
   /**
    * A bucket's EZ Texting group was set - `detail.bucketId`, `which` (`main` or
    * `in_app`), `groupId` and `groupName`, `from` - the `{ id, name }` it
-   * replaced, null when it had none - and `via`: `environment` (the worker
-   * filling antibiotics' main group from `EZT_GROUP`, once), `command` (`npm run
-   * bucket -- group`, run on the server, so no actor) or `found` (the in-app
-   * group already on the account under its name). B21, BUCKETS.md.
+   * replaced, null when it had none - and `via`: `command` (`npm run bucket --
+   * group`, run on the server, so no actor) or `found` (the in-app group already
+   * on the account under its name). Past rows also carry `environment`: the
+   * worker filling antibiotics' main group from `EZT_GROUP`, once, until B55.
+   * B21, BUCKETS.md.
    */
   'bucket.group_set',
   /**

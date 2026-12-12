@@ -488,7 +488,7 @@ list"); the queue and My Callbacks keep theirs in memory and start over.
 
 Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 `bucket_arrivals`, `flows`, `buckets`, `flow_questions`, `dnc_list`, `dispositions`, `notes`, `callbacks`, `calls`,
-`messages`, `users`, the `lead.picked_up` records of `activity_log`, and the `ezt_last_read_at`, `ezt_poll_checkpoint` and
+`messages`, `users`, the `lead.picked_up` records of `activity_log`, and the `ezt_last_read_at` and
 `poll_interval_seconds` rows of `settings`; writes nothing - `SCHEMA.md`.
 
 ## Code
@@ -557,6 +557,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-12 · "Synced" reads `ezt_last_read_at` alone - the old checkpoint's time no longer its fallback · B55
 - 2026-12-02 · The Call column's words for Seri's calls: Link sent, Not interested, No response and Hung up said what the robot's script did - "said no, then yes to the link", "said no twice", "not understood twice, or silence", "hung up before the script ended" - and Callback booked is booked for now in every bucket · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Callback booked also when Seri's call dropped in a bucket with no script and a call back was booked for now · B51
 - 2026-12-01 · Buckets: a Bucket column and filter with more than one bucket - the newest conversation's, as on the queue - `?bucket=` checked against the table, and a bucket in the address held back until the page knows the buckets; a person held for a second bucket reads Needs review until picked up, above Closed and Working - the ticket put it at a review's place, which would have read Closed for one the queue shows. Timed at 50,000 leads, dev and the branch in turn on one database: within 2% throughout ("How fast it is"). The response's types were said to be copied in `frontend/src/api/admin.ts`; they are in `api/leads.ts` · decision 1 · B29

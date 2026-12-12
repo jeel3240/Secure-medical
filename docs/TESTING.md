@@ -234,10 +234,9 @@ back booked, a stop blocked without OpenAI being asked, OpenAI failing mid-call 
 the goodbye and a call back due now, the lead first in the queue - and the api
 restarting mid-call, the call picked back up.
 
-Then two buckets (B43, `BUCKETS.md`). The worker's look fills antibiotics' group
-from a name, as production's first cycle will from `EZT_GROUP` (B21) - the script
-runs without the variable (B25); with no past on its database there is no
-switch-over to run (042). A lead added to the group arrives through the **real
+Then two buckets (B43, `BUCKETS.md`). Antibiotics' group is set by the command's
+function, as every bucket's is since B55, and the worker's look then finds nothing
+to change; with no past on its database 042 leaves no switch-over to run. A lead added to the group arrives through the **real
 poller**, `pollOnce` - the group read whole, from a stand-in account
 (`scripts/fake-ezt.ts`) at EZ Texting's HTTP edge - is texted antibiotics' first
 question, and is moved to "Antibiotics - In app", which the app makes (B24) - and,
@@ -383,6 +382,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-12 · `retire-checkpoint-upgrade-check`, new; the switch-over's part of `poller-live-check`, its unit tests and `core/switch-over.test.ts` gone with its code; the health and "Synced" checks read `ezt_last_read_at` alone; the e2e sets antibiotics' group by the command - 219 checks; `harness` and `packs` stop at 045 · B55
 - 2026-12-12 · `remove-moved-upgrade-check`, new; the seed writes a lead's source and createdAt on its arrival only, holding a source for a lead seeded with no conversation; the upgrade checks whose rows hold what production never had stop at 044; every check that closed a lead without a reason gives one (B52) · B13
 - 2026-12-06 · `one-calls-switch-upgrade-check`, new; `seedBucket`'s `seri` now `pack` - the calls switch is hers; `seriOnFor` now `callsOnFor`, as a fresh database's 044 leaves antibiotics' calls off; the end-to-end script switches Seri with `switchCalls`; `poller-live-check` reads the switch-over's two records by name, as `bucket.switch%` caught 044's · B58
 - 2026-12-05 · The stand-in account reads a contact alone and, with `listLag`, lists it behind a move, as the account does; `poller-live-check` runs the switch-over with its list a read behind, and a person taken in listed again after their questions ended; the end-to-end script 217 checks to 218 - Kit listed after her move, left alone · B56
