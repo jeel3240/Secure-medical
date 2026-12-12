@@ -116,7 +116,7 @@ below, is a suggested path through it.
 | B53 | [Seri calls a bucket with no robot script](B53-seri-calls-a-bucket-with-no-script.md) | B34, B50 | M | Done 2026-11-30 - a bucket with no script called when Seri is on; every line of her call the bucket's |
 | B51 | [Seri failing on a bucket with no script](B51-seri-fallback-with-no-script.md) | B15, B18, B35, B53 | S | Done 2026-12-02 - a goodbye and a call back due now, the lead first in the queue; the goodbye's words approved by Jeel |
 | B54 | [Every call Seri's: the robot's script removed](B54-seri-only.md) | B51, B53 | M | Done 2026-12-02 - antibiotics' script switched off (040) and the script's code removed; every call Seri's, her failing or unable the goodbye and a call back |
-| B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Waits on the Phase 8 deploy (B46) - split from B19, 2026-11-30 |
+| B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Done 2026-12-12 - none is 400 `reason_required`, `setDisposition` takes a Closed only with one. **Deploys after B46**, with B13 and B55 |
 | | **G. Seri per bucket** | | | |
 | B35 | [Seri's switch per bucket](B35-seri-switch-per-bucket.md) | B15, A22 | M | Done 2026-12-02 - a Seri switch per bucket, each call its bucket's; migration 039 |
 | B58 | [One switch for a bucket's calls](B58-one-calls-switch.md) | B34, B35, B54, B57 | M | Done 2026-12-06 - Seri's switch joined into the bucket's Calls switch (044), on only where both were; on refused without her key or a pack; `npm run ai-agent` and her card gone (Jeel) |

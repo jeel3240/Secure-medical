@@ -72,7 +72,7 @@ async function main(): Promise<void> {
   console.log('\nclosing a lead');
   {
     const lead = await makeQueuedLead('+15550000501', 'Ordinary');
-    const res = await setDisposition(lead, maya, 'closed');
+    const res = await setDisposition(lead, maya, 'closed', 'not_interested');
 
     check('is recorded', res.ok && res.disposition.value, 'closed');
     check('names the agent', res.ok && res.disposition.agentName, 'Maya');
@@ -100,7 +100,7 @@ async function main(): Promise<void> {
   console.log('\nwhat keeps or brings a closed lead back');
   {
     const wrote = await makeQueuedLead('+15550000521', 'Wrote');
-    await setDisposition(wrote, maya, 'closed');
+    await setDisposition(wrote, maya, 'closed', 'not_interested');
     await pool.query(`UPDATE leads SET has_unread_inbound = true WHERE id = $1`, [wrote]);
     check('texting us afterwards brings it back, for a person to read', await inQueue(wrote), true);
     await pool.query(`UPDATE leads SET has_unread_inbound = false WHERE id = $1`, [wrote]);
@@ -112,7 +112,7 @@ async function main(): Promise<void> {
     const held = await makeQueuedLead('+15550000522', 'Held');
     await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [held, maya]);
     check('a held lead is in the queue', await inQueue(held), true);
-    const closedHeld = await setDisposition(held, maya, 'closed');
+    const closedHeld = await setDisposition(held, maya, 'closed', 'not_interested');
     check('closing it reports the release', closedHeld.ok && closedHeld.disposition.released, true);
     const claim = (await pool.query(`SELECT assigned_to, assigned_at FROM leads WHERE id = $1`, [held])).rows[0];
     check('the claim is cleared', [claim.assigned_to, claim.assigned_at], [null, null]);
@@ -128,7 +128,7 @@ async function main(): Promise<void> {
       `UPDATE leads SET assigned_to = $2, assigned_at = now(), has_unread_inbound = true WHERE id = $1`,
       [unread, maya]
     );
-    await setDisposition(unread, maya, 'closed');
+    await setDisposition(unread, maya, 'closed', 'not_interested');
     check('closing clears an unread reply too', await inQueue(unread), false);
 
     await pool.query(`UPDATE leads SET has_unread_inbound = true WHERE id = $1`, [held]);
@@ -146,7 +146,7 @@ async function main(): Promise<void> {
        VALUES ($1, $2, now() + interval '1 day', now() - interval '1 hour')`,
       [before, maya]
     );
-    await setDisposition(before, maya, 'closed');
+    await setDisposition(before, maya, 'closed', 'not_interested');
     check('a callback booked before closing does not hold it', await inQueue(before), false);
     // And closing finishes it, so it leaves My Callbacks too - 2026-09-29.
     const open = await pool.query(`SELECT count(*)::int AS n FROM callbacks WHERE lead_id = $1 AND done_at IS NULL`, [before]);
@@ -169,8 +169,8 @@ async function main(): Promise<void> {
   console.log('\nappend-only');
   {
     const lead = await makeQueuedLead('+15550000502', 'Repeat');
-    await setDisposition(lead, maya, 'closed');
-    await setDisposition(lead, maya, 'closed');
+    await setDisposition(lead, maya, 'closed', 'not_interested');
+    await setDisposition(lead, maya, 'closed', 'not_interested');
 
     const { rows } = await pool.query(
       `SELECT value FROM dispositions WHERE lead_id = $1 ORDER BY id`,
@@ -252,7 +252,7 @@ async function main(): Promise<void> {
     const sam = await makeUser('Sam');
     const lead = await makeQueuedLead('+15550000591', 'Taken');
     await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [lead, sam]);
-    const res = await setDisposition(lead, maya, 'closed');
+    const res = await setDisposition(lead, maya, 'closed', 'not_interested');
     check('refused: not hers', res.ok === false && res.reason, 'not_yours');
     const after = (await pool.query(`SELECT assigned_to FROM leads WHERE id = $1`, [lead])).rows[0];
     check('Sam still holds it', after.assigned_to, sam);
@@ -260,7 +260,7 @@ async function main(): Promise<void> {
 
     const unread = await makeQueuedLead('+15550000592', 'Unread');
     await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now(), has_unread_inbound = true WHERE id = $1`, [unread, maya]);
-    check('an outcome on her own lead with a reply unread is saved', (await setDisposition(unread, maya, 'closed')).ok, true);
+    check('an outcome on her own lead with a reply unread is saved', (await setDisposition(unread, maya, 'closed', 'not_interested')).ok, true);
     const read = await pool.query(
       `SELECT actor_id, detail->>'because' AS because FROM activity_log WHERE lead_id = $1 AND action = 'reply.read'`,
       [unread]
@@ -286,13 +286,21 @@ async function main(): Promise<void> {
       [{ value: 'closed', reason: 'sold' }]);
     check('so does the lead card', (await getLeadDetail(lead))?.closed?.reason, 'sold');
 
+    // A Closed from before the reason was required (B52) - the old page's, or one
+    // from before B04 - is written as it was then: setDisposition no longer takes one.
     const none = await makeQueuedLead('+15550000602', 'NoReason');
-    const saved = await setDisposition(none, maya, 'closed');
-    check('a Closed with no reason - a page from before - is saved with none',
-      (await pool.query(`SELECT reason, conversation_id IS NOT NULL AS has_conversation FROM dispositions WHERE lead_id = $1`, [none])).rows,
-      [{ reason: null, has_conversation: true }]);
-    check('and reads Closed alone', [saved.ok && saved.disposition.reason, (await getLeadDetail(none))?.closed?.reason,
-      (await getTimeline(none))?.filter((e) => e.kind === 'disposition').map((e) => e.detail)], [null, null, [{ value: 'closed' }]]);
+    await pool.query(`INSERT INTO dispositions (lead_id, agent_id, value) VALUES ($1, $2, 'closed')`, [none, maya]);
+    check('a Closed with no reason, from before, is kept with none',
+      (await pool.query(`SELECT reason FROM dispositions WHERE lead_id = $1`, [none])).rows, [{ reason: null }]);
+    check('and reads Closed alone', [(await getLeadDetail(none))?.closed?.reason,
+      (await getTimeline(none))?.filter((e) => e.kind === 'disposition').map((e) => e.detail)], [null, [{ value: 'closed' }]]);
+    let thrown = '';
+    try {
+      await (setDisposition as (l: number, a: number, v: string) => Promise<unknown>)(none, maya, 'closed');
+    } catch (err) {
+      thrown = (err as Error).message;
+    }
+    check('a caller that slips past the types is stopped before anything is saved (B52)', thrown, 'A Closed needs its reason (B52).');
 
     const dnc = await makeQueuedLead('+15550000603', 'DncNoReason');
     const blocked = await setDisposition(dnc, maya, 'dnc');
@@ -315,7 +323,7 @@ async function main(): Promise<void> {
 
   console.log('\nan unknown lead');
   {
-    const res = await setDisposition(999999, maya, 'closed');
+    const res = await setDisposition(999999, maya, 'closed', 'not_interested');
     check('is rejected', res.ok === false && res.reason, 'lead_not_found');
 
     const { rows } = await pool.query(`SELECT count(*)::int AS n FROM dispositions WHERE lead_id = 999999`);

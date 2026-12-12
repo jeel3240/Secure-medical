@@ -363,7 +363,7 @@ arrivals, not from those columns; `group_id` and `group_name` are the bucket's g
 | `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, dropped (032, B18). No script is active since 040 (B54): the rows stay, the record of past robot calls. The voicemail, link and stop lines (B50), the transfer's lines and the voice (B53) are the bucket's - the script's copy kept until B13 |
 | `conversations` | No new column: the bucket is its flow's, so the two cannot disagree. `flow_id` is required - built by B07 |
 | `calls` | `conversation_id` on an automated call, required, the lead's own (030, B15). One per conversation (`calls_one_automated_per_conversation`, 030), keeping its `not_placed` exception; one per lead dropped (031, B17) |
-| `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. A Closed counts for that conversation only (B19). The route requires the reason from B52, the deploy after |
+| `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. A Closed counts for that conversation only (B19). The route requires the reason since B52, the deploy after |
 | `settings` | `message_missed_call` and `ai_agent` move into `buckets` - built by B33 and B35, each row kept for the old code until B13 deletes it. The robot's hours stay one setting for all, unless the client answers otherwise |
 
 The antibiotics bucket is made by 026 (B07); each column above is filled in for it
@@ -540,6 +540,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-12 · Closed's reason required (B52), built for the deploy after Phase 8's · B52
 - 2026-12-06 · One switch for a bucket's calls: Seri's own joined into it (044) - on only where both were; a new bucket has two switches, texts and calls · Jeel: "call happen means seri used" · B58
 - 2026-12-06 · Every path walked on the test account and the dev number, with a real phone - two buckets, the switch-over, holds, Sold and Wrong number, the switches, each bucket's call, voicemail and missed call, Seri failing, STOP and START; heard as designed, but the list's lag (B56) · B45
 - 2026-12-05 · Each person read alone before being taken in: EZ Texting's list lags a minute or more behind a move, and the read after the switch-over texted B45's test phone it had just moved; the switch-over passes over for ten minutes whom it moved · B56

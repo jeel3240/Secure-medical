@@ -298,7 +298,7 @@ async function main() {
   );
   check('an agent\'s text: out of the queue, the flag gone', [at(await queueNow(), yesTexted), (await getLeadDetail(yesTexted))?.flags.missedYes], [-1, false]);
 
-  check('the outcome is saved', (await setDisposition(yesClosed, michael, 'closed')).ok, true);
+  check('the outcome is saved', (await setDisposition(yesClosed, michael, 'closed', 'not_interested')).ok, true);
   check('an outcome: out of the queue, the flag gone', [at(await queueNow(), yesClosed), (await getLeadDetail(yesClosed))?.flags.missedYes], [-1, false]);
   check('the queue is as it was before the robot\'s calls', (await listQueue()).total, before);
 
@@ -354,7 +354,7 @@ async function main() {
      (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'callback.taken' AND lead_id = $1`, [seriLead])).rows[0].n],
     [michael, 1]);
 
-  check('the outcome is saved', (await setDisposition(late, michael, 'closed')).ok, true);
+  check('the outcome is saved', (await setDisposition(late, michael, 'closed', 'not_interested')).ok, true);
   check('an outcome finishes it: out of the queue', at(await queueNow(), late), -1);
 
   // A deactivated agent's call back - review D2, Jeel 2026-11-23: nobody's,
