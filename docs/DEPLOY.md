@@ -273,12 +273,7 @@ calls its leads; off, nobody does, and a call already with her finishes - every
 call is hers (B54; `AI-AGENT.md`, "Switches and rollout"). Her own switch and its
 command, `npm run ai-agent`, are gone: migration 044 joined it into `calls_on`,
 on only where both were on, each bucket's two kept in the activity log
-(`bucket.switches_joined`). While migration 040 runs, the old code finds no robot
-script active: it places no new call, and a robot call still going ends at its next
-question. Until the deploy that brings migrations 039-044, the server's code takes
-the old form, `npm run ai-agent -- on|off`; **do not switch her during that
-deploy** - 039 copies her switch when it runs, 044 joins it into the calls switch,
-and a change the old code makes after that is not carried over.
+(`bucket.switches_joined`) - on production since Phase 8's deploy, 2026-12-12.
 
 **Watching her first calls:** each lead's timeline shows her conversation under
 the call (`TIMELINE.md`, "A call Seri took"); the logs are in CloudWatch -
@@ -405,6 +400,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-12 · Seri's switch: the warning for the deploy bringing 039-044 removed, that deploy done · B46
 - 2026-12-12 · The deploy after Phase 8's done: 045, 046 and the dashboard on production, `EZT_GROUP` out of the server's `.env` · release
 - 2026-12-12 · The deploy after Phase 8's brings the dashboard too: no migration, nothing to run · release
 - 2026-12-12 · The deploy after Phase 8's also brings 046 and the switch-over's code going (B55); `EZT_GROUP` out of the server's `.env` after it; the switch-over and the group's fill described as done · B55

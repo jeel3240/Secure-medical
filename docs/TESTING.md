@@ -106,7 +106,7 @@ changes in one place, not in every check.
 | `seedLead(db, { phone, ..., conversation })` | The lead - its names, made at its `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival with its source and createdAt, both dated `received`: the conversation begins then, as the poller's (B14) |
 | `seedConversation(db, leadId, spec)` | A conversation for a lead made earlier, for a check that starts it later - after a call, say. With it the lead's arrival, unless it has one in that bucket: asking again is not arriving again. `startFlow` (`live-flow.ts`) starts through it |
 | `seedBucket(db, { key, name, pack, calls, texts })`, `bucketInsertSql(key, name)` | A bucket of the check's own - its missed-call text and line (B33), its stop line, voicemail and link text (B50) and its hold, place-in-line and busy lines (B53) antibiotics' with its name in front, its stop words and voice antibiotics'; `bucketInsertSql` is its row alone, as SQL, for a check inside a transaction of its own - for a check about several: its flow, active, with no questions - its conversations are given as rows - and, with `pack: true`, antibiotics' pack, the only one compiled in, so Seri can take its calls (B54); with `calls: true`, its calls on - the one switch for them, hers too since B58 - off otherwise, as every new bucket's (B34); with `texts: true`, its texts on (B26) |
-| `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts, begun as it arrives), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as B24 will have. Written directly until B23 takes a person in |
+| `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts, begun as it arrives), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as the two-group read would have (B24). Written directly, not through `takeIn` (B23), so a check sets the arrival's time and result itself |
 
 - **`conversation` is required:** `{ start: 'open' }` or `{ start: 'suppressed' }`
   starts it as the poller does (`startConversation`); a row - `{ status, step,
@@ -203,8 +203,8 @@ into an empty scratch database and times the function behind each screen, the
 reply path and the robot's look for the leads due, every half minute
 (`backend/scripts/speed-check.ts`; `QUEUE.md`, "How fast it is"). The leads
 come with a log of a dozen records each and a second bucket, one person in a
-hundred held for it; Admin > Configuration is timed before that bucket is added,
-as it reads one bucket until B31. The database is vacuumed once loaded, as
+hundred held for it; Admin > Configuration is timed for one bucket, before that
+bucket is added. The database is vacuumed once loaded, as
 autovacuum keeps a live one: only analysed, Postgres priced index-only reads as
 table reads and chose plans production would not. The numbers depend on the
 machine: compare runs on the same one, before and after a change - on a busy
@@ -382,6 +382,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-12 · Two lines that spoke of B24 and B31 as still to come · audit
 - 2026-12-12 · `retire-checkpoint-upgrade-check`, new; the switch-over's part of `poller-live-check`, its unit tests and `core/switch-over.test.ts` gone with its code; the health and "Synced" checks read `ezt_last_read_at` alone; the e2e sets antibiotics' group by the command - 219 checks; `harness` and `packs` stop at 045 · B55
 - 2026-12-12 · `remove-moved-upgrade-check`, new; the seed writes a lead's source and createdAt on its arrival only, holding a source for a lead seeded with no conversation; the upgrade checks whose rows hold what production never had stop at 044; every check that closed a lead without a reason gives one (B52) · B13
 - 2026-12-12 · `dashboard-live-check`, new; the speed check times the dashboard, its three periods and its queue part · `DASHBOARD.md`
