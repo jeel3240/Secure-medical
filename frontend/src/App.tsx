@@ -12,6 +12,7 @@ import { LeadsPage } from './pages/admin/LeadsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { CallbacksPage } from './pages/CallbacksPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { LeadTimelinePage } from './pages/LeadTimelinePage';
 import { QueuePage } from './pages/QueuePage';
 import { LeadWorkspaceRoute } from './pages/LeadWorkspaceRoute';
@@ -36,6 +37,7 @@ export function App() {
           <Route element={<AppShell />}>
             <Route index element={<Navigate to="/queue" replace />} />
             <Route path="/queue" element={<QueuePage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/leads/:id" element={<LeadWorkspaceRoute />} />
             <Route path="/leads/:id/timeline" element={<LeadTimelinePage />} />
             <Route path="/callbacks" element={<CallbacksPage />} />

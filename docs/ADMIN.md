@@ -255,9 +255,11 @@ an agent's action, so neither is in the feed or moves Last active - both read on
 agent-booked `callbacks` and agents' own `messages` that went out, newest first,
 capped at 50. Agent actions only: the automated flow is visible per lead on the
 timeline, and this feed answers "what are my agents doing". The per-agent table
-and the feed are the only view of agents' work across leads; one lead's own
-history - every agent's notes, outcomes and texts, with who wrote them - is on its
-timeline, open to every signed-in user. Agents cannot reach this page
+and the feed are a superadmin's view of agents' work across leads: who holds
+what, when each was last active, and what each did to which lead. Everyone sees
+each agent's sold, talked to and calls made on the dashboard (`DASHBOARD.md`); one
+lead's own history - every agent's notes, outcomes and texts, with who wrote them
+- is on its timeline, open to every signed-in user. Agents cannot reach this page
 (`AUTH.md`).
 
 **A failing check is shown in the System card, not across the page.** The card's
@@ -418,6 +420,7 @@ bucket's EZ Texting main group, `ezt_group_name` and `ezt_group_missing_since`. 
 
 ## History
 
+- 2026-12-12 · Overview's period start and its test for a sale, `sinceSql` and `soldSql`, shared with the dashboard, so the two count alike; the agents table no longer the only view of agents' numbers - the dashboard shows everyone each agent's sold, talked to and calls made · Jeel · `DASHBOARD.md`
 - 2026-12-06 · One switch for a bucket's calls: the Seri card and its route, `.../ai-agent`, gone - the Calls card is hers, its meta "Whether Seri calls its leads", on refused without her key (409 `no_key`) as without a pack; `aiAgent` out of the config read, `calls` saying the key and the pack; the subtitle "its texts and its calls"; ConfigSeri.test.tsx now `ConfigBucketPicker.test.tsx` · Jeel · B58
 - 2026-12-06 · Configuration's three switches as on/off toggles, the header's "Taking calls" look, each still asking first and flipping once saved; the line under each kept, as "On" alone can mislead · Jeel · B57
 - 2026-12-04 · A bucket's texts and calls switches on Configuration: a Texts card on Texts and a Calls card on Calls, as Seri's - confirmed, recorded by whoever clicked, on refused with no group or no pack; `POST /api/admin/config/buckets/:key/texts` and `/calls`; the shared call settings card renamed "Call settings"; the three cards one `SwitchCard` · B32

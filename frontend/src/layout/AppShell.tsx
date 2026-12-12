@@ -21,6 +21,10 @@ export function AppShell() {
             <NavLink to="/queue" className="appbar__link">
               Queue
             </NavLink>
+            {/* Everyone's, agents included - DASHBOARD.md. */}
+            <NavLink to="/dashboard" className="appbar__link">
+              Dashboard
+            </NavLink>
             <NavLink to="/callbacks" className="appbar__link">
               My Callbacks
             </NavLink>

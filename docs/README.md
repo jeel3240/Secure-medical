@@ -35,6 +35,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | [`CALLBACKS.md`](CALLBACKS.md) | area | Callbacks - an agent's, a missed call's, Seri's - My Callbacks and its windows, and who takes a call back nobody has | `db/callbacks.ts`, `api/callbacks.ts`, My Callbacks, or the pick-up rule in `claimLead` |
 | [`TIMELINE.md`](TIMELINE.md) | area | The lead timeline: its sources, system events, order and wording | `db/timeline.ts`, `components/Timeline.tsx`, or anything new that should show on a lead's history |
 | [`ADMIN-LEADS.md`](ADMIN-LEADS.md) | area | Admin > Leads: every status and what reopens a closed lead, Step, the Call column, the page | A status, `STATUS_SQL`, `CLOSED_SQL` or `WORKED_IN_NEWEST_CONVERSATION_SQL`, that page or its API |
+| [`DASHBOARD.md`](DASHBOARD.md) | area | The dashboard every signed-in person sees: the team's numbers, the leaderboard, from lead to sale, leads per day, the queue right now, Seri's calls; Team / Me - `GET /api/dashboard` | The dashboard's numbers or cards |
 | [`ADMIN.md`](ADMIN.md) | area | Admin Overview, Configuration and the DNC list; why admin is read-only, and its one control, each bucket's texts and calls switches | An admin screen other than Leads or Agents |
 | [`TWILIO.md`](TWILIO.md) | area | Calls an agent places from the browser: the token, the voice and status webhooks, the call bar, voicemail detection, recordings, transcripts and the recording notice, why Twilio's webhooks can be trusted, calls whose end never came | Anything about calls we place, Twilio's webhooks, the Call button or the call bar |
 | [`INCOMING-CALLS.md`](INCOMING-CALLS.md) | area | A lead calling our number: who rings, a ring to everyone free, a missed call - its text, tag and callback, and what settles it - the incoming-call card, rings to several people, the ringtone, the desktop notification | Anything about a lead calling in, the incoming-call card, the ringtone or a missed call |
@@ -71,6 +72,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 
 ## History
 
+- 2026-12-12 · `DASHBOARD.md`, new · Jeel
 - 2026-12-06 · `templates/` holds the form the client fills in for a new bucket, and its script · Jeel
 - 2026-12-06 · `DEPLOY.md` and `ADMIN.md` described by each bucket's switches - Seri's own joined into its calls switch; the tickets B01 to B58 · B58
 - 2026-12-03 · `OPENERS.md`, the opener retry and the resend, split from `POLLER.md`; `ADD-A-BUCKET.md`, how to add a bucket, split from `BUCKETS.md` - both had passed 600 lines (`DOCS.md`, rule 7); Phase 8's tickets run to B55 · docs split

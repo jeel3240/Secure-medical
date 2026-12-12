@@ -85,8 +85,9 @@ describe.each([
 
   it('turns away an agent', async () => {
     const { agent } = await setup();
-    // The per-agent table and activity feed are the only place one agent's
-    // work is visible to anyone but themselves - AUTH.md.
+    // The activity feed, and who holds what and when each was last active,
+    // are a superadmin's. The dashboard shows agents only each other's sold,
+    // talked to and calls made (Jeel, 2026-12-12) - AUTH.md.
     expect((await agent.get(path)).status).toBe(403);
     expect(mock()).not.toHaveBeenCalled();
   });
