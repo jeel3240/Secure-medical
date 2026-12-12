@@ -81,6 +81,9 @@ stop there, as for any failed migration, and say what it named.
 **After it, remove `EZT_GROUP` from the server's `.env`.** Nothing reads it, and the
 compose file no longer passes it to the worker; left there it does nothing.
 
+The same deploy brings the dashboard (`DASHBOARD.md`): no migration and nothing to
+run - after `up`, every signed-in person sees Dashboard in the top menu.
+
 **For the minute between `migrate` and `up`,** the old worker's intake still writes
 the four lead columns 045 removed: a contact arriving then fails to be taken in
 (`poll.contact_failed`), stays in its bucket's main group, and is taken in by the
@@ -399,6 +402,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-12 · The deploy after Phase 8's brings the dashboard too: no migration, nothing to run · release
 - 2026-12-12 · The deploy after Phase 8's also brings 046 and the switch-over's code going (B55); `EZT_GROUP` out of the server's `.env` after it; the switch-over and the group's fill described as done · B55
 - 2026-12-12 · The deploy after Phase 8's: 045, what it checks, and the minute the old worker's intake fails between `migrate` and `up` · B13
 - 2026-12-06 · Seri's switch is the bucket's calls switch, `npm run bucket -- calls <key> on|off`, on refused without her key or a pack; `npm run ai-agent` gone; not switched during the deploy that brings 039-044 · B58
