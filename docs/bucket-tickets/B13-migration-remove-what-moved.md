@@ -6,7 +6,7 @@ were never used - are removed, so each fact is stored once.
 **Why:** Jeel, 2026-11-27: the database stays clean, each fact in one place, copied
 then removed (`BUCKETS.md`, "The database").
 
-**Depends on:** B11, B12, B14, B15, B23, B33, B35, B36, B50, B53 · **Size:** S · **Status:** Done 2026-12-12 · **Deploy
+**Depends on:** B11, B12, B14, B15, B23, B33, B35, B36, B50, B53 · **Size:** S · **Status:** Done 2026-12-12, on production the same day · **Deploy
 note:** **a later deploy than B11, B14, B15 and B23** - production must already run code
 that no longer reads or writes these columns before they go, and that writes each robot
 call's conversation before its bridge goes. There is no rollback after this one.

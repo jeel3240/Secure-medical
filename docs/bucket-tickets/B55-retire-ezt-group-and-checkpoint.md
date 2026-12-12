@@ -12,8 +12,8 @@ antibiotics' main group from `EZT_GROUP` (B21), and the switch-over reads
 any of them again: a bucket made later is never switched over (042's default), and
 every bucket's group is set by `npm run bucket -- group`.
 
-**Depends on:** B25, B46 · **Size:** S · **Status:** Done 2026-12-12 - deploys
-after B46, once the switch-over is seen done · **Deploy note:** **a later deploy than B46**, after production's
+**Depends on:** B25, B46 · **Size:** S · **Status:** Done 2026-12-12, on production the
+same day, the switch-over done; `EZT_GROUP` out of the server's `.env` (Jeel) · **Deploy note:** **a later deploy than B46**, after production's
 `bucket.switched_over` is in the activity log and antibiotics' group is set.
 
 ## Build

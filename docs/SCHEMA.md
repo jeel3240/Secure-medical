@@ -599,6 +599,7 @@ its own transaction, and records it; a file is never run twice.
 | Column | What | Constraint |
 |---|---|---|
 | `name` | The file name: `012_flows.sql` | primary key |
+| `applied_at` | When it ran | not null, default now() |
 | `applied_at` | | not null, default now() |
 
 ## `settings` rows
@@ -662,6 +663,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-12 · `schema_migrations.applied_at`, which `migrate.js` has always made, written down - it was missing here
 - 2026-12-12 · Migration 046: the settings rows `ezt_poll_checkpoint` (where the date-based poll read back to; its last value kept in `bucket.switched_over`) and `poll_overlap_minutes` (how far behind it it read again, `5`) deleted once every bucket's switch-over is finished; it stops while one is not, or while no record keeps the checkpoint. `switched_over_at` read by nothing since, kept as the record of when · B55
 - 2026-12-12 · Migration 045: what moved removed - `leads.source`, `group_id`, `group_name`, `ezt_added_at`, `previous_lead_id`, `idx_leads_received`; `flows.ezt_group`; `calls_conversation_bridge`; the settings rows `message_missed_call` (the missed-call text until 033) and `ai_agent` (Seri's switch until 039); the script's nine copied lines. A lead with no arrival given one by 028's rule first; it stops where an old copy differs from its new home. `calls.ai_knowledge_key` required on every call she took (`calls_ai_started_with_key`, in place of `calls_ai_key_only_when_started`) · B13
 - 2026-12-06 · Migration 044: `buckets.ai_agent_on` joined into `calls_on` and dropped - calls on only where both were on, each bucket's two kept in `activity_log` (`bucket.switches_joined`); `calls_since` as it was. Was: "`ai_agent_on` - Seri's switch for it (B35): its calls go to her only while on, and only with a knowledge pack; changed by `npm run ai-agent` or the Seri card, each change an `ai_agent.switched` row; antibiotics' copied from `settings.ai_agent`; not null, default false; 039" · B58
