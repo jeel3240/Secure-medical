@@ -68,17 +68,18 @@ written.
 | `id` | | primary key | 001 |
 | `phone` | E.164, `+15551234567`. The only stable identity: EZ Texting's contacts have no id of their own, and send the number without the `+` (`EZTEXTING-API.md`) | not null, unique | 001 |
 | `first_name`, `last_name`, `email` | From the contact; may be empty | | 001 |
-| `source` | How the contact was added to EZ Texting - `API` for a partner's lead. Copied to the lead's first arrival (`bucket_arrivals`, 028); no screen reads it since B11, which reads the arrival's; removed in B13 | | 001 |
-| `group_id`, `group_name` | The EZ Texting group it arrived in. Both are kept: the API's group filter matches loosely, so membership is checked again by exact name (`EZTEXTING-API.md`) | | 001 |
-| `ezt_added_at` | The contact's `createdAt` at EZ Texting - not `created_at`, when we first saw it. The poller's checkpoint is on this (`POLLER.md`). Copied to the lead's first arrival, as `source` is; no screen reads it since B11 - "Received" is the arrival's | | 001 |
-| `previous_lead_id` | Unused. Meant to link a re-delivered lead to an earlier row; one person is one lead instead (`STATE-MACHINE.md`, "A number that comes back"). Removed with the buckets work (`BUCKETS.md`, "The database") | references `leads` | 001 |
 | `assigned_to`, `assigned_at` | Who has claimed the lead, and since when. Both cleared on release; a claim never expires (`AGENT-WORKSPACE.md`) | references `users` | 001 |
 | `has_unread_inbound` | A person has to read a reply - the queue's *Inbound reply* (`STATE-MACHINE.md`, "Which replies need a person"; `QUEUE.md`) | not null, default false | 001 |
 | `created_at`, `updated_at` | | not null, default now() | 001 |
 
-Indexes: `idx_leads_assigned_to`, `idx_leads_created_at` (001); `idx_leads_received`
-on `(COALESCE(ezt_added_at, created_at) DESC, id DESC)`, the order Admin > Leads
-listed them in until B11 - read by nothing since, dropped in B13 (013).
+A lead is the person: where and when they came from is each arrival's
+(`bucket_arrivals`) - its source, its `createdAt` at EZ Texting, its bucket and so
+its main group. `source`, `group_id`, `group_name`, `ezt_added_at` and the unused
+`previous_lead_id` were the lead's own until 045 (B13) removed them, each checked
+first against the lead's first arrival.
+
+Indexes: `idx_leads_assigned_to`, `idx_leads_created_at` (001). `idx_leads_received`
+(013), the order Admin > Leads listed them in until B11, dropped by 045.
 
 ## `conversations`
 
@@ -148,17 +149,16 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `held_at` | When an automated call's lead went on hold. A call is waiting while it has one, no result and no end (`AUTO-CALL-TRANSFER.md`, "The hold line") | `calls_held_is_automated` | 019 |
 | `ai_started_at` | When Seri took the call - the relay's `setup` | | 022 |
 | `ai_knowledge_version` | The version of her knowledge files on that call (`ai/knowledge.ts`) | `calls_ai_started_with_version`: written with `ai_started_at` | 022 |
-| `ai_knowledge_key` | The pack she used on that call (`AI-KNOWLEDGE.md`, "Packs") - antibiotics' on every call before 037, filled in by it. Written with the version since B36; required with `ai_started_at` from B13 - the code before 037 starts her calls without it while 037 deploys | `calls_ai_key_only_when_started`: only on a call she took | 037 |
+| `ai_knowledge_key` | The pack she used on that call (`AI-KNOWLEDGE.md`, "Packs") - antibiotics' on every call before 037, filled in by it, and on any she took while 037 deployed, by 045. Written with the version | `calls_ai_started_with_key`: on every call she took, and only on one (045, B13) | 037 |
 | `ai_ended_with` | How her part ended: one of her five actions - `transfer_to_agent`, `book_callback`, `send_link`, `opt_out`, `end_call` - or `fallback`, when she failed: a goodbye, and a call back due now. The only record of a fallback, since the call is then saved `callback_booked`, as one she booked. NULL while she talks, or when the lead hung up first (`AI-AGENT.md`) | check; `calls_ai_ended_after_start` | 022 |
 | `conversation_id` | The conversation an automated call was placed for - the lead's newest when it was placed, written by `startAutomatedCall` (B15). Filled in by 030 for every older one with its lead's newest conversation started at or before the call; 030 stops if one gets none. NULL on an agent's or an incoming call: a call to or from a person is about the person, not one bucket | `calls_automated_has_conversation`: not null on an automated call; with `lead_id`, references `conversations (id, lead_id)` - the lead's own (`calls_conversation_fk`) | 030 |
 
 All three `ai_*` columns are only on an automated call (`calls_ai_is_automated`).
 
-**A call written without its conversation** - by the code before 030, still running
-while 030 deploys (`DEPLOY.md`, "Deploying") - is given its lead's newest, by 030's
-rule, by the trigger `calls_conversation_bridge`; on a lead with none it is refused.
-A call that names its conversation keeps it. B13 drops the trigger, in a deploy after
-production writes the column itself.
+**A robot call names its conversation**, always: `calls_automated_has_conversation`
+refuses one without. The trigger `calls_conversation_bridge` (030), which gave one
+written by the code before 030 its lead's newest while 030 deployed, was dropped by
+045 (B13).
 
 Indexes: `idx_calls_lead_id` (001); `calls_under_way_by_agent` on `agent_id` where
 `outcome IS NULL`, read by `FREE_SQL` (017); `calls_on_hold` on `held_at` for the
@@ -352,7 +352,6 @@ antibiotics flow".
 | `id` | | primary key |
 | `key` | Stable name for code and logs: `antibiotics` | not null, unique |
 | `name` | | not null |
-| `ezt_group` | The EZ Texting group whose leads get this flow. Not read: a flow's leads are its bucket's | |
 | `responded_points` | Awarded once, on the first reply | not null, check `> 0` |
 | `completed_points` | Awarded when the flow ends by a choice whose ending is `completed` | not null, default 0 |
 | `review_body` | Sent after a second unclear reply | not null |
@@ -420,16 +419,13 @@ stay, since past robot calls' answers point at their steps and choices
 |---|---|---|
 | `id` | | primary key |
 | `key`, `name` | `antibiotics` | `key` not null, unique |
-| `voice` | The voice Twilio speaks in: `Google.en-US-Chirp3-HD-Kore`. Read from `buckets` since 036 (B53); kept here only for the code from before it, while it deploys - B13 drops it, as the four of 035 | not null |
-| `opt_out_words`, `opt_out_body` | Words that stop the call on any step - or the key 9 - and the line said then. Read from `buckets` since 035 (B50); kept here only for the code from before it, while it deploys - B13 drops them | not null |
 | `no_response_body` | Said, and the call ended, when a step is not understood twice | not null |
-| `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit. Read from `buckets` since 035; kept as `opt_out_body` | not null |
-| `busy_body` | Nobody took a "yes" and nobody is about to be free. Read from `buckets` since 036; kept as `voice` | not null |
-| `hold_body` | Before the music, when someone is on a call. Read from `buckets` since 036; kept as `voice` | not null |
-| `hold_next_body`, `hold_place_body` | The lead's place in line: "You are next.", "You are number {place} in line." Read from `buckets` since 036; kept as `voice` | not null (019); `call_scripts_hold_place_says_place`: says `{place}` |
-| `link_text` | The text sent on a "yes" to the link. Read from `buckets` since 035; kept as `opt_out_body` | not null |
 | `is_active` | The script its bucket's robot calls used until B54 - false on every row since 040, and read by no call | not null, default false; `call_scripts_one_active_per_bucket`: at most one per bucket (026) |
 | `created_at` | | not null, default now() |
+
+The voice, the stop words and line, the voicemail, the link text and the hold and
+busy lines were the script's too, until 035 and 036 copied them to its bucket
+(`buckets`, B50, B53) and 045 (B13) removed the script's copy, checked equal first.
 | `bucket_id` | The bucket it is the script of. A bucket may have none; every bucket's calls are Seri's (B54) | not null, references `buckets` (`call_scripts_bucket_fk`) (026) |
 
 **`call_steps`** (015)
@@ -591,8 +587,8 @@ every request (`TWO_BUCKETS_SQL`, B28; 038).
 conversation - `started`, or `blocked` when that was suppressed - in that
 conversation's bucket, with the lead's `source` and `ezt_added_at`; not moved. A
 lead with no conversation, which only a script makes, has none. A lead the old
-code took in between 028's `migrate` and `up` (`DEPLOY.md`, "Deploying") has none
-either, until B13 fills it in by the same rule.
+code took in between 028's `migrate` and `up` (`DEPLOY.md`, "Deploying") had none
+either: 045 (B13) filled each in by the same rule.
 
 ## `schema_migrations`
 
@@ -615,7 +611,6 @@ its own transaction, and records it; a file is never run twice.
 | `ezt_last_read_at` | When the poller last read EZ Texting, failed contacts or not - what health and Admin > Leads' "Synced" call the last poll (`LOGGING.md`, "Health endpoint"). The time is in `value` and `updated_at` alike | no migration: the poller writes it, through `markEztRead` (B06) | `db/poll-state.ts`, `db/health.ts`, `db/leads.ts` |
 | `expiry_days` | Days a lead has to reply to a text | `7` (001) | `db/sql.ts` (`readExpiryDays`) |
 | `max_invalid_before_review` | Unclear replies before a conversation goes to review | `1` (001) | `api/reply-flow.ts` |
-| `message_missed_call` | The text after a call to us nobody answered, until 033 copied it into `buckets.missed_call_text`. Read only by the code from before it, while 033 deploys; B13 deletes it, a deploy later | 007; reworded for eDrugstore by 012 | nothing since B33 |
 | `question_1`-`question_3`, `message_clarify_1`-`message_clarify_3`, `message_thanks`, `message_review`, `message_stop` | The first flow's words. Not read: a flow's words are in its rows, and EZ Texting sends its own STOP confirmation | 001 | nothing |
 | `auto_call_hours_start`, `auto_call_hours_end`, `auto_call_time_zone`, `auto_call_days` | When automated calls go out | `11:00`, `17:00`, `America/Phoenix`, `mon,tue,wed,thu,fri` (015) | `db/call-script.ts` (`readCallHours`) |
 | `auto_call_wait_minutes` | How long after the first text, with no reply, a lead is called | `60` (015) | `db/call-script.ts` |
@@ -624,7 +619,6 @@ its own transaction, and records it; a file is never run twice.
 | `auto_call_min_confidence` | The confidence the robot's script needed to trust a spoken answer. Unread since B54, which removed the script; kept | `0.4` (015) | nothing since B54 |
 | `auto_call_offer_ring_seconds` | How long a lead on hold rings the person who came free | `20` (020) | `readOfferRingSeconds` |
 | `auto_call_calls_per_person` | Automated calls at once for each person free; a value that is not a whole number from 1 to 10 is read as 5 | `5` (021) | `readCallsPerPerson` |
-| `ai_agent` | Seri's one switch until B35, `on` or `off`. Since migration 039, unread: 039 copied it to antibiotics' `buckets.ai_agent_on`, which 044 joined into `calls_on` (B58). Kept for the code still running while 039-044 deploy; B13 deletes it | `off` (022) | nothing since B35 |
 | `auto_calls_on` | Whether the worker last started with automated calls on | no migration: the worker writes it | `db/auto-dial.ts` |
 | `auto_calls_since` | When automated calls were last switched on: leads that arrived after it are called first (`AUTO-CALLS.md`, "Leads already waiting"). Each switch-on overwrites it; `auto_calls.switched_on` keeps the time it replaced | no migration: the worker writes it | `db/auto-dial.ts` |
 
@@ -670,6 +664,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-12 · Migration 045: what moved removed - `leads.source`, `group_id`, `group_name`, `ezt_added_at`, `previous_lead_id`, `idx_leads_received`; `flows.ezt_group`; `calls_conversation_bridge`; the settings rows `message_missed_call` (the missed-call text until 033) and `ai_agent` (Seri's switch until 039); the script's nine copied lines. A lead with no arrival given one by 028's rule first; it stops where an old copy differs from its new home. `calls.ai_knowledge_key` required on every call she took (`calls_ai_started_with_key`, in place of `calls_ai_key_only_when_started`) · B13
 - 2026-12-06 · Migration 044: `buckets.ai_agent_on` joined into `calls_on` and dropped - calls on only where both were on, each bucket's two kept in `activity_log` (`bucket.switches_joined`); `calls_since` as it was. Was: "`ai_agent_on` - Seri's switch for it (B35): its calls go to her only while on, and only with a knowledge pack; changed by `npm run ai-agent` or the Seri card, each change an `ai_agent.switched` row; antibiotics' copied from `settings.ai_agent`; not null, default false; 039" · B58
 - 2026-12-03 · `buckets.texts_on` (043): antibiotics' on, every other bucket's off · B26
 - 2026-12-03 · `buckets.switched_over_at` (042): antibiotics left to switch over on a database with a past; `ezt_poll_checkpoint` read by the switch-over until it is done, it and `poll_overlap_minutes` deleted in B55; an arrival from before marked moved by the switch-over · B25

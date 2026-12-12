@@ -126,10 +126,10 @@ A contact has no id of its own: the phone number is its identity. There is no
 | `phoneNumber` | `leads.phone` | Arrives without the `+`; stored E.164, `"+" + phoneNumber` (`toE164`) |
 | `firstName`, `lastName` | `first_name`, `last_name` | May be absent |
 | `email` | `email` | Optional |
-| `source` | `source` | Only contacts of `EZT_SOURCE` are taken - `API` by default |
-| `createdAt` | `ezt_added_at` | ISO 8601 with seconds; kept on the arrival. The date-based read's checkpoint until B24 |
+| `source` | `bucket_arrivals.source` | Only contacts of `EZT_SOURCE` are taken - `API` by default. Kept on each arrival; the lead's own copy went in 045 (B13) |
+| `createdAt` | `bucket_arrivals.ezt_added_at` | ISO 8601 with seconds; kept on each arrival - a returning person's keeps their first. The date-based read's checkpoint until B24 |
 | `optOut` | a `suppressed` conversation and a `dnc_list` row | True: never texted |
-| `groups[].id`, `groups[].name` | `group_id`, `group_name` | Both stored on a new lead - the main group's; filtered by name and checked by id in code (`groupWithId`, B24) |
+| `groups[].id`, `groups[].name` | - | Filtered by name and checked by id in code (`groupWithId`, B24). Not stored: the group a person was read in is their arrival's bucket's main group (`buckets.ezt_group_id`); the lead's own copy went in 045 (B13) |
 | `values` | - | Custom fields, ignored |
 
 No state, no consent reference and no partner lead id come through - nothing is
@@ -418,6 +418,7 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 
 ## History
 
+- 2026-12-12 · The field mapping: `source` and `createdAt` kept on each arrival only, the groups not stored - the lead's copies gone in 045 · B13
 - 2026-12-05 · The list lags behind a move, the contact read alone does not - found by B45, measured on the test account; `GET /v1/contacts/{phoneNumber}` now the poller's (`readContact`), a read alone before each person is taken in; B20's read-back corrected · B45, B56
 - 2026-12-03 · The switch-over's pace against the rate limit: 25 moves a cycle, about half the account's minute · B25
 - 2026-12-03 · The poller's calls: every bucket's main group read whole, 200 a page; `moveContact` for each person taken in; a 429 stops the poll · B24

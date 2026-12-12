@@ -66,6 +66,21 @@ the seconds between, and signing in would fail if `users` gained a column the
 code reads. Running the migrations first is safe only because every migration is
 written to suit the old code still running - `WORKFLOW.md`, "Migrations", says how.
 
+### The deploy after Phase 8's
+
+It brings migration 045 (B13), which removes what Phase 8 kept for the code it
+replaced (`WORKFLOW.md`, "Where the files stand"). Deploy it only once the
+switch-over is done ("The switch-over", below), in the usual order. 045 checks every
+old copy against its new home first and **stops, changing nothing, naming what it
+found**, where one differs: then stop there, as for any failed migration, and say
+what it named.
+
+**For the minute between `migrate` and `up`,** the old worker's intake still writes
+the four lead columns 045 removed: a contact arriving then fails to be taken in
+(`poll.contact_failed`), stays in its bucket's main group, and is taken in by the
+new worker's first read, a minute late. Nothing is lost. There is no way back past
+045: the columns are gone.
+
 ### During a deploy
 
 **A call with Seri is picked back up.** As the api stops, it hands her line back
@@ -389,6 +404,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-12 · The deploy after Phase 8's: 045, what it checks, and the minute the old worker's intake fails between `migrate` and `up` · B13
 - 2026-12-06 · Seri's switch is the bucket's calls switch, `npm run bucket -- calls <key> on|off`, on refused without her key or a pack; `npm run ai-agent` gone; not switched during the deploy that brings 039-044 · B58
 - 2026-12-05 · The switch-over's watch: `lagging`, the list catching up with its moves · B56
 - 2026-12-04 · Each bucket's texts and calls switches also on Admin > Configuration · B32

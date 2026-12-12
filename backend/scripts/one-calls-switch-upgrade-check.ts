@@ -93,7 +93,7 @@ async function main() {
   check('the buckets as they were, calls_since kept, apart from the two switches joined', asBefore(expected, await rowsOf('buckets')), expected);
 
   console.log('\nthe rest, over the same rows');
-  check('nothing after it yet', migrateTo(), 'no pending migrations');
+  check('045 after it applies over them (B13)', migrateTo(), 'applied 1 migration(s)');
   check('antibiotics\' calls still on', (await callsOn())[0], { key: 'antibiotics', calls_on: true });
 
   console.log(verdict());

@@ -606,8 +606,8 @@ async function main(): Promise<void> {
     check('and none of its leads due', await due({ only }), []);
     // A robot script active in it, as a bucket could hold before B54: it answers nothing now.
     await pool.query(
-      `INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body, hold_body, hold_next_body, hold_place_body, link_text, is_active, bucket_id)
-       VALUES ('skincare', 'Skin care', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x', true, $1)`,
+      `INSERT INTO call_scripts (key, name, no_response_body, is_active, bucket_id)
+       VALUES ('skincare', 'Skin care', 'x', true, $1)`,
       [skin.bucketId]
     );
     check('skin care with an old robot script active, no pack: still nobody to answer (B54)', [(await room()).callable, await due({ only })], [false, []]);

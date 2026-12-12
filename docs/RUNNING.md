@@ -79,7 +79,7 @@ account, and to receive its real replies through a tunnel. Testing is
 
 ```bash
 docker compose exec postgres psql -U app -d leads \
-  -c "SELECT phone, first_name, source, ezt_added_at FROM leads ORDER BY ezt_added_at DESC;"
+  -c "SELECT l.phone, l.first_name, a.source, a.ezt_added_at FROM leads l JOIN bucket_arrivals a ON a.lead_id = l.id ORDER BY a.arrived_at DESC;"
 ```
 
 Or DBeaver or TablePlus: `localhost:5433`, user `app`, password `app`, database
@@ -212,6 +212,7 @@ Configuration's Calls tab (`DEPLOY.md`, "Seri, the AI agent").
 
 ## History
 
+- 2026-12-12 · The sample query reads source and createdAt from the arrivals - the lead's columns gone in 045 · B13
 - 2026-12-06 · Seri's calls switched locally with `dev:bucket -- calls`; `dev:ai-agent` gone · B58
 - 2026-12-06 · The api killed for memory by a dev command run in it as it starts, and Seri not calling with nobody taking calls · B45
 - 2026-12-05 · 030 stopping on a local database with `dev:auto-call`'s old test leads, and the repair · B45

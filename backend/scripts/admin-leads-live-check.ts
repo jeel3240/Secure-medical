@@ -319,7 +319,6 @@ async function main(): Promise<void> {
     const gap = await seeded('+15550000704', 'Gap', 'API', '2 days', completed, false);
     const blocked = await seeded('+15550000705', 'Blocked', 'Opted', '4 days', { start: 'suppressed' });
     // The lead row says otherwise, so the checks show the arrival is what is read.
-    await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
     await pool.query(`UPDATE leads SET created_at = now() - interval '1 day' WHERE id = $1`, [blocked]);
 
     const dbNow: Date = (await pool.query(`SELECT now() AS t`)).rows[0].t;

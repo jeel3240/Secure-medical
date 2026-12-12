@@ -138,7 +138,9 @@ async function main() {
     (await refusal(`INSERT INTO calls (lead_id, agent_id, direction, started_at) VALUES ($1, $2, 'outbound', now())`, [bare, nora])), '');
 
   console.log('\nthe rest, over the same rows');
-  migrateTo();
+  // To 044: these rows hold a lead with a source and no conversation, which production never had and 045 (B13)
+  // rightly refuses to drop - 045 proves itself in remove-moved-upgrade-check.
+  migrateTo('044');
   check('every call still names its conversation', (await rowsOf('calls')).filter((r) => before.some((b) => b.id === r.id)).map((r) => r.conversation_id),
     after.map((r) => r.conversation_id));
 

@@ -109,7 +109,7 @@ not move.
 | A later one that made them new: back for a new bucket, or the same one after a move (`started`), or held for an agent (`held`) | The later one: they count as new that day, and sort as new |
 | A later re-delivery while they answer (`mid_flow`), as a wrong number, or while blocked | Not new: the one before |
 | Only a `blocked` one - opted out when it arrived | That one, so it keeps its date and source |
-| None - taken in by the old code while 028 was deploying, until B13 fills those in | When its row was made, with no source |
+| None - a lead only a script makes; none taken in since 045 (B13) gave the old code's its arrival | When its row was made, with no source |
 
 On production every lead has one arrival; on `dev` the two-group read sees
 returning people and takes them in, a second arrival each (B23, B24). Among those that made the person new the newest wins, then the higher
@@ -466,6 +466,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-12 · A lead with no arrival is one only a script makes: 045 gave the old code's theirs · B13
 - 2026-12-03 · A returning person's second arrival: the two-group read, on `dev` · B24
 - 2026-12-02 · A call back booked for now when Seri's call drops, or she cannot take it, in every bucket - it said only in a bucket with no script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · A lead whose call with Seri dropped in a bucket with no script is first in the queue, a call back due now · B51

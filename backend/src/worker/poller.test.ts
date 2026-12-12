@@ -254,12 +254,12 @@ beforeEach(() => {
 });
 
 describe('each person in the main group: taken in, texted when owed, moved (B24)', () => {
-  it('handed to takeIn as EZ Texting lists it - its phone in E.164, the main group - in its bucket', async () => {
+  it('handed to takeIn as EZ Texting lists it - its phone in E.164 - in its bucket; the group is the bucket\'s, not kept on the lead (B13)', async () => {
     await pollOnce();
 
     expect(takeIn.mock.calls).toEqual([
       [
-        { phone: '+15551230001', firstName: 'Ada', lastName: 'L', email: null, source: 'WebInterface', createdAt: '2026-12-03T10:00:00Z', optOut: false, group: GROUP },
+        { phone: '+15551230001', firstName: 'Ada', lastName: 'L', email: null, source: 'WebInterface', createdAt: '2026-12-03T10:00:00Z', optOut: false },
         1,
       ],
     ]);

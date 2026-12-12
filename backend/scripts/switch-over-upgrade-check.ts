@@ -75,7 +75,9 @@ async function main() {
   );
 
   console.log('\nthe rest, over the same rows');
-  migrateTo();
+  // To 044: these rows hold a lead with a source and no conversation, which production never had and 045 (B13)
+  // rightly refuses to drop - 045 proves itself in remove-moved-upgrade-check.
+  migrateTo('044');
   check('antibiotics still to switch over', (await switchedOver())[0], { key: 'antibiotics', done: false });
 
   console.log(verdict());

@@ -51,8 +51,8 @@ async function load(): Promise<void> {
            FROM generate_series(1, ${LEADS}) g`);
   // In bulk, not through `seedLead` (scripts/seed.ts): 50,000 one at a time would
   // take minutes. The same three rows each - lead, conversation, arrival - B10.
-  await q(`INSERT INTO leads (id, phone, first_name, last_name, source, ezt_added_at, created_at)
-           SELECT n, '+1555' || lpad(n::text, 7, '0'), 'Lead' || n, 'Test', 'API', at, at FROM speed_plan`);
+  await q(`INSERT INTO leads (id, phone, first_name, last_name, created_at)
+           SELECT n, '+1555' || lpad(n::text, 7, '0'), 'Lead' || n, 'Test', at FROM speed_plan`);
   await q(`SELECT setval('leads_id_seq', ${LEADS})`);
   await q(`INSERT INTO conversations (id, lead_id, status, step, flow_id, current_question_id, end_outcome, score, tier,
                                       invalid_count, expires_at, question_sent_at, completed_at, created_at, updated_at)

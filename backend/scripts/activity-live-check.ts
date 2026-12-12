@@ -292,7 +292,7 @@ async function main(): Promise<void> {
     const callsOn = async (bucketId = antibiotics) => (await pool.query(`SELECT calls_on FROM buckets WHERE id = $1`, [bucketId])).rows[0].calls_on;
     check('so its calls are off: nothing off was switched on', await callsOn(), false);
     check('Seri has no switch of her own', (await pool.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'buckets' AND column_name = 'ai_agent_on'`)).rowCount, 0);
-    check('the old settings row left as it was - the old code\'s, until B13', (await pool.query(`SELECT value FROM settings WHERE key = 'ai_agent'`)).rows[0]?.value, 'off');
+    check('the old settings row gone (B13) - 039 copied it, the activity log keeps every switch', (await pool.query(`SELECT 1 FROM settings WHERE key = 'ai_agent'`)).rowCount, 0);
 
     check('no bucket\'s calls on: Seri calls nowhere, as the dialler asks', await readSeriCallsAnywhere(pool, 'sk-test'), false);
     await pool.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [antibiotics]);

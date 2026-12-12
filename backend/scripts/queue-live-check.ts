@@ -452,8 +452,6 @@ async function main() {
     phone: '+15550000413', firstName: 'Gap', source: 'CORE-G-27', received: { ago: '2 days' },
     conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 60, tier: 'WARM' }, arrival: false,
   });
-  // The old column says otherwise, so the check shows which one is read.
-  await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
   rows = await queueNow();
   const rowOf = (id: number) => rows.find((l) => l.id === id)!;
   check('back for a new arrival: received three minutes ago, from its source this time',
@@ -553,7 +551,7 @@ async function main() {
   {
     const weightloss = (await bucketByKey(pool, 'weightloss')) as number;
     const contact = (phone: string) => ({
-      phone, firstName: null, lastName: null, email: null, source: 'API', createdAt: new Date().toISOString(), optOut: false, group: null,
+      phone, firstName: null, lastName: null, email: null, source: 'API', createdAt: new Date().toISOString(), optOut: false,
     });
     const rowFor = async (id: number) => (await listQueue({ limit: 500 })).leads.find((l) => l.id === id) ?? null;
     const partwayLead = (phone: string, first: string) =>

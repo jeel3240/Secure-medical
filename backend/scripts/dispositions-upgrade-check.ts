@@ -110,7 +110,9 @@ async function main() {
   check('a lead with no conversation: none', conversationOf[onBare], null);
 
   console.log('\nthe rest, over the same rows');
-  migrateTo();
+  // To 044: these rows hold a lead with a source and no conversation, which production never had and 045 (B13)
+  // rightly refuses to drop - 045 proves itself in remove-moved-upgrade-check.
+  migrateTo('044');
   check('every outcome still names its conversation', (await rowsOf('dispositions')).map((r) => r.conversation_id), after.map((r) => r.conversation_id));
 
   console.log(verdict());

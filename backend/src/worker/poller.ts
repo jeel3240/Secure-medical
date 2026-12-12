@@ -203,7 +203,6 @@ async function takeInAndMove(listed: EztContact, bucket: BucketGroups, inAppGrou
       source: contact.source ?? null,
       createdAt: contact.createdAt,
       optOut: Boolean(contact.optOut),
-      group: { id: main.id, name: main.name },
     },
     bucket.bucketId
   );
