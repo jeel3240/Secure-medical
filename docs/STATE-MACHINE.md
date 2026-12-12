@@ -195,14 +195,13 @@ The **partner delivering the same number again**, so the poller would find it
 in EZ Texting - not the lead texting us after their conversation expired, which
 is "Expiry" above.
 
-**Seeing it is built, on `dev`.** EZ Texting keeps one contact per number, and a
-re-delivery updates that contact without moving its `createdAt`
-(`EZTEXTING-API.md`, "One contact per phone number"), so a read by date never saw a
-returning number. The two-group read (B24, `POLLER.md`) reads by membership: a
-returning person is back in the bucket's main group - the poller moved them out the
-first time - and is read, taken in by the rules below, and moved again. On
-production, until it deploys with the switch-over (B25), a returning number starts
-nothing.
+**Seeing it is built, and on production since 2026-12-12.** EZ Texting keeps one
+contact per number, and a re-delivery updates that contact without moving its
+`createdAt` (`EZTEXTING-API.md`, "One contact per phone number"), so the old read by
+date never saw a returning number. The two-group read (B24, `POLLER.md`) reads by
+membership: a returning person is back in the bucket's main group - the poller moved
+them out the first time - and is read, taken in by the rules below, and moved
+again.
 
 **One person is always one lead row.** The **newest** conversation is the one
 that drives the flow, the queue and the status on Admin > Leads; any earlier
@@ -594,6 +593,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-12-12 · A returning number seen: the two-group read on production · B46
 - 2026-12-03 · A number that comes back is seen: the two-group read finds them back in the main group, on `dev` · B24
 - 2026-12-02 · Rule 2d: what counts as answering the robot's call is now only what the lead said or pressed to Seri - every call is hers; a choice kept on the robot's script (`call_answers`) still counts on a past call. It said "a choice kept: yes, no, or yes to the link", and "as a choice on the script does" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · A number that comes back: taken in by `takeIn` as `decideArrival` says, in one transaction - built for one bucket; seen once the two-group read moves people (B24) · B23
