@@ -323,7 +323,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 - **Caddy itself restarting** mid-call - a deploy that rebuilds the frontend recreates it - drops its line to Twilio with nothing holding the reconnect. It starts in about a second, inside Twilio's first two tries, but this is untested. What Twilio plays during a reconnect's gap: silence, as far as call 92 told.
 - **A reply she was in the middle of when the line dropped:** the sentences already sent are kept as her turn, so she does not answer again - and her record counts that reply as said, a question at its end she never reached included; the lead's next words, or the silence's "are you still there?", carry the call on. Not heard on a real call.
 - **The three minutes** were not heard on a real phone - every long test call ended first; they are left to the tests that move the clock by hand.
-- **The Calls toggle** has its tests and was seen in a browser on the laptop (B57, B58), not yet on production.
+- **The Calls toggle** has its tests and was seen in a browser on the laptop (B57, B58); on production since 2026-12-12, not yet used there.
 - **Holidays** are not known to her call backs, as they are not to the robot's hours.
 
 ## Decisions
@@ -353,6 +353,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-12 · The Calls toggle on production · B46
 - 2026-12-12 · `settings.ai_agent` deleted by 045; a call picked back up takes the pack it names, every call she took naming one · B13
 - 2026-12-06 · Her switch joined into the bucket's Calls switch (044): on, she calls its leads; on refused without the key or a pack, by the command as by the toggle; `npm run ai-agent`, her route and the Seri card gone; `bucket.switches_joined` · Jeel · B58
 - 2026-12-02 · Every call hers, the robot's script removed: a bucket is called only with her on for it; a call she cannot take when answered - her switch off since it was placed, no key, no pack - gets the goodbye and a call back due now (`auto_call.seri_unavailable`); her failing, the same in every bucket, never "Sorry about that." and the script's first question (`fallbackAsk` gone); the ring says "Transfer · said yes"; `auto_call.answered` only `to: 'seri'`; OpenAI down stops every call, every bucket called being hers. Untrue since, and moved here: the fixed script "stays as her backup"; with her off "the script takes every call"; a bucket with no pack "the script's"; "On the script Twilio still posts what was heard after a hang-up" (Not done) · Jeel: no bucket keeps a robot script · B54

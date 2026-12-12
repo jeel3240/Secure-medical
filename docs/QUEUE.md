@@ -111,8 +111,8 @@ not move.
 | Only a `blocked` one - opted out when it arrived | That one, so it keeps its date and source |
 | None - a lead only a script makes; none taken in since 045 (B13) gave the old code's its arrival | When its row was made, with no source |
 
-On production every lead has one arrival; on `dev` the two-group read sees
-returning people and takes them in, a second arrival each (B23, B24). Among those that made the person new the newest wins, then the higher
+The two-group read sees returning people and takes them in, a second arrival each
+(B23, B24; on production since 2026-12-12). Among those that made the person new the newest wins, then the higher
 id. A poll dates each lead
 when it takes it in - at most a poll, 30 seconds by default, after its `createdAt` -
 and walks newest first, so one poll's leads are dated in reverse order,
@@ -466,6 +466,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-12 · A returning person's second arrival: the two-group read on production · B46
 - 2026-12-12 · A lead with no arrival is one only a script makes: 045 gave the old code's theirs · B13
 - 2026-12-12 · `queueByBucket`: the queue's own set, by bucket and tier, for the dashboard's "Queue right now" - proved equal to `listQueue`'s counts · `DASHBOARD.md`
 - 2026-12-03 · A returning person's second arrival: the two-group read, on `dev` · B24
