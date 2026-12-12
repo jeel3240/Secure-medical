@@ -11,8 +11,8 @@ agent still on an old page would be refused a Closed. Required in the deploy aft
 old pages have reloaded. Whether a new bucket starts after a Closed reads its reason
 (B22): a Closed with none starts one, as for Sold (decision 5).
 
-**Depends on:** B04, B19 · **Size:** S · **Status:** Done 2026-12-12 - deploys
-after B46 · **Deploy note:** **a later deploy than the one carrying B04** - the Phase 8
+**Depends on:** B04, B19 · **Size:** S · **Status:** Done 2026-12-12, on production the
+same day, the deploy after B46 · **Deploy note:** **a later deploy than the one carrying B04** - the Phase 8
 deploy. Code only; no migration.
 
 ## Build

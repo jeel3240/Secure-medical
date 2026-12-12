@@ -7,15 +7,14 @@ in particular.
 
 ## Before you start
 
-**Not on production yet.** On production's code a second bucket row stops the
-poller (`MoreThanOneBucket`) and Admin > Configuration. On `dev` the two-group read
+**On production since 2026-12-12** (Phase 8's deploy, B46): the two-group read
 (B24) reads every bucket whose main group is set - a new bucket is read once a
-person sets its group (step 3), never before - and the page picks a bucket (B31).
-They reach production with the switch-over (B25), in Phase 8's deploy. The tracker's gate
-([`bucket-tickets/README.md`](bucket-tickets/README.md), "The gate") lists all it
-waits on. `scripts/bucket-template-live-check.ts` holds that a new bucket is not read
-with no group set, and that Admin > Configuration shows it. Locally and in the
-checks, a second bucket is fine.
+person sets its group (step 3), never before - and Admin > Configuration picks a
+bucket (B31). Everything the tracker's gate waited on is deployed
+([`bucket-tickets/README.md`](bucket-tickets/README.md), "The gate"): a second
+bucket waits only on its content. `scripts/bucket-template-live-check.ts` holds
+that a new bucket is not read with no group set, and that Admin > Configuration
+shows it.
 
 **The content, from the client, in writing** - asked for early: waiting for it
 usually takes longer than the building. The client fills in the form,
@@ -129,6 +128,7 @@ client says that when it is ready (step 6).
 
 ## History
 
+- 2026-12-12 · On production: the gate met, a second bucket waits only on its content · B46
 - 2026-12-06 · The form the client fills in for a new bucket, `templates/NEW-BUCKET-FORM.pdf`, and the script that makes it; "Before you start" names its sections · Jeel
 - 2026-12-06 · Step 6: one switch for its calls, Seri's - `npm run ai-agent` gone; refused on without a pack or her key · B58
 - 2026-12-04 · Step 6: the texts and calls switches also on Admin > Configuration · B32
