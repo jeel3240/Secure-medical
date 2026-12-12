@@ -503,3 +503,58 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
     limit,
   };
 }
+
+/** One bucket's part of the queue right now, for the dashboard (DASHBOARD.md, "The queue right now"). */
+export interface QueueBucketNow extends QueueBucketName {
+  /** Every lead the queue shows for it - held ones and those with no tier included. */
+  total: number;
+  /** How many of them have each tier, in `tiers.sort_order` - every tier, 0 where none. */
+  tiers: { name: string; n: number }[];
+  /** When the lead waiting longest for someone to pick it up arrived - held ones left out; null when none waits. */
+  waitingSince: string | null;
+}
+
+/**
+ * The queue counted by bucket and tier - the dashboard's "Queue right now".
+ *
+ * The same set the queue page lists - `BASE` and `INCLUDED`, so the two can
+ * never disagree - built once, then counted for each bucket. A lead's bucket is
+ * its newest conversation's, by its flow, as on the queue (B27). Every bucket
+ * is listed, in the order they were made, one with nobody queued with zeros.
+ *
+ * "Waiting longest" counts only leads nobody holds: a lead an agent is working
+ * is not waiting for anyone.
+ */
+export async function queueByBucket(): Promise<QueueBucketNow[]> {
+  const { rows } = await pool.query<{
+    key: string;
+    name: string;
+    total: number;
+    tiers: { name: string; n: number }[] | null;
+    waiting_since: Date | null;
+  }>(
+    `WITH q AS MATERIALIZED (
+       SELECT (SELECT f.bucket_id FROM flows f WHERE f.id = c.flow_id) AS bucket_id,
+              c.tier, u.id AS agent_id, ${RECEIVED_SQL} AS received_at
+       ${BASE}
+       WHERE ${INCLUDED}
+     )
+     SELECT b.key, b.name,
+            (SELECT count(*)::int FROM q WHERE q.bucket_id = b.id) AS total,
+            (SELECT jsonb_agg(jsonb_build_object(
+                      'name', t.name,
+                      'n', (SELECT count(*) FROM q WHERE q.bucket_id = b.id AND q.tier = t.name)
+                    ) ORDER BY t.sort_order)
+             FROM tiers t) AS tiers,
+            (SELECT min(q.received_at) FROM q WHERE q.bucket_id = b.id AND q.agent_id IS NULL) AS waiting_since
+     FROM buckets b
+     ORDER BY b.id`
+  );
+  return rows.map((r) => ({
+    key: r.key,
+    name: r.name,
+    total: r.total,
+    tiers: (r.tiers ?? []).map((t) => ({ name: t.name, n: Number(t.n) })),
+    waitingSince: r.waiting_since?.toISOString() ?? null,
+  }));
+}

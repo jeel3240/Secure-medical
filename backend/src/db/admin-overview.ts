@@ -32,11 +32,21 @@ export type OverviewPeriod = 'today' | '7d' | '30d';
 
 /**
  * Start of the window. `today` is midnight in the viewer's zone, not the last
- * 24 hours and not midnight UTC - `db/sql.ts`, `startOfTodaySql`.
+ * 24 hours and not midnight UTC - `db/sql.ts`, `startOfTodaySql`. The
+ * dashboard's periods are the same (db/dashboard.ts).
  */
-function sinceSql(period: OverviewPeriod, timeZone?: string): string {
+export function sinceSql(period: OverviewPeriod, timeZone?: string): string {
   if (period === 'today') return startOfTodaySql(timeZone);
   return period === '7d' ? `now() - interval '7 days'` : `now() - interval '30 days'`;
+}
+
+/**
+ * A sale (B05), for the outcome named `d`: why it was closed, since B04 - or the
+ * retired `sold`, from before 2026-09-28. Constants from core/dispositions.ts,
+ * never input. Overview and the dashboard count sales by this one test.
+ */
+export function soldSql(d: string): string {
+  return `(${d}.reason = ${wordList([SOLD_REASON])} OR ${d}.value = ${wordList([RETIRED_SOLD])})`;
 }
 
 export interface AgentRow {
@@ -96,9 +106,8 @@ export async function getOverview(period: OverviewPeriod, timeZone?: string): Pr
   // the old list still count. Constants from core/dispositions.ts, never input.
   const closing = wordList(CLOSING_DISPOSITIONS);
 
-  // A sale (B05): why it was closed, since B04 - or the retired `sold`, from
-  // before 2026-09-28. Constants from core/dispositions.ts, never input.
-  const sold = (d: string) => `(${d}.reason = ${wordList([SOLD_REASON])} OR ${d}.value = ${wordList([RETIRED_SOLD])})`;
+  // A sale (B05) - `soldSql`, shared with the dashboard.
+  const sold = soldSql;
 
   const [leadRows, agentRows, activityRows] = await Promise.all([
     // Every total counts things that *happened* in the period - Jeel,

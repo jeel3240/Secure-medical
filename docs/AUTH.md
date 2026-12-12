@@ -75,6 +75,9 @@ token expires:
 - On a temporary password: everything but `/change-password` sends it there.
 - Admin routes send agents to `/`. The API enforces the same rule on its own;
   the redirect only spares agents a page that would fail.
+- Everything else - the queue, a lead, My Callbacks, the dashboard - is every
+  signed-in person's. The dashboard shows agents each other's sold, talked to and
+  calls made, and nothing more of each other's work (`DASHBOARD.md`, rule 2).
 - A 401 in the middle of use - deactivated, reset, expired - drops the app to
   `/login` with "Your session ended. Sign in again to continue."
 - A temporary password is shown once, in a panel that Escape and a click on
@@ -192,6 +195,7 @@ database.
 
 ## History
 
+- 2026-12-12 · The dashboard, every signed-in person's: agents see each other's sold, talked to and calls made · Jeel · `DASHBOARD.md`
 - 2026-11-27 · Rewritten to the area template: the decisions in a table, the
   first-account steps to `RUNNING.md` and `DEPLOY.md`, the tests' list
   corrected - the Postgres store runs in the live checks and the e2e, not only
