@@ -1,12 +1,14 @@
 # Several buckets (Phase 8)
 
-**Status:** In progress
+**Status:** In progress - Part 1 on production since 2026-12-12 (B46), antibiotics the
+only bucket; its cleanup (B13, B52, B55) for the next deploy, the second bucket on
+the client's content
 
 The phase is three parts, each able to go live on its own:
 
 | Part | What | Status |
 |---|---|---|
-| 1 | Several buckets at the same time - tickets B01-B54, [`bucket-tickets/README.md`](bucket-tickets/README.md); the second bucket's tickets wait on the client ("Not done") | In progress |
+| 1 | Several buckets at the same time - tickets B01-B58, [`bucket-tickets/README.md`](bucket-tickets/README.md); the second bucket's tickets wait on the client ("Not done") | On production 2026-12-12 (B46); the cleanup next |
 | 2 | Upload a list of past customers for reminder calls | Paused 2026-11-27 - Part 1 comes first |
 | 3 | Screens that make setting up a bucket easy - after Parts 1 and 2 are in use | To do |
 
@@ -540,6 +542,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-12 · Part 1 on production: deployed, the switch-over finished - 3,711 moved without a text, none taken in, the old checkpoint kept in its record · B46
 - 2026-12-12 · `EZT_GROUP`, the old checkpoint and the switch-over's code retired (046), built for the deploy after Phase 8's: the checkpoint row deleted only once every switch-over is finished and `bucket.switched_over` keeps its value · B55
 - 2026-12-12 · What moved removed, built for the deploy after Phase 8's (045): the lead's source, createdAt, group and previous lead, `flows.ezt_group`, the old index, the robot-call bridge, the two old settings rows, the script's copy of the call lines; a lead with no arrival given one first; Seri's pack required on every call she took. Built beyond the ticket: every script checked, not only an active one - none is since 040; a lead's group checked by id against its bucket's main group, so a renamed group passes; a lead with no arrival checked too · B13
 - 2026-12-12 · Closed's reason required (B52), built for the deploy after Phase 8's · B52
