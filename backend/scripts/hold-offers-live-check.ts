@@ -179,8 +179,8 @@ async function main(): Promise<void> {
     // Seri's part ended with a transfer - the "yes", every call hers since B54.
     const ringing = (
       await pool.query(
-        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version, ai_ended_with)
-         VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-9', 'automated', now(), now(), 'v', 'transfer_to_agent') RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version, ai_knowledge_key, ai_ended_with)
+         VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-9', 'automated', now(), now(), 'v', 'antibiotics', 'transfer_to_agent') RETURNING id`,
         [other]
       )
     ).rows[0].id as number;

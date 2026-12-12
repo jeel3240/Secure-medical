@@ -79,7 +79,7 @@ account, and to receive its real replies through a tunnel. Testing is
 
 ```bash
 docker compose exec postgres psql -U app -d leads \
-  -c "SELECT phone, first_name, source, ezt_added_at FROM leads ORDER BY ezt_added_at DESC;"
+  -c "SELECT l.phone, l.first_name, a.source, a.ezt_added_at FROM leads l JOIN bucket_arrivals a ON a.lead_id = l.id ORDER BY a.arrived_at DESC;"
 ```
 
 Or DBeaver or TablePlus: `localhost:5433`, user `app`, password `app`, database
@@ -198,7 +198,7 @@ Configuration's Calls tab (`DEPLOY.md`, "Seri, the AI agent").
 | What you see | What it means | What to do |
 |---|---|---|
 | The worker exits as soon as it starts | A required variable is missing - the message names it | Set it in `.env` (`ENVIRONMENT.md`), then `docker compose up -d` |
-| The worker runs, but nobody is taken in, and health's `groups` check is degraded | No bucket has an EZ Texting group yet - `EZT_GROUP` no longer sets one, locally (B25) | `docker compose exec api npm run dev:bucket -- group antibiotics weightloss` ("Sending texts locally") |
+| The worker runs, but nobody is taken in, and health's `groups` check is degraded | No bucket has an EZ Texting group yet - only the command sets one | `docker compose exec api npm run dev:bucket -- group antibiotics weightloss` ("Sending texts locally") |
 | `npm error Missing script` | The container runs a stale image | `docker compose build worker api`, then `docker compose up -d` |
 | Sign-in fails with a server error after pulling | The local database was made before `users.session_version` and `users.last_login_at` were added to `001_init.sql` | Rebuild the database, or run the two `ALTER TABLE` lines in `SCHEMA.md`'s History (2026-09-14) |
 | `/api` requests return the page's HTML on :5173 | The Vite dev server restarted without its config - `vite.config.ts` briefly disappeared, for example while switching branches | Stop it and run `npm run dev` again |
@@ -212,6 +212,8 @@ Configuration's Calls tab (`DEPLOY.md`, "Seri, the AI agent").
 
 ## History
 
+- 2026-12-12 · A bucket's group is set only by the command - `EZT_GROUP` gone · B55
+- 2026-12-12 · The sample query reads source and createdAt from the arrivals - the lead's columns gone in 045 · B13
 - 2026-12-06 · Seri's calls switched locally with `dev:bucket -- calls`; `dev:ai-agent` gone · B58
 - 2026-12-06 · The api killed for memory by a dev command run in it as it starts, and Seri not calling with nobody taking calls · B45
 - 2026-12-05 · 030 stopping on a local database with `dev:auto-call`'s old test leads, and the repair · B45

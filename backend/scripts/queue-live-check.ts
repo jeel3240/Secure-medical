@@ -298,7 +298,7 @@ async function main() {
   );
   check('an agent\'s text: out of the queue, the flag gone', [at(await queueNow(), yesTexted), (await getLeadDetail(yesTexted))?.flags.missedYes], [-1, false]);
 
-  check('the outcome is saved', (await setDisposition(yesClosed, michael, 'closed')).ok, true);
+  check('the outcome is saved', (await setDisposition(yesClosed, michael, 'closed', 'not_interested')).ok, true);
   check('an outcome: out of the queue, the flag gone', [at(await queueNow(), yesClosed), (await getLeadDetail(yesClosed))?.flags.missedYes], [-1, false]);
   check('the queue is as it was before the robot\'s calls', (await listQueue()).total, before);
 
@@ -354,7 +354,7 @@ async function main() {
      (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'callback.taken' AND lead_id = $1`, [seriLead])).rows[0].n],
     [michael, 1]);
 
-  check('the outcome is saved', (await setDisposition(late, michael, 'closed')).ok, true);
+  check('the outcome is saved', (await setDisposition(late, michael, 'closed', 'not_interested')).ok, true);
   check('an outcome finishes it: out of the queue', at(await queueNow(), late), -1);
 
   // A deactivated agent's call back - review D2, Jeel 2026-11-23: nobody's,
@@ -452,8 +452,6 @@ async function main() {
     phone: '+15550000413', firstName: 'Gap', source: 'CORE-G-27', received: { ago: '2 days' },
     conversation: { status: 'completed', step: 1, q1: '1', q2: '1', q3: '1', score: 60, tier: 'WARM' }, arrival: false,
   });
-  // The old column says otherwise, so the check shows which one is read.
-  await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
   rows = await queueNow();
   const rowOf = (id: number) => rows.find((l) => l.id === id)!;
   check('back for a new arrival: received three minutes ago, from its source this time',
@@ -553,7 +551,7 @@ async function main() {
   {
     const weightloss = (await bucketByKey(pool, 'weightloss')) as number;
     const contact = (phone: string) => ({
-      phone, firstName: null, lastName: null, email: null, source: 'API', createdAt: new Date().toISOString(), optOut: false, group: null,
+      phone, firstName: null, lastName: null, email: null, source: 'API', createdAt: new Date().toISOString(), optOut: false,
     });
     const rowFor = async (id: number) => (await listQueue({ limit: 500 })).leads.find((l) => l.id === id) ?? null;
     const partwayLead = (phone: string, first: string) =>

@@ -5,9 +5,10 @@ import { readTwilioSettings } from './twilio-settings';
 // never used it, and a required setting nothing reads only stops the app
 // starting.
 //
-// EZT_GROUP left it on 2026-12-03 (B25): each bucket's group is in the database
-// since B21, and the poller reads those since B24. It is read only to fill
-// antibiotics' main group while that is empty - see `group` below.
+// EZT_GROUP left it on 2026-12-03 (B25) and the app altogether in B55: each
+// bucket's group is in the database since B21, read by the poller since B24, and
+// antibiotics' was filled from it once, at production's first cycle after Phase
+// 8's deploy.
 const required = ['DATABASE_URL', 'JWT_SECRET', 'EZT_USERNAME', 'EZT_PASSWORD'];
 for (const key of required) {
   if (!process.env[key]) {
@@ -22,12 +23,6 @@ export const config = {
   ezt: {
     username: process.env.EZT_USERNAME!,
     password: process.env.EZT_PASSWORD!,
-    // Optional since B25. Read once, by the worker's look at the groups: while
-    // antibiotics' main group is empty, the group of exactly this name fills it
-    // (`checkBucketGroups`, B21) - production's, at the first cycle after Phase
-    // 8's deploy. Nothing else reads it: every contacts query is scoped to a
-    // bucket's group (B24). Retired, with that fill, in B55.
-    group: process.env.EZT_GROUP?.trim() || undefined,
     // Partner leads arrive as API. Contacts added by hand in the EZ Texting
     // dashboard arrive as WebInterface, so set this to WebInterface locally
     // to test with a contact you added yourself.

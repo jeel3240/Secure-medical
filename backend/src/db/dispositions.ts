@@ -17,7 +17,7 @@ export interface DispositionRow {
   agentId: number;
   agentName: string | null;
   value: Disposition;
-  /** Why it was closed - Sold, Not interested, Wrong number (B04). Null on DNC, and on a Closed saved without one. */
+  /** Why it was closed - Sold, Not interested, Wrong number (B04). Null on DNC, and on a Closed from before the reason was required (B52). */
   reason: CloseReason | null;
   /** The conversation it was saved against: the lead's newest. Null for a lead with none. */
   conversationId: number | null;
@@ -60,8 +60,9 @@ export type SetDispositionResult =
  * or Wrong number, written in the same row, and the row names the conversation
  * it closed: the lead's newest, read under the lead's lock in the same
  * statement, so it is the one the agent saw. The route checks the reason; the
- * database refuses one on DNC, or a word it does not know. A Closed with no
- * reason is still saved, as NULL, for a browser still on the page from before.
+ * database refuses one on DNC, or a word it does not know. **A Closed needs one
+ * since B52** - in its type here, so no caller can leave it out, and refused at
+ * the route. The rows from before keep their NULL: they happened.
  *
  * **Both outcomes finish the lead, so both release it - Jeel, 2026-09-29.**
  * Until then a closed lead stayed claimed until the agent pressed Back to
@@ -79,12 +80,16 @@ export type SetDispositionResult =
  * by hand. A callback booked *after* closing is untouched - that is how "call
  * me Friday" reopens a lead.
  */
+export async function setDisposition(leadId: number, agentId: number, value: 'closed', reason: CloseReason): Promise<SetDispositionResult>;
+export async function setDisposition(leadId: number, agentId: number, value: 'dnc'): Promise<SetDispositionResult>;
 export async function setDisposition(
   leadId: number,
   agentId: number,
   value: Disposition,
   reason: CloseReason | null = null
 ): Promise<SetDispositionResult> {
+  // The types already demand it; this is for a caller that slipped past them.
+  if (value === 'closed' && !reason) throw new Error('A Closed needs its reason (B52).');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

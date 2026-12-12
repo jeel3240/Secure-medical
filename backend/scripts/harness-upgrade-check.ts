@@ -96,10 +96,13 @@ async function main() {
   check('024: her turns have a data column', await hasColumn('call_ai_turns', 'data'), true);
 
   console.log('\nthe rest, over the same rows');
-  migrateTo();
-  const files = fs.readdirSync(path.join(__dirname, '..', 'src', 'db', 'migrations')).filter((f) => f.endsWith('.sql')).sort();
+  // To 045: these rows were seeded before 042, which leaves antibiotics' switch-over
+  // to run - and 046 (B55) rightly waits for it; 046 proves itself in
+  // retire-checkpoint-upgrade-check.
+  migrateTo('045');
+  const files = fs.readdirSync(path.join(__dirname, '..', 'src', 'db', 'migrations')).filter((f) => f.endsWith('.sql') && f < '046').sort();
   check(
-    'every migration in the folder ran over 021-shaped rows',
+    'every migration in the folder to 045 ran over 021-shaped rows',
     (await pool.query<{ name: string }>(`SELECT name FROM schema_migrations ORDER BY name`)).rows.map((r) => r.name),
     files
   );

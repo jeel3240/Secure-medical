@@ -103,7 +103,7 @@ changes in one place, not in every check.
 
 | Call | Writes |
 |---|---|
-| `seedLead(db, { phone, ..., conversation })` | The lead - its names, source, `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival, both dated `received`: the conversation begins then, as the poller's (B14) |
+| `seedLead(db, { phone, ..., conversation })` | The lead - its names, made at its `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival with its source and createdAt, both dated `received`: the conversation begins then, as the poller's (B14) |
 | `seedConversation(db, leadId, spec)` | A conversation for a lead made earlier, for a check that starts it later - after a call, say. With it the lead's arrival, unless it has one in that bucket: asking again is not arriving again. `startFlow` (`live-flow.ts`) starts through it |
 | `seedBucket(db, { key, name, pack, calls, texts })`, `bucketInsertSql(key, name)` | A bucket of the check's own - its missed-call text and line (B33), its stop line, voicemail and link text (B50) and its hold, place-in-line and busy lines (B53) antibiotics' with its name in front, its stop words and voice antibiotics'; `bucketInsertSql` is its row alone, as SQL, for a check inside a transaction of its own - for a check about several: its flow, active, with no questions - its conversations are given as rows - and, with `pack: true`, antibiotics' pack, the only one compiled in, so Seri can take its calls (B54); with `calls: true`, its calls on - the one switch for them, hers too since B58 - off otherwise, as every new bucket's (B34); with `texts: true`, its texts on (B26) |
 | `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts, begun as it arrives), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as B24 will have. Written directly until B23 takes a person in |
@@ -113,7 +113,11 @@ changes in one place, not in every check.
   score, tier, ... }` - writes it as given, on the bucket's active flow; `null` is
   none, and so no arrival: a lead only a script makes, never intake. With
   `arrival: false` the lead has its conversation and no arrival - one the old code
-  took in while 028 was deploying, which B13 fills in.
+  took in while 028 was deploying, which 045 (B13) filled in; kept for the readers'
+  fallback to when the row was made.
+- **The lead row is only the person** (B13): its source and `received` time are
+  written on its arrival. A lead seeded with no conversation has no arrival yet, so
+  its source is held, in that process, for the arrival its first conversation brings.
 - **Times are the database's:** `received`, `completedAt`, `expiresAt` and
   `startedAt` - when a conversation began, a row's or `{ start }`'s, for a check
   whose conversations follow one another in time (B12); when not given, the
@@ -143,8 +147,7 @@ A check about her not being reachable calls `startAutomatedCall` itself. A check
 about the conversation itself - an earlier
 one, another lead's - calls `startAutomatedCall` with the one it means. A robot
 call's row written by hand names it too, with `newestConversationOf` - never left to
-030's bridge, which only `calls-upgrade-check` relies on, and which B13 drops; every
-other check passes with the bridge gone.
+030's bridge, which only `calls-upgrade-check` relies on and 045 (B13) dropped.
 
 Not through it: the upgrade checks, which seed an old version's shape by plain SQL
 ("Upgrade checks"); the speed check's bulk load, which writes the same three rows
@@ -231,10 +234,9 @@ back booked, a stop blocked without OpenAI being asked, OpenAI failing mid-call 
 the goodbye and a call back due now, the lead first in the queue - and the api
 restarting mid-call, the call picked back up.
 
-Then two buckets (B43, `BUCKETS.md`). The worker's look fills antibiotics' group
-from a name, as production's first cycle will from `EZT_GROUP` (B21) - the script
-runs without the variable (B25); with no past on its database there is no
-switch-over to run (042). A lead added to the group arrives through the **real
+Then two buckets (B43, `BUCKETS.md`). Antibiotics' group is set by the command's
+function, as every bucket's is since B55, and the worker's look then finds nothing
+to change; with no past on its database 042 leaves no switch-over to run. A lead added to the group arrives through the **real
 poller**, `pollOnce` - the group read whole, from a stand-in account
 (`scripts/fake-ezt.ts`) at EZ Texting's HTTP edge - is texted antibiotics' first
 question, and is moved to "Antibiotics - In app", which the app makes (B24) - and,
@@ -380,6 +382,8 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-12 · `retire-checkpoint-upgrade-check`, new; the switch-over's part of `poller-live-check`, its unit tests and `core/switch-over.test.ts` gone with its code; the health and "Synced" checks read `ezt_last_read_at` alone; the e2e sets antibiotics' group by the command - 219 checks; `harness` and `packs` stop at 045 · B55
+- 2026-12-12 · `remove-moved-upgrade-check`, new; the seed writes a lead's source and createdAt on its arrival only, holding a source for a lead seeded with no conversation; the upgrade checks whose rows hold what production never had stop at 044; every check that closed a lead without a reason gives one (B52) · B13
 - 2026-12-06 · `one-calls-switch-upgrade-check`, new; `seedBucket`'s `seri` now `pack` - the calls switch is hers; `seriOnFor` now `callsOnFor`, as a fresh database's 044 leaves antibiotics' calls off; the end-to-end script switches Seri with `switchCalls`; `poller-live-check` reads the switch-over's two records by name, as `bucket.switch%` caught 044's · B58
 - 2026-12-05 · The stand-in account reads a contact alone and, with `listLag`, lists it behind a move, as the account does; `poller-live-check` runs the switch-over with its list a read behind, and a person taken in listed again after their questions ended; the end-to-end script 217 checks to 218 - Kit listed after her move, left alone · B56
 - 2026-12-03 · `texts-switch-upgrade-check`, new; `seedBucket`'s `texts`, off when not given, as a new bucket's; the stand-in account keeps every read (`listed`); the end-to-end script 215 checks to 217 - the test bucket's texts off, then switched on · B26

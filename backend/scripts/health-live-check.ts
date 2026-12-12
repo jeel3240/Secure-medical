@@ -3,12 +3,10 @@
  *
  * The check that matters here is the one a mock would have got wrong: the
  * poller's liveness comes from when it last read EZ Texting - the
- * `ezt_last_read_at` row (B06), else the checkpoint row's `updated_at` - not
- * from the checkpoint's value. The value is the newest contact's createdAt,
- * which stands still on a quiet account while the worker polls happily every
- * 30 seconds. Reading it would report a healthy system as dead every time leads
- * stop arriving. The sections before "when EZ Texting was last read" have no
- * `ezt_last_read_at` row: they prove the fallback.
+ * `ezt_last_read_at` row (B06) - never from a contact's createdAt, which stands
+ * still on a quiet account while the worker polls happily every 30 seconds.
+ * The old poller's checkpoint, and the fallback to its time, went in B55: a row
+ * of it left behind is not read.
  *
  * It writes rows, so it refuses to run against a database that holds any:
  *
@@ -46,7 +44,7 @@ async function setLastRead(minutesAgo: number): Promise<void> {
   );
 }
 
-/** Writes the checkpoint the way the poller does, with updated_at set explicitly. */
+/** Writes the old poller's checkpoint, as a database from before B55 might still hold it - never read since. */
 async function setCheckpoint(value: Date, updatedMinutesAgo: number): Promise<void> {
   await pool.query(
     `INSERT INTO settings (key, value, updated_at)
@@ -84,7 +82,7 @@ async function main(): Promise<void> {
 
   console.log('\na poller that just ran');
   {
-    await setCheckpoint(new Date(), 0);
+    await setLastRead(0);
     const health = await getHealth();
 
     check('is healthy', named(health.checks, 'poller')?.status, 'ok');
@@ -94,24 +92,23 @@ async function main(): Promise<void> {
 
   console.log('\nthe signal is when the poll ran, not what it found');
   {
-    // The case this whole file exists for: a quiet account. The checkpoint's
-    // value is a week old because no new contact has arrived, but the worker
-    // polled a moment ago and is perfectly healthy.
+    // The case this whole file exists for: a quiet account. No contact has
+    // arrived for a week, but the worker polled a moment ago and is healthy.
     const aWeekAgo = new Date(Date.now() - 7 * 24 * 3600_000);
-    await setCheckpoint(aWeekAgo, 0);
+    await setCheckpoint(aWeekAgo, 60);
+    await setLastRead(0);
 
     const poller = named((await getHealth()).checks, 'poller');
-    check('a stale value with a fresh poll is healthy', poller?.status, 'ok');
+    check('a fresh poll on a quiet account is healthy', poller?.status, 'ok');
     check('the age is measured from the poll', poller?.detail.ageSeconds, 0);
-    // Shown so the two are not confused by whoever reads the response.
-    check('and the value is reported separately', poller?.detail.checkpointValue, aWeekAgo.toISOString());
+    check('and the old checkpoint is neither read nor shown (B55)', 'checkpointValue' in (poller?.detail ?? {}), false);
   }
 
   console.log('\na worker that has stopped');
   {
-    // Fresh value, but nothing has polled for 15 minutes: the inverse of the
-    // case above, and the one that must raise the alarm.
-    await setCheckpoint(new Date(), 15);
+    // Nothing has polled for 15 minutes: the inverse of the case above, and the
+    // one that must raise the alarm.
+    await setLastRead(15);
     const poller = named((await getHealth()).checks, 'poller');
 
     check('is degraded', poller?.status, 'degraded');
@@ -121,33 +118,26 @@ async function main(): Promise<void> {
 
   console.log('\nthe edges of the stale window');
   {
-    await setCheckpoint(new Date(), 5);
+    await setLastRead(5);
     check('five minutes is still healthy', named((await getHealth()).checks, 'poller')?.status, 'ok');
 
-    await setCheckpoint(new Date(), 7);
+    await setLastRead(7);
     check('seven minutes is not', named((await getHealth()).checks, 'poller')?.status, 'degraded');
 
-    await setCheckpoint(new Date(), 0);
+    await setLastRead(0);
   }
 
-  console.log('\nwhen EZ Texting was last read (B06)');
+  console.log('\nwhen EZ Texting was last read (B06): the row alone (B55)');
   {
-    // A poll that read the account but kept its checkpoint back behind a
-    // contact that failed: the worker is polling.
-    await setCheckpoint(new Date(), 15);
-    await setLastRead(0);
-    const read = named((await getHealth()).checks, 'poller');
-    check('read a moment ago, checkpoint written 15 minutes ago: healthy', [read?.status, read?.detail.ageSeconds], ['ok', 0]);
-
-    // Once the row exists it is the signal, whatever the checkpoint says.
+    // An old checkpoint written a moment ago says nothing: the row is the signal.
     await setCheckpoint(new Date(), 0);
     await setLastRead(15);
     const stopped = named((await getHealth()).checks, 'poller');
-    check('read 15 minutes ago, checkpoint fresh: degraded', [stopped?.status, stopped?.message?.includes('900s')], ['degraded', true]);
-    check('the checkpoint\'s value still reported beside it', typeof stopped?.detail.checkpointValue, 'string');
+    check('read 15 minutes ago, an old checkpoint fresh: degraded', [stopped?.status, stopped?.message?.includes('900s')], ['degraded', true]);
 
     await pool.query(`DELETE FROM settings WHERE key = 'ezt_last_read_at'`);
-    check('without the row, the checkpoint\'s time once more', named((await getHealth()).checks, 'poller')?.status, 'ok');
+    check('without the row: never polled, whatever the old checkpoint says', [named((await getHealth()).checks, 'poller')?.status, named((await getHealth()).checks, 'poller')?.detail.lastPollAt], ['degraded', null]);
+    await setLastRead(0);
   }
 
   console.log('\nthe last inbound webhook');

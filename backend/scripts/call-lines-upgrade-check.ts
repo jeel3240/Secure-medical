@@ -105,7 +105,9 @@ async function main() {
   check('each bucket as it was, apart from its lines', asBefore(before.buckets, await rowsOf('buckets')), before.buckets);
 
   console.log('\nthe rest, over the same rows');
-  migrateTo();
+  // To 044: these rows hold a second script with lines of its own, which production never had and 045 (B13)
+  // rightly refuses to drop - 045 proves itself in remove-moved-upgrade-check.
+  migrateTo('044');
   check('antibiotics\' lines still its script\'s', await copied('antibiotics'), antibiotics);
 
   console.log(verdict());

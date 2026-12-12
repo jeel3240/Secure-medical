@@ -54,8 +54,8 @@ export type ResumeRefusal = 'no_such_call' | 'not_automated' | 'other_call' | 'n
 export interface Resumed {
   call: AiCall;
   startedAt: Date;
-  /** The pack she started the call with (`ai_knowledge_key`, B36) - null for a call the code before B36 started, which saved none. */
-  knowledgeKey: string | null;
+  /** The pack she started the call with (`ai_knowledge_key`, B36) - on every call she took since B13 (045). */
+  knowledgeKey: string;
   turns: { who: TurnWho; text: string }[];
   /** The action she had ended with before the line dropped - it is carried out, not talked over again. Null while she was still talking. */
   ended: Handoff | null;

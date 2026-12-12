@@ -113,8 +113,7 @@ async function main(): Promise<void> {
     check('the bucket\'s, not the settings row the old code reads (B33)',
       config.messages.find((m) => m.key === 'missed_call')?.body,
       (await pool.query(`SELECT missed_call_text FROM buckets WHERE key = 'antibiotics'`)).rows[0].missed_call_text);
-    await pool.query(`UPDATE settings SET value = 'old words' WHERE key = 'message_missed_call'`);
-    check('the settings row changed: still the bucket\'s', (await getAdminConfig()).messages.find((m) => m.key === 'missed_call')?.body.startsWith('eDrugstore:'), true);
+    check('the settings row the old code read is gone (B13)', (await pool.query(`SELECT 1 FROM settings WHERE key = 'message_missed_call'`)).rowCount, 0);
     check('nothing still says Secure Medical', config.messages.some((m) => /secure medical/i.test(m.body)), false);
 
     check('the maximum is computed from the rules', config.scoring.maxScore, 100);
@@ -198,10 +197,9 @@ async function main(): Promise<void> {
     check('Seri has no card of her own: nothing called aiAgent', 'aiAgent' in live, false);
     await pool.query(`UPDATE buckets SET calls_on = true WHERE key = 'antibiotics'`);
     check('switched on: shown on, at once - the key not set here', (await getAdminConfig()).calls, { on: true, keySet: false, packed: true });
-    await pool.query(`UPDATE settings SET value = 'on' WHERE key = 'ai_agent'`);
     await pool.query(`UPDATE buckets SET calls_on = false WHERE key = 'antibiotics'`);
-    check('the old settings row is not read - the bucket\'s switch is', (await getAdminConfig()).calls.on, false);
-    await pool.query(`UPDATE settings SET value = 'off' WHERE key = 'ai_agent'`);
+    check('switched off: shown off - the bucket\'s switch, the only one; the old settings row gone (B13)',
+      [(await getAdminConfig()).calls.on, (await pool.query(`SELECT 1 FROM settings WHERE key = 'ai_agent'`)).rowCount], [false, 0]);
     await pool.query(`UPDATE buckets SET calls_on = true WHERE key = 'antibiotics'`);
     // Its texts and calls switches, as stored (B32): both on, as 043 and 034 leave antibiotics; its group not set yet.
     check("the texts switch: antibiotics', on as 043 leaves it, no group yet, this server sending", live.texts, {
@@ -280,13 +278,12 @@ async function main(): Promise<void> {
     // By "Received", the newest arrival that made the person new (B11): someone
     // back today counts today - once, with two arrivals in the window; a
     // re-delivery today does not make an old lead new; a lead with no arrival
-    // counts when its row was made, whatever the old column says.
+    // counts when its row was made.
     const back = await makeLead({ phone: '+15550000721', status: 'expired', daysAgo: 20 });
     await seedArrival(pool, back, { result: 'started', at: 'now', source: 'API', conversation: { start: 'open' } });
     const redelivered = await makeLead({ phone: '+15550000722', status: 'open', daysAgo: 20 });
     await seedArrival(pool, redelivered, { result: 'mid_flow', at: 'now', source: 'API' });
-    const { leadId: gap } = await seedLead(pool, { phone: '+15550000723', source: 'API', conversation: { start: 'open' }, arrival: false });
-    await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '20 days' WHERE id = $1`, [gap]);
+    await seedLead(pool, { phone: '+15550000723', source: 'API', conversation: { start: 'open' }, arrival: false });
     check('today: the one back and the one with no arrival, not the re-delivery', (await getOverview('today')).kpis.leadsReceived, 6);
     check('7d: the same two more', (await getOverview('7d')).kpis.leadsReceived, 7);
     check('30d: all three more, the one back counted once', (await getOverview('30d')).kpis.leadsReceived, 9);

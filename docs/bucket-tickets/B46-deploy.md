@@ -6,7 +6,8 @@ exactly as before, and the switch-over watched.
 **Why:** the switch-over moves every contact in the live antibiotics group; it is done
 once, on the client's account, so it is watched, as A22 was for Seri.
 
-**Depends on:** B45 · **Size:** S · **Status:** To do · **Deploy note:** this is the
+**Depends on:** B45 · **Size:** S · **Status:** Done 2026-12-12 - deployed, the
+switch-over finished; the first new lead and Seri's first call wait on the lead supply · **Deploy note:** this is the
 deploy.
 
 ## Build
@@ -41,7 +42,7 @@ A runbook in this ticket, filled in as it is done:
 
 ## Done when
 
-- [ ] Each runbook line ticked with its date and what was seen.
+- [x] Each runbook line ticked with its date and what was seen - or said not yet seen (*As built*).
 
 ## Tests
 
@@ -59,7 +60,40 @@ The second bucket (B47-B49).
 
 ## As built
 
-*Empty until the ticket is done.*
+The runbook, 2026-12-12 - what was seen, and by whom:
+
+- [x] **New on production: 025 to 044.** Production held 001-024 (since 2026-11-24);
+  `main` took `dev` through PR #32, holding 001-044, and Jeel deployed it. Read from
+  the branch, not from production's `schema_migrations`.
+- [x] **B02's order** - build, migrate, `up -d` - `DEPLOY.md`, "Deploying"; deployed by
+  Jeel.
+- [x] **B13's columns not dropped in this deploy:** 045 is on PR #34, for the deploy
+  after it.
+- [x] **The client's OK for "Antibiotics - In app"** on record (`BUCKETS.md`,
+  Decisions, 2026-12-02 and 2026-12-03).
+- [x] **Antibiotics' main group filled from `EZT_GROUP`** at the worker's first cycle:
+  shown by the switch-over running, which reads only a bucket whose group is set,
+  and by the account - "Antibiotics - In app" made, with its note (Jeel's screenshot).
+  The `bucket.group_set` row itself not read.
+- [x] **The switch-over, watched and finished** (Jeel, the account and the activity
+  log): `bucket.switched_over` at 21:25:26 UTC - `moved` 3,711, `takenIn` 0,
+  `settled` 0, `checkpoint` 2026-11-18T19:23:33.000Z, the old poller's last contact,
+  kept here as its only record from 046 on. The account after: "Antibiotics" 0,
+  "Antibiotics - In app" 3,207 - EZ Texting's own count, most likely leaving out
+  opted-out contacts, who were moved too; a move never texts. `takenIn` 0: nobody
+  had arrived since the old poller's last read, so the switch-over texted no one.
+- [ ] **The first new lead taken in, texted and moved** - not yet: the lead supply
+  is paused (Jeel, 2026-12-02). Watched when it resumes.
+- [ ] **Health green, the queue and Admin > Leads as before** - not reported.
+- [ ] **Seri's switch after it** (`bucket.switches_joined`, antibiotics' calls on) - not
+  read; her first real call also waits on the lead supply.
+- [x] **`EZT_GROUP` left in the server's `.env`**: B55 retires it, in the deploy after
+  this one (PR #34); Jeel removes it from `.env` after that deploy.
+- [x] **No second bucket row:** the switch-over's record names bucket 1, antibiotics,
+  the only one.
+
+The three not yet seen are watched with the first real leads, and recorded here
+when they are.
 
 ---
 

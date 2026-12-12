@@ -127,7 +127,9 @@ async function main() {
   }
 
   console.log('\nthe rest, over the same rows');
-  migrateTo();
+  // To 044: these rows hold a script with lines that are not its bucket's, which production never had and 045 (B13)
+  // rightly refuses to drop - 045 proves itself in remove-moved-upgrade-check.
+  migrateTo('044');
   check('still none active', (await pool.query(`SELECT count(*)::int AS n FROM call_scripts WHERE is_active`)).rows[0].n, 0);
 
   console.log(verdict());

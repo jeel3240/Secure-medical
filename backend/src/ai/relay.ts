@@ -361,8 +361,8 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       startedAt: resumed.startedAt,
     };
     if (dropped) return;
-    // The pack she started with; a call the code before B36 started saved none - its bucket's.
-    const knowledge = packFor(aiCall.callId, resumed.knowledgeKey ?? settings.knowledgeKey);
+    // The pack she started with - every call she took names it (045, B13).
+    const knowledge = packFor(aiCall.callId, resumed.knowledgeKey);
     if (!knowledge) return;
     conversation = begin(aiCall, lines, settings, knowledge, earlier, recordFromTurns(resumed.turns));
     log.info('ai_relay.resumed', { ...fields, answering: earlier.pending.length > 0 });

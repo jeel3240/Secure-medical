@@ -83,7 +83,7 @@ below, is a suggested path through it.
 | B10 | [One seed helper for tests and scripts](B10-seed-helper.md) | B09 | M | Done 2026-11-28 - every live check, the e2e and the speed check, counts unchanged; the seed proved against the poller's rows |
 | B11 | ["Received" and "Source" from arrivals](B11-received-and-source-from-arrivals.md) | B10 | M | Done 2026-11-28 - every reader on the newest arrival; the queue and Admin > Leads within 20% at 50,000 leads |
 | B12 | [Timeline: arrivals and every conversation](B12-timeline-arrivals-and-conversations.md) | B09 | S | Done 2026-11-28 - each arrival and every conversation's markers, proved against a person in two buckets |
-| B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B15, B23, B33, B35, B36, B50, B53 | S | To do - a later deploy than B11 |
+| B13 | [Migration: remove what moved](B13-migration-remove-what-moved.md) | B11, B12, B14, B15, B23, B33, B35, B36, B50, B53 | S | Done 2026-12-12 - 045: each old copy checked against its new home, then removed; a lead with no arrival given one first. **Deploys after B46**, with B52 and B55 |
 | | **C. Rules per conversation - one bucket still** | | | |
 | B14 | [First-question retry and resend per conversation](B14-opener-retry-per-conversation.md) | B11 | S | Done 2026-11-29 - the retry and the resend read the open conversation, proved against a person back for a second bucket |
 | B15 | [Calls know their conversation](B15-calls-know-their-conversation.md) | B03, B07 | S | Done 2026-11-29 - each robot call names its conversation (030) |
@@ -99,7 +99,7 @@ below, is a suggested path through it.
 | B24 | [The two-group read](B24-two-group-read.md) | B06, B14, B17, B20, B21, B23, B28, B33, B34 | M | Done 2026-12-03 - every bucket's main group read whole, everyone taken in, texted when owed and moved; a failed move retried alone; settling; a 429 stops the poll; the e2e reads both buckets. **Deploys with B25** |
 | B25 | [The switch-over](B25-switch-over.md) | B24 | S | Done 2026-12-03 - antibiotics' group from before moved without a text, 25 a cycle, only contacts newer than the old checkpoint taken in; recorded with the checkpoint (042); `EZT_GROUP` optional - its removal and the checkpoint's are B55. **Deploys with B24** |
 | B26 | [Texts switch per bucket](B26-texts-switch-per-bucket.md) | B24 | S | Done 2026-12-03 - each bucket's texts switch (043): off, its group not read and its first questions not retried or resent; switched on, everyone waiting taken in; `npm run bucket -- texts` |
-| B55 | [`EZT_GROUP` and the old checkpoint retired](B55-retire-ezt-group-and-checkpoint.md) | B25, B46 | S | Waits on the Phase 8 deploy (B46) - split from B25, 2026-12-03 (Jeel) |
+| B55 | [`EZT_GROUP` and the old checkpoint retired](B55-retire-ezt-group-and-checkpoint.md) | B25, B46 | S | Done 2026-12-12 - 046 deletes the checkpoint and overlap rows once every switch-over is finished and its record keeps the value; the switch-over's code and `EZT_GROUP` gone. **Deploys after B46, once the switch-over is seen done**, with B13 and B52; then `EZT_GROUP` out of the server's `.env` |
 | B56 | [The list lags behind a move: each person read alone](B56-list-lags-behind-a-move.md) | B24, B25 | S | Done 2026-12-05 - found by B45: EZ Texting's list shows a contact in the group it left for a minute or more; each person read alone before being taken in, the switch-over passing over for ten minutes whom it moved. **Deploys with B24 and B25** |
 | | **E. Screens** | | | |
 | B27 | [Queue: Bucket column and filter](B27-queue-bucket-column.md) | B07 | M | Done 2026-11-30 - each lead's bucket, the filter and counts, shown with more than one bucket |
@@ -116,7 +116,7 @@ below, is a suggested path through it.
 | B53 | [Seri calls a bucket with no robot script](B53-seri-calls-a-bucket-with-no-script.md) | B34, B50 | M | Done 2026-11-30 - a bucket with no script called when Seri is on; every line of her call the bucket's |
 | B51 | [Seri failing on a bucket with no script](B51-seri-fallback-with-no-script.md) | B15, B18, B35, B53 | S | Done 2026-12-02 - a goodbye and a call back due now, the lead first in the queue; the goodbye's words approved by Jeel |
 | B54 | [Every call Seri's: the robot's script removed](B54-seri-only.md) | B51, B53 | M | Done 2026-12-02 - antibiotics' script switched off (040) and the script's code removed; every call Seri's, her failing or unable the goodbye and a call back |
-| B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Waits on the Phase 8 deploy (B46) - split from B19, 2026-11-30 |
+| B52 | [Closed's reason required](B52-closed-reason-required.md) | B04, B19 | S | Done 2026-12-12 - none is 400 `reason_required`, `setDisposition` takes a Closed only with one. **Deploys after B46**, with B13 and B55 |
 | | **G. Seri per bucket** | | | |
 | B35 | [Seri's switch per bucket](B35-seri-switch-per-bucket.md) | B15, A22 | M | Done 2026-12-02 - a Seri switch per bucket, each call its bucket's; migration 039 |
 | B58 | [One switch for a bucket's calls](B58-one-calls-switch.md) | B34, B35, B54, B57 | M | Done 2026-12-06 - Seri's switch joined into the bucket's Calls switch (044), on only where both were; on refused without her key or a pack; `npm run ai-agent` and her card gone (Jeel) |
@@ -131,7 +131,7 @@ below, is a suggested path through it.
 | B43 | [A test bucket and the e2e across two buckets](B43-e2e-two-buckets.md) | B18, B28, B33, B34, B50, B51, B53 (the gate), B40 | M | Done 2026-12-02 - the e2e at 193 checks across a test bucket; the real poller for antibiotics, the test bucket's contacts through its step for one contact until B24 |
 | B44 | [How to add a bucket](B44-how-to-add-a-bucket.md) | B43 | S | Done 2026-12-02 - `BUCKETS.md`, "How to add a bucket", and the migration template, run and walked by `bucket-template-live-check` |
 | B45 | [Every path on the test account](B45-real-test-two-buckets.md) | B43 | M | Done 2026-12-06 - all eighteen lines walked with a real phone on the test account and the dev number; found B56, the list's lag, fixed and walked again |
-| B46 | [Deploy, the switch-over watched](B46-deploy.md) | B45 | S | To do |
+| B46 | [Deploy, the switch-over watched](B46-deploy.md) | B45 | S | Done 2026-12-12 - production holds 001-044; the switch-over moved 3,711 without a text, took in none, and finished at 21:25 UTC. The first new lead and Seri's first call wait on the lead supply |
 | B47 | [Second bucket: texts](B47-second-bucket-texts.md) | B46, the client's content | S | Waits on the client |
 | B48 | [Second bucket: robot script](B48-second-bucket-robot-script.md) | B47 | S | Dropped 2026-11-27 - new buckets have no robot script; their calls are Seri's (Jeel) |
 | B49 | [Second bucket: Seri](B49-second-bucket-seri.md) | B47 | M | Waits on the client |

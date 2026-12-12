@@ -124,7 +124,9 @@ async function main() {
   );
 
   console.log('\nthe rest, over the same rows');
-  migrateTo();
+  // To 044: these rows hold a lead with a source and no conversation, which production never had and 045 (B13)
+  // rightly refuses to drop - 045 proves itself in remove-moved-upgrade-check.
+  migrateTo('044');
   check(
     'every flow and script still in its bucket',
     (await pool.query(`SELECT (SELECT array_agg(bucket_id ORDER BY id) FROM flows) AS flows, (SELECT array_agg(bucket_id ORDER BY id) FROM call_scripts) AS scripts`)).rows[0],

@@ -57,7 +57,11 @@ export interface SeedLead {
   firstName?: string | null;
   lastName?: string | null;
   email?: string | null;
-  /** The contact's source at EZ Texting. */
+  /**
+   * The contact's source at EZ Texting - kept on its arrival. With no conversation
+   * yet there is no arrival: held, in this process, for the arrival its first
+   * conversation brings (`seedConversation`).
+   */
   source?: string | null;
   /**
    * When it arrived - the contact's `createdAt`, when the row was made, its
@@ -79,8 +83,9 @@ export interface SeedLead {
   conversation: ConversationSpec | null;
   /**
    * `false`: its conversation, but no arrival - a lead the old poller took in
-   * while 028 was deploying, which B13 fills in. Read as received when its row
-   * was made, with no source (`RECEIVED_SQL`, B11).
+   * while 028 was deploying, which 045 (B13) filled in, so production holds none
+   * since; kept for the readers' fallback. Read as received when its row was made,
+   * with no source (`RECEIVED_SQL`, B11).
    */
   arrival?: false;
 }
@@ -171,6 +176,9 @@ async function writeConversation(q: PoolClient, leadId: number, bucketId: number
   ).rows[0].id;
 }
 
+/** A seeded lead's source, held for its first arrival while it has no conversation (B13: the lead no longer keeps one). */
+const heldSource = new Map<number, string | null>();
+
 const suppressedBy = (spec: ConversationSpec) => ('start' in spec ? spec.start : spec.status) === 'suppressed';
 
 async function seedOn(q: PoolClient, lead: SeedLead): Promise<Seeded> {
@@ -180,15 +188,19 @@ async function seedOn(q: PoolClient, lead: SeedLead): Promise<Seeded> {
 
   const leadId: number = (
     await q.query(
-      `INSERT INTO leads (phone, first_name, last_name, email, source, ezt_added_at, created_at, has_unread_inbound, assigned_to, assigned_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, CASE WHEN $8::int IS NULL THEN NULL ELSE now() END)
+      // Only the person, made when it was received: its source and createdAt are its arrival's (B13).
+      `INSERT INTO leads (phone, first_name, last_name, email, created_at, has_unread_inbound, assigned_to, assigned_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7::int IS NULL THEN NULL ELSE now() END)
        RETURNING id`,
-      [lead.phone, lead.firstName ?? null, lead.lastName ?? null, lead.email ?? null, source, received, lead.unread ?? false, lead.assignedTo ?? null]
+      [lead.phone, lead.firstName ?? null, lead.lastName ?? null, lead.email ?? null, received, lead.unread ?? false, lead.assignedTo ?? null]
     )
   ).rows[0].id;
 
   const spec = lead.conversation;
-  if (spec === null) return { leadId, conversationId: null, arrivalId: null };
+  if (spec === null) {
+    heldSource.set(leadId, source);
+    return { leadId, conversationId: null, arrivalId: null };
+  }
 
   // Begun as the lead was received: the poller writes the two together.
   const conversationId = await writeConversation(q, leadId, bucketId, spec, received);
@@ -209,13 +221,19 @@ async function seedOn(q: PoolClient, lead: SeedLead): Promise<Seeded> {
 async function conversationOn(q: PoolClient, leadId: number, spec: ConversationSpec, bucket?: BucketRef): Promise<Seeded> {
   const bucketId = await bucketOf(q, bucket);
   const conversationId = await writeConversation(q, leadId, bucketId, spec);
-  // The lead's first in the bucket arrives with it, by 028's rule: dated with the
-  // lead's "Received", its source and createdAt from the lead. A later one is
-  // asking again, not arriving again (B09, `dev:ask-again`).
+  // The lead's first in the bucket arrives with it: dated with the lead's
+  // "Received", its source and createdAt the person's first arrival's - or, with
+  // none, the lead made when it arrived and the source it was seeded with (B13). A
+  // later one is asking again, not arriving again (B09, `dev:ask-again`).
   const { rows } = await q.query(
-    `SELECT l.source, l.ezt_added_at, COALESCE(l.ezt_added_at, l.created_at) AS received,
+    `SELECT first.source, COALESCE(first.ezt_added_at, l.created_at) AS ezt_added_at,
+            COALESCE(first.ezt_added_at, l.created_at) AS received,
             EXISTS (SELECT 1 FROM bucket_arrivals a WHERE a.lead_id = l.id AND a.bucket_id = $2) AS arrived
-     FROM leads l WHERE l.id = $1`,
+     FROM leads l
+     LEFT JOIN LATERAL (
+       SELECT a.source, a.ezt_added_at FROM bucket_arrivals a WHERE a.lead_id = l.id ORDER BY a.arrived_at, a.id LIMIT 1
+     ) first ON true
+     WHERE l.id = $1`,
     [leadId, bucketId]
   );
   const lead = rows[0];
@@ -224,7 +242,7 @@ async function conversationOn(q: PoolClient, leadId: number, spec: ConversationS
     leadId,
     bucketId,
     eztAddedAt: lead.ezt_added_at?.toISOString() ?? null,
-    source: lead.source,
+    source: lead.source ?? heldSource.get(leadId) ?? null,
     result: suppressedBy(spec) ? 'blocked' : 'started',
     conversationId,
     arrivedAt: lead.received,
@@ -242,8 +260,15 @@ async function arrivalOn(q: PoolClient, leadId: number, arrival: SeedArrival): P
     [leadId, bucketId, at]
   );
   const conversationId = arrival.conversation ? await writeConversation(q, leadId, bucketId, arrival.conversation, at) : null;
-  // The same contact, so its first `createdAt`: a returning person keeps it (B24).
-  const { rows } = await q.query(`SELECT ezt_added_at FROM leads WHERE id = $1`, [leadId]);
+  // The same contact, so its first `createdAt`: a returning person keeps it (B24) -
+  // their first arrival's, or when the lead was made.
+  const { rows } = await q.query(
+    `SELECT COALESCE(
+       (SELECT a.ezt_added_at FROM bucket_arrivals a WHERE a.lead_id = l.id ORDER BY a.arrived_at, a.id LIMIT 1),
+       l.created_at) AS ezt_added_at
+     FROM leads l WHERE l.id = $1`,
+    [leadId]
+  );
   const arrivalId = await recordArrival(q, {
     leadId,
     bucketId,

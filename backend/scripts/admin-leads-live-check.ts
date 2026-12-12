@@ -299,9 +299,9 @@ async function main(): Promise<void> {
   };
   check('never polled: nothing to say', await minutesAgo(), null);
   await setting('ezt_poll_checkpoint', 20);
-  check('only the checkpoint: its time', await minutesAgo(), 20);
+  check('the old checkpoint is not read (B55): still nothing to say', await minutesAgo(), null);
   await setting('ezt_last_read_at', 3);
-  check('once EZ Texting has been read: that time, not the checkpoint\'s', await minutesAgo(), 3);
+  check('once EZ Texting has been read: that time', await minutesAgo(), 3);
   check('and the poll interval beside it', (await lastPollAt()).intervalSeconds, 30);
 
   // "Received" and "Source" are the newest arrival that made the person new -
@@ -319,7 +319,6 @@ async function main(): Promise<void> {
     const gap = await seeded('+15550000704', 'Gap', 'API', '2 days', completed, false);
     const blocked = await seeded('+15550000705', 'Blocked', 'Opted', '4 days', { start: 'suppressed' });
     // The lead row says otherwise, so the checks show the arrival is what is read.
-    await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
     await pool.query(`UPDATE leads SET created_at = now() - interval '1 day' WHERE id = $1`, [blocked]);
 
     const dbNow: Date = (await pool.query(`SELECT now() AS t`)).rows[0].t;

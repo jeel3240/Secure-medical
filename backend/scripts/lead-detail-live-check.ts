@@ -248,7 +248,6 @@ async function main(): Promise<void> {
     check('re-delivered mid-flow: still three days ago, from its first source', await card(redelivered), [3 * 1440, 'API']);
 
     const { leadId: gap } = await seedLead(pool, { phone: '+15550000303', source: 'API', received: { ago: '2 days' }, conversation: completed, arrival: false });
-    await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
     check('no arrival: when its row was made, with no source', await card(gap), [2 * 1440, null]);
   }
 

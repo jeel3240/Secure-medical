@@ -157,25 +157,19 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 
 ### Where the files stand
 
-`main` and production hold 001 to 024. `dev` adds 025 (B04, why a lead was
-closed), 026 (B07, buckets), 027 (B08, one active flow per bucket), 028 (B09,
-bucket arrivals), 029 (B11, the indexes "Received" reads), 030 (B15, each robot
-call's conversation), 031 (B17, one robot call per conversation, no longer per
-lead), 032 (B18, one active robot script per bucket, no longer one in all), 033
-(B33, the missed-call text and line per bucket), 034 (B34, each bucket's robot
-calls switch), 035 (B50, the call lines per bucket), 036 (B53, the transfer's lines
-and the voice per bucket), 037 (B36, each bucket's knowledge pack), 038 (B28,
-the indexes for the queue's people held for a second bucket), 039 (B35, Seri's
-switch per bucket), 040 (B54, every robot script switched off - every call
-Seri's), 041 (B21, each bucket's two EZ Texting groups), 042 (B25, when a
-bucket's switch-over finished), 043 (B26, each bucket's texts switch) and 044
-(B58, Seri's switch joined into each bucket's calls switch). The next migration is
-045.
+`main` and production hold 001 to 044 - Phase 8's deploy, 2026-12-12: 025 (B04,
+why a lead was closed) to 044 (B58, Seri's switch joined into each bucket's calls
+switch). Built for the deploy after it: 045 (B13, what moved removed - the lead's
+source, createdAt and group, the old index, the robot-call bridge, the two old
+settings rows, the script's copy of the call lines) and 046 (B55, the old poller's
+checkpoint and overlap rows). The next migration is 047.
 
-**A rule the old code would break gets a bridge.** 030 requires a conversation on
-every automated call, which the code before it never writes; a trigger fills one in
-for such a call, so the old code runs on while 030 deploys, and a later deploy drops
-the trigger (B13) - `SCHEMA.md`, `calls`.
+**A rule the old code would break gets a bridge.** 030 required a conversation on
+every automated call, which the code before it never wrote; a trigger filled one in
+for such a call, so the old code ran on while 030 deployed, and a later deploy
+dropped the trigger (045, B13) - `SCHEMA.md`, `calls`. **What moved is removed a
+deploy later**, once the code production runs reads none of it - each old copy
+checked equal to its new home first, so nothing is lost (045).
 
 ## When it goes wrong
 
@@ -188,6 +182,8 @@ the trigger (B13) - `SCHEMA.md`, `calls`.
 
 ## History
 
+- 2026-12-12 · Where the files stand: 046 (B55) built beside 045; the next is 047 · B55
+- 2026-12-12 · Where the files stand: production holds 001 to 044; 045 (B13) built for the deploy after; the next is 046 · B13
 - 2026-12-06 · 044 on `dev`, Seri's switch joined into each bucket's calls switch; the next migration is 045 · B58
 - 2026-12-03 · 043 on `dev`, each bucket's texts switch; the next migration is 044 · B26
 - 2026-12-03 · 042 on `dev`, the switch-over; the next migration is 043 · B25

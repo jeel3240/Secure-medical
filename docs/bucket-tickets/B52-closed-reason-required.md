@@ -11,8 +11,8 @@ agent still on an old page would be refused a Closed. Required in the deploy aft
 old pages have reloaded. Whether a new bucket starts after a Closed reads its reason
 (B22): a Closed with none starts one, as for Sold (decision 5).
 
-**Depends on:** B04, B19 · **Size:** S · **Status:** Waits on the Phase 8 deploy
-(B46) · **Deploy note:** **a later deploy than the one carrying B04** - the Phase 8
+**Depends on:** B04, B19 · **Size:** S · **Status:** Done 2026-12-12 - deploys
+after B46 · **Deploy note:** **a later deploy than the one carrying B04** - the Phase 8
 deploy. Code only; no migration.
 
 ## Build
@@ -27,9 +27,9 @@ deploy. Code only; no migration.
 
 ## Done when
 
-- [ ] Route test (`src/api/__tests__/dispositions.test.ts`): `reason_required` for a
+- [x] Route test (`src/api/__tests__/dispositions.test.ts`): `reason_required` for a
       Closed with none, nothing saved; DNC without one accepted, as today.
-- [ ] `scripts/dispositions-live-check.ts` and `npm run e2e` pass, a reason always
+- [x] `scripts/dispositions-live-check.ts` and `npm run e2e` pass, a reason always
       sent.
 
 ## Tests
@@ -47,7 +47,14 @@ How a Closed's reason decides a new bucket (B22); Closed per conversation (B19).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **Empty and blank count as none** - `reason_required`, not `invalid_reason` as
+  before - so the agent is told what is missing rather than that a word is wrong.
+  A DNC with an empty one is accepted: none.
+- **`setDisposition` has two forms** - `'closed'` with a `CloseReason`, `'dnc'` with
+  none - and a runtime guard before anything opens, for a caller that slips past the
+  types. Every live check that closed a lead without one now gives one; the check of
+  a Closed from before writes that row as it was then.
+- No refusal is recorded: nothing was done (`AUDIT.md` lists actions).
 
 ---
 

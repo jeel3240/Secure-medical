@@ -3,13 +3,13 @@
  * "Finding people: two groups per bucket"; the columns are migration 041's. The
  * rules are `core/bucket-groups.ts`.
  *
- * - **The main group**, where the partner adds the bucket's leads: antibiotics'
- *   filled in by the worker from `EZT_GROUP`, by itself, once
- *   (`checkBucketGroups`); any bucket's set by `npm run bucket -- group`
- *   (`setMainGroup`).
+ * - **The main group**, where the partner adds the bucket's leads: set by `npm run
+ *   bucket -- group` (`setMainGroup`). Antibiotics' was filled in by the worker
+ *   from `EZT_GROUP`, once, at production's first cycle after Phase 8's deploy -
+ *   that fill went with `EZT_GROUP` in B55.
  * - **The in-app group**, "<main group> - In app", where the app moves each
  *   person it has taken in (B24): found on the account by that name, or created,
- *   once (`ensureInAppGroup`) - first by the switch-over (B25).
+ *   once (`ensureInAppGroup`).
  * - **Every cycle, the worker looks** (`checkBucketGroups`): one `listGroups`,
  *   and each group a bucket holds matched by id - a renamed group followed, a
  *   gone one marked missing, which health shows and B24's read will skip.
@@ -108,8 +108,11 @@ async function inTransaction<T>(pool: Pool, work: (client: PoolClient) => Promis
 
 const COLUMN: Record<GroupWhich, string> = { main: 'ezt_group', in_app: 'ezt_in_app_group' };
 
-/** How a group came to be set: the worker from `EZT_GROUP`, the command, or found on the account by name. */
-export type GroupSetVia = 'environment' | 'command' | 'found';
+/**
+ * How a group came to be set: the command, or found on the account by name. Past
+ * rows also carry `environment` - the worker from `EZT_GROUP`, until B55.
+ */
+export type GroupSetVia = 'command' | 'found';
 
 /**
  * Sets one of a bucket's groups - its id and name, no longer missing - and
@@ -174,80 +177,39 @@ async function writeChange(client: PoolClient, change: GroupChange): Promise<voi
   }
 }
 
-/** The bucket whose main group the worker fills from `EZT_GROUP` - the only bucket there was before B21. */
-export const ENV_GROUP_BUCKET = 'antibiotics';
-
-/** Why antibiotics' main group was not filled from `EZT_GROUP`. */
-export type NotFilled = 'not_found' | 'too_long' | 'held';
-
 /** What one look at the groups found and did. */
 export interface GroupsLook {
-  /** Whether EZ Texting was asked - not when no bucket holds a group and none is to be filled. */
+  /** Whether EZ Texting was asked - not when no bucket holds a group. */
   listed: boolean;
-  /** Antibiotics' main group, filled from `EZT_GROUP` on this look. */
-  filled: { bucketId: number; groupId: string } | null;
-  /**
-   * Why antibiotics' main group, still empty, was not filled from `EZT_GROUP`:
-   * no group of exactly that name on the account, a name too long to have an
-   * in-app group, or a group another bucket holds. Tried again on the next look.
-   */
-  notFilled: { bucketId: number; why: NotFilled } | null;
   /** Every rename followed, group gone and group back, written and recorded. */
   changes: GroupChange[];
 }
 
 /**
  * The worker's look at the buckets' groups, at the start of every cycle - B21.
+ * **Every group a bucket holds is matched by id** against the account's
+ * (`groupChanges`): a new name followed (`bucket.group_renamed`), an id gone
+ * marked missing (`bucket.group_missing`), one listed again unmarked
+ * (`bucket.group_found`). Until B55 it also filled antibiotics' empty main group
+ * from `EZT_GROUP`, once.
  *
- * 1. **Antibiotics' main group, while it is empty**, is filled from `envGroup`
- *    (`EZT_GROUP`): the group of exactly that name - never `like` - recorded
- *    `bucket.group_set`, `via: 'environment'`. Once filled, `EZT_GROUP` is not
- *    read here again: a later change is made with the command.
- * 2. **Every group a bucket holds is matched by id** against the account's
- *    (`groupChanges`): a new name followed (`bucket.group_renamed`), an id gone
- *    marked missing (`bucket.group_missing`), one listed again unmarked
- *    (`bucket.group_found`).
- *
- * One `listGroups` - all pages - and none at all when no bucket holds a group and
- * none is to be filled. All of it in one transaction, the buckets' rows locked:
- * a failure, EZ Texting's or the database's, changes nothing, and is thrown for
- * the worker to log; the next cycle looks again.
+ * One `listGroups` - all pages - and none at all when no bucket holds a group.
+ * All of it in one transaction, the buckets' rows locked: a failure, EZ Texting's
+ * or the database's, changes nothing, and is thrown for the worker to log; the
+ * next cycle looks again.
  */
-export async function checkBucketGroups(
-  pool: Pool,
-  opts: { envGroup: string | undefined; list?: ListGroups }
-): Promise<GroupsLook> {
+export async function checkBucketGroups(pool: Pool, opts: { list?: ListGroups } = {}): Promise<GroupsLook> {
   const list = opts.list ?? listGroups;
-  const envGroup = opts.envGroup?.trim() || null;
-  const look: GroupsLook = { listed: false, filled: null, notFilled: null, changes: [] };
+  const look: GroupsLook = { listed: false, changes: [] };
 
-  const toFill = (buckets: BucketGroups[]) =>
-    envGroup === null ? undefined : buckets.find((b) => b.key === ENV_GROUP_BUCKET && b.main === null);
   const before = await readBucketGroups(pool);
-  if (!toFill(before) && !before.some((b) => b.main || b.inApp)) return look;
+  if (!before.some((b) => b.main || b.inApp)) return look;
 
   const account = await list();
   look.listed = true;
 
   return inTransaction(pool, async (client) => {
     const buckets = await lockBucketGroups(client);
-
-    const bucket = toFill(buckets);
-    if (bucket && envGroup !== null) {
-      const group = groupNamed(account, envGroup);
-      let why: NotFilled | null = null;
-      if (!group) why = 'not_found';
-      else if (mainGroupNameRefusal(group.name)) why = 'too_long';
-      else if (heldElsewhere(buckets, group.id, bucket.bucketId, 'main')) why = 'held';
-      if (group && why === null) {
-        await writeGroup(client, bucket, 'main', group, 'environment');
-        bucket.main = { id: group.id, name: group.name, missingSince: null };
-        look.filled = { bucketId: bucket.bucketId, groupId: group.id };
-      } else {
-        look.notFilled = { bucketId: bucket.bucketId, why: why ?? 'not_found' };
-      }
-    }
-
     look.changes = groupChanges(buckets, account);
     for (const change of look.changes) await writeChange(client, change);
     return look;
