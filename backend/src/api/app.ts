@@ -8,6 +8,7 @@ import { adminLeadsRouter } from './admin/leads';
 import { authRouter } from './auth/routes';
 import { callbacksRouter } from './callbacks';
 import { callsRouter } from './calls';
+import { dashboardRouter } from './dashboard';
 import { queueRouter } from './leads';
 import type { AppDeps } from './deps';
 import { errorHandler } from './http';
@@ -43,6 +44,7 @@ export function createApp(deps: AppDeps): express.Express {
   app.use('/api/leads', queueRouter(deps));
   app.use('/api/callbacks', callbacksRouter(deps));
   app.use('/api/calls', callsRouter(deps));
+  app.use('/api/dashboard', dashboardRouter(deps));
   app.use('/api/admin/leads', adminLeadsRouter(deps));
   app.use('/api/admin/config', adminConfigRouter(deps));
   app.use('/api/admin/overview', adminOverviewRouter(deps));

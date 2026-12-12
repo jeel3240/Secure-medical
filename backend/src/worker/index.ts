@@ -12,7 +12,7 @@ import {
   stillDue,
   withDialLock,
 } from '../db/auto-dial';
-import { checkBucketGroups, type GroupsLook } from '../db/bucket-groups';
+import { checkBucketGroups } from '../db/bucket-groups';
 import { readCallHours } from '../db/call-script';
 import { withTryLock } from '../db/locks';
 import { pool } from '../db/pool';
@@ -112,9 +112,6 @@ function noteHolds(look: DialLook): void {
 /** The advisory lock that keeps the worker to one cycle at a time, however many run. */
 const WORKER_LOCK = 'worker_cycle';
 
-/** What the last look found not filled - so `bucket.group_not_filled` is logged once, not every cycle. */
-let groupNotFilled: GroupsLook['notFilled'] = null;
-
 /**
  * One cycle: the buckets' groups, the poll, the expiry sweep, the opener retry,
  * transcripts and the robot's calls - each apart, so one failing never stops the
@@ -122,14 +119,11 @@ let groupNotFilled: GroupsLook['notFilled'] = null;
  */
 async function cycle(): Promise<void> {
   // The buckets' EZ Texting groups, first, so the poll reads them as they are
-  // now (B21, `checkBucketGroups`): antibiotics' main group filled from
-  // EZT_GROUP while it is empty - when it is set: production's, at the first
-  // cycle after Phase 8's deploy; optional since B25, gone in B55 - a rename
-  // followed, a gone group marked, and a bucket whose group is gone not read (B24).
+  // now (B21, `checkBucketGroups`): a rename followed, a gone group marked, and a
+  // bucket whose group is gone not read (B24).
   try {
-    const look = await checkBucketGroups(pool, { envGroup: config.ezt.group });
-    for (const line of groupsLogLines(look, groupNotFilled)) log[line.level](line.event, line.fields);
-    groupNotFilled = look.notFilled;
+    const look = await checkBucketGroups(pool);
+    for (const line of groupsLogLines(look)) log[line.level](line.event, line.fields);
   } catch (err) {
     log.error('bucket.groups_check_failed', { err: errText(err) });
   }
@@ -153,11 +147,8 @@ async function cycle(): Promise<void> {
         settled: b.settled,
         failed: b.failed,
         whole: b.whole,
-        // A switch-over's read (B25): how many from before were moved without a text.
-        ...(b.switchingOver ? { switchingOver: true, fromBefore: b.fromBefore } : {}),
         ms: b.durationMs,
       });
-      if (b.switchedOver) log.info('bucket.switched_over', { bucketId: b.bucketId, ...b.switchedOver });
     }
     if (stats.rateLimited) log.warn('poll.rate_limited', { ms: stats.durationMs });
   } catch (err) {

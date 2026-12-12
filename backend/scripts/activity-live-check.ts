@@ -292,7 +292,7 @@ async function main(): Promise<void> {
     const callsOn = async (bucketId = antibiotics) => (await pool.query(`SELECT calls_on FROM buckets WHERE id = $1`, [bucketId])).rows[0].calls_on;
     check('so its calls are off: nothing off was switched on', await callsOn(), false);
     check('Seri has no switch of her own', (await pool.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'buckets' AND column_name = 'ai_agent_on'`)).rowCount, 0);
-    check('the old settings row left as it was - the old code\'s, until B13', (await pool.query(`SELECT value FROM settings WHERE key = 'ai_agent'`)).rows[0]?.value, 'off');
+    check('the old settings row gone (B13) - 039 copied it, the activity log keeps every switch', (await pool.query(`SELECT 1 FROM settings WHERE key = 'ai_agent'`)).rowCount, 0);
 
     check('no bucket\'s calls on: Seri calls nowhere, as the dialler asks', await readSeriCallsAnywhere(pool, 'sk-test'), false);
     await pool.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [antibiotics]);
@@ -402,13 +402,14 @@ async function main(): Promise<void> {
         )
       ).rows.map((r) => [r.action, r.actor_id]);
 
-    await checkBucketGroups(pool, { envGroup: 'weightloss', list });
+    // Set by the command, as every main group is since B55 - the worker no longer fills one.
+    await setMainGroup(pool, antibiotics, 'weightloss', { list });
     await ensureInAppGroup(pool, antibiotics, { list, create });
     account = [{ id: '8', name: 'Antibiotics' }];
-    await checkBucketGroups(pool, { envGroup: 'weightloss', list });
+    await checkBucketGroups(pool, { list });
     account = [{ id: '8', name: 'Antibiotics' }, { id: '20', name: 'weightloss - In app' }];
-    await checkBucketGroups(pool, { envGroup: 'weightloss', list });
-    check('each recorded, by the system - filled, created, renamed, gone, found', await actions(), [
+    await checkBucketGroups(pool, { list });
+    check('each recorded, by the system - set, created, renamed, gone, found', await actions(), [
       ['bucket.group_set', null],
       ['bucket.in_app_group_created', null],
       ['bucket.group_renamed', null],
@@ -423,7 +424,6 @@ async function main(): Promise<void> {
     // give, over 25): neither written, neither recorded.
     const before = (await actions()).length;
     const failed = await checkBucketGroups(pool, {
-      envGroup: 'weightloss',
       list: async () => [{ id: '20', name: 'x'.repeat(26) }],
     }).catch((err) => err.constraint);
     check('a look whose write fails is thrown', failed, 'buckets_ezt_in_app_group_name_length');

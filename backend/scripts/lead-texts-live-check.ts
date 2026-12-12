@@ -140,10 +140,9 @@ async function main(): Promise<void> {
     sent = [];
     check('another lead\'s call: nothing', await sendCallLinkText(ann.leadId, wes.callId), false);
     check('nothing reached EZ Texting', sent, []);
-    // The words are the bucket's (B50): antibiotics' old script's own copy changed, the text is not.
-    await pool.query(`UPDATE call_scripts SET link_text = 'old link' WHERE key = 'antibiotics'`);
+    // The words are the bucket's (B50) - the only copy since B13 dropped the script's.
     await sendCallLinkText(ann.leadId, ann.callId);
-    check('the old script\'s own link changed: the text is still the bucket\'s', sent.map((s) => s.body), [linkText]);
+    check('the text is the bucket\'s link', sent.map((s) => s.body), [linkText]);
     sent = [];
 
     // The missed-call text is the lead's bucket's too (B33): Wes is in weight loss.

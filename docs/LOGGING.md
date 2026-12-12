@@ -68,14 +68,11 @@ database, never here.
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
-| `bucket.group_set` | info | The worker's look filled antibiotics' main group from `EZT_GROUP`, once: `bucketId`, `groupId`, `which: 'main'`, `via: 'environment'` (B21, `BUCKETS.md`, "Finding people") | `worker/index.ts` |
-| `bucket.group_not_filled` | error | Antibiotics' main group, still empty, could not be filled from `EZT_GROUP`: `bucketId`, `why` - `not_found` (no group of exactly that name on the account), `too_long` (over 16 characters, no room for " - In app") or `held` (another bucket's). Once, and again only when `why` changes; the look tries every cycle | `worker/index.ts` |
 | `bucket.group_renamed` | warn | One of a bucket's groups carries a new name on the account; the bucket follows it: `bucketId`, `which` (`main` or `in_app`), `groupId`. The names are in the activity log | `worker/index.ts` |
 | `bucket.group_missing` | error | One of a bucket's groups is gone from the account: `bucketId`, `which`, `groupId`. Health is degraded until it is back or another is set | `worker/index.ts` |
 | `bucket.group_found` | info | A group recorded gone is listed again: `bucketId`, `which`, `groupId` | `worker/index.ts` |
 | `bucket.groups_check_failed` | error | The look at the groups failed - EZ Texting not read, or the database: `err`. Nothing changed; the next cycle looks again, and the poll goes on meanwhile | `worker/index.ts` |
-| `poll.tick` | info | One line per bucket read (B24) - none with no bucket to read, and none for a bucket with its texts off (B26): `bucketId`, `fetched` (listed for its main group's name), `inserted` (new people, started), `returned` (people we hold, started again - B23), `noted` (an arrival and nothing more: held, a wrong number, mid-flow - B23), `skipped` (not in the group by its id, or listed twice), `lagging` (listed in the main group but moved out of it - the list lags behind a move: out of it read alone, or in a switch-over moved from before in the last ten minutes; B56), `suppressed` (blocked), `openers` (first questions sent), `moved` (to the in-app group - just taken in, or a move retried), `settled` (unmoved arrivals of people no longer in the group), `failed` (people not taken in or not moved), `whole` (every page read), `ms`; in a switch-over's read (B25) also `switchingOver: true` and `fromBefore` (moved without a text) - `POLLER.md`, "Reading the log" | `worker/index.ts` |
-| `bucket.switched_over` | info | A bucket's switch-over finished, once (B25, `POLLER.md`, "The switch-over"): `bucketId`, `moved` (from before, without a text), `takenIn` (newer than the old checkpoint), `settled` - its totals, as `bucket.switched_over` in the activity log keeps them | `worker/index.ts` |
+| `poll.tick` | info | One line per bucket read (B24) - none with no bucket to read, and none for a bucket with its texts off (B26): `bucketId`, `fetched` (listed for its main group's name), `inserted` (new people, started), `returned` (people we hold, started again - B23), `noted` (an arrival and nothing more: held, a wrong number, mid-flow - B23), `skipped` (not in the group by its id, or listed twice), `lagging` (listed in the main group but moved out of it - the list lags behind a move: out of it read alone; B56), `suppressed` (blocked), `openers` (first questions sent), `moved` (to the in-app group - just taken in, or a move retried), `settled` (unmoved arrivals of people no longer in the group), `failed` (people not taken in or not moved), `whole` (every page read), `ms` - `POLLER.md`, "Reading the log" | `worker/index.ts` |
 | `poll.contact_failed` | error | One person could not be taken in; the rest of the poll goes on, and they are read again next poll, still in the group (`POLLER.md`, "Why each piece is there"): `bucketId`, `createdAt` - when EZ Texting listed them - and `err`. Never their phone or name | `worker/poller.ts` |
 | `poll.move_failed` | error | A person taken in could not be moved to the in-app group - EZ Texting refused the move: `bucketId`, `leadId`, `err`. Their arrival stays unmoved, so the next poll retries the move alone - no second arrival or text (B24). In a switch-over, for someone from before - most the app never took in: `bucketId`, `createdAt`, `err`, and the switch-over does not finish until a later cycle moves them (B25) | `worker/poller.ts` |
 | `poll.bucket_failed` | error | One bucket could not be read - its group's read failed, or its in-app group could not be found or made: `bucketId`, `err`. Its people wait in its group; the next bucket is read | `worker/poller.ts` |
@@ -283,19 +280,15 @@ see a hard failure for a slightly late poll.
 | `sending` | `EZT_SEND_GROUP` is unset, so `sendMessage` refuses every send - or the newest send attempt of the last day was refused by EZ Texting. It reports the day's failures and the last successful send; a refused send is kept, marked failed (`db/failed-sends.ts`) |
 | `calling` | The phone number or the TwiML App does not point at this server, the number is not on the account, or Twilio could not be asked. With calling not set up it is `info` |
 
-**The poller's liveness is when it last read EZ Texting, not the checkpoint's
-value.** The poller writes `ezt_last_read_at` on every poll that read a bucket's
+**The poller's liveness is when it last read EZ Texting**, never a contact's
+`createdAt`, which stands still on a quiet account while the worker polls every 30
+seconds. The poller writes `ezt_last_read_at` on every poll that read a bucket's
 group, failed contacts or not, and on one with no bucket to read
-(`db/poll-state.ts`, `LAST_READ_AT_SQL`); a database whose worker has not polled
-since that row existed falls back to the checkpoint row's `updated_at`, which every
-poll wrote until B24 - the two-group read writes the checkpoint no longer. The
-checkpoint's value is the newest contact's `createdAt` the date-based read took in,
-which stood still on a quiet account while the worker polled every 30 seconds. The value is in the
-response beside the time, so the two are not confused. `scripts/health-live-check.ts`
-pins it every way: a week-old value with a fresh poll is healthy, a fresh value with
-a 15-minute-old poll is not; a fresh read with a 15-minute-old checkpoint is healthy,
-a 15-minute-old read with a fresh checkpoint is not; without the row, the
-checkpoint's time. So a contact the database refuses never makes the `poller` check degraded - the
+(`db/poll-state.ts`, `LAST_READ_AT_SQL`); with no row, the poller has never run.
+The date-based poller's checkpoint, and the fallback to its time, went in B55.
+`scripts/health-live-check.ts` pins it: a fresh poll on a quiet account is healthy,
+a 15-minute-old one is not, five minutes is still healthy and seven is not, and an
+old checkpoint row left behind is neither read nor shown. So a contact the database refuses never makes the `poller` check degraded - the
 poll read the account all the same. Its only sign is `poll.contact_failed`, and
 `failed` above 0 on `poll.tick` (`DEPLOY.md`, "When it goes wrong"). The
 worker has no HTTP server, so what it writes is the honest signal that it is alive.
@@ -338,6 +331,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-12 · `bucket.group_not_filled`, the look's `bucket.group_set`, `bucket.switched_over` and `poll.tick`'s `switchingOver` and `fromBefore` gone with the switch-over and `EZT_GROUP`; the `poller` check reads `ezt_last_read_at` alone, no `checkpointValue` · B55
 - 2026-12-06 · Gone with Seri's own switch: `ai_agent.switched` (info: her switch for a bucket changed from Admin > Configuration - `bucketId`, `to`, `changed`, `via: 'website'`, `userId`); her calls are the bucket's calls switch, `bucket.switched` with `which: 'calls'`. `auto_call.seri_unavailable` and `ai_agent.no_key` read that switch · B58
 - 2026-12-05 · `poll.tick`'s `lagging`: people listed in a main group but moved out of it, left alone - the list lags behind a move · B56
 - 2026-12-03 · `poll.tick`: no line for a bucket with its texts off · B26

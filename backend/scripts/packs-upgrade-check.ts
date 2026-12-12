@@ -80,7 +80,10 @@ async function main() {
   check('starts her call as it always has - a version, no key: allowed', started, { ai_knowledge_key: null });
 
   console.log('\nthe rest, over the same rows');
-  migrateTo();
+  // To 045: these rows were seeded before 042, which leaves antibiotics' switch-over
+  // to run - and 046 (B55) rightly waits for it; 046 proves itself in
+  // retire-checkpoint-upgrade-check.
+  migrateTo('045');
   check('antibiotics still names its pack', (await keys())[0], { key: 'antibiotics', knowledge_key: 'antibiotics' });
 
   console.log(verdict());

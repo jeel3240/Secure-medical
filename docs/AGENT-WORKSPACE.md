@@ -250,10 +250,12 @@ and **DNC**, then the callback and the note.
   reason is saved in the same row, `dispositions.reason` (`CLOSE_REASONS`). It is how
   a new bucket tells a sale from a wrong number (`BUCKETS.md`, "A closed lead joins a
   new bucket") and how Admin counts sales.
-  - The route: an unknown reason, or any reason with DNC, is 400 `invalid_reason`. A
-    Closed with no reason is still accepted, saved with none: a browser still on the
-    page from before sends none until it reloads. B52 makes it required, in the
-    deploy after the one that brings the reason.
+  - The route: a Closed with no reason - absent, null or empty - is 400
+    `reason_required`, "Say why it was closed: Sold, Not interested or Wrong
+    number.", and nothing is saved. An unknown reason, or any reason with DNC, is 400
+    `invalid_reason`. `setDisposition` takes a Closed only with its reason, in its
+    type, so no caller can leave it out. A Closed from before the reason was
+    required keeps its none: it happened.
   - The database refuses a reason on anything but Closed
     (`dispositions_reason_only_closed`) and any other word
     (`dispositions_reason_known`).
@@ -575,7 +577,7 @@ action recorded.
 | A taken-over lead leaves the queue once read; a completed one stays | `scripts/read-flag-live-check.ts`, `api/__tests__/read-flag.test.ts` |
 | Notes | `api/__tests__/notes.test.ts` |
 | The outcome's transaction; blocking reuses the one row a number may have; a blocked lead leaves the queue and a released one returns; re-blocking after a release clears the release columns; Closed takes a lead out, the retired closing values still do, and what keeps or brings a closed one back; a lead someone holds is never closed | `scripts/dispositions-live-check.ts`, `api/__tests__/dispositions.test.ts`, `core/dispositions.test.ts` |
-| Why it was closed: the reason and the newest conversation saved, on the timeline and the card; Closed with none saved with none; DNC with none; the database refusing a reason on DNC, an unknown word and a conversation that does not exist; the route's `invalid_reason` | `scripts/dispositions-live-check.ts`, "why it was closed", `api/__tests__/dispositions.test.ts`, `core/dispositions.test.ts` |
+| Why it was closed: the reason and the newest conversation saved, on the timeline and the card; a Closed with none from before kept, reading Closed alone; a caller past the types stopped before anything is saved; DNC with none; the database refusing a reason on DNC, an unknown word and a conversation that does not exist; the route's `reason_required` and `invalid_reason` | `scripts/dispositions-live-check.ts`, "why it was closed", `api/__tests__/dispositions.test.ts`, `core/dispositions.test.ts` |
 | Migration 025 over outcomes in the old shape: each the conversation newest when it was saved, the higher id on a tie, none for a lead with none, no reason; it stops, changing nothing, on an outcome older than all of its lead's conversations | `scripts/dispositions-upgrade-check.ts` |
 | Closed asks why on screen: the popup, Sold then Save sending it, Cancel choosing nothing, Closed again taking it back, a saved reason shown; DNC sending none | `pages/workspace/ActionsPanel.test.tsx` |
 | An outcome's words - "Closed · Sold", Closed alone | `api/workspace.test.ts`, `components/Timeline.test.tsx`, `pages/LeadTimelinePage.test.ts`, `pages/admin/OverviewPage.test.ts` |
@@ -595,8 +597,6 @@ action recorded.
   (`EZTEXTING-API.md`).
 - **"Seen before"** needs repeat-lead handling, not built (`STATE-MACHINE.md`, "A
   number that comes back").
-- **The reason is not yet required** - a Closed with none is accepted until the
-  deploy after the one that brings it (B52).
 - **Nothing releases a lead by itself** (rule 2) - a superadmin's Release is the way
   out.
 
@@ -621,6 +621,7 @@ action recorded.
 
 ## History
 
+- 2026-12-12 · A Closed needs its reason: none is 400 `reason_required`, nothing saved; `setDisposition` takes a Closed only with one. In the deploy after Phase 8's, so every page has reloaded onto the popup that always sends one · B52
 - 2026-12-02 · A stop on the automated call is Seri's: the robot's script, whose stop it also was, removed · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · The person's buckets on the lead card (`buckets`, `bucketCount`), as badges under the header's phone line and as the timeline page's Buckets row, a held one marked; the message box's warning names the bucket whose questions a text would stop. Only with more than one bucket - with one, the page as it was · B30
 - 2026-11-30 · A Closed applies to the conversation it names (B19); the reason becomes required in B52, after Phase 8's one deploy, not in B19

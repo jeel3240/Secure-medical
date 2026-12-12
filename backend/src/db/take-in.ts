@@ -37,14 +37,12 @@ export interface ArrivingContact {
   firstName: string | null;
   lastName: string | null;
   email: string | null;
-  /** How it was added to EZ Texting - `API`, `WebInterface`. */
+  /** How it was added to EZ Texting - `API`, `WebInterface` - kept on its arrival. */
   source: string | null;
-  /** Its `createdAt` at EZ Texting. */
+  /** Its `createdAt` at EZ Texting, kept on its arrival. */
   createdAt: string;
   /** EZ Texting has it opted out. */
   optOut: boolean;
-  /** The group it was read in, kept on a new lead (`leads.group_id`, `group_name`) until B13. */
-  group: { id: string; name: string } | null;
 }
 
 /** What taking a contact in did. */
@@ -132,11 +130,13 @@ async function lockOrSaveLead(client: PoolClient, contact: ArrivingContact): Pro
   const held = await lock();
   if (held.rows[0]) return { leadId: held.rows[0].id, newPerson: false };
   const saved = await client.query(
-    `INSERT INTO leads (phone, first_name, last_name, email, source, group_id, group_name, ezt_added_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    // Only the person: their source and createdAt are each arrival's, the group
+    // read in is the arrival's bucket's (B13).
+    `INSERT INTO leads (phone, first_name, last_name, email)
+     VALUES ($1, $2, $3, $4)
      ON CONFLICT (phone) DO NOTHING
      RETURNING id`,
-    [contact.phone, contact.firstName, contact.lastName, contact.email, contact.source, contact.group?.id ?? null, contact.group?.name ?? null, contact.createdAt]
+    [contact.phone, contact.firstName, contact.lastName, contact.email]
   );
   if (saved.rows[0]) return { leadId: saved.rows[0].id, newPerson: true };
   // Another take saved it a moment ago, and has committed - the insert waited for it: theirs, locked.

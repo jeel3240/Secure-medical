@@ -64,6 +64,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 | The data model or a migration | `docs/SCHEMA.md` - one open conversation per phone, ever - and `docs/WORKFLOW.md`, "Migrations" |
 | Sign-in, sessions, roles or the `users` table | `docs/AUTH.md` |
 | The queue | `docs/QUEUE.md` |
+| The dashboard everyone sees | `docs/DASHBOARD.md` |
 | A lead's page: claiming, notes, outcomes, SMS | `docs/AGENT-WORKSPACE.md`; callbacks `docs/CALLBACKS.md`; the timeline `docs/TIMELINE.md` |
 | An admin screen | `docs/ADMIN.md` - read-only by decision, but for Agents and each bucket's texts and calls switches; Admin > Leads `docs/ADMIN-LEADS.md` |
 | Calls an agent places, Twilio's webhooks, the Call button | `docs/TWILIO.md`; a lead calling in `docs/INCOMING-CALLS.md`; the Twilio account and `twilio:configure` `docs/TWILIO-SETUP.md` |
@@ -94,6 +95,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 
 ## History
 
+- 2026-12-12 · `docs/DASHBOARD.md` in the map: the dashboard, every signed-in person's · Jeel
 - 2026-12-03 · `docs/OPENERS.md` and `docs/ADD-A-BUCKET.md` in the map: split from `POLLER.md` and `BUCKETS.md`, each past 600 lines · docs split
 - 2026-12-02 · Every automated call Seri's: the robot's script removed, its doc a record · Jeel: no bucket keeps a robot script · B54
 - 2026-11-27 · Cut from 870 lines to the rules and where things are. The architecture and the stack to `docs/ARCHITECTURE.md`; the file tree to its folder map and each area doc's Code; the data model to `docs/SCHEMA.md`; the core flows to their owners; local setup to `docs/RUNNING.md`; the credentials table and the definition of done to `docs/WORKFLOW.md`; deploying to `docs/DEPLOY.md`; the four-week plan, the Phase 3 task list and the progress and phases tables to `docs/ORIGINAL-PLAN.md`, the phases' summaries to `docs/DOCS.md`, "The phases", and their state to each design doc's Status line; "Admin is read-only" to `docs/ADMIN.md`'s Decisions · D02-D05

@@ -40,9 +40,9 @@ the call the same way, through its conversation (`loadCallLines`,
 `db/call-script.ts`) - by the script's webhooks and by Seri alike, so a bucket with no
 script has them too. Migration 035 copied antibiotics' from its script word for word;
 036 did the same for the voice everything is said in and the transfer's hold, place
-in line and busy lines (B53). The script keeps its own copy of those only for the code
-from before them, while they deploy; nothing reads it, and B13 drops it. The script
-keeps its questions, their replies and the no-response line.
+in line and busy lines (B53). The script's own copy of those, kept for the code from
+before them while they deployed, was dropped by 045 (B13), checked equal first. The
+script keeps its questions, their replies and the no-response line.
 
 As it is said. The app only texts, so the client's email branch and the email line
 in the voicemail are dropped; a lead who does not want a text is a No. The opening
@@ -305,6 +305,7 @@ whole-reply matching, the endings the queue reads - do not fit a call.
 
 ## History
 
+- 2026-12-12 · The script's copy of the call lines dropped by 045 - the bucket's the only one · B13
 - 2026-12-02 · A record, not updated: the robot's script removed, every call Seri's, every script switched off by migration 040, the tables and past answers kept; a note under the title says so and how to bring it back. "Voicemail" moved to `AUTO-CALLS.md`, still true for her calls; it said the message is "said in its script's voice" and the script "starts at once regardless" · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · The voice and the hold, place-in-line and busy lines are the bucket's too (migration 036); the script keeps its questions, their replies and the no-response line · B53
 - 2026-11-30 · The stop words and line, the voicemail and the link text are the call's bucket's, not its script's (`CallLines`, `loadCallLines`, migration 035): a bucket with no script has them too. Built differently: the script's own copy is kept for the code still running while 035 deploys, and dropped by B13 · B50

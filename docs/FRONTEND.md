@@ -26,6 +26,7 @@ for calling. Plain CSS on design tokens - no UI framework; the components in
 | `/leads/:id` | The agent workspace, with the Call button and the call bar | `AGENT-WORKSPACE.md`, `TWILIO.md` |
 | `/leads/:id/timeline` | The lead timeline, read-only, with its summary sidebar | `TIMELINE.md` |
 | `/callbacks` | My Callbacks | `CALLBACKS.md` |
+| `/dashboard` | The dashboard - the team's numbers, for everyone, agents included | `DASHBOARD.md` |
 | `/admin/overview` | Overview - where `/admin` lands | `ADMIN.md` |
 | `/admin/leads` | Every lead, replied or not | `ADMIN-LEADS.md` |
 | `/admin/agents` | Agent accounts | `AUTH.md` |
@@ -63,8 +64,9 @@ first click anywhere - the sign-in button included - lets an incoming call ring
 ### The polling hook
 
 `api/usePolling.ts`. Every live screen fetches through it: the queue, the
-workspace, the timeline, My Callbacks and four admin pages (Leads, Overview,
-Configuration, DNC). Admin > Agents loads once and does not poll.
+workspace, the timeline, My Callbacks, the dashboard - every 30 seconds, not five
+(`DASHBOARD.md`) - and four admin pages (Leads, Overview, Configuration, DNC).
+Admin > Agents loads once and does not poll.
 
 ```ts
 const fetcher = useCallback(() => listQueue({ tier, source, since, q }), [tier, source, since, q]);
@@ -346,6 +348,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-12 · The dashboard: `/dashboard`, in the top menu for everyone between Queue and My Callbacks; polled every 30 seconds · Jeel · `DASHBOARD.md`
 - 2026-12-06 · Configuration's Seri card gone: the bucket's Calls card is hers, two switch cards; `setAiAgent` out of `api/admin.ts` · B58
 - 2026-12-06 · Configuration's switch cards hold an on/off toggle, `components/Switch.tsx` - the "Taking calls" look on a light card - in place of their Switch on / Switch off button; the confirm and the state's line kept · Jeel · B57
 - 2026-12-04 · Configuration's Texts and Calls cards, the bucket's switches beside Seri's, each behind `ConfirmDialog`; the three one `SwitchCard`, their words from pure functions; the shared call settings card "Call settings" (`ADMIN.md`, "The texts and calls switches") · B32

@@ -59,10 +59,11 @@ async function main(): Promise<void> {
     ]);
     // The unit tests use a copy of the lines; it must be the one the database holds, word for word.
     check('the tests\' copy of its bucket\'s lines is this one, word for word (B50)', lines, ANTIBIOTICS_LINES);
-    // The bucket's are the ones read: the script's own four, kept for the code
-    // from before 035 while it deployed (B13 drops them), are not.
-    await pool.query(`UPDATE call_scripts SET opt_out_body = 'old', voicemail_body = 'old', link_text = 'old', opt_out_words = '{old}' WHERE key = 'antibiotics'`);
-    check('the script\'s own four changed: the lines read are still the bucket\'s', await loadBucketLines(pool, antibiotics), ANTIBIOTICS_LINES);
+    // The script's copy, kept for the code from before 035 and 036 while they
+    // deployed, is gone (045, B13): the bucket's are the only ones.
+    check('the script holds no copy of them (B13)',
+      (await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'call_scripts' AND column_name = ANY($1) ORDER BY 1`,
+        [['opt_out_words', 'opt_out_body', 'voicemail_body', 'link_text', 'voice', 'hold_body', 'hold_next_body', 'hold_place_body', 'busy_body']])).rows, []);
     check('a bucket that does not exist: no lines', await loadBucketLines(pool, 999999), null);
   }
 
@@ -122,8 +123,8 @@ async function main(): Promise<void> {
   {
     // A script as a migration adding one would write it, in the bucket named.
     const script = (key: string, bucket: string, active: boolean) =>
-      `INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body, hold_body, hold_next_body, hold_place_body, link_text, is_active, bucket_id)
-       VALUES ('${key}', '${key}', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x', ${active}, (SELECT id FROM buckets WHERE key = '${bucket}'))`;
+      `INSERT INTO call_scripts (key, name, no_response_body, is_active, bucket_id)
+       VALUES ('${key}', '${key}', 'x', ${active}, (SELECT id FROM buckets WHERE key = '${bucket}'))`;
 
     check(
       'one active script in all is gone (032, B18) - one per bucket is the rule',
@@ -151,8 +152,8 @@ async function main(): Promise<void> {
       /null value in column "bucket_id"/.test(
         await rolledBack(pool, (tried) =>
           tried(
-            `INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body, hold_body, hold_next_body, hold_place_body, link_text)
-             VALUES ('loose', 'Loose', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x')`
+            `INSERT INTO call_scripts (key, name, no_response_body)
+             VALUES ('loose', 'Loose', 'x')`
           )
         )
       ),
@@ -162,8 +163,8 @@ async function main(): Promise<void> {
       'a script in a bucket that does not exist is refused',
       await rolledBack(pool, (tried) =>
         tried(
-          `INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body, hold_body, hold_next_body, hold_place_body, link_text, bucket_id)
-           VALUES ('ghost', 'Ghost', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x', 999999)`
+          `INSERT INTO call_scripts (key, name, no_response_body, bucket_id)
+           VALUES ('ghost', 'Ghost', 'x', 999999)`
         )
       ),
       'call_scripts_bucket_fk'
@@ -181,9 +182,9 @@ async function main(): Promise<void> {
       );
 
     check(
-      'a place line that does not say the place is refused (019)',
-      await refusedBy(`UPDATE call_scripts SET hold_place_body = 'You are in line.' WHERE key = 'antibiotics'`),
-      'call_scripts_hold_place_says_place'
+      'a place line that does not say the place is refused - the bucket\'s, the only one since B13 (036)',
+      await refusedBy(`UPDATE buckets SET hold_place_body = 'You are in line.' WHERE key = 'antibiotics'`),
+      'buckets_hold_place_says_place'
     );
     check('a choice that both leads on and ends is refused', await choice(q1.id, '3', q2.id, 'declined'), 'call_choices_next_or_end');
     check('a choice that does neither is refused', await choice(q1.id, '3', null, null), 'call_choices_next_or_end');
@@ -193,8 +194,8 @@ async function main(): Promise<void> {
 
     const { rows: other } = await pool.query(
       `WITH s AS (
-         INSERT INTO call_scripts (key, name, voice, opt_out_words, opt_out_body, no_response_body, voicemail_body, busy_body, hold_body, hold_next_body, hold_place_body, link_text, bucket_id)
-         VALUES ('other', 'Other', 'v', '{}', 'x', 'x', 'x', 'x', 'x', 'x', '{place}', 'x', (SELECT id FROM buckets WHERE key = 'antibiotics')) RETURNING id
+         INSERT INTO call_scripts (key, name, no_response_body, bucket_id)
+         VALUES ('other', 'Other', 'x', (SELECT id FROM buckets WHERE key = 'antibiotics')) RETURNING id
        )
        INSERT INTO call_steps (script_id, key, position, heading, body, repeat_body)
        SELECT id, 'q1', 10, 'H', 'b', 'r' FROM s RETURNING id`

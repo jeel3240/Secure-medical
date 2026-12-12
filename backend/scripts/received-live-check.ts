@@ -58,7 +58,6 @@ async function main() {
   const backThenBlocked = await lead('BackThenBlocked', 'API', '7 days');
   await seedArrival(pool, backThenBlocked, { result: 'blocked', at: { ago: '1 hour' }, source: 'NotThis' });
   const gap = await lead('Gap', 'API', '2 days', completed, false);
-  await pool.query(`UPDATE leads SET ezt_added_at = now() - interval '5 days' WHERE id = $1`, [gap]);
   const scriptOnly = await lead('ScriptOnly', 'API', '8 days', null);
   // Into the second bucket at the very moment it arrived in the first: the later row wins.
   const twoAtOnce = await lead('TwoAtOnce', 'First', '9 days');
@@ -82,7 +81,7 @@ async function main() {
   check('blocked when it arrived, and nothing since: the blocked arrival', shown(blockedOnly), [4 * 1440, 'Opted']);
   check('blocked, then back after START: the new one', shown(blockedThenBack), [2 * 1440, 'AfterStart']);
   check('back, then blocked: still the one before', shown(backThenBlocked), [7 * 1440, 'API']);
-  check('no arrival: when its row was made, with no source - not the old column', shown(gap), [2 * 1440, null]);
+  check('no arrival: when its row was made, with no source', shown(gap), [2 * 1440, null]);
   check('no conversation, so no arrival: the same', shown(scriptOnly), [8 * 1440, null]);
   check('two at the same moment: the later row', shown(twoAtOnce), [9 * 1440, 'SecondRow']);
 

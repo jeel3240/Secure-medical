@@ -6,7 +6,7 @@ were never used - are removed, so each fact is stored once.
 **Why:** Jeel, 2026-11-27: the database stays clean, each fact in one place, copied
 then removed (`BUCKETS.md`, "The database").
 
-**Depends on:** B11, B12, B14, B15, B23, B33, B35, B36, B50, B53 · **Size:** S · **Status:** To do · **Deploy
+**Depends on:** B11, B12, B14, B15, B23, B33, B35, B36, B50, B53 · **Size:** S · **Status:** Done 2026-12-12 · **Deploy
 note:** **a later deploy than B11, B14, B15 and B23** - production must already run code
 that no longer reads or writes these columns before they go, and that writes each robot
 call's conversation before its bridge goes. There is no rollback after this one.
@@ -70,17 +70,17 @@ Overview and `received-live-check` - lose those lines.
 
 ## Done when
 
-- [ ] `scripts/remove-moved-upgrade-check.ts` (B03): from the previous migration with
+- [x] `scripts/remove-moved-upgrade-check.ts` (B03): from the previous migration with
       matching data, the columns are gone and nothing else changed; a lead with a
       conversation and no arrival gets one by 028's rule; with one lead whose
       `source` differs from its arrival, the migration stops; the same for a non-NULL
       `previous_lead_id`, two group names, and a set `flows.ezt_group`.
-- [ ] `grep` for every dropped column in `backend/src` and `backend/scripts` finds only
+- [x] `grep` for every dropped column in `backend/src` and `backend/scripts` finds only
       migrations.
-- [ ] The same check: `message_missed_call` deleted when it equals antibiotics' text;
+- [x] The same check: `message_missed_call` deleted when it equals antibiotics' text;
       the migration stops when it differs (B33). `ai_agent` deleted whatever it says
       (B35).
-- [ ] `scripts/live-checks.sh`, `npm run e2e`, `npm run speed` pass.
+- [x] `scripts/live-checks.sh`, `npm run e2e`, `npm run speed` pass.
 
 ## Tests
 
@@ -99,7 +99,32 @@ Anything still read by the code production runs.
 
 ## As built
 
-*Empty until the ticket is done.*
+Migration 045, `scripts/remove-moved-upgrade-check.ts` (38 checks). Beyond the ticket:
+
+- **Every script checked, not only an active one** - none is active since 040, so
+  checking only those would have dropped the lines unchecked. Production holds one,
+  antibiotics', equal to its bucket's.
+- **A lead's group is checked by id** against its first arrival's bucket's main group
+  (by name only where it has no id): the old poller stored the group named exactly
+  `EZT_GROUP`, and B21 filled the bucket's from the same name, so the ids match; a
+  group renamed since keeps its id.
+- **A lead with no arrival** - none with a conversation is left once they are filled
+  in - stops it if it holds a source, createdAt or group.
+- **`calls_ai_started_with_key`** in place of `calls_ai_key_only_when_started`: the one
+  check says both. The relay's fallback for a call with no key went with it.
+- **Intake stopped writing the four columns** (`takeIn`, B23 had kept them); its
+  contact no longer carries the group. For the minute between `migrate` and `up` the
+  old worker's intake fails on them - each contact stays in the main group and is
+  taken in by the new worker (`DEPLOY.md`, "The deploy after Phase 8's").
+- **The seed** writes a lead's source and createdAt on its arrival only, holding a
+  source for a lead seeded with no conversation until its first arrival.
+- **The upgrade checks whose rows hold what production never had** - a lead with a
+  source and no conversation, a test script with lines of its own - stop at 044:
+  045 rightly refuses those rows, and proves itself in its own check.
+- **Found locally:** the laptop's database holds eight leads from 2026-10-08, made
+  through the stand-in account, labelled with a group name the laptop's bucket does
+  not use - 045 stops there, as designed. Production's leads all came through the
+  real account.
 
 ---
 

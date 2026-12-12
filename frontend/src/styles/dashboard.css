@@ -1,0 +1,466 @@
+/* The dashboard - DASHBOARD.md. Every card is the admin pages' card
+   (`.card.table-card`, `.card-head`) and its totals Overview's `.stats`; what
+   is here are the charts, all plain boxes, no chart library.
+   Loaded by global.css, in its order: a later file can override an earlier one. */
+
+/* The two switches, Team / Me and the period, side by side above the Live label. */
+.dash-switches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* Two cards side by side from 1100px wide: the wider one first. */
+.dash-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: stretch;
+  margin-bottom: var(--space-4);
+}
+
+@media (min-width: 1100px) {
+  .dash-row {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.dash-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.dash-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* A card's meta with the "Whole team" chip beside it. */
+.dash-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dash-chip {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-hover);
+  color: var(--color-text-muted);
+}
+
+/* ---------- Leaderboard ---------- */
+
+.dash-board__rank {
+  width: 40px;
+  color: var(--color-text-muted);
+}
+
+/* The viewer's own row, in Me. */
+.dash-board__me td {
+  background: var(--color-accent-soft);
+}
+
+.dash-board__me .cell-name {
+  font-weight: var(--weight-semibold);
+}
+
+/* The name, and "You" beside it on the viewer's row. */
+.dash-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dash-you {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+/* A bar and its number: the leaderboard's sold. */
+.dash-meter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 160px;
+}
+
+.dash-meter__value {
+  min-width: 24px;
+  text-align: right;
+  font-weight: var(--weight-bold);
+}
+
+/* A thin horizontal bar on a grey track: the leaderboard, Seri's outcomes. */
+.dash-bar {
+  display: block;
+  flex: 1 1 auto;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--color-surface-hover);
+  overflow: hidden;
+}
+
+.dash-bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--color-primary);
+}
+
+.dash-bar__fill--me {
+  background: var(--color-accent);
+}
+
+/* ---------- From lead to sale ---------- */
+
+.dash-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-funnel__step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dash-funnel__label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.dash-funnel__share {
+  color: var(--color-text-muted);
+}
+
+.dash-funnel__track {
+  display: block;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-hover);
+  overflow: hidden;
+}
+
+.dash-funnel__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+}
+
+/* The sale, the step that matters, in the success green. */
+.dash-funnel__fill--sold {
+  background: var(--color-success);
+}
+
+/* ---------- Leads per day ---------- */
+
+.dash-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.dash-legend__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.dash-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dash-key__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.dash-key__swatch--in {
+  background: var(--color-border-strong);
+}
+
+.dash-key__swatch--sold {
+  background: var(--color-primary);
+}
+
+/* The columns stand on the baseline; each is a day. */
+.dash-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+  height: 200px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Thirty days: thin columns, close together. */
+.dash-chart--month {
+  gap: 3px;
+}
+
+.dash-chart__col {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  height: 100%;
+}
+
+.dash-chart__value {
+  margin-bottom: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  text-align: center;
+}
+
+/* Leads in, light; the sold part of the day at its foot, in navy. */
+.dash-chart__bar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-end;
+  border-radius: 3px 3px 0 0;
+  background: var(--color-border-strong);
+  overflow: hidden;
+}
+
+.dash-chart__bar--today {
+  background: var(--color-text-subtle);
+}
+
+.dash-chart__sold {
+  display: block;
+  flex: none;
+  background: var(--color-primary);
+}
+
+.dash-chart__labels {
+  display: flex;
+  gap: var(--space-4);
+  height: 16px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.dash-chart__labels span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.dash-chart__today {
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- Queue right now ---------- */
+
+.dash-queue {
+  gap: var(--space-5);
+}
+
+.dash-queue__bucket {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dash-queue__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.dash-queue__bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.dash-queue__part {
+  flex-basis: 0;
+}
+
+.dash-tier--hot {
+  background: var(--color-hot);
+}
+
+.dash-tier--warm {
+  background: var(--color-warm);
+}
+
+.dash-tier--low {
+  background: var(--color-text-subtle);
+}
+
+.dash-tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.dash-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-low-soft);
+}
+
+.dash-tile__name {
+  color: var(--color-low);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+}
+
+.dash-tile__value {
+  font-size: var(--text-heading);
+  font-weight: var(--weight-bold);
+}
+
+.dash-tile--hot {
+  background: var(--color-hot-soft);
+}
+
+.dash-tile--hot .dash-tile__name {
+  color: var(--color-danger);
+}
+
+.dash-tile--warm {
+  background: var(--color-warm-soft);
+}
+
+.dash-tile--warm .dash-tile__name {
+  color: var(--color-warning);
+}
+
+/* ---------- Seri's calls ---------- */
+
+.dash-seri {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-8);
+}
+
+.dash-seri__made,
+.dash-seri__answered {
+  display: flex;
+  flex: 1 1 340px;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.dash-seri__total {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.dash-seri__total strong {
+  color: var(--color-text);
+}
+
+.dash-seri__total strong:first-child {
+  font-size: var(--text-display);
+}
+
+.dash-seri__bar {
+  display: flex;
+  gap: 2px;
+  height: 16px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.dash-seri__part {
+  flex-basis: 0;
+}
+
+/* Answered, voicemail and no answer: dark, middle and light - told apart by lightness, not only hue. */
+.dash-seri__part--answered {
+  background: var(--color-primary);
+}
+
+.dash-seri__part--voicemail {
+  background: var(--color-text-muted);
+}
+
+.dash-seri__part--none {
+  background: var(--color-border-strong);
+}
+
+.dash-seri__title {
+  margin: 0;
+  font-size: var(--text-body);
+}
+
+.dash-outcomes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-outcomes__row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dash-tone--good {
+  background: var(--color-success);
+}
+
+.dash-tone--warn {
+  background: var(--color-warm);
+}
+
+.dash-tone--navy {
+  background: var(--color-primary);
+}
+
+.dash-tone--accent {
+  background: var(--color-accent);
+}
+
+.dash-tone--muted {
+  background: var(--color-text-subtle);
+}
+
+.dash-tone--faint {
+  background: var(--color-border-strong);
+}

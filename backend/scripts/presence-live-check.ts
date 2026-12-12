@@ -354,8 +354,8 @@ async function main(): Promise<void> {
       ).leadId;
       return (
         await pool.query(
-          `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version, ai_ended_with)
-           VALUES ($1, ${newestConversationOf('$1::int')}, $2, 'automated', now(), now(), 'v', $3) RETURNING id`,
+          `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version, ai_knowledge_key, ai_ended_with)
+           VALUES ($1, ${newestConversationOf('$1::int')}, $2, 'automated', now(), now(), 'v', 'antibiotics', $3) RETURNING id`,
           [own, sid, endedWith]
         )
       ).rows[0].id as number;
@@ -387,8 +387,8 @@ async function main(): Promise<void> {
     ).leadId;
     const seriCall = (
       await pool.query(
-        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version)
-         VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-3', 'automated', now(), now(), 'v') RETURNING id`,
+        `INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at, ai_started_at, ai_knowledge_version, ai_knowledge_key)
+         VALUES ($1, ${newestConversationOf('$1::int')}, 'CA-RING-3', 'automated', now(), now(), 'v', 'antibiotics') RETURNING id`,
         [seriLead]
       )
     ).rows[0].id as number;

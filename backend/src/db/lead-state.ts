@@ -58,7 +58,7 @@ function receivedArrival(column: string): string {
  * **The newest arrival** - B11, decision 3 (Jeel, 2026-11-27; BUCKETS.md): a
  * person who comes back for a new bucket counts as new that day, and sorts as
  * new (`receivedOrder`). It was `leads.ezt_added_at` - when EZ Texting says the
- * contact was added, which never moves - and B13 drops that column.
+ * contact was added, which never moves - a column B13 dropped (045).
  *
  * - **028's backfill dated every lead's arrival with that "Received"**, so no
  *   lead from before changes its date.
@@ -68,16 +68,17 @@ function receivedArrival(column: string): string {
  *   milliseconds apart. No tie-break: no two are equal, and `createdAt` could
  *   not be one - a person moved into a second bucket keeps the contact's first
  *   `createdAt` (B24).
- * - **A lead with no arrival falls back to when we saved it**: one the old
- *   poller took in while 028 was deploying, until B13 fills those in.
+ * - **A lead with no arrival falls back to when we saved it**: none taken in has
+ *   one since 045 (B13) gave every lead with a conversation its arrival - one only
+ *   a script makes, with no conversation.
  */
 export const RECEIVED_SQL = `COALESCE(${receivedArrival('arrived_at')}, l.created_at)`;
 
 /**
  * Where a lead came from, for `l`: the contact's source at EZ Texting, as the
  * arrival behind `RECEIVED_SQL` recorded it (B11) - `API`, `WebInterface`. Null
- * for a lead with no arrival, which B13 fills in. It was `leads.source`, the
- * first delivery's, which B13 drops.
+ * for a lead with no arrival. It was `leads.source`, the first delivery's, a column
+ * B13 dropped (045).
  */
 export const SOURCE_SQL = receivedArrival('source');
 

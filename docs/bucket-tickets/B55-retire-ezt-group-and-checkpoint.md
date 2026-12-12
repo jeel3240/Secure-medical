@@ -12,8 +12,8 @@ antibiotics' main group from `EZT_GROUP` (B21), and the switch-over reads
 any of them again: a bucket made later is never switched over (042's default), and
 every bucket's group is set by `npm run bucket -- group`.
 
-**Depends on:** B25, B46 · **Size:** S · **Status:** Waits on the Phase 8 deploy
-(B46) · **Deploy note:** **a later deploy than B46**, after production's
+**Depends on:** B25, B46 · **Size:** S · **Status:** Done 2026-12-12 - deploys
+after B46, once the switch-over is seen done · **Deploy note:** **a later deploy than B46**, after production's
 `bucket.switched_over` is in the activity log and antibiotics' group is set.
 
 ## Build
@@ -39,14 +39,14 @@ every bucket's group is set by `npm run bucket -- group`.
 
 ## Done when
 
-- [ ] An upgrade check: on a database switched over, with the checkpoint in
+- [x] An upgrade check: on a database switched over, with the checkpoint in
       `bucket.switched_over`, the two rows deleted and nothing else changed; with a
       bucket's switch-over unfinished, or the checkpoint's value in no record, the
       migration stops and changes nothing.
-- [ ] `scripts/health-live-check.ts` and `scripts/admin-leads-live-check.ts`: the
+- [x] `scripts/health-live-check.ts` and `scripts/admin-leads-live-check.ts`: the
       last read from `ezt_last_read_at` alone.
-- [ ] `grep -rn EZT_GROUP` finds only dated notes in docs.
-- [ ] `npm test`, `scripts/live-checks.sh`, `npm run e2e` pass.
+- [x] `grep -rn EZT_GROUP` finds only dated notes in docs.
+- [x] `npm test`, `scripts/live-checks.sh`, `npm run e2e` pass.
 
 ## Tests
 
@@ -67,7 +67,19 @@ The switch-over itself (B25); watching it on production (B46).
 
 ## As built
 
-*Empty until the ticket is done.*
+Migration 046, `scripts/retire-checkpoint-upgrade-check.ts` (12 checks). Beyond the
+ticket:
+
+- **The look fills nothing**: `checkBucketGroups` takes only `list`; `GroupsLook` is
+  `listed` and `changes`; `groupsLogLines` takes the look alone. `GroupSetVia` lost
+  `environment` - past rows keep it, as `AUDIT.md` says.
+- **The upgrade checks seeded before 042** - `harness`, `packs` - stop at 045: 042
+  leaves antibiotics' switch-over to run on their rows, and 046 rightly waits for
+  it. `one-calls-switch` now sees two migrations after it.
+- **The e2e** sets antibiotics' group with the command's function and checks the
+  worker's look then finds nothing to change: 219 checks.
+- `EZT_GROUP` remains only in dated notes, comments that say where it went, and
+  `backend/dist`, the ignored build output.
 
 ---
 

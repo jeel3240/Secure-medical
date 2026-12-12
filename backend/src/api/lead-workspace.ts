@@ -213,16 +213,20 @@ export function leadWorkspaceRoutes(router: Router): void {
         );
       }
 
-      // Why it was closed (B04): on Closed only, and one of the three. Not yet
-      // required - a browser still on the page from before sends none until it
-      // reloads; a Closed without one is saved with none. B19 requires it.
+      // Why it was closed (B04): on Closed only, and one of the three. Required
+      // since B52 - the deploy after B04's, so every page has reloaded onto the
+      // Wrap up popup that always sends one. Absent, null and empty are all none.
       let reason: CloseReason | null = null;
-      if (body.reason !== undefined && body.reason !== null) {
-        const word = typeof body.reason === 'string' ? body.reason.trim().toLowerCase() : '';
+      const given = typeof body.reason === 'string' ? body.reason.trim() : body.reason;
+      if (given !== undefined && given !== null && given !== '') {
+        const word = typeof given === 'string' ? given.toLowerCase() : '';
         if (value !== 'closed' || !isCloseReason(word)) {
           throw new HttpError(400, 'invalid_reason', `reason must be one of: ${CLOSE_REASONS.join(', ')} - and only with closed.`);
         }
         reason = word;
+      }
+      if (value === 'closed' && reason === null) {
+        throw new HttpError(400, 'reason_required', 'Say why it was closed: Sold, Not interested or Wrong number.');
       }
 
       // DNC blocks the number everywhere and only a START lifts it, so the
@@ -237,7 +241,10 @@ export function leadWorkspaceRoutes(router: Router): void {
         );
       }
 
-      const result = await db.setDisposition(leadId, req.user!.id, value, reason);
+      const result =
+        value === 'closed'
+          ? await db.setDisposition(leadId, req.user!.id, 'closed', reason!)
+          : await db.setDisposition(leadId, req.user!.id, 'dnc');
 
       if (!result.ok) {
         // Let go of and picked up by someone else since `requireHolding` asked (review M10).

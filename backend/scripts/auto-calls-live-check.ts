@@ -842,9 +842,8 @@ async function main(): Promise<void> {
     check('a call in another bucket: its lines',
       await lines(bareCall),
       [`Skin care: ${ab.optOutBody}`, `Skin care: ${ab.voicemailBody}`, `Skin care: ${ab.linkText}`, ab.optOutWords.length]);
-    // Antibiotics' old script's own four, kept since 035 and switched off by 040, are not what is read.
-    await pool.query(`UPDATE call_scripts SET opt_out_body = 'old', voicemail_body = 'old', link_text = 'old' WHERE key = 'antibiotics'`);
-    check('the old script\'s own four changed: the call\'s lines still its bucket\'s', (await lines(antibioticsCall.callId))?.[0], ab.optOutBody);
+    // Antibiotics' call: its bucket's lines - the only copy since B13 dropped the old script's.
+    check('antibiotics\' call: its bucket\'s lines', (await lines(antibioticsCall.callId))?.[0], ab.optOutBody);
     const theirs = (await pool.query(`INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'CA-B50-IN', 'inbound', now()) RETURNING id`, [bare, bareConversation])).rows[0].id;
     check('no lines for a call that is not the robot\'s, nor for none', [await loadCallLines(pool, theirs), await loadCallLines(pool, 999999)], [null, null]);
   }

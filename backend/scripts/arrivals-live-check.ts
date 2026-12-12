@@ -51,7 +51,7 @@ async function main() {
   const arrivals = async () =>
     (
       await pool.query(
-        `SELECT l.phone, a.bucket_id, a.ezt_added_at = l.ezt_added_at AS ezt_added_at_kept, a.source, a.result,
+        `SELECT l.phone, a.bucket_id, a.ezt_added_at IS NOT NULL AS ezt_added_at_kept, a.source, a.result,
                 a.conversation_id = c.id AS its_conversation, c.status AS conversation_status,
                 a.moved_at >= a.arrived_at AS moved, a.arrived_at >= $1::timestamptz AND a.arrived_at <= now() AS arrived_when_taken_in
          FROM bucket_arrivals a JOIN leads l ON l.id = a.lead_id JOIN conversations c ON c.lead_id = l.id
@@ -80,7 +80,7 @@ async function main() {
     const rowsOf = async (phone: string) =>
       (
         await pool.query(
-          `SELECT l.source, l.ezt_added_at = a.ezt_added_at AS same_created_at,
+          `SELECT a.ezt_added_at IS NOT NULL AS has_created_at,
                   c.status, c.step, c.flow_id, c.current_question_id,
                   a.bucket_id, a.result, a.source AS arrival_source, a.conversation_id = c.id AS its_conversation
            FROM leads l JOIN conversations c ON c.lead_id = l.id JOIN bucket_arrivals a ON a.lead_id = l.id
@@ -94,10 +94,10 @@ async function main() {
     check('an open lead: the same rows as the poller\'s', await rowsOf('+15550000211'), await rowsOf('+15550000201'));
     check('a blocked lead: the same rows as the poller\'s', await rowsOf('+15550000212'), await rowsOf('+15550000202'));
     check(
-      'dated when it was received - the lead, its row and its arrival',
+      'dated when it was received - its row, and its arrival with its createdAt',
       (
         await pool.query(
-          `SELECT l.ezt_added_at = $2::timestamptz AND l.created_at = $2::timestamptz AND a.arrived_at = $2::timestamptz AS dated
+          `SELECT a.ezt_added_at = $2::timestamptz AND l.created_at = $2::timestamptz AND a.arrived_at = $2::timestamptz AS dated
            FROM leads l JOIN bucket_arrivals a ON a.lead_id = l.id WHERE l.phone = $1`,
           ['+15550000211', at]
         )
@@ -109,14 +109,14 @@ async function main() {
     const arrivalsOf = async (leadId: number) =>
       (
         await pool.query(
-          `SELECT a.result, a.arrived_at = l.ezt_added_at AS dated_as_received, a.source
+          `SELECT a.result, a.arrived_at = l.created_at AS dated_as_received, a.source
            FROM bucket_arrivals a JOIN leads l ON l.id = a.lead_id WHERE a.lead_id = $1 ORDER BY a.id`,
           [leadId]
         )
       ).rows;
     check('no conversation, no arrival', [later.conversationId, later.arrivalId, await arrivalsOf(later.leadId)], [null, null, []]);
     await seedConversation(pool, later.leadId, { start: 'open' });
-    check('its first conversation brings its arrival, dated when the lead was received', await arrivalsOf(later.leadId), [
+    check('its first conversation brings its arrival, dated when the lead was received, with the source it was seeded with', await arrivalsOf(later.leadId), [
       { result: 'started', dated_as_received: true, source: 'API' },
     ]);
     await pool.query(`UPDATE conversations SET status = 'expired' WHERE lead_id = $1`, [later.leadId]);
@@ -224,7 +224,6 @@ async function main() {
       source: 'API',
       createdAt: new Date().toISOString(),
       optOut: false,
-      group: { id: 'g1', name: 'weightloss' },
       ...over,
     });
     /** A person's rows: their conversations and arrivals by bucket, and their block - with the blocks' records. */

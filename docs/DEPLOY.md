@@ -66,6 +66,30 @@ the seconds between, and signing in would fail if `users` gained a column the
 code reads. Running the migrations first is safe only because every migration is
 written to suit the old code still running - `WORKFLOW.md`, "Migrations", says how.
 
+### The deploy after Phase 8's
+
+It brings migrations 045 (B13), which removes what Phase 8 kept for the code it
+replaced, and 046 (B55), which deletes the old poller's checkpoint; the switch-over's
+code and `EZT_GROUP` go with it, and a Closed needs its reason (B52) (`WORKFLOW.md`,
+"Where the files stand"). Deploy it only once the switch-over is done - its
+`bucket.switched_over` in the activity log and antibiotics' main group empty of
+contacts from before - in the usual order. Each migration checks first and **stops,
+changing nothing, naming what it found**: 045 where an old copy differs from its new
+home, 046 while a switch-over is unfinished or no record keeps the checkpoint. Then
+stop there, as for any failed migration, and say what it named.
+
+**After it, remove `EZT_GROUP` from the server's `.env`.** Nothing reads it, and the
+compose file no longer passes it to the worker; left there it does nothing.
+
+The same deploy brings the dashboard (`DASHBOARD.md`): no migration and nothing to
+run - after `up`, every signed-in person sees Dashboard in the top menu.
+
+**For the minute between `migrate` and `up`,** the old worker's intake still writes
+the four lead columns 045 removed: a contact arriving then fails to be taken in
+(`poll.contact_failed`), stays in its bucket's main group, and is taken in by the
+new worker's first read, a minute late. Nothing is lost. There is no way back past
+045: the columns are gone.
+
 ### During a deploy
 
 **A call with Seri is picked back up.** As the api stops, it hands her line back
@@ -210,12 +234,11 @@ is on Admin > Configuration's Texts tab (B32), refused there until the group is
 set.
 
 **Each bucket's EZ Texting group** (B21; `BUCKETS.md`, "Finding people").
-Antibiotics' fills itself: the worker's first cycle after the deploy that brings
-041 takes the group named exactly as `EZT_GROUP` and keeps it by id
-(`bucket.group_set`). Until then, and if `EZT_GROUP` names no such group
-(`bucket.group_not_filled` in the worker's log), Admin > Overview's EZ Texting
-groups is Degraded. A new bucket's main group - made on the account by the client,
-16 characters at most - is set by name:
+Antibiotics' was filled by the worker from `EZT_GROUP`, once, at its first cycle
+after Phase 8's deploy; that fill and the variable went in B55. A bucket with no
+group makes Admin > Overview's EZ Texting groups Degraded, and nobody in it is
+read. A bucket's main group - made on the account by the client, 16 characters at
+most - is set by name:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api npm run bucket -- group <key> "<group name>"
@@ -226,21 +249,11 @@ It refuses a name over 16, one not on the account, or a group another bucket hol
 and says the group it replaced. A group renamed on the account is followed by
 itself; one deleted makes the check Degraded, naming it, until another is set.
 
-**`EZT_GROUP` stays in the server's `.env` until B55.** Optional since B25 and
-read by the worker alone, it is what fills antibiotics' group on that first
-cycle; B55 removes it, in a deploy after the switch-over.
-
-**The switch-over** (B25; `POLLER.md`, "The switch-over"). In the deploy that
-brings 042, once antibiotics' group is filled, the worker's cycles move everyone
-already in it to "<group> - In app" **without a text** - 25 a cycle - and take in
-only contacts newer than the old poller's checkpoint. Nothing to run: watch it.
-The worker's log has a `poll.tick` with `switchingOver: true` and `fromBefore`
-each cycle, then one `bucket.switched_over` line with its totals; the activity
-log keeps a `bucket.switch_over_moved` per cycle and one `bucket.switched_over`
-with the old checkpoint's value. A `poll.move_failed` meanwhile is retried the
-next cycle, and the switch-over finishes only once everyone from before is moved.
-`lagging` on those lines, and on the reads just after it, is EZ Texting's list
-catching up with the moves: those people are left alone, never texted (B56).
+**The switch-over** (B25; `POLLER.md`, "The switch-over", a record) ran once, on
+production, from Phase 8's deploy: everyone already in antibiotics' group moved to
+"<group> - In app" without a text, 25 a cycle, ending with one
+`bucket.switched_over` in the activity log, which keeps the old poller's
+checkpoint. Its code went in B55, with the checkpoint row (046).
 
 ## Seri, the AI agent
 
@@ -389,6 +402,9 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-12 · The deploy after Phase 8's brings the dashboard too: no migration, nothing to run · release
+- 2026-12-12 · The deploy after Phase 8's also brings 046 and the switch-over's code going (B55); `EZT_GROUP` out of the server's `.env` after it; the switch-over and the group's fill described as done · B55
+- 2026-12-12 · The deploy after Phase 8's: 045, what it checks, and the minute the old worker's intake fails between `migrate` and `up` · B13
 - 2026-12-06 · Seri's switch is the bucket's calls switch, `npm run bucket -- calls <key> on|off`, on refused without her key or a pack; `npm run ai-agent` gone; not switched during the deploy that brings 039-044 · B58
 - 2026-12-05 · The switch-over's watch: `lagging`, the list catching up with its moves · B56
 - 2026-12-04 · Each bucket's texts and calls switches also on Admin > Configuration · B32

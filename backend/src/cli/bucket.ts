@@ -14,9 +14,8 @@
  * refused for a name over 16 characters (its in-app group, " - In app" after
  * it, would be over EZ Texting's 25), a name not on the account, or a group
  * another bucket holds. Recorded `bucket.group_set`. The worker reads it from its
- * next cycle. Antibiotics' is filled from `EZT_GROUP` by the worker by itself
- * where that is set - production's server, until B55; everywhere else, and for
- * every other bucket, this command sets it.
+ * next cycle. Every bucket's is set by this command - antibiotics' was filled by
+ * the worker from `EZT_GROUP`, once, on production, until B55.
  *
  * **Texts**: the poller reads the switch every cycle - off, it leaves the
  * bucket's group alone, and the first-question retry and the resend its

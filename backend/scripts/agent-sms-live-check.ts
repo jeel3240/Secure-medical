@@ -324,7 +324,7 @@ async function main(): Promise<void> {
     const seriHeard = async (leadId: number, leadSaid: string[], scriptResult: string | null = null) => {
       const started = await startRobotCall(leadId);
       if (!started.ok) throw new Error(`the robot's call was refused: ${started.reason}`);
-      await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v', script_result = $2 WHERE id = $1`, [started.callId, scriptResult]);
+      await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v', ai_knowledge_key = 'antibiotics', script_result = $2 WHERE id = $1`, [started.callId, scriptResult]);
       await saveTurn(pool, { callId: started.callId, who: 'seri', text: 'Hi, is this Avery?' });
       for (const text of leadSaid) await saveTurn(pool, { callId: started.callId, who: 'lead', text });
     };
@@ -360,7 +360,7 @@ async function main(): Promise<void> {
     await startConversation(pool, late, 'open', await antibiotics());
     await pool.query(`UPDATE conversations SET question_sent_at = now() WHERE lead_id = $1 AND status = 'open'`, [late]);
     await keepPastAnswer(firstCall.callId, NO);
-    await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v' WHERE id = $1`, [firstCall.callId]);
+    await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v', ai_knowledge_key = 'antibiotics' WHERE id = $1`, [firstCall.callId]);
     await saveTurn(pool, { callId: firstCall.callId, who: 'lead', text: 'Yes, who is this?' });
     check('the first conversation\'s call answered after the second began: the card says no call stopped the second',
       (await getLeadDetail(late))?.conversation?.phoneTookOverAt, null);

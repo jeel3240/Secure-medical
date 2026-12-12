@@ -1,6 +1,6 @@
 /**
  * How long each screen's read takes with a lot of leads - the number behind
- * "How fast it is" in docs/QUEUE.md and docs/ADMIN-LEADS.md.
+ * "How fast it is" in docs/QUEUE.md, docs/ADMIN-LEADS.md and docs/DASHBOARD.md.
  *
  * Loads fake leads into an empty scratch database - with their conversations,
  * answers, messages, calls - the robot's too, and the call backs Seri books -
@@ -22,10 +22,11 @@ import { getAdminConfig } from '../src/db/admin-config';
 import { leadsToCall } from '../src/db/auto-dial';
 import { getOverview } from '../src/db/admin-overview';
 import { listCallbacks } from '../src/db/callbacks';
+import { getDashboard } from '../src/db/dashboard';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { listAdminLeads } from '../src/db/leads';
 import { pool } from '../src/db/pool';
-import { listQueue } from '../src/db/queue';
+import { listQueue, queueByBucket } from '../src/db/queue';
 import { getTimeline } from '../src/db/timeline';
 import { bucketInsertSql } from './seed';
 
@@ -51,8 +52,8 @@ async function load(): Promise<void> {
            FROM generate_series(1, ${LEADS}) g`);
   // In bulk, not through `seedLead` (scripts/seed.ts): 50,000 one at a time would
   // take minutes. The same three rows each - lead, conversation, arrival - B10.
-  await q(`INSERT INTO leads (id, phone, first_name, last_name, source, ezt_added_at, created_at)
-           SELECT n, '+1555' || lpad(n::text, 7, '0'), 'Lead' || n, 'Test', 'API', at, at FROM speed_plan`);
+  await q(`INSERT INTO leads (id, phone, first_name, last_name, created_at)
+           SELECT n, '+1555' || lpad(n::text, 7, '0'), 'Lead' || n, 'Test', at FROM speed_plan`);
   await q(`SELECT setval('leads_id_seq', ${LEADS})`);
   await q(`INSERT INTO conversations (id, lead_id, status, step, flow_id, current_question_id, end_outcome, score, tier,
                                       invalid_count, expires_at, question_sent_at, completed_at, created_at, updated_at)
@@ -272,6 +273,12 @@ async function main(): Promise<void> {
   console.log('\nthe robot - a look every half minute (AUTO-CALLS.md)');
   const now = new Date();
   await time('the leads due (B17)', () => leadsToCall({ now, since: new Date(now.getTime() - 864e5), waitMinutes: 60, only: null, limit: 50 }));
+
+  console.log('\nthe dashboard - every person, every 30 seconds (DASHBOARD.md)');
+  await time('today', () => getDashboard({ id: 3 }, 'today', 'America/Phoenix'));
+  await time('7 days', () => getDashboard({ id: 3 }, '7d', 'America/Phoenix'));
+  await time('30 days', () => getDashboard({ id: 3 }, '30d', 'America/Phoenix'));
+  await time('its queue part alone', () => queueByBucket());
 
   console.log('\nthe rest');
   await time('My Callbacks, today', () => listCallbacks({ agentId: 3, when: 'today', timeZone: 'America/Phoenix' }));

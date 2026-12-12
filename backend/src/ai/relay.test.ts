@@ -810,11 +810,11 @@ describe('when the line drops: Twilio reconnects, and the call is picked back up
     { who: 'lead', text: 'Yes.' },
     { who: 'seri', text: 'This is Seri from eDrugstore.' },
   ];
-  const pickedUp = (over: { turns?: typeof SO_FAR; ended?: Handoff | null; knowledgeKey?: string | null } = {}): ResumeResult => ({
+  const pickedUp = (over: { turns?: typeof SO_FAR; ended?: Handoff | null; knowledgeKey?: string } = {}): ResumeResult => ({
     ok: true,
     call: JOHN,
     startedAt: new Date(Date.now() - 30_000),
-    knowledgeKey: over.knowledgeKey === undefined ? 'antibiotics' : over.knowledgeKey,
+    knowledgeKey: over.knowledgeKey ?? 'antibiotics',
     turns: over.turns ?? SO_FAR,
     ended: over.ended ?? null,
   });
@@ -884,15 +884,6 @@ describe('when the line drops: Twilio reconnects, and the call is picked back up
     await until(() => brains.length === 1, 'her brain');
     expect(brains[0].knowledge).toBe(ACME);
     expect(store.started).toEqual([]);
-  });
-
-  it('a call the code before B36 started - no pack saved on it: its bucket\'s', async () => {
-    store.resumed = pickedUp({ knowledgeKey: null });
-    store.packOf = { 7: TEST_PACK_KEY };
-    const c = await connected();
-    c.send(RECONNECT);
-    await until(() => brains.length === 1, 'her brain');
-    expect(brains[0].knowledge).toBe(ACME);
   });
 
   it('the pack she started with gone from the build: closed as a fault, the note of the reconnect kept', async () => {
