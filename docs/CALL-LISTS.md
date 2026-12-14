@@ -79,6 +79,9 @@ request, voicemail detection included, and a `calls` row for the customer.
   only - no speech, so nothing is misheard.
   - **1:** "Connecting you now", then the transfer ("What a list call shares with
     Seri's").
+  - **9:** the stop line, and the call ends. The number goes on the DNC list at once
+    (reason `call_opt_out`, as a stop on Seri's call), and the customer is **Stopped ·
+    pressed 9**: nothing in the app calls or texts the number again.
   - **Another key, or nothing for 8 seconds:** the ask line once more. Nothing again:
     the goodbye line, and the call ends. The try counts; the next one is the next
     calling day.
@@ -97,7 +100,8 @@ arrive:
 | Line | Said when |
 |---|---|
 | Message | A person answers |
-| Ask | After the message, and once more after silence |
+| Ask | After the message, and once more after silence - "To talk to someone now, press 1. To stop these calls, press 9." |
+| Stop | After 9 |
 | Voicemail | A machine answers, not on the last try |
 | Last voicemail | A machine answers on the last try |
 | Goodbye | No key after the ask was said twice |
@@ -181,10 +185,11 @@ In the menu for everyone, beside Queue and Dashboard.
 ### The results
 
 A CSV file, one line per row of the uploaded file, in the file's order: Customer ID,
-First Name, Email from the file, Email as corrected, Product, Result, Status, Tries,
-the last call's date, and who set the status and when. Result is one of: to call,
-reached, not reached, stopped · DNC, stopped · became a lead, or the reason it was
-set aside. Each download is recorded.
+First Name, Phone as the file gave it, Email from the file, Email as corrected,
+Product, Result, Status, Tries, the last call's date, and who set the status and
+when. Anyone signed in can download it. Result is one of: to call,
+reached, not reached, stopped · pressed 9, stopped · DNC, stopped · became a lead, or
+the reason it was set aside. Each download is recorded.
 
 ## Rules
 
@@ -267,9 +272,6 @@ tickets.
 - **Each customer's own time zone:** one zone for every call, as for Seri's.
 - **Adding rows to a list** after upload: upload a new list.
 - **What the client does with the results** is theirs.
-- **Waits on Jeel:** whether the results file holds the phone numbers - Admin's rule
-  is that a file of phone numbers reaches a browser only when Jeel says so
-  (`ADMIN.md`, "Not done") - and whether the call offers a key to stop the calls.
 
 ## Decisions
 
@@ -285,6 +287,8 @@ tickets.
 | Email: the rep confirms the file's email or corrects it | Jeel | 2026-12-14 |
 | Anyone signed in uploads, starts and pauses a list | Jeel | 2026-12-14 |
 | List customers in a table of their own, not leads; one person may be both. Set aside at upload; the DNC list and the leads checked again before every call | Jeel | 2026-12-14 |
+| The call offers 9 to stop the calls: the number goes on the DNC list at once | Jeel | 2026-12-14 |
+| The results file holds every column - phone, email and status included. A file of phone numbers reaches a browser only when Jeel says so (`ADMIN.md`, "Not done"): for a list's results, Jeel says so | Jeel | 2026-12-14 |
 
 ## History
 
