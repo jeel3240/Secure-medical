@@ -1,7 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** To do - designed, its tickets wait on Jeel's approval of the breakdown; the
-message's words wait on the client
+**Status:** To do - designed, and split into tickets C01-C20 ([the tracker](call-list-tickets/README.md)); the message's words wait on the client
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -10,7 +9,7 @@ takes the call asks how the customer wants to be contacted and sets a status:
 **SMS**, **Email** or **Remove from list**. The client downloads the results and
 cleans their own database with them. List customers are never texted, never in the
 leads' queue, and never Seri's. Nothing is built yet; the code it changes is listed
-under "Code", and the tickets will be in `call-list-tickets/`.
+under "Code", and the build is [the tracker](call-list-tickets/README.md).
 
 ## How it works
 
@@ -292,4 +291,5 @@ tickets.
 
 ## History
 
+- 2026-12-14 · Split into twenty tickets, C01-C20, approved by Jeel (`call-list-tickets/`) · Jeel
 - 2026-12-14 · Written: Phase 8's Part 2, "upload a list and call it", planned as a phase of its own, Phase 9 - no longer reminder calls but a rep's question, its customers not leads, its call a key and a transfer rather than a bucket's script. The client's answers of 2026-11-25 carried over (the file, calls only, up to 100,000), the rest decided with Jeel one question at a time; drawn from three read-only surveys of the dialler, the transfer and the supporting code · Jeel

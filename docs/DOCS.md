@@ -162,7 +162,7 @@ The `/new-phase` command (`.claude/skills/new-phase/`) walks through these steps
 | 6 · Automated calls | T | The server calls leads who never replied and puts a "yes" through to a person who is free | `AUTO-CALLS.md`, with `AUTO-CALL-TRANSFER.md`; the script it said, a record, `AUTO-CALL-SCRIPT.md` | `auto-call-tickets/` (moved out of `AUTO-CALLS.md`, 2026-11-27) |
 | 7 · AI agent | A | Seri runs every automated call: she answers questions and ends each call one of five ways - the robot's script her backup until B54 removed it | `AI-AGENT.md` | `ai-agent-tickets/` |
 | 8 · Several buckets | B | Several campaigns at once, each with its own group, questions, call lines and what Seri knows. Part 1 on production 2026-12-12, with antibiotics alone, its cleanup the same day; the second bucket waits on the client | `BUCKETS.md` | `bucket-tickets/` |
-| 9 · Call lists | C | Uploaded lists of the client's past customers: the robot plays a message and asks them to press 1, and a rep who takes the call saves how they want to be contacted - SMS, Email or Remove from list - for the client's results | `CALL-LISTS.md` | `call-list-tickets/`, once the breakdown is approved |
+| 9 · Call lists | C | Uploaded lists of the client's past customers: the robot plays a message and asks them to press 1, and a rep who takes the call saves how they want to be contacted - SMS, Email or Remove from list - for the client's results | `CALL-LISTS.md` | `call-list-tickets/` |
 | Docs to this standard | D | Every doc brought to this standard | this doc | `doc-tickets/` |
 
 Each phase's state is its design doc's Status line; Phases 1 to 5 came before
