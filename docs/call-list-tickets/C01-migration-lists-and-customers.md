@@ -17,7 +17,8 @@ tables, a new nullable column, two new settings rows; the code before it reads n
 - **Migration** `backend/src/db/migrations/047_call_lists.sql` (the next free number
   when built), the header in the house style:
   - `call_lists`: `id`, `name` (1-100 characters, `call_lists_name_length`),
-    `bucket_id` (not null, references `buckets`), `file_name`, the seven lines -
+    `bucket_id` (not null, references `buckets`), `file_name`, `caller_name` (not
+    null, 1-50 characters, `call_lists_caller_name_length`), the seven lines -
     `message`, `ask_line`, `form_sent_line`, `voicemail_line`,
     `last_voicemail_line`, `goodbye_line`, `form_text`, each not null - `state` (not
     null, default `draft`, `call_lists_state_known`: `draft`, `calling`, `paused`,

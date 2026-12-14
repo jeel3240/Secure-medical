@@ -1,12 +1,14 @@
 # C09 · The lines
 
-**Goal:** every list has its seven lines - the client's words for the message and the
-ask, defaults for the rest - filled in for each customer, and changeable with the
-words they replace kept.
+**Goal:** every list has its seven lines and the name its calls give - the client's
+words for the message and the ask, the voicemail in the same words - filled in for
+each customer, and changeable with the words they replace kept.
 
 **Why:** `CALL-LISTS.md`, "The lines"; Jeel, 2026-12-14: the message may change, the
-steps do not. The client's message of 2026-12-14 gives the message and the ask; the
-rep's name in it is never committed.
+steps do not. The client's message of 2026-12-14 gives the message and the ask, and
+Jeel the voicemail in the same words, "I'll call you back tomorrow". The caller's
+name is a person's, so it is typed at upload and kept in the database, never in the
+defaults (CLAUDE.md, rule 8).
 
 **Depends on:** C01 · **Size:** S · **Status:** To do · **Deploy note:** none.
 
@@ -16,17 +18,19 @@ rep's name in it is never committed.
   - `ListLines` - `message`, `ask`, `formSent`, `voicemail`, `lastVoicemail`,
     `goodbye`, `formText`;
   - `DEFAULT_LIST_LINES` - the words in `CALL-LISTS.md`, "The lines", one for one;
-  - `fillLine(line, { firstName, product, nextCall, link })` - `{first_name}` (none:
-    "there"), `{product}` (none: "past"), `{next_call}`, `{link}`;
+  - `fillLine(line, { callerName, firstName, product, nextCall, link })` -
+    `{caller_name}`, `{first_name}` (none: "there"), `{product}` (none: "past"),
+    `{next_call}`, `{link}`;
   - `nextCallWords(now, hours)` - "tomorrow" when the next calling day
     (`hours.days`, in `hours.timeZone`) is tomorrow, else "on Monday" and so on;
   - `checkLines(lines)` - each 1 to 500 characters; the ask names 1 and 2; the form
-    text holds `{link}`, and no other line does; no `{...}` but the four; the form
+    text holds `{link}`, and no other line does; no `{...}` but the five; the form
     text, filled with a 30-letter name and the longest link (`PUBLIC_URL`'s length,
     `/f/` and 22 characters), within `SEGMENT_LIMIT` (`backend/src/core/messages.ts`);
     else the fault and the line.
-- `backend/src/db/call-lists.ts`: `changeLines(listId, lines, by)` -
-  `list.lines_changed` with every line it changed, from and to.
+- `backend/src/db/call-lists.ts`: `changeLines(listId, lines, callerName, by)` -
+  `list.lines_changed` with every line it changed, and the caller's name if it
+  changed, from and to.
 - `backend/src/api/call-lists.ts`: `PUT /:id/lines` - 400 `invalid_lines` with the
   fault, from any state.
 - `backend/src/core/activity.ts`: `list.lines_changed`.

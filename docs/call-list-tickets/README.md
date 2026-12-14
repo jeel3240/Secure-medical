@@ -133,7 +133,7 @@ The suggested path:
 
 | What | Blocks |
 |---|---|
-| The client: the words of the voicemail, the goodbye and the form text | Nothing in the build - the defaults stand in (C09), and the uploader can change any line; the first real list on production (C29) uses the client's if they have sent them |
+| Nothing | The lines are decided (`CALL-LISTS.md`, "The lines"): the client's message, and the voicemail in the same words (Jeel, 2026-12-14); the caller's name is typed at each upload |
 
 ## The decisions these tickets build on
 
@@ -141,7 +141,8 @@ Every decision is in `CALL-LISTS.md`'s Decisions table, taken with Jeel one ques
 at a time on 2026-12-14: what a list call is for and the three statuses; the
 client's message, word for word but the rep's name - press 1 for someone now, press
 2 for the form's text; no key to stop the calls and no "remove me" on the form; the
-form ours, its link a month; no calls after 2; the form's fields, the address asked
+voicemail in the message's words, the caller's name typed at upload; the form
+ours, its link a month; no calls after 2; the form's fields, the address asked
 but not needed; the voicemail and the next day; five tries; the robot's traffic
 rules with Seri's leads first; the status only saved; the email confirmed or
 corrected; anyone signed in uploads and starts; customers in a table of their own,

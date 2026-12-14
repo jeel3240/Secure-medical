@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** To do - designed, and split into tickets C01-C29 ([the tracker](call-list-tickets/README.md)); the message is the client's words, the voicemail, goodbye and form text ours until theirs arrive
+**Status:** To do - designed, and split into tickets C01-C29 ([the tracker](call-list-tickets/README.md)); the lines decided: the client's message, and the voicemail in the same words (Jeel)
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -28,7 +28,8 @@ the number goes on the DNC list ("The customer's page").
 ### A list's life
 
 1. **Upload.** On the Lists page, anyone signed in picks the CSV file, names the list,
-   picks its bucket ("What a list call shares with Seri's") and writes its lines
+   picks its bucket ("What a list call shares with Seri's"), types the name the calls
+   give, and writes its lines
    ("The lines"). The server reads the file, keeps every row - set aside or not - and
    checks each one ("Set aside").
 2. **The check.** The list is a **draft**: the page shows how many will be called and
@@ -91,8 +92,8 @@ request, voicemail detection included, and a `calls` row for the customer.
   - **Another key, or nothing for 8 seconds:** the ask line once more. Nothing again:
     the goodbye line, and the call ends. The try counts; the next one is the next
     calling day.
-- **An answering machine.** After the beep: the voicemail line - "we'll call you
-  again tomorrow" - and the call ends. On the last try, the last voicemail line,
+- **An answering machine.** After the beep: the voicemail line - "I'll call you
+  back tomorrow" - and the call ends. On the last try, the last voicemail line,
   which promises no call. The goodbye waits for the machine verdict, so a machine
   that stays silent through the ask still gets the voicemail.
 - **No answer, busy, or a hang-up before a key.** The try counts; the next one is the
@@ -138,16 +139,17 @@ recorded with what it replaced. The defaults:
 
 | Line | Said or sent when | Default |
 |---|---|---|
-| Message | A person answers | The client's words: "Hi, this is the team at eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address - and want to know how you'd like to hear from us." |
+| Message | A person answers | The client's words: "Hi, this is {caller_name} with eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address - and want to know how you'd like to hear from us." |
 | Ask | After the message, and once more after silence | The client's words: "Press 1 to talk to someone now. Press 2 for an SMS link to fill out the form." |
 | Form sent | After 2 | "Thank you. We've sent you a text with the link. Goodbye." |
-| Voicemail | A machine answers, not on the last try | "Hi, this is the team at eDrugstore, updating our past customers' contact details. We'll call you again {next_call}. Thank you." |
-| Last voicemail | A machine answers on the last try | "Hi, this is the team at eDrugstore, updating our past customers' contact details. Thank you, and goodbye." |
+| Voicemail | A machine answers, not on the last try | "Hi, this is {caller_name} from eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address. I'll call you back {next_call}. Thank you." |
+| Last voicemail | A machine answers on the last try | "Hi, this is {caller_name} from eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address. Thank you, and have a good day." |
 | Goodbye | No key after the ask was said twice | "Thank you for your time. Goodbye." |
 | Form text | The text after 2 | "eDrugstore: please update your contact details here: {link}" |
 
-The client's own message names their rep; whoever uploads the list writes a name
-into the message if the client wants one. `{first_name}` and `{product}` are filled
+`{caller_name}` is the name the list's calls give, typed once at upload and
+changeable with the lines - a person's name, so it lives in the database, never in
+the code's defaults. `{first_name}` and `{product}` are filled
 in from the customer's row, in every line; `{next_call}` is "tomorrow", or "on
 Monday" when the next calling day is not tomorrow; `{link}`, in the form text only,
 is the customer's link, and the form text must hold it. The form text, filled in,
@@ -287,7 +289,8 @@ download it. Each download is recorded.
 
 Planned - `SCHEMA.md` gets each table and column with the migration that adds it.
 
-- **A list:** its name, bucket, file name, lines, state, who uploaded it and when.
+- **A list:** its name, bucket, file name, the name its calls give, lines, state,
+  who uploaded it and when.
 - **A list customer:** the row as the file gave it - Customer ID, first name, email,
   phone as given and as read, product, its line in the file - and why it was set
   aside, its tries and calls not placed, when it is next due, its result, its status
@@ -378,6 +381,7 @@ tickets.
 | After 2, no more calls: the customer is Form sent, then Form filled | Jeel | 2026-12-14 |
 | The form: phone and email filled in from what we have, the mailing address asked but not needed, and SMS or Email | Jeel | 2026-12-14 |
 | No "remove me" on the form and no key to stop the calls - the client's message has neither; a customer who wants off tells a rep, who sets Remove. Replaces the same day's "press 9 to stop" | Jeel | 2026-12-14 |
+| The voicemail in the message's words - "this is {caller_name} from eDrugstore … I'll call you back tomorrow" - decided by us, not waited on from the client; the caller's name typed at upload | Jeel | 2026-12-14 |
 | After a "1", the rep saves the customer's phone, email and mailing address - the form's fields - on the customer's page, which opens with them ready to type in during the call | Jeel | 2026-12-14 |
 
 ## History

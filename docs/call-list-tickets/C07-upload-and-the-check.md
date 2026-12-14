@@ -18,15 +18,17 @@ none - with `call_lists_on` off a list can be uploaded but never started (C08).
   `backend/src/api/app.ts` at `/api/call-lists`, behind `requireAuth` and
   `requirePasswordChanged` (`backend/src/api/auth/middleware.ts`) - every role:
   - `POST /` with its own `express.text({ type: ['text/csv', 'text/plain',
-    'application/vnd.ms-excel'], limit: '20mb' })`; `name`, `bucket` (its key) and
-    `fileName` in the query. A name of 1 to 100 characters, else 400
-    `invalid_name`; an unknown bucket 400 `unknown_bucket`; a file fault 400 with
-    its `FileError` and line; over the limit 413. 201 with the list's summary.
+    'application/vnd.ms-excel'], limit: '20mb' })`; `name`, `bucket` (its key),
+    `callerName` and `fileName` in the query. A name of 1 to 100 characters, else
+    400 `invalid_name`; a caller's name of 1 to 50, else 400
+    `invalid_caller_name`; an unknown bucket 400 `unknown_bucket`; a file fault
+    400 with its `FileError` and line; over the limit 413. 201 with the list's
+    summary.
   - `GET /` - every list, newest first, with its summary and whether list calls are
     on (`call_lists_on`); `GET /:id` - one.
 - `backend/src/db/call-lists.ts` (new):
-  - `createList({ name, bucketId, fileName, rows, by })` - one transaction: the list
-    with `DEFAULT_LIST_LINES` (C09); the rows in chunks of 5,000 through `unnest`, a
+  - `createList({ name, bucketId, callerName, fileName, rows, by })` - one
+    transaction: the list with `DEFAULT_LIST_LINES` (C09); the rows in chunks of 5,000 through `unnest`, a
     row with no phone written with `set_aside = 'bad_number'` in the insert itself
     (`list_customers_phone_read`, C01); then the rest set aside, in
     `CALL-LISTS.md`'s order: a live `dnc_list` row; an earlier row of the file with

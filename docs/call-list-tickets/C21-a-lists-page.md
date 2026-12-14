@@ -15,9 +15,9 @@ filtered by result or status and searched by name or Customer ID.
   Customer ID, case ignored.
 - `backend/src/api/call-lists.ts`: `GET /:id/customers`, 400 on an unknown filter.
 - `frontend/src/pages/ListPage.tsx` (new), `/lists/:id`: the summary's numbers;
-  Pause, Resume or Cancel, each through `ConfirmDialog`; the lines, with Edit
-  (`changeLines`); the customers - first name, Customer ID, phone (`formatPhone`,
-  `frontend/src/lib/format.ts`), tries, result, status - each row opening the
+  Pause, Resume or Cancel, each through `ConfirmDialog`; the caller's name and the
+  lines, with Edit (`changeLines`); the customers - first name, Customer ID, phone
+  (`formatPhone`, `frontend/src/lib/format.ts`), tries, result, status - each row opening the
   customer's page (C22); polled every 30 seconds.
 
 ## Done when

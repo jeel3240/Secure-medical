@@ -20,8 +20,8 @@ the deploy: Jeel merges `dev` into `main` and runs it.
   end, the first form text (`list_text.*`) and the first form saved
   (`list_form.saved`); how to switch list calls off again - a migration setting it
   `false`.
-- The first real list: its lines in the client's words; the voicemail, goodbye and
-  form text from the client if they have sent them, else the defaults.
+- The first real list: the caller's name the client uses, typed at upload; the lines
+  as decided (`CALL-LISTS.md`, "The lines").
 
 ## Done when
 

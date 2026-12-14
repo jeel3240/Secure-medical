@@ -16,8 +16,8 @@ calls are off and Start is refused, so a deploy of `dev` before then rings nobod
 - `backend/src/api/call-lists.ts`: `GET /buckets` - each bucket's key and name, for
   the upload's picker (Admin > Configuration's read is superadmin's only).
 - `frontend/src/api/call-lists.ts` (new): the types mirroring the backend
-  (`FRONTEND.md`, "Types mirror the backend"); `uploadList(file, name, bucket)` with
-  the file as the body, `text/csv`; `getLists`, `getList`, `moveList`,
+  (`FRONTEND.md`, "Types mirror the backend"); `uploadList(file, name, bucket, callerName)`
+  with the file as the body, `text/csv`; `getLists`, `getList`, `moveList`,
   `changeLines`, `getListBuckets`.
 - `frontend/src/pages/ListsPage.tsx` (new): every list - name, bucket, who uploaded
   it and when, the state, and the progress - polled every 30 seconds
@@ -25,8 +25,8 @@ calls are off and Start is refused, so a deploy of `dev` before then rings nobod
   and `table-card` (`frontend/src/styles/tables.css`); a notice while list calls are
   off.
 - `frontend/src/pages/lists/UploadListModal.tsx` (new), a `Modal`: the file, the
-  name (the file's name to start), the bucket (shown only with more than one), then
-  the check's numbers - to call, and each reason set aside - then the seven lines
+  name (the file's name to start), the bucket (shown only with more than one), the
+  caller's name - the name the calls give, needed - then the check's numbers - to call, and each reason set aside - then the seven lines
   with their defaults, editable, and Start, Save as draft or Cancel; a `lists_off`
   or `invalid_lines` refusal shown in words.
 - `frontend/src/App.tsx`: `/lists`; `frontend/src/layout/AppShell.tsx`: Lists in the
