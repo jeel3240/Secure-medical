@@ -24,8 +24,9 @@ lead's ring is unchanged, proved by its tests.
 - `frontend/src/lib/caller-context.ts`: "List · pressed 1".
 - `frontend/src/layout/IncomingCall.tsx`: `RingingCard`'s facts for a list customer -
   the list and the product - and its hint, "Accepting opens <name>'s page"; Accept
-  opens `/lists/customers/:id`; `AfterCall` saves the note to the customer
-  (`addListCustomerNote`, C22).
+  opens `/lists/customers/:id?call=<callId>` - the call's id tells the page it was
+  opened from a live call (C24 opens the details for it); `AfterCall` saves the note
+  to the customer (`addListCustomerNote`, C22).
 
 ## Done when
 

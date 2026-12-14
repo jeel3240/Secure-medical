@@ -214,7 +214,9 @@ Opened by accepting the ring, or from the list's page. Anyone signed in can open
   link's state (sent, filled, expired) and every version the customer submitted.
 - **Details:** phone, email and mailing address, the newest version shown - from the
   form, or saved here by a rep. A rep can save a new version; every version is kept,
-  with who saved it.
+  with who saved it. **Opened by accepting the ring, the details open ready to type
+  in**, filled with the newest version, so the rep fills them in during the call;
+  opened later from the list's page, they show with Edit.
 - **Status:** SMS, Email or Remove from list - one at a time, changeable, each change
   recorded with what it replaced, and whether a rep or the form set it.
   - **Email** shows the newest email: **Correct** confirms it; **Change** saves new
@@ -376,6 +378,7 @@ tickets.
 | After 2, no more calls: the customer is Form sent, then Form filled | Jeel | 2026-12-14 |
 | The form: phone and email filled in from what we have, the mailing address asked but not needed, and SMS or Email | Jeel | 2026-12-14 |
 | No "remove me" on the form and no key to stop the calls - the client's message has neither; a customer who wants off tells a rep, who sets Remove. Replaces the same day's "press 9 to stop" | Jeel | 2026-12-14 |
+| After a "1", the rep saves the customer's phone, email and mailing address - the form's fields - on the customer's page, which opens with them ready to type in during the call | Jeel | 2026-12-14 |
 
 ## History
 

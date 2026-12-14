@@ -35,7 +35,10 @@ can go on the DNC list today - `blockNumber` (`backend/src/db/dnc.ts`) needs no 
   `frontend/src/pages/admin/DncPage.tsx`: its label, "Removed from a list".
 - `frontend/src/pages/ListCustomerPage.tsx`: the three status buttons, Remove asking
   first (`ConfirmDialog`); the email with Correct and Change - Change opens the
-  details, the email first; the details card with Edit and Save.
+  details, the email first; the details card with Edit and Save. Opened from the
+  ring (`?call=`, C23), the details card is open from the start, filled with the
+  newest version and the cursor in the first box, so the rep types while the
+  customer talks (Jeel, 2026-12-14); opened any other way, it shows with Edit.
 - `backend/src/core/activity.ts`: `list_customer.status_set`,
   `list_customer.email_checked`, `list_customer.details_saved`.
 
@@ -49,7 +52,8 @@ can go on the DNC list today - `blockNumber` (`backend/src/db/dnc.ts`) needs no 
 - [ ] `backend/src/api/__tests__/list-customers.test.ts`: `confirm_required`,
       `invalid_details`, each good call.
 - [ ] Frontend tests: the buttons, Remove's confirm, Correct and Change, the details
-      saved; the DNC page's new label.
+      saved; the details open from the start with `?call=` and closed without it;
+      the DNC page's new label.
 
 ## Tests
 
