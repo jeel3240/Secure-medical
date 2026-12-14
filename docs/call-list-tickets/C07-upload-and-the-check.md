@@ -1,4 +1,4 @@
-# C05 · Upload and the check
+# C07 · Upload and the check
 
 **Goal:** `POST /api/call-lists` takes a CSV file and stores the list as a draft with
 every row, each one set aside or to call; `GET /api/call-lists` and
@@ -9,8 +9,8 @@ every row, each one set aside or to call; `GET /api/call-lists` and
 limit is 100 kB (`backend/src/api/app.ts`), far below a 100,000-row file, so the
 file comes as the raw body of its own route.
 
-**Depends on:** C01, C04, C07 · **Size:** M · **Status:** To do · **Deploy note:**
-none.
+**Depends on:** C01, C06, C09 · **Size:** M · **Status:** To do · **Deploy note:**
+none - with `call_lists_on` off a list can be uploaded but never started (C08).
 
 ## Build
 
@@ -22,18 +22,21 @@ none.
     `fileName` in the query. A name of 1 to 100 characters, else 400
     `invalid_name`; an unknown bucket 400 `unknown_bucket`; a file fault 400 with
     its `FileError` and line; over the limit 413. 201 with the list's summary.
-  - `GET /` - every list, newest first, with its summary; `GET /:id` - one.
+  - `GET /` - every list, newest first, with its summary and whether list calls are
+    on (`call_lists_on`); `GET /:id` - one.
 - `backend/src/db/call-lists.ts` (new):
   - `createList({ name, bucketId, fileName, rows, by })` - one transaction: the list
-    with `DEFAULT_LIST_LINES` (C07); the rows in chunks of 5,000 through `unnest`;
-    then each row set aside, in `CALL-LISTS.md`'s order: a live `dnc_list` row; no
-    phone; an earlier row of the file with the same phone; a lead with the phone;
-    the phone waiting in a list that is `calling` or `paused` (a customer there not
-    set aside and with no result). `list.uploaded` in the same transaction, with
-    `listId`, `fileName`, the rows, the number to call and each reason's count.
+    with `DEFAULT_LIST_LINES` (C09); the rows in chunks of 5,000 through `unnest`, a
+    row with no phone written with `set_aside = 'bad_number'` in the insert itself
+    (`list_customers_phone_read`, C01); then the rest set aside, in
+    `CALL-LISTS.md`'s order: a live `dnc_list` row; an earlier row of the file with
+    the same phone; a lead with the phone; the phone waiting in a list that is
+    `calling` or `paused` (a customer there not set aside and with no result).
+    `list.uploaded` in the same transaction, with `listId`, `fileName`, the rows,
+    the number to call and each reason's count.
   - `listSummary(listId)` and `lists()`: the state, who uploaded and when, and the
-    counts - to call, reached, not reached, stopped, each reason set aside, each
-    status.
+    counts - to call, reached, form sent, form filled, not reached, stopped, each
+    reason set aside, each status.
 - `backend/src/core/activity.ts`: `list.uploaded`.
 - `backend/src/lib/log.ts`: `customerId` in `FORBIDDEN`.
 - Log `call_list.uploaded` with `listId`, `rows` and `toCall` - never a value from
@@ -63,7 +66,7 @@ redaction.
 
 ## Not in this ticket
 
-Starting the list (C06); changing its lines (C07); the screen (C12).
+Starting the list (C08); changing its lines (C09); the screen (C20).
 
 ## As built
 

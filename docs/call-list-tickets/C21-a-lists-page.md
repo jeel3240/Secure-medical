@@ -1,11 +1,11 @@
-# C13 · A list's page
+# C21 · A list's page
 
 **Goal:** a list's page shows its numbers, its buttons, its lines and its customers -
 filtered by result or status and searched by name or Customer ID.
 
 **Why:** `CALL-LISTS.md`, "The Lists page".
 
-**Depends on:** C12 · **Size:** M · **Status:** To do · **Deploy note:** none.
+**Depends on:** C20 · **Size:** M · **Status:** To do · **Deploy note:** none.
 
 ## Build
 
@@ -18,7 +18,7 @@ filtered by result or status and searched by name or Customer ID.
   Pause, Resume or Cancel, each through `ConfirmDialog`; the lines, with Edit
   (`changeLines`); the customers - first name, Customer ID, phone (`formatPhone`,
   `frontend/src/lib/format.ts`), tries, result, status - each row opening the
-  customer's page (C14); polled every 30 seconds.
+  customer's page (C22); polled every 30 seconds.
 
 ## Done when
 
@@ -38,8 +38,8 @@ Live, route and frontend tests, a look in the browser.
 
 ## Not in this ticket
 
-The customer's page (C14); the download (C16); the speed of the customers' read at
-100,000 (C17).
+The customer's page (C22); the download (C25); the speed of the customers' read at
+100,000 (C26).
 
 ## As built
 

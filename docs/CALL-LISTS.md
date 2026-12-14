@@ -1,25 +1,29 @@
 # Call lists (Phase 9)
 
-**Status:** To do - designed, and split into tickets C01-C20 ([the tracker](call-list-tickets/README.md)); the message's words wait on the client
+**Status:** To do - designed, and split into tickets C01-C29 ([the tracker](call-list-tickets/README.md)); the message is the client's words, the voicemail, goodbye and form text ours until theirs arrive
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
-with the list's message and one question, "press 1 to talk to someone"; a rep who
-takes the call asks how the customer wants to be contacted and sets a status:
-**SMS**, **Email** or **Remove from list**. The client downloads the results and
-cleans their own database with them. List customers are never texted, never in the
-leads' queue, and never Seri's. Nothing is built yet; the code it changes is listed
-under "Code", and the build is [the tracker](call-list-tickets/README.md).
+with the list's message and two keys: **1** to talk to someone now, **2** for a text
+with a link to a form. A rep who takes a "1" asks how the customer wants to hear
+from the client and sets a status - **SMS**, **Email** or **Remove from list** - and
+can update their phone, email and mailing address. A customer who presses 2 gets one
+text, opens the form on their phone and gives the same details themselves. The
+client downloads the results and cleans their own database with them. List
+customers are never leads, never in the queue, never Seri's, and get no text but the
+form's link. Nothing is built yet; the code it changes is listed under "Code", and
+the build is [the tracker](call-list-tickets/README.md).
 
 ## How it works
 
 ### What a list is for
 
 The client keeps a database of old customers who never agreed to texts. A list call
-asks each one how they want to hear from the client from now on. The rep's status is
-the answer, saved and handed back in the results; the app does nothing more with it -
-"SMS" starts no texts, "Email" sends no email. "Remove from list" is the one status
-the app acts on: the number goes on the DNC list ("The customer's page").
+asks each one how they want to hear from the client from now on, and for their
+current phone, email and mailing address. The status is the answer, saved and
+handed back in the results; the app does nothing more with it - "SMS" starts no
+texts, "Email" sends no email. "Remove from list" is the one status the app acts on:
+the number goes on the DNC list ("The customer's page").
 
 ### A list's life
 
@@ -35,9 +39,9 @@ the app acts on: the number goes on the DNC list ("The customer's page").
    ("When list calls go"), up to 5 tries each, one a calling day ("Tries").
    **Pause** stops new calls - a call already ringing finishes - and **Resume** goes
    on.
-5. **Done.** When every customer is reached, not reached, stopped or set aside, the
-   list is done by itself. The results can be downloaded at any time
-   ("The results").
+5. **Done.** When every customer is reached, sent the form, not reached, stopped or
+   set aside, the list is done by itself. A form can still be filled in after that,
+   until its link expires. The results can be downloaded at any time ("The results").
 
 Each step is recorded with who did it and when.
 
@@ -47,7 +51,9 @@ Each step is recorded with who did it and when.
   `Email`, `Phone`, `Product` - matched without regard to case or spaces, in any
   order; other columns are ignored.
 - **Phone** is the one value a row needs. A US number: 10 digits, or 11 starting
-  with 1, with any spaces, dots, dashes or brackets. Anything else is a bad number.
+  with 1, with any spaces, dots, dashes or brackets, and a US area code. The
+  Caribbean and Canadian area codes that share +1 are bad numbers: Twilio refuses
+  them from our number, and every refusal would pause the robot.
 - At most 100,000 rows. A file that cannot be read, has no `Phone` or `First Name`
   column, or holds more rows is refused whole, and nothing is stored.
 
@@ -63,50 +69,89 @@ At upload, before anything is called, each row is checked in this order:
 | The number is a lead | Never called: the lead's agent has them | Already a lead |
 | The number is waiting in another list that is calling or paused | Never called twice | In another list |
 
-**Right before every call** the customer is checked again, under their row's lock:
-on the DNC list now, or a lead now. Either stops them - **Stopped · DNC** or
-**Stopped · Became a lead** - and no more tries are made. A list runs over days, and
-someone may text STOP, be marked DNC or become a lead in the meantime.
+A list runs over days, and someone may text STOP, be marked DNC or become a lead in
+the meantime. So **every look of the dialler** stops the waiting customers whose
+number is now on the DNC list or a lead's - **Stopped · DNC** or **Stopped · Became
+a lead** - and **right before every call** the customer is checked again, under their
+row's lock. A stopped customer gets no more tries. The same look marks **Not
+reached** anyone who has used up the tries setting, even if it was lowered after
+they were tried, so a list always finishes.
 
 ### The call
 
 Placed as the robot's are (`AUTO-CALLS.md`, "How a call is placed"): the same Twilio
 request, voicemail detection included, and a `calls` row for the customer.
 
-- **A person answers.** After a short pause: the list's message, with the customer's
-  first name and product filled in, then the ask line. The call listens for keys
-  only - no speech, so nothing is misheard.
+- **A person answers.** After a short pause: the list's message, then the ask line.
+  The call listens for keys only - no speech, so nothing is misheard.
   - **1:** "Connecting you now", then the transfer ("What a list call shares with
-    Seri's").
-  - **9:** the stop line, and the call ends. The number goes on the DNC list at once
-    (reason `call_opt_out`, as a stop on Seri's call), and the customer is **Stopped ·
-    pressed 9**: nothing in the app calls or texts the number again.
+    Seri's"). The customer is **Reached** once a rep takes the call.
+  - **2:** the form-sent line, and the call ends. The customer is sent the form's
+    text ("The form") and is **Form sent**: no more calls.
   - **Another key, or nothing for 8 seconds:** the ask line once more. Nothing again:
     the goodbye line, and the call ends. The try counts; the next one is the next
     calling day.
 - **An answering machine.** After the beep: the voicemail line - "we'll call you
   again tomorrow" - and the call ends. On the last try, the last voicemail line,
-  which promises no call.
+  which promises no call. The goodbye waits for the machine verdict, so a machine
+  that stays silent through the ask still gets the voicemail.
 - **No answer, busy, or a hang-up before a key.** The try counts; the next one is the
   next calling day.
+
+There is no key to stop the calls (Decisions): a customer who wants no more presses
+1 and tells the rep, who sets Remove from list.
+
+### The form
+
+- **The text.** Pressing 2 sends one text, through EZ Texting as every text the app
+  sends, holding the customer's own link - `PUBLIC_URL`, `/f/`, and a code of 22
+  random characters nobody can guess. The code is stored on the customer, with the
+  moment the link stops working: **one month** after the text. The text is recorded
+  with its words and EZ Texting's id. A number on the DNC list gets no text, as for
+  every text, and is **Stopped · DNC**; a text EZ Texting refuses leaves the
+  customer to call again the next calling day, the try counted.
+- **The page.** Opened by anyone holding the link, with no sign-in, built for a
+  phone. "Hi {first name}, please check your details", then:
+
+  | Field | Filled in already | Needed |
+  |---|---|---|
+  | Phone | The number we called | For SMS |
+  | Email | The file's email, if any | For Email |
+  | Mailing address - street, apt, city, state, ZIP | Nothing: the file has none | No |
+  | How would you like to hear from us? SMS or Email | Nothing | Yes |
+
+  Then Submit, and a thank-you page. There is no "remove me" on the form: removing
+  is a rep's, on a call.
+- **Opening it again** shows the last answers, and Submit saves a new version. Every
+  version is kept; the newest is the customer's details. At most 20 a link.
+- **After the month**, or with a code that is not one, the page says the link no
+  longer works, and nothing can be saved.
+- **What a submission does,** in one transaction: the details saved; the status set
+  to SMS or Email, by the form - unless a rep set Remove, which stands; the customer
+  **Form filled**; the submission recorded, with no person as the actor.
+- The form's requests are limited per address, as the sign-in's are.
 
 ### The lines
 
 Each list has its own lines, written at upload and changeable later - each change
-recorded with what it replaced. Defaults are filled in until the client's words
-arrive:
+recorded with what it replaced. The defaults:
 
-| Line | Said when |
-|---|---|
-| Message | A person answers |
-| Ask | After the message, and once more after silence - "To talk to someone now, press 1. To stop these calls, press 9." |
-| Stop | After 9 |
-| Voicemail | A machine answers, not on the last try |
-| Last voicemail | A machine answers on the last try |
-| Goodbye | No key after the ask was said twice |
+| Line | Said or sent when | Default |
+|---|---|---|
+| Message | A person answers | The client's words: "Hi, this is the team at eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address - and want to know how you'd like to hear from us." |
+| Ask | After the message, and once more after silence | The client's words: "Press 1 to talk to someone now. Press 2 for an SMS link to fill out the form." |
+| Form sent | After 2 | "Thank you. We've sent you a text with the link. Goodbye." |
+| Voicemail | A machine answers, not on the last try | "Hi, this is the team at eDrugstore, updating our past customers' contact details. We'll call you again {next_call}. Thank you." |
+| Last voicemail | A machine answers on the last try | "Hi, this is the team at eDrugstore, updating our past customers' contact details. Thank you, and goodbye." |
+| Goodbye | No key after the ask was said twice | "Thank you for your time. Goodbye." |
+| Form text | The text after 2 | "eDrugstore: please update your contact details here: {link}" |
 
-`{first_name}` and `{product}` are filled in from the customer's row; `{next_call}` is
-"tomorrow", or "on Monday" when the next calling day is not tomorrow.
+The client's own message names their rep; whoever uploads the list writes a name
+into the message if the client wants one. `{first_name}` and `{product}` are filled
+in from the customer's row, in every line; `{next_call}` is "tomorrow", or "on
+Monday" when the next calling day is not tomorrow; `{link}`, in the form text only,
+is the customer's link, and the form text must hold it. The form text, filled in,
+must fit one text (`SEGMENT_LIMIT`, `core/messages.ts`).
 
 ### Tries
 
@@ -114,12 +159,13 @@ arrive:
   1 to 10, else 5.
 - **One a calling day.** A customer tried today is due again from the start of the
   calling hours on the next calling day (`auto_call_days`, in `auto_call_time_zone`).
-- **Reached** means a rep took the call. A reached customer is not called again.
-- **Not reached** after the last try without being reached.
-- A call Twilio never placed for our own reasons does not count as a try; one refused
-  for the number does.
-- **The order:** the list started first goes first; inside a list, fewest tries
-  first, then the file's order.
+- **Reached** - a rep took the call - and **Form sent** end the tries.
+- **Not reached** after the last try without either.
+- A call Twilio never placed for our own reasons does not count as a try, up to three
+  in a row for a customer; the third counts, so one customer can never hold the
+  robot in a loop. One refused for the number counts at once.
+- **The order:** the list started first goes first; inside a list, fewest calls not
+  placed, then fewest tries, then the file's order.
 
 ### When list calls go
 
@@ -128,6 +174,10 @@ someone is free (`AUTO-CALL-TRANSFER.md`, "Who is free"), at most
 `auto_call_calls_per_person` calls at once for each person free, none while someone
 is on hold, none while Twilio's reports are missing or Twilio is refusing, none
 outside the calling hours, and none with `AUTO_CALLS` off.
+
+**And none until the server's switch is on** - the setting `call_lists_on`, off until
+the phase is deployed whole. Off, no list starts and the dialler places no list
+call; the Lists page shows that list calls are off.
 
 **Seri first.** In every look, the leads due for Seri's call take the room first; list
 calls take what is left. When no lead is due, or Seri cannot call - every bucket's
@@ -160,11 +210,15 @@ the next one is the next calling day.
 Opened by accepting the ring, or from the list's page. Anyone signed in can open it.
 
 - The customer: first name, phone, product, Customer ID, the list, and every try -
-  when, what happened, and the recording when there is one.
+  when, what happened, and the recording when there is one; the form's text, its
+  link's state (sent, filled, expired) and every version the customer submitted.
+- **Details:** phone, email and mailing address, the newest version shown - from the
+  form, or saved here by a rep. A rep can save a new version; every version is kept,
+  with who saved it.
 - **Status:** SMS, Email or Remove from list - one at a time, changeable, each change
-  recorded with what it replaced.
-  - **Email** shows the file's email: **Correct** confirms it; **Change** saves a new
-    one beside it. The file's email is never overwritten.
+  recorded with what it replaced, and whether a rep or the form set it.
+  - **Email** shows the newest email: **Correct** confirms it; **Change** saves new
+    details with the new email. The file's email is never overwritten.
   - **Remove from list** asks to confirm, then puts the number on the DNC list (reason
     `list_removed`), so nothing in the app calls or texts it again. Changing the
     status later does not take the number off the DNC list.
@@ -175,44 +229,57 @@ Opened by accepting the ring, or from the list's page. Anyone signed in can open
 In the menu for everyone, beside Queue and Dashboard.
 
 - **Every list:** name, bucket, who uploaded it and when, its state - Draft, Calling,
-  Paused, Done or Cancelled - and its progress: to call, reached, not reached, set
-  aside, and each status's count.
+  Paused, Done or Cancelled - and its progress: to call, reached, form sent, form
+  filled, not reached, set aside, and each status's count.
 - **A list's page:** the same numbers, Start, Pause, Resume or Cancel, its lines, the
   customers - filtered by result or status, searched by name or Customer ID - and the
   results download.
 
 ### The results
 
-A CSV file, one line per row of the uploaded file, in the file's order: Customer ID,
-First Name, Phone as the file gave it, Email from the file, Email as corrected,
-Product, Result, Status, Tries, the last call's date, and who set the status and
-when. Anyone signed in can download it. Result is one of: to call,
-reached, not reached, stopped · pressed 9, stopped · DNC, stopped · became a lead, or
-the reason it was set aside. Each download is recorded.
+A CSV file, one line per row of the uploaded file, in the file's order:
+
+- **From the file:** Customer ID, First Name, Phone as the file gave it, Email,
+  Product.
+- **The outcome:** Result, Tries, the last call's date, when the form was sent and
+  when first filled in.
+- **The answer:** Status, set by (a rep's name, or "Form"), when.
+- **The newest details:** Phone, Email, Street, Apt, City, State, ZIP, from (a rep's
+  name, or "Form"), when; and who confirmed the email, when.
+
+Result is one of: to call, reached, form sent, form filled, not reached, stopped ·
+DNC, stopped · became a lead, or the reason it was set aside. Anyone signed in can
+download it. Each download is recorded.
 
 ## Rules
 
-1. **A list customer is never texted.** They are not leads, and nothing that sends a
-   text reads their table.
+1. **A list customer gets one text at most: the form's link, after pressing 2.**
+   They are not leads; nothing else that sends a text reads their table.
 2. **A list customer is never in the queue,** in Admin > Leads, or in the Dashboard's
    lead and Seri numbers.
-3. **The DNC list and the leads are checked under the customer's lock right before
-   every call.** A customer found on either is stopped, not called.
-4. **At most `list_call_tries` tries, one a calling day,** and one call under way per
-   customer - held by the database.
+3. **The DNC list and the leads are checked every look and under the customer's lock
+   right before every call.** A customer found on either is stopped, not called.
+4. **At most `list_call_tries` tries, one a calling day,** one call under way per
+   customer and per phone - held by the database - and every call settles its
+   customer's try exactly once, however it ends.
 5. **Seri's leads first:** a look gives its room to her due leads before any list
    call.
 6. **Every action is recorded** in `activity_log`, in the same statement or
-   transaction (`AUDIT.md`): upload, start, pause, resume, cancel, done, a line
-   changed, each call's start, refusal and end, the key pressed, the transfer taken,
-   a status set, an email confirmed or changed, a note, a download.
+   transaction (`AUDIT.md`), naming the list customer: upload, start, pause, resume,
+   cancel, done, a line changed, each call's start, refusal and end, the key pressed,
+   the transfer taken, the form's text, each submission, details saved, a status
+   set, an email confirmed, a note, a download.
 7. **Nothing is lost.** Every row of the file is kept, set aside or not. The file's
-   email is never overwritten. A change keeps what it replaced in its record. Lists
-   and customers are never deleted.
+   values are never overwritten. Every version of a customer's details is kept. A
+   change keeps what it replaced in its record. Lists, customers, texts and details
+   are never deleted.
 8. **Logs name a list and a customer by their ids only** (`listId`,
-   `listCustomerId`): never the Customer ID, a name, an email or a number.
+   `listCustomerId`): never the Customer ID, a name, an email, an address, a number
+   or a form's code.
 9. **Outside production only the test numbers ring** (`AUTO_CALL_TEST_NUMBERS`), as
    for Seri's calls.
+10. **The form shows and takes one customer's details, only with their link,** and
+    only until it expires.
 
 ## Data
 
@@ -221,15 +288,21 @@ Planned - `SCHEMA.md` gets each table and column with the migration that adds it
 - **A list:** its name, bucket, file name, lines, state, who uploaded it and when.
 - **A list customer:** the row as the file gave it - Customer ID, first name, email,
   phone as given and as read, product, its line in the file - and why it was set
-  aside, its tries, when it is next due, its result, its status with who set it and
-  when, and the corrected email.
+  aside, its tries and calls not placed, when it is next due, its result, its status
+  with who or what set it and when, who confirmed the email and when, and the form's
+  code and when it expires.
+- **A list customer's details:** each version - phone, email, street, apt, city,
+  state, ZIP, the way they want to hear from us - with whether the form or a rep
+  saved it, and who. Add-only.
+- **A list customer's texts:** the form's text, its words, its state and EZ Texting's
+  id.
 - **A list customer's notes.**
 - **`calls`:** a call is a lead's or a list customer's, never both; a list call is
-  `automated`, so the robot's room, hold line and checks count it; it records the
-  moment 1 was pressed.
+  `automated`, so the robot's room, hold line and checks count it; it records the key
+  pressed and when, and when it settled its customer's try.
 - **`activity_log`:** a column naming the list customer, as `lead_id` names a lead.
 - **`dnc_list`:** the reason `list_removed`.
-- **`settings`:** `list_call_tries`, 5.
+- **`settings`:** `list_call_tries`, 5; `call_lists_on`, off until the deploy.
 
 ## Code
 
@@ -238,17 +311,22 @@ tickets.
 
 | File | What changes |
 |---|---|
-| `backend/src/worker/auto-calls.ts` | `dialDueLeads` places list calls with the room left after Seri's leads |
+| `backend/src/worker/auto-calls.ts` | `dialDueLeads` stops the customers no longer due, places list calls with the room left after Seri's leads, and finishes done lists |
 | `backend/src/core/auto-dial.ts` | `callsToPlace`: the room no longer depends on Seri being able to call |
-| `backend/src/db/auto-dial.ts` | `dialRoom`: the room's stops apart from Seri's |
+| `backend/src/db/auto-dial.ts` | `dialRoom`: the room's stops apart from Seri's; `closeUnplacedCalls` names the list customer |
 | `backend/src/integrations/twilio-calls.ts` | `automatedCallRequest` for a list call's webhooks |
 | `backend/src/api/twilio-webhooks.ts` | A list call's answer and key routes; `/auto/amd`, `/auto/status`, `/auto/claim`, `/auto/after`, `/auto/hold` and `/auto/offer` take a list call |
-| `backend/src/db/auto-calls.ts` | `transferContext` and `takeTransfer` for a list customer; `settleAutomatedCall` settles a try |
+| `backend/src/db/auto-calls.ts` | `transferContext` and `takeTransfer` for a list customer; `settleAutomatedCall` settles a try once |
+| `backend/src/api/left-open.ts` | `closeFromTwilio`: a list call closed here settles its try too |
+| `backend/src/db/calls.ts`, `backend/src/db/transcripts.ts` | Their activity rows name the list customer |
+| `backend/src/db/activity.ts` | An activity row can name a list customer |
 | `backend/src/db/presence.ts` | `TRANSFER_RINGING_SQL` counts a list call's transfer |
 | `backend/src/integrations/twilio.ts` | `transferTwiml` carries a list customer to the ring |
-| `backend/src/db/dnc.ts` | `DNC_REASONS` gains `list_removed` |
+| `backend/src/db/dnc.ts` | `DNC_REASONS` gains `list_removed`; `blockNumber`'s record can name the list customer |
 | `backend/src/db/dashboard.ts` | Seri's numbers leave list calls out |
-| `backend/src/lib/log.ts` | `customerId` redacted |
+| `backend/src/api/app.ts` | The lists' routes, and the form's, outside sign-in |
+| `backend/src/lib/log.ts` | `customerId` and the form's code redacted |
+| `frontend/src/App.tsx` | Lists, a list, a customer, and the form outside sign-in |
 | `frontend/src/layout/AppShell.tsx` | Lists in the menu |
 | `frontend/src/layout/IncomingCall.tsx`, `frontend/src/lib/calling.ts`, `frontend/src/lib/incoming-call.ts` | The ring and the after-call note for a list customer |
 
@@ -256,19 +334,25 @@ tickets.
 
 | What | Where |
 |---|---|
-| Reading the file, reading a phone, the tries and the next calling day, the list's states, the lines filled in | unit tests in `core/` |
+| Reading the file, reading a phone, the tries and the next calling day, the list's states, the lines filled in, the form's answers checked | unit tests in `core/` |
 | Every table, constraint and statement | a live check per area |
 | The schema change over production's shape | an upgrade check |
 | 100,000 customers uploaded, listed and picked | the speed check |
-| A list from upload to results - a person pressing 1, a machine, silence, five tries, a stop - beside a lead's call | the end-to-end script |
-| Every path with a real phone on the dev number | a walk, written up in its ticket |
+| A list from upload to results - a person pressing 1, pressing 2 and filling in the form, a machine, silence, five tries - beside a lead's call | the end-to-end script |
+| Every path with a real phone on the dev number, the form's text and the form on a phone | a walk, written up in its ticket |
 
 ## Not done
 
 - **A list customer calling back** is matched against leads only, so they are an
   unknown caller (`INCOMING-CALLS.md`, "Who rings"). The voicemail promises our call,
   so few should; ringing reps for them is a later ticket if wanted.
+- **A reply to the form's text** is ignored as any text from a number we hold no lead
+  for (`WEBHOOKS.md`, "Replies from numbers we hold no lead for") - but a STOP puts
+  the number on the DNC list there.
+- **A phone that cannot take texts** - a landline - may press 2 and get nothing; it
+  shows as Form sent and never filled.
 - **Each customer's own time zone:** one zone for every call, as for Seri's.
+- **The form in another language:** English only.
 - **Adding rows to a list** after upload: upload a new list.
 - **What the client does with the results** is theirs.
 
@@ -277,19 +361,24 @@ tickets.
 | Decision | By | Date |
 |---|---|---|
 | A list call is for updating the client's database of old customers: a rep asks how each wants to be contacted - SMS, Email or Remove from list - and sets it as the status | Client | 2026-12-14 |
-| The call: the message, then one question - press 1 to talk to someone; 1 puts them through to a rep. Keys only, never Seri | Client and Jeel | 2026-12-14 |
+| The call: the message, then press 1 to talk to someone; 1 puts them through to a rep. Keys only, never Seri | Client and Jeel | 2026-12-14 |
 | No answer: a voicemail saying we'll call tomorrow, and a call the next day. Answered with no key for a while: the call ends and is tried the next day | Jeel | 2026-12-14 |
 | Five tries in all, kept as a setting | Jeel | 2026-12-14 |
 | Calls only while reps are taking calls, within today's calling hours and at today's pace; every rep busy, the hold line | Jeel | 2026-12-14 |
 | Seri's calls to new leads first; list calls use the room left | Jeel | 2026-12-14 |
 | The status is only saved: "SMS" starts no texts; the client cleans their own data from the results | Jeel | 2026-12-14 |
-| Email: the rep confirms the file's email or corrects it | Jeel | 2026-12-14 |
+| Email: the rep confirms the newest email or corrects it | Jeel | 2026-12-14 |
 | Anyone signed in uploads, starts and pauses a list | Jeel | 2026-12-14 |
 | List customers in a table of their own, not leads; one person may be both. Set aside at upload; the DNC list and the leads checked again before every call | Jeel | 2026-12-14 |
-| The call offers 9 to stop the calls: the number goes on the DNC list at once | Jeel | 2026-12-14 |
 | The results file holds every column - phone, email and status included. A file of phone numbers reaches a browser only when Jeel says so (`ADMIN.md`, "Not done"): for a list's results, Jeel says so | Jeel | 2026-12-14 |
+| The client's message, word for word but the rep's name: phone, email and mailing address updated; press 1 for someone now, press 2 for a text with a link to a form | Client | 2026-12-14 |
+| We build the form: a page per customer, opened by their own link, the link kept on the customer and working for one month | Jeel | 2026-12-14 |
+| After 2, no more calls: the customer is Form sent, then Form filled | Jeel | 2026-12-14 |
+| The form: phone and email filled in from what we have, the mailing address asked but not needed, and SMS or Email | Jeel | 2026-12-14 |
+| No "remove me" on the form and no key to stop the calls - the client's message has neither; a customer who wants off tells a rep, who sets Remove. Replaces the same day's "press 9 to stop" | Jeel | 2026-12-14 |
 
 ## History
 
+- 2026-12-14 · The client's message changed the plan: press 2 and the form (ours, its link a month), the mailing address, no press 9 and no "remove me" on the form, each decided with Jeel. Folded in with the twelve faults an adversarial review of the tickets found: customers never stopped kept a list from finishing; a try could settle twice or never; a call not placed could loop; a mid-build deploy could ring customers (the `call_lists_on` switch); the activity rows that name a call's party; four tickets split. Twenty-nine tickets, C01-C29 · Jeel
 - 2026-12-14 · Split into twenty tickets, C01-C20, approved by Jeel (`call-list-tickets/`) · Jeel
 - 2026-12-14 · Written: Phase 8's Part 2, "upload a list and call it", planned as a phase of its own, Phase 9 - no longer reminder calls but a rep's question, its customers not leads, its call a key and a transfer rather than a bucket's script. The client's answers of 2026-11-25 carried over (the file, calls only, up to 100,000), the rest decided with Jeel one question at a time; drawn from three read-only surveys of the dialler, the transfer and the supporting code · Jeel

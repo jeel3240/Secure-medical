@@ -1,4 +1,4 @@
-# C03 · List calls kept out of the leads' numbers
+# C05 · List calls kept out of the leads' numbers
 
 **Goal:** the queue, Admin > Leads, the lead card and timeline, Admin > Overview,
 the Dashboard and Seri's health count only leads' calls; the robot's room, the hold
@@ -20,9 +20,9 @@ no list call in the table every answer is as today.
 Each reader of automated calls decided, the decision in a comment beside it:
 
 - **Every automated call, list calls included** - as they are: `dialRoom`'s
-  `underway`, `silent` and `refused`, and the hold check (`db/auto-dial.ts`);
-  `ON_HOLD_SQL` and `holdState` (`db/auto-calls.ts`); `ON_A_CALL_SQL` and
-  `JUST_OFF_A_CALL_SQL` (`db/presence.ts`); `closeUnplacedCalls`; `callsLeftOpen`
+  `underway`, `silent` and `refused`, the hold check and `closeUnplacedCalls`
+  (`db/auto-dial.ts`); `ON_HOLD_SQL` and `holdState` (`db/auto-calls.ts`);
+  `ON_A_CALL_SQL` and `JUST_OFF_A_CALL_SQL` (`db/presence.ts`); `callsLeftOpen`
   (`db/calls.ts`); recordings and transcripts (`db/transcripts.ts`).
 - **Leads' calls only** - `lead_id IS NOT NULL`, or a join to `leads` that already
   says it: `getDashboard`'s Seri and funnel reads (`db/dashboard.ts`), Admin >
@@ -59,7 +59,7 @@ makes its rep busy), `docs/QUEUE.md` (a list call never puts anyone in the queue
 
 ## Not in this ticket
 
-Placing list calls after Seri's leads (C09).
+Placing list calls after Seri's leads (C11).
 
 ## As built
 

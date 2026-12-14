@@ -59,7 +59,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | [`auto-call-tickets/`](auto-call-tickets/README.md) | phase tickets | Phase 6's tracker and its tickets, T0 to T29 with T13b and T15a-T15c | A ticket's record is corrected |
 | [`ai-agent-tickets/`](ai-agent-tickets/README.md) | phase tickets | Phase 7's tracker and its tickets, A01 to A34 | A Phase 7 ticket is built or changes state - its row in the same merge |
 | [`bucket-tickets/`](bucket-tickets/README.md) | phase tickets | Phase 8's tracker and its tickets, B01 to B58 | A Phase 8 ticket is built or changes state - its row in the same merge |
-| [`call-list-tickets/`](call-list-tickets/README.md) | phase tickets | Phase 9's tracker and its tickets, C01 to C20 | A Phase 9 ticket is built or changes state - its row in the same merge |
+| [`call-list-tickets/`](call-list-tickets/README.md) | phase tickets | Phase 9's tracker and its tickets, C01 to C29 | A Phase 9 ticket is built or changes state - its row in the same merge |
 | [`doc-tickets/`](doc-tickets/README.md) | phase tickets | Bringing every doc to the standard, D01 to D48 | A D-ticket is done |
 | **Reviews** | | | |
 | [`REVIEW-2026-11-22.md`](REVIEW-2026-11-22.md) | review | The whole repo read against its docs, 2026-11-22: every finding and whether it is fixed | A fix of one of its findings - its status, in the same commit |

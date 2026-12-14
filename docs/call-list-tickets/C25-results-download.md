@@ -1,14 +1,15 @@
-# C16 · The results download
+# C25 · The results download
 
 **Goal:** `GET /api/call-lists/:id/results.csv` hands back the results file - every
-row of the uploaded file in its order, phone numbers included - and records the
-download.
+row of the uploaded file in its order, phone numbers, the form's answers and the
+newest details included - and records the download.
 
 **Why:** Jeel, 2026-12-14: the results file holds every column, phone numbers
 included - the word `ADMIN.md` asks for before a file of phone numbers reaches a
 browser (`CALL-LISTS.md`, "The results").
 
-**Depends on:** C13, C15 · **Size:** S · **Status:** To do · **Deploy note:** none.
+**Depends on:** C18, C21, C24 · **Size:** S · **Status:** To do · **Deploy note:**
+none.
 
 ## Build
 
@@ -16,10 +17,11 @@ browser (`CALL-LISTS.md`, "The results").
   one line a row; values quoted where they hold a comma, a quote or a line break;
   a value starting `=`, `+`, `-` or `@` written with a leading `'`, so a
   spreadsheet does not run it as a formula.
-- `backend/src/db/call-lists.ts`: `listResults(listId)` - in the file's order:
-  Customer ID, First Name, Phone as given, Email from the file, Email as corrected,
-  Product, Result, Status, Tries, the last call's date, who set the status and when;
-  `list.downloaded` with `listId` and the rows.
+- `backend/src/db/call-lists.ts`: `listResults(listId)` - in the file's order, the
+  columns of `CALL-LISTS.md`, "The results": the file's values; the result, tries,
+  the last call's date, the form sent and first filled; the status, set by (a
+  rep's name, or "Form") and when; the newest details, from whom and when; who
+  confirmed the email and when. `list.downloaded` with `listId` and the rows.
 - `backend/src/api/call-lists.ts`: `GET /:id/results.csv` - `text/csv`,
   `Content-Disposition: attachment` with the list's name.
 - `frontend/src/pages/ListPage.tsx`: Download results.
@@ -30,7 +32,8 @@ browser (`CALL-LISTS.md`, "The results").
 - [ ] `backend/src/core/call-list-file.test.ts`: quoting, a line break in a value,
       the formula guard.
 - [ ] `backend/scripts/call-lists-live-check.ts`: the rows in the file's order, each
-      result's word, the corrected email beside the file's, the download recorded.
+      result's word, a form's details and a rep's, the newest winning, the file's
+      email beside them, the download recorded.
 - [ ] `backend/src/api/__tests__/call-lists.test.ts`: the headers and the body.
 - [ ] The file opened in a spreadsheet (under As built).
 
@@ -45,7 +48,7 @@ said so), `docs/AUDIT.md`, `docs/CALL-LISTS.md`.
 
 ## Not in this ticket
 
-Its speed at 100,000 rows (C17).
+Its speed at 100,000 rows (C26).
 
 ## As built
 
