@@ -12,8 +12,8 @@ tables' columns are in `SCHEMA.md`.
 ## The actions
 
 Each row names who did it (`actor_id`, none when the system did - a webhook,
-Twilio, the worker), what (`action`, `area.verb`), the lead and the user it was
-done to, and in `detail` what would otherwise be lost. A statement records **only
+Twilio, the worker), what (`action`, `area.verb`), the lead or the list customer
+and the user it was done to, and in `detail` what would otherwise be lost. A statement records **only
 what changed**: moving a callback to the time it already has, marking a done
 callback done again, or releasing a lead nobody holds writes nothing.
 
@@ -88,6 +88,19 @@ miss something that was not.
 | One statement | A CTE in that same statement | Picking up a lead is one `UPDATE`, so two agents cannot both win; its record is in the statement (`db/claims.ts`) and the race rule holds |
 | Several statements | The same transaction | An outcome (`db/dispositions.ts`), an agent's text, starting a call, a lead calling in. The end of a call is one statement writing the call's end, the callback a missed call books and all three records (`finishCall`, `db/calls.ts`) |
 | Sign-ins and account changes | `deps.activity` in the routes, just after the change rather than atomically with it - the user store is an interface the tests replace | `api/auth/` |
+
+**A list customer is named in `list_customer_id`** (`CALL-LISTS.md`), as a lead in
+`lead_id` - a list customer is never a lead. `recordActivity` writes it from
+`listCustomerId`. In a statement, `activityInsertSql` keeps its five columns, written
+by position across the code, for a record about a lead alone; a record copied from a
+`calls` row - whose party is a lead or a list customer - uses
+`activityInsertWithCustomerSql`, `list_customer_id` last, so a list call's record
+names its customer and a lead's its lead (C04). Those are the call's records: its
+end and a missed call (`finishCall`), Twilio's verdict (`recordAnsweredBy`), a call
+Twilio refused (`failAutomatedCall`) or never confirmed (`closeUnplacedCalls`), a
+call put on hold (`holdCall`), and its recording and transcripts
+(`db/transcripts.ts`). `dnc.blocked` (`blockNumber`) names the lead holding the
+number, and the list customer its caller passes - a rep's Remove (C24).
 
 ## Add-only tables
 
@@ -227,6 +240,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-15 · A record can name a list customer (`list_customer_id`): `recordActivity`'s `listCustomerId`, `activityInsertWithCustomerSql` for every record copied from a call, `blockNumber`'s caller · C04
 - 2026-12-15 · `list_customer_details` add-only; `list_texts` written once from `sending`, never deleted · C03
 - 2026-12-15 · `call_lists` and `list_customers` never deleted, the file's values and a form's code kept; `list_customer_notes` add-only; `activity_log.list_customer_id`, written by nothing until C04 · C01
 - 2026-12-12 · The switch-over's two actions and `bucket.group_set` with `via: environment` written by nothing since B55 - past rows kept; 046 deletes the checkpoint row only once `bucket.switched_over` keeps its value · B55

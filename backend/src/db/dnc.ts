@@ -20,7 +20,7 @@
  * card, Admin > Leads and `sendMessage` all check it that way.
  */
 
-import { activityInsertSql } from './activity';
+import { activityInsertSql, activityInsertWithCustomerSql } from './activity';
 
 /** Anything with a `query` method: the pool, or a client inside a transaction. */
 export interface Queryable {
@@ -64,7 +64,12 @@ export async function blockNumber(
   phone: string,
   reason: string,
   /** The agent who pressed DNC. Null when a STOP reply or EZ Texting did it. */
-  actorId: number | null = null
+  actorId: number | null = null,
+  /**
+   * The list customer it was done for - a rep's Remove (C24) - named in the record
+   * beside the lead found by the phone, if there is one (C04).
+   */
+  listCustomerId: number | null = null
 ): Promise<void> {
   // Re-blocking reuses the row, which overwrites when and why the number was
   // blocked before and that it was ever released. `previous` keeps that - the
@@ -83,16 +88,17 @@ export async function blockNumber(
        RETURNING phone
      ),
      logged AS (
-       ${activityInsertSql}
+       ${activityInsertWithCustomerSql}
        SELECT $3, 'dnc.blocked', (SELECT id FROM leads WHERE phone = $1), NULL,
               jsonb_strip_nulls(jsonb_build_object(
                 'phone', phone, 'reason', $2::text,
                 'previous', (SELECT to_jsonb(previous) FROM previous)
-              ))
+              )),
+              $4::int
        FROM blocked
      )
      SELECT 1 FROM blocked`,
-    [phone, reason, actorId]
+    [phone, reason, actorId, listCustomerId]
   );
 }
 

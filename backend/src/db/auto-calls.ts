@@ -14,7 +14,7 @@
 import type { PoolClient } from 'pg';
 import { onVerdict, type CallResult, type MachineVerdict, type VerdictAction } from '../core/call-script';
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
-import { activityInsertSql, recordActivity } from './activity';
+import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
 import { conversationCallsOnSql, conversationPackedSql } from './buckets';
 import { bookAiCallback } from './callbacks';
@@ -209,13 +209,14 @@ export async function failAutomatedCall(
        UPDATE calls SET outcome = 'failed', duration_sec = 0, ended_at = now(),
                         script_result = CASE WHEN $4 THEN 'unanswered' ELSE 'not_placed' END
        WHERE id = $1 AND direction = 'automated' AND ended_at IS NULL
-       RETURNING id, lead_id
+       RETURNING id, lead_id, list_customer_id
      )
-     ${activityInsertSql}
+     ${activityInsertWithCustomerSql}
      SELECT NULL::int, 'call.ended', lead_id, NULL::int,
             jsonb_build_object('callId', id, 'direction', 'automated', 'outcome', 'failed',
                                'reason', CASE WHEN $4 THEN 'twilio_refused' ELSE 'not_placed' END,
-                               'twilioStatus', $2::int, 'twilioCode', $3::int)
+                               'twilioStatus', $2::int, 'twilioCode', $3::int),
+            list_customer_id
      FROM failed`,
     [callId, twilio.status, twilio.code, twilio.forTheNumber]
   );
@@ -473,10 +474,10 @@ export async function holdCall(callId: number): Promise<boolean> {
     `WITH held AS (
        UPDATE calls SET held_at = now()
        WHERE id = $1 AND direction = 'automated' AND held_at IS NULL AND script_result IS NULL
-       RETURNING id, lead_id
+       RETURNING id, lead_id, list_customer_id
      )
-     ${activityInsertSql}
-     SELECT NULL, 'call.held', held.lead_id, NULL, jsonb_build_object('callId', held.id) FROM held
+     ${activityInsertWithCustomerSql}
+     SELECT NULL, 'call.held', held.lead_id, NULL, jsonb_build_object('callId', held.id), held.list_customer_id FROM held
      RETURNING id`,
     [callId]
   );

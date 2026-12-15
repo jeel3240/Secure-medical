@@ -12,7 +12,7 @@ latter used positionally across the code, and the statements that record a call'
 copy only `lead_id` from the `calls` row - so a list call's end would be recorded
 naming nobody.
 
-**Depends on:** C01, C02 · **Size:** M · **Status:** To do · **Deploy note:** with no
+**Depends on:** C01, C02 · **Size:** M · **Status:** Done · **Deploy note:** with no
 list call in the table every row written is as today.
 
 ## Build
@@ -35,9 +35,9 @@ list call in the table every row written is as today.
 
 ## Done when
 
-- [ ] `backend/scripts/activity-live-check.ts`: `recordActivity` with and without a
+- [x] `backend/scripts/activity-live-check.ts`: `recordActivity` with and without a
       list customer; `blockNumber` with a list customer names it.
-- [ ] `backend/scripts/calls-live-check.ts` (it holds the transcripts' checks too),
+- [x] `backend/scripts/calls-live-check.ts` (it holds the transcripts' checks too),
       `auto-calls-live-check.ts` and `auto-dial-live-check.ts`: each writer above,
       run on a seeded list call, records the list customer and no lead; the same
       writer on a lead's call records as before.
@@ -57,7 +57,25 @@ The list actions themselves - each ticket adds its own.
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **`blockNumber`** takes the list customer as a fifth, optional argument after the
+  actor; a lead holding the same number is still named beside it. Its unit tests in
+  `api/__tests__/webhooks.test.ts`, which read the statement's values, expect the
+  new fourth value, none.
+- **`finishCall`'s callback records** (`callback.booked`, `callback.done`) write
+  none in the sixth column: a callback is a lead's.
+- **`activityInsertSql`** is still used by every statement whose record is about a
+  lead alone; `db/calls.ts`, `db/auto-calls.ts`, `db/auto-dial.ts` and
+  `db/transcripts.ts` no longer import it.
+- **Checks beyond the ticket:** `calls-live-check` and `auto-calls-live-check` read
+  every `call.*` record against its call - its lead and list customer exactly the
+  call's - so a lead's call is proved to record as before across both checks;
+  `auto-dial-live-check` the same for `call.ended`.
+- **Proved:** `activity-live-check` 85, `calls-live-check` 167, `auto-calls-live-check`
+  177, `auto-dial-live-check` 116; the new checks run on the code before the change
+  fail - 3 in `calls`, 2 in `activity` - and pass after. Every live and upgrade check
+  passes.
 
 ---
 
