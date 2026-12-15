@@ -174,6 +174,18 @@ section 3); the rules are pure, `planTransfer` and `planAfterHolder` in
 lead and who holds them are `transferContext`'s, and the ring after the lead's own
 agent let it ring out shows the same.
 
+**A list customer's 1** (`CALL-LISTS.md`, C13, C14) is put through the same way, on
+the same data: `transferContext` says which party the call is for - `kind: 'lead'`,
+the lead and who holds them, or `kind: 'list'`, the customer, their list, and
+nobody holding them. Taking it (`takeTransfer`) makes the call the rep's and
+`transferred`, ends an offer from hold `taken`, and records `call.transferred`
+naming the list customer - with no claim, since a list customer is never a lead.
+The call's lines - hold, busy, voice - are its list's bucket's (`loadCallLines`).
+While its 1 rings a transfer it counts as ringing, as Seri's "yes" does
+(`TRANSFER_RINGING_SQL`). Its result and its key are kept under the call's lock,
+after Twilio's verdict is read (`listCallResult`), so a voicemail and a 1 at the
+same moment never both act. Until C14 the webhooks take a lead's call alone.
+
 1. **Who can take it is read at that moment**: everyone free (`freePeople`) and who
    holds the lead (`transferContext`). A machine's verdict that is acted on hands the
    call to the voicemail message, and nothing after it is carried out; one the call
@@ -317,7 +329,10 @@ restart the same piece, so it is not done.
 
 **Someone is on hold** is a call with `held_at`, no result yet, and not ended
 (`ON_HOLD_SQL`) - while one is, the robot places no new calls (`AUTO-CALLS.md`,
-"Traffic").
+"Traffic"). A list customer may wait on hold too (`CALL-LISTS.md`): **every held
+lead comes before any list customer** - offered first (`waitingLeads`), and first
+in the place in line said (`holdState`) - then the longest waiting, so a lead's
+"yes" never waits behind a list's 1 (C13).
 
 ### The next person who comes free gets the waiting lead
 
@@ -474,6 +489,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-15 · "The transfer" and "The hold line": a list customer's transfer - its data, taken with no claim, its lines its list's bucket's, counted while it rings; held leads offered before list customers · C13
 - 2026-12-15 · "Who is free": a rep on a list customer's call is not free · C05
 - 2026-12-02 · Every "yes" is Seri's: put through by `/auto/ai-after`, not `/auto/gather`, which is gone; the ring and the end's address name no step, so the card reads "Transfer · said yes"; nothing said before the notice but her own line; `TRANSFER_RINGING_SQL` counts only her transfer. Untrue since: "a yes to a step whose choice ends in `transfer` (Q1)", the choice's reply before the ring and the hold line, a ring "shown as a yes to the script's first step", the e2e's Casey and Riley · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · The hold, place-in-line and busy lines and the voice are the call's bucket's (migration 036); a transfer from Seri in a bucket with no script rings as "said yes" with no step, and the ring after the lead's own agent no longer needs a step in its address · B53

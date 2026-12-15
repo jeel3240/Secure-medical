@@ -37,7 +37,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `call.taken` | A person accepted a lead's call that rang everyone free - once per call, the first to accept. The call and the lead are theirs from then (`lead.picked_up`, `via: 'call_back'`; `INCOMING-CALLS.md`, "Who rings"). Without it, nothing would say who took a call no one was rung for by name | The person | `callId`, `callSid`; `tookOverFrom` when the lead was someone else's |
 | `call.missed` | An incoming call nobody answered | None; subject, the agent it rang - none when it rang everyone free | `callId`, `callSid`; `direction`, `outcome`, `durationSec` when a ring went unanswered; `because: 'no_agent'` when there was nobody to ring |
 | `call.held` | A "yes" nobody could take went on hold, waiting for someone on a call or just off one (`AUTO-CALL-TRANSFER.md`, "The hold line") - once per call | None | `callId` |
-| `call.transferred` | A person took an automated call's transfer (`AUTO-CALL-TRANSFER.md`, "The transfer") - once per call, whoever held the lead. Without it, a transfer taken by the lead's own holder, or after the browser's pick-up reached the server first, would leave no record | The person | `callId`; `tookOverFrom` when the lead was someone else's |
+| `call.transferred` | A person took an automated call's transfer (`AUTO-CALL-TRANSFER.md`, "The transfer") - once per call, whoever held the lead. Without it, a transfer taken by the lead's own holder, or after the browser's pick-up reached the server first, would leave no record. A list customer's transfer names the list customer, no lead, and picks nobody up (C13) | The person | `callId`; `tookOverFrom` when the lead was someone else's |
 | `call.answered_by` | Twilio's verdict on who picked up a call we placed - an agent's or an automated one. On an automated call it is also what the voicemail message acted on (`AUTO-CALLS.md`, "Voicemail"); the takeover itself is the call's `script_result`, `voicemail_left`, or `unanswered` for a fax hung up on, written once | None | `callId`, `callSid`, `answeredBy`; `outcome` once the call has ended; `outcomeWas` when the verdict changed an agent's `answered` call to `voicemail` - the row is overwritten, so this is what it said |
 | `call.recorded` | A call's recording is ready, and its transcript is put in line | None | `callId`, `callSid`, `recordingSid`, `durationSec` |
 | `call.transcribed`, `call.transcript_failed` | The transcript is in, or given up | None | `callId`, `transcriptSid` and the number of `lines`; or the `reason` |
@@ -251,6 +251,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-15 · `call.transferred` for a list customer's call · C13
 - 2026-12-15 · `call.started` and `call.refused` for a list customer's call · C12
 - 2026-12-15 · `list.done` · C11
 - 2026-12-15 · `list_customer.settled`, `list_customer.stopped` · C10

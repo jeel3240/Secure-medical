@@ -89,7 +89,7 @@ export const FREE_SQL = `(
  *
  * The "yes" is Seri's part ending with `transfer_to_agent` (added 2026-11-13,
  * found in the doc check after A20); a robot script's answer counted too until
- * B54.
+ * B54; a list customer's 1 since C13.
  */
 export const TRANSFER_RINGING_SQL = `EXISTS (
   SELECT 1 FROM calls tc
@@ -97,7 +97,8 @@ export const TRANSFER_RINGING_SQL = `EXISTS (
     AND tc.script_result IS NULL AND tc.outcome IS NULL
     AND tc.started_at > now() - interval '${UNDER_WAY_MINUTES} minutes'
     AND tc.id IS DISTINCT FROM $1::int
-    AND tc.ai_ended_with = 'transfer_to_agent'
+    -- Seri's "yes", or a list customer's 1 (C13): either rings a transfer.
+    AND (tc.ai_ended_with = 'transfer_to_agent' OR tc.key_pressed = '1')
 )`;
 
 /**

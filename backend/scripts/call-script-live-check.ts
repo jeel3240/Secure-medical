@@ -19,9 +19,9 @@
  */
 import { check, failureCount, rolledBack, verdict } from './check';
 import { newestConversationOf } from './robot-call';
-import { bucketInsertSql, seedLead } from './seed';
+import { bucketInsertSql, seedBucket, seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import { ANTIBIOTICS_LINES } from '../src/core/call-script-fixtures';
-import { loadBucketLines } from '../src/db/call-script';
+import { loadBucketLines, loadCallLines } from '../src/db/call-script';
 import { pool } from '../src/db/pool';
 
 /** The constraint or trigger a statement broke, or 'accepted'. */
@@ -227,6 +227,19 @@ async function main(): Promise<void> {
     check('anything else must not', await answer(2, 'unclear', '1', 'Yes'), 'call_answers_check');
     check('a confidence outside 0 to 1 is refused', await answer(2, 'unclear', null, null, 1.5), 'call_answers_confidence_check');
     check('an unclear second asking is kept', await answer(2, 'unclear', null, null), 'accepted');
+  }
+
+  console.log("\na list customer's call: its list's bucket's lines (C13)");
+  {
+    const skin = await seedBucket(pool, { key: 'skincare', name: 'Skin care' });
+    const inSkin = await seedCallList(pool, { state: 'calling', bucket: skin.bucketId });
+    const inAntibiotics = await seedCallList(pool, { state: 'calling' });
+    const skinCall = await seedListCall(pool, await seedListCustomer(pool, inSkin, { phone: '+15555550841' }), { callSid: 'LIST-L1' });
+    const antibioticsCall = await seedListCall(pool, await seedListCustomer(pool, inAntibiotics, { phone: '+15555550842' }), { callSid: 'LIST-L2' });
+    const skinLines = await loadCallLines(pool, skinCall);
+    check("a list in skin care: skin care's hold and busy lines", [skinLines?.holdBody.startsWith('Skin care: '), skinLines?.busyBody.startsWith('Skin care: ')], [true, true]);
+    check("its bucket's lines, whole", skinLines, await loadBucketLines(pool, skin.bucketId));
+    check("a list in antibiotics: antibiotics'", (await loadCallLines(pool, antibioticsCall))?.holdBody, ANTIBIOTICS_LINES.holdBody);
   }
 
   console.log(verdict());

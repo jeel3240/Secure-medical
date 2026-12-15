@@ -162,6 +162,7 @@ beforeEach(() => {
   sendCallLinkText.mockReset().mockResolvedValue(true);
   settleAutomatedCall.mockReset().mockResolvedValue(undefined);
   transferContext.mockReset().mockResolvedValue({
+    kind: 'lead',
     lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' },
     heldBy: null,
   });
@@ -529,7 +530,7 @@ describe('after Seri (A14)', () => {
 
     it('the lead\'s own agent free: rung alone first', async () => {
       freePeople.mockResolvedValue([16, 21]);
-      transferContext.mockResolvedValue({ lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' }, heldBy: 21 });
+      transferContext.mockResolvedValue({ kind: 'lead', lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' }, heldBy: 21 });
       const { app } = await on();
       const res = await fromTwilio(app, AFTER, ended({ action: 'transfer_to_agent' }));
       expect(res.text).toContain('<Identity>dev-agent-21</Identity>');
@@ -863,6 +864,7 @@ describe('the transfer (T15a) - Seri\'s "yes" put through (A14)', () => {
   describe('the lead\'s own agent first (T15b)', () => {
     const heldBy = (agentId: number) =>
       transferContext.mockResolvedValue({
+        kind: 'lead',
         lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' },
         heldBy: agentId,
       });

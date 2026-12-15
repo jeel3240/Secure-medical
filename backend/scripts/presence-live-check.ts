@@ -409,6 +409,14 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET script_result = 'transferred', agent_id = $2 WHERE id = $1`, [seriCall, zoe]);
     check('taken: no longer ringing - its person is on it', await someoneOnOrJustOffCall(pool, seriCall), true);
     await pool.query(`UPDATE calls SET ended_at = now() - interval '3 minutes', outcome = 'answered' WHERE id = $1`, [seriCall]);
+
+    // C13: a list customer's 1 rings a transfer as Seri's "yes" does.
+    const listCall = await seedListCallBeside(pool, zoe, { callSid: 'LIST-RING-1', outcome: undefined, scriptResult: undefined, startedAt: 'now' });
+    check('a list call still asking: rings nobody', await someoneOnOrJustOffCall(pool, null), false);
+    await pool.query(`UPDATE calls SET key_pressed = '1', pressed_at = now() WHERE id = $1`, [listCall]);
+    check('its 1 pressed, its transfer ringing: someone coming', await someoneOnOrJustOffCall(pool, null), true);
+    check('never the call asking itself', await someoneOnOrJustOffCall(pool, listCall), false);
+    await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now() - interval '3 minutes', script_result = 'transfer_missed' WHERE id = $1`, [listCall]);
   }
 
   console.log(verdict());
