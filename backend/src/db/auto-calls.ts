@@ -14,6 +14,8 @@
 import type { PoolClient } from 'pg';
 import { NOT_PLACED_LIMIT } from '../core/auto-dial';
 import { onVerdict, type CallResult, type MachineVerdict, type VerdictAction } from '../core/call-script';
+import type { ListVerdict } from '../core/list-lines';
+import type { TryOut } from '../core/list-tries';
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
@@ -21,6 +23,7 @@ import { conversationCallsOnSql, conversationPackedSql } from './buckets';
 import { bookAiCallback } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
 import { takeCallWithLead, type TakeCallResult } from './claims';
+import { settleListTry } from './list-tries';
 import { pool } from './pool';
 
 /**
@@ -196,7 +199,9 @@ export async function failAutomatedCall(
   callId: number,
   twilio: { status: number; code: number | null; forTheNumber: boolean }
 ): Promise<void> {
-  await pool.query(
+  // A list call's try settled with it, in the same transaction (C16).
+  await inTransaction(async (client) => {
+    await client.query(
     `WITH failed AS (
        UPDATE calls SET outcome = 'failed', duration_sec = 0, ended_at = now(),
                         script_result = CASE WHEN $4 THEN 'unanswered' ELSE 'not_placed' END
@@ -211,7 +216,9 @@ export async function failAutomatedCall(
             list_customer_id
      FROM failed`,
     [callId, twilio.status, twilio.code, twilio.forTheNumber]
-  );
+    );
+    await settleListTry(client, callId);
+  });
 }
 
 /**
@@ -379,20 +386,45 @@ async function saveOutcome(
  * The call has ended (`/auto/status`): a call with no result yet is given
  * one - `unanswered` if the lead never picked up, `hung_up` if they did and
  * left before anything was decided. A result already saved is never changed.
+ *
+ * A list customer's call also settles its customer's try (`settleListTry`, C16),
+ * in the same transaction - whichever path ends it: `/auto/status`, the left-open
+ * sweep and the hold watcher (`closeFromTwilio`), the lists' own sweep. The try is
+ * settled once (`try_settled_at`), so a second path does nothing. Returns the try
+ * as settled now, or null - a lead's call, or settled already.
  */
-export async function settleAutomatedCall(callId: number): Promise<void> {
-  // A lead who hung up on hold had said yes and reached nobody: an agent
-  // calls them back, as when nobody took the ring (T16).
-  await pool.query(
-    `UPDATE calls
-     SET script_result = CASE
-       WHEN held_at IS NOT NULL THEN 'transfer_missed'
-       WHEN outcome IN ('answered', 'voicemail') THEN 'hung_up'
-       ELSE 'unanswered'
-     END
-     WHERE id = $1 AND direction = 'automated' AND script_result IS NULL AND outcome IS NOT NULL`,
-    [callId]
-  );
+export async function settleAutomatedCall(callId: number): Promise<TryOut | null> {
+  return inTransaction(async (client) => {
+    // A lead who hung up on hold had said yes and reached nobody: an agent
+    // calls them back, as when nobody took the ring (T16).
+    await client.query(
+      `UPDATE calls
+       SET script_result = CASE
+         WHEN held_at IS NOT NULL THEN 'transfer_missed'
+         WHEN outcome IN ('answered', 'voicemail') THEN 'hung_up'
+         ELSE 'unanswered'
+       END
+       WHERE id = $1 AND direction = 'automated' AND script_result IS NULL AND outcome IS NOT NULL`,
+      [callId]
+    );
+    return settleListTry(client, callId);
+  });
+}
+
+/** Runs `fn` in one transaction on its own connection: committed, or rolled back and thrown. */
+async function inTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const out = await fn(client);
+    await client.query('COMMIT');
+    return out;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 /**
@@ -469,6 +501,19 @@ export async function actOnVerdict(
   } finally {
     client.release();
   }
+}
+
+/** Where Twilio's verdict on the list call `callId` stands (C16, `ListVerdict`), for the wait before its goodbye. */
+export async function listCallVerdict(callId: number): Promise<ListVerdict> {
+  const { rows } = await pool.query<{ answered_by: string | null; taken: boolean }>(
+    `SELECT answered_by, ${TAKEN_BY_VERDICT_SQL} AS taken FROM calls WHERE id = $1 AND direction = 'automated'`,
+    [callId]
+  );
+  const r = rows[0];
+  if (!r) return 'none';
+  if (r.taken) return 'taken';
+  if (r.answered_by === 'machine' || r.answered_by === 'fax') return 'machine';
+  return r.answered_by === null ? 'none' : 'person';
 }
 
 /**

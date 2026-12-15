@@ -28,6 +28,14 @@ const REQUEST_TIMEOUT_MS = 10_000;
  */
 export const LEAD_RING_SECONDS = 60;
 
+/**
+ * How long Twilio listens for a machine on a list call (C16) - below the keys'
+ * length (a pause, the message, the ask twice with 8 seconds after each), so its
+ * verdict comes before the second silence's goodbye could end the call. Seri's
+ * calls keep Twilio's own default.
+ */
+export const LIST_AMD_TIMEOUT_SECONDS = 25;
+
 export type PlaceResult =
   | { kind: 'placed'; callSid: string }
   /** Twilio said no - a bad number, a number we may not call: nothing rang. */
@@ -49,9 +57,10 @@ export type PlaceResult =
  */
 export function automatedCallRequest(
   settings: TwilioSettings,
-  opts: { to: string; callId: number; answerPath?: string }
+  opts: { to: string; callId: number; answerPath?: string; machineDetectionTimeout?: number }
 ): CallListInstanceCreateOptions {
   return {
+    ...(opts.machineDetectionTimeout === undefined ? {} : { machineDetectionTimeout: opts.machineDetectionTimeout }),
     to: opts.to,
     from: settings.callerId,
     url: autoCallUrl(settings, opts.answerPath ?? AUTO_ANSWER_PATH, opts.callId),
@@ -75,7 +84,7 @@ export function automatedCallRequest(
  */
 export async function placeAutomatedCall(
   settings: TwilioSettings,
-  opts: { to: string; callId: number; answerPath?: string }
+  opts: { to: string; callId: number; answerPath?: string; machineDetectionTimeout?: number }
 ): Promise<PlaceResult> {
   try {
     const client = twilio(settings.accountSid, settings.authToken, { timeout: REQUEST_TIMEOUT_MS, autoRetry: false });

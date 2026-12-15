@@ -1,10 +1,13 @@
 import { DEFAULT_CALL_HOURS, type Weekday } from './auto-dial';
 import {
+  afterSilence,
   checkLines,
   DEFAULT_LIST_LINES,
   fillLine,
   linkLength,
   LINE_NAMES,
+  LIST_WAITS_FOR_TAKEOVER,
+  LIST_WAITS_FOR_VERDICT,
   MAX_LINE_LENGTH,
   nextCallWords,
   type ListLines,
@@ -155,5 +158,35 @@ describe('linkLength', () => {
   it('the address, /f/ and 22 characters - a trailing slash not counted twice', () => {
     expect(linkLength('https://app.example.com')).toBe('https://app.example.com/f/'.length + 22);
     expect(linkLength('https://app.example.com/')).toBe(linkLength('https://app.example.com'));
+  });
+});
+
+describe('after a silence (C16)', () => {
+  it('the voicemail has the call: nothing, whatever the asking', () => {
+    expect(afterSilence(1, 0, 'taken')).toBe('taken');
+    expect(afterSilence(2, 0, 'taken')).toBe('taken');
+    expect(afterSilence('wait', 4, 'taken')).toBe('taken');
+  });
+
+  it('the first ask: the ask again, whatever the verdict', () => {
+    for (const verdict of ['none', 'machine', 'person'] as const) expect(afterSilence(1, 0, verdict)).toBe('ask_again');
+  });
+
+  it('a person, or not sure: the goodbye at the second silence, and after a wait', () => {
+    expect(afterSilence(2, 0, 'person')).toBe('goodbye');
+    expect(afterSilence('wait', 1, 'person')).toBe('goodbye');
+  });
+
+  it('no verdict yet: waits, up to its limit, then the goodbye', () => {
+    expect(afterSilence(2, 0, 'none')).toBe('wait');
+    expect(afterSilence('wait', LIST_WAITS_FOR_VERDICT - 1, 'none')).toBe('wait');
+    expect(afterSilence('wait', LIST_WAITS_FOR_VERDICT, 'none')).toBe('goodbye');
+  });
+
+  it("a machine's verdict, its voicemail not yet begun: waits longer, never the goodbye while it may come", () => {
+    expect(afterSilence(2, 0, 'machine')).toBe('wait');
+    expect(afterSilence('wait', LIST_WAITS_FOR_VERDICT, 'machine')).toBe('wait');
+    expect(afterSilence('wait', LIST_WAITS_FOR_TAKEOVER - 1, 'machine')).toBe('wait');
+    expect(afterSilence('wait', LIST_WAITS_FOR_TAKEOVER, 'machine')).toBe('goodbye');
   });
 });

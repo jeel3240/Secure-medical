@@ -209,7 +209,7 @@ reset possible. It needs the table owner's rights. Never run it on production.
 | `list.uploaded` - and nothing, neither list nor record, when the upload fails part-way | `scripts/call-lists-live-check.ts` |
 | `list.started`, `list.paused`, `list.resumed`, `list.cancelled` - and nothing for a refused move | `scripts/call-lists-live-check.ts` |
 | `list.done` - only once nobody is left | `scripts/list-dial-live-check.ts` |
-| `list_customer.settled` once a call, `list_customer.stopped` - each in its write's transaction | `scripts/list-dial-live-check.ts` |
+| `list_customer.settled` once a call, `list_customer.stopped` - each in its write's transaction | `scripts/list-dial-live-check.ts`; from every path that ends a call, once, `scripts/list-calls-live-check.ts` (C16) |
 | `list_call.pressed` | `scripts/list-calls-live-check.ts` |
 | `list.lines_changed` | `scripts/call-lists-live-check.ts` |
 | `dev.test_reset` | No test: the scripts that write it run only on a laptop |
@@ -253,6 +253,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-15 · `list_customer.settled` written in the call's own transaction, from every path that ends it · C16
 - 2026-12-15 · `list_call.pressed` · C15
 - 2026-12-15 · `call.transferred` for a list customer's call · C13
 - 2026-12-15 · `call.started` and `call.refused` for a list customer's call · C12

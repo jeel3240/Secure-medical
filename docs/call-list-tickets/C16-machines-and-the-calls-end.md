@@ -13,7 +13,7 @@ ends a call.
   (`backend/src/api/left-open.ts`, the hold watcher and the left-open sweep), so
   settling the try anywhere else would miss one of them.
 
-**Depends on:** C15 · **Size:** M · **Status:** To do · **Deploy note:** shared with
+**Depends on:** C15 · **Size:** M · **Status:** Done · **Deploy note:** shared with
 Seri's calls' end: the e2e proves hers unchanged.
 
 ## Build
@@ -45,21 +45,21 @@ Seri's calls' end: the e2e proves hers unchanged.
 
 ## Done when
 
-- [ ] `backend/src/api/__tests__/list-call-webhooks.test.ts`: a machine hears the
+- [x] `backend/src/api/__tests__/list-call-webhooks.test.ts`: a machine hears the
       voicemail, on the last try the last voicemail; a machine verdict after a 1 is
       ignored; the second silence before the verdict waits, then says the goodbye
       to a person; a wait landing after a machine verdict is written but before
       the voicemail took the call waits again, and never hangs up; a "1" during the
       wait hands to the transfer; a machine with no beep leaves the voicemail.
-- [ ] `backend/scripts/list-calls-live-check.ts`: each end's `script_result`
+- [x] `backend/scripts/list-calls-live-check.ts`: each end's `script_result`
       settles tries, result and next try; the fifth unanswered call is
       `not_reached`; `transferred` is `reached`; `/auto/status` and
       `closeFromTwilio` both reaching one call settle it once; a call never placed
       settles as `not_placed`.
-- [ ] `backend/src/integrations/twilio-calls.test.ts`: a list call's timeout, Seri's
+- [x] `backend/src/integrations/twilio-calls.test.ts`: a list call's timeout, Seri's
       none.
-- [ ] `backend/src/api/left-open.test.ts`: a list call closed late settles.
-- [ ] `backend/scripts/auto-calls-live-check.ts`: Seri's calls' ends unchanged.
+- [x] `backend/src/api/left-open.test.ts`: a list call closed late settles.
+- [x] `backend/scripts/auto-calls-live-check.ts`: Seri's calls' ends unchanged.
 
 ## Tests
 
@@ -76,7 +76,40 @@ Press 2 (C17).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **`settleListTry` moved to `db/list-tries.ts`**: `settleAutomatedCall` (`db/auto-calls.ts`)
+  now calls it, and `db/list-dial.ts` reads `db/auto-calls.ts` - kept in a module of
+  its own, no import circle. `settleAutomatedCall` returns the try settled now, or
+  null; the lists' own sweep (`settleOpenListTries`) settles through it alone.
+- **The wait's rule is pure**: `afterSilence` (`core/list-lines.ts`) - `taken`,
+  `ask_again`, `wait` or `goodbye` from the asking (1, 2 or `wait`), the waits done
+  and the verdict (`ListVerdict`, read by `listCallVerdict`). Waits of 3 seconds
+  (`LIST_WAIT_SECONDS`, `listWaitTwiml`): up to 3 with no verdict
+  (`LIST_WAITS_FOR_VERDICT`), up to 10 with a machine's verdict whose voicemail has
+  not begun (`LIST_WAITS_FOR_TAKEOVER`). The C15 route's own `takenByVerdict` check
+  became `listCallVerdict`'s `taken`.
+- **Any key but 1 during a wait counts as silence** until C17 gives 2 its meaning.
+- **`listCallSpeech` gains `lastTry`**: the customer's tries + 1 reach
+  `list_call_tries`, read at the call.
+- **`/auto/amd` reads the call's lines once**, then the list's words with them
+  (`listSaid(callId, lines)`), so a lead's call reads no more lines than before.
+- **The route tests are in `auto-call-webhooks.test.ts`**, as C14's and C15's are.
+  Its `listCallSpeech` now answers null unless a list test sets the list's words.
+- **`list_call.wait`** is logged at each wait (`LOGGING.md`).
+- **Proved:** 11 route tests (the list's voicemail filled, in the bucket's voice; the
+  last voicemail on the last try; no beep, the voicemail; a verdict after a 1
+  replacing nothing; the wait - keys only, 3 seconds, nothing said or kept; then the
+  goodbye for a person; the waits running out; a machine's verdict waiting again,
+  never a hang-up; the voicemail taking the call during a wait; a 1 during a wait put
+  through; a lead's call unchanged); 5 unit tests of `afterSilence`; the list call's
+  `machineDetectionTimeout` of 25 and none on Seri's; `placeListCall` asking for it;
+  `closeFromTwilio` settling a list call once; `list-calls-live-check` 49 (18 new:
+  `/auto/status`'s settle and the left-open sweep after it, the two at once, the fifth
+  unanswered `not_reached`, `transferred` `reached`, `voicemail_left`, `no_response`
+  and `hung_up` a try, Twilio's refusal `not_placed` and for the number a try, a
+  lead's call settling no try); every live check, and the e2e's 219, Seri's calls
+  unchanged.
 
 ---
 

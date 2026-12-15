@@ -9,12 +9,12 @@
  * ends it (`calls.try_settled_at`).
  */
 import type { PoolClient } from 'pg';
-import { afterTry, type ListResult, type TryOut } from '../core/list-tries';
+import type { ListResult } from '../core/list-tries';
 import { LEFT_OPEN_MINUTES } from '../core/calls';
-import { activityInsertWithCustomerSql, recordActivity } from './activity';
+import { activityInsertWithCustomerSql } from './activity';
 import { settleAutomatedCall } from './auto-calls';
 import { finishDoneLists } from './call-lists';
-import { readCallHours, readListCallTries } from './call-script';
+import { readListCallTries } from './call-script';
 import { pool } from './pool';
 
 /** A list customer due a call now. */
@@ -127,69 +127,6 @@ export async function stopUnreachableListCustomers(q: PoolClient): Promise<Recor
   return counts;
 }
 
-/**
- * Settles the list call `callId`'s try - in the caller's transaction, the call and
- * its customer locked; only once the call has an outcome, and only once:
- * `try_settled_at` empty. Writes `afterTry`'s tries, calls not placed, next due
- * time and result - a final result written while the call was open kept - sets
- * `try_settled_at`, and records `list_customer.settled`. Null when there is
- * nothing to settle: not a list call, not ended, or settled already.
- */
-export async function settleListTry(q: PoolClient, callId: number): Promise<TryOut | null> {
-  const { rows } = await q.query<{
-    list_customer_id: number;
-    list_id: number;
-    script_result: string | null;
-    key_pressed: '1' | '2' | null;
-    tried_at: Date;
-    tries: number;
-    not_placed: number;
-    result: ListResult | null;
-  }>(
-    `SELECT c.list_customer_id, lc.list_id, c.script_result, c.key_pressed, COALESCE(c.started_at, c.created_at) AS tried_at,
-            lc.tries, lc.not_placed, lc.result
-     FROM calls c JOIN list_customers lc ON lc.id = c.list_customer_id
-     WHERE c.id = $1 AND c.outcome IS NOT NULL AND c.try_settled_at IS NULL
-     FOR UPDATE OF c, lc`,
-    [callId]
-  );
-  const call = rows[0];
-  if (!call) return null;
-  const [max, hours] = await Promise.all([readListCallTries(q), readCallHours(q)]);
-  const out = afterTry({
-    tries: call.tries,
-    notPlaced: call.not_placed,
-    max,
-    result: call.result,
-    scriptResult: call.script_result,
-    keyPressed: call.key_pressed,
-    triedAt: call.tried_at,
-    hours,
-  });
-  await q.query(`UPDATE list_customers SET tries = $2, not_placed = $3, next_try_at = $4, result = $5 WHERE id = $1`, [
-    call.list_customer_id,
-    out.tries,
-    out.notPlaced,
-    out.nextTryAt,
-    out.result,
-  ]);
-  await q.query(`UPDATE calls SET try_settled_at = now() WHERE id = $1`, [callId]);
-  await recordActivity(q, {
-    action: 'list_customer.settled',
-    actorId: null,
-    listCustomerId: call.list_customer_id,
-    detail: {
-      listId: call.list_id,
-      callId,
-      tries: out.tries,
-      notPlaced: out.notPlaced,
-      result: out.result,
-      nextTryAt: out.nextTryAt?.toISOString() ?? null,
-    },
-  });
-  return out;
-}
-
 /** Runs `fn` in one transaction on its own connection: committed, or rolled back and thrown. */
 async function inTransaction<T>(fn: (q: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
@@ -212,9 +149,9 @@ export const SETTLE_AFTER_SECONDS = 60;
 /**
  * Settles every list call that ended over a minute ago with its try never
  * settled - the net under every path that ends a call (C11): each given its
- * result first, as `/auto/status` gives it (`settleAutomatedCall`), then its try
- * (`settleListTry`). The minute keeps the sweep off a call `/auto/status` is
- * settling. C16 makes the two one transaction. Returns how many it settled.
+ * result and its try, as `/auto/status` gives them, in one transaction
+ * (`settleAutomatedCall`, C16). The minute keeps the sweep off a call
+ * `/auto/status` is settling. Returns how many it settled.
  */
 export async function settleOpenListTries(): Promise<number> {
   const { rows } = await pool.query<{ id: number }>(
@@ -227,8 +164,8 @@ export async function settleOpenListTries(): Promise<number> {
   );
   let settled = 0;
   for (const { id } of rows) {
-    await settleAutomatedCall(id);
-    if (await inTransaction((q) => settleListTry(q, id))) settled += 1;
+    // Its result and its try in one transaction (C16).
+    if (await settleAutomatedCall(id)) settled += 1;
   }
   return settled;
 }

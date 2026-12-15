@@ -11,13 +11,13 @@
  */
 import { check, failureCount, verdict } from './check';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
+import { settleListTry } from '../src/db/list-tries';
 import { pool } from '../src/db/pool';
 import { closeUnplacedCalls } from '../src/db/auto-dial';
 import { finishDoneLists } from '../src/db/call-lists';
 import {
   LIST_PICK_SQL,
   listCustomersToCall,
-  settleListTry,
   settleOpenListTries,
   stopListCustomer,
   stopUnreachableListCustomers,

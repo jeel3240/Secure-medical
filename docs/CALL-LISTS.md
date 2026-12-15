@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C15 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, and the answer and the keys, on `dev`; a machine and the call's end come with C16, press 2 with C17, and list calls stay off (`call_lists_on`); C16-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C16 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, and a machine and the call's end, on `dev`; press 2 comes with C17, and list calls stay off (`call_lists_on`); C17-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -139,7 +139,12 @@ request, voicemail detection included, and a `calls` row for the customer.
 - **An answering machine.** After the beep: the voicemail line - "I'll call you
   back tomorrow" - and the call ends. On the last try, the last voicemail line,
   which promises no call. The goodbye waits for the machine verdict, so a machine
-  that stays silent through the ask still gets the voicemail.
+  that stays silent through the ask still gets the voicemail: Twilio listens 25
+  seconds on a list call, and at the second silence with no verdict yet, or a
+  machine's voicemail about to begin, the call waits in silence, a 1 still heard
+  (`AUTO-CALLS.md`, "Voicemail"). A key is a list call's only answer, so a machine
+  with no beep heard gets the voicemail too; a person listening in silence may hear
+  it, and is called the next calling day - accepted.
 - **No answer, busy, or a hang-up before a key.** The try counts; the next one is the
   next calling day.
 
@@ -244,8 +249,12 @@ today's; `afterTry` turns each ended call into the customer's tries, calls not
 placed, next due time and result. A call with no result yet counts as unanswered. A
 result written while the call was open - the form filled in, or a stop - is kept,
 the try counted. **Each call settles its customer's try once** (`settleListTry`,
-`db/list-dial.ts`): only once the call has ended, marking it `try_settled_at`, with
-`list_customer.settled`; asked again, from any other path, it does nothing.
+`db/list-tries.ts`): only once the call has ended, marking it `try_settled_at`, with
+`list_customer.settled`; asked again, from any other path, it does nothing. Since
+C16 it runs in the call's own transaction, with its result, from every path that
+ends a call: `/auto/status` and the left-open sweep and hold watcher
+(`closeFromTwilio`), all through `settleAutomatedCall`; a call Twilio refused
+(`failAutomatedCall`); and the lists' own sweep, the net under them (C11).
 
 **Who is due** (`listCustomersToCall`): a customer of a list calling - not set
 aside, no result, fewer tries than the setting, due by `next_try_at` - with no call
@@ -444,9 +453,9 @@ tickets.
 | `backend/src/worker/auto-calls.ts` | `dialDueLeads` stops the customers no longer due, places list calls with the room left after Seri's leads, and finishes done lists |
 | `backend/src/core/auto-dial.ts` | `callsToPlace`: the room no longer depends on Seri being able to call |
 | `backend/src/db/auto-dial.ts` | `dialRoom`: the room's stops apart from Seri's; `closeUnplacedCalls` names the list customer |
-| `backend/src/integrations/twilio-calls.ts` | `automatedCallRequest` for a list call's webhooks |
+| `backend/src/integrations/twilio-calls.ts` | `automatedCallRequest` for a list call's webhooks, and its shorter machine detection |
 | `backend/src/api/twilio-webhooks.ts` | A list call's answer and key routes; `/auto/amd`, `/auto/status`, `/auto/claim`, `/auto/after`, `/auto/hold` and `/auto/offer` take a list call |
-| `backend/src/db/auto-calls.ts` | `transferContext` and `takeTransfer` for a list customer; `settleAutomatedCall` settles a try once |
+| `backend/src/db/auto-calls.ts` | `transferContext` and `takeTransfer` for a list customer; `settleAutomatedCall` and `failAutomatedCall` settle a try once, in the call's transaction |
 | `backend/src/api/left-open.ts` | `closeFromTwilio`: a list call closed here settles its try too |
 | `backend/src/db/calls.ts`, `backend/src/db/transcripts.ts` | Their activity rows name the list customer |
 | `backend/src/db/activity.ts` | An activity row can name a list customer |
@@ -514,6 +523,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C16 built: a machine hears the list's voicemail, the goodbye waits for the verdict, and every end of a list call settles its try with its result ("The call", "Tries") · C16
 - 2026-12-15 · C15 built: the answer and the keys - the message and ask, 1 put through, the ask again, the goodbye (`AUTO-CALLS.md`, "The call's webhooks") · C15
 - 2026-12-15 · C14 built: the transfer's webhooks and ring for a list customer (`AUTO-CALL-TRANSFER.md`, `INCOMING-CALLS.md`) · C14
 - 2026-12-15 · C13 built: the transfer's data for a list customer, and the hold line's leads first (`AUTO-CALL-TRANSFER.md`) · C13

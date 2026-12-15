@@ -23,7 +23,8 @@ export interface CloseDeps {
   /** How Twilio says the call ended - null while it is still going, or when Twilio cannot say. */
   callEnd: (callSid: string) => Promise<{ status: string; durationSec: number } | null>;
   finishCall: (opts: { callSid: string; outcome: CallOutcome; durationSec: number }) => Promise<unknown>;
-  settleAutomatedCall: (callId: number) => Promise<void>;
+  /** A robot call's result, and a list call's try with it (C16). */
+  settleAutomatedCall: (callId: number) => Promise<unknown>;
 }
 
 /**
