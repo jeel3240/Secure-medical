@@ -234,10 +234,14 @@ export async function keepCallResult(opts: {
   callback?: { at: Date; note: string; timeZone: string } | null;
 }): Promise<{ saved: boolean; leadId: number | null; takenByVerdict: boolean; callbackId: number | null }> {
   const r = await inCallLock(opts.callId, async (client, call) => {
-    const saved = await saveOutcome(client, call, opts);
+    // Seri's calls are leads'; a list customer's call keeps its result through
+    // `listCallResult` (C13), so here it keeps nothing.
+    if (call.leadId === null || call.phone === null) return { saved: false, callbackId: null };
+    const lead = { leadId: call.leadId, phone: call.phone };
+    const saved = await saveOutcome(client, lead, opts);
     const booked =
       saved && opts.callback
-        ? await bookAiCallback(client, { leadId: call.lead_id, callId: opts.callId, ...opts.callback })
+        ? await bookAiCallback(client, { leadId: lead.leadId, callId: opts.callId, ...opts.callback })
         : null;
     return { saved, callbackId: booked?.callbackId ?? null };
   });
@@ -249,29 +253,59 @@ export async function keepCallResult(opts: {
   };
 }
 
+/**
+ * A list customer's call's result and key, kept - C13, for the keys (C15), a
+ * machine (C16) and the form's text (C17). In one transaction with the call
+ * locked (`inCallLock`): nothing if Twilio's verdict has taken it over - so a
+ * voicemail landing at the same moment as a "1" sees the key, or the key sees the
+ * voicemail, never both - else the key and when, written once, and the result,
+ * written once. Nothing for a lead's call, whose results are `keepCallResult`'s.
+ */
+export async function listCallResult(
+  callId: number,
+  keep: { result?: CallResult | null; key?: '1' | '2' | null }
+): Promise<{ saved: boolean; keySaved: boolean; takenByVerdict: boolean }> {
+  const r = await inCallLock(callId, async (client, call) => {
+    if (call.listCustomerId === null) return { saved: false, keySaved: false };
+    const keySaved = keep.key
+      ? (await client.query(`UPDATE calls SET key_pressed = $2, pressed_at = now() WHERE id = $1 AND key_pressed IS NULL`, [callId, keep.key]))
+          .rowCount === 1
+      : false;
+    const saved = keep.result
+      ? (await client.query(`UPDATE calls SET script_result = $2 WHERE id = $1 AND script_result IS NULL`, [callId, keep.result])).rowCount === 1
+      : false;
+    return { saved, keySaved };
+  });
+  return { saved: r.done?.saved ?? false, keySaved: r.done?.keySaved ?? false, takenByVerdict: r.takenByVerdict };
+}
+
+/** An automated call, locked: its party - a lead or a list customer (C02) - and that party's phone. */
 interface LockedCall {
-  lead_id: number;
-  phone: string;
+  leadId: number | null;
+  listCustomerId: number | null;
+  phone: string | null;
 }
 
 /**
- * Runs `work` in one transaction with the automated call `callId` locked -
- * unless it is not an automated call (`leadId` null), or the voicemail
- * message has taken it (T18): then nothing is done or kept. A list customer's
- * call (C02) has no lead, so the join leaves it out and it is not locked here
- * either: nothing is kept for it until C13 gives it its own path.
+ * Runs `work` in one transaction with the automated call `callId` locked - a
+ * lead's or a list customer's (C13) - unless it is not an automated call (both
+ * ids null), or the voicemail message has taken it (T18): then nothing is done
+ * or kept.
  */
 async function inCallLock<T>(
   callId: number,
   work: (client: PoolClient, call: LockedCall) => Promise<T>
-): Promise<{ done: T | null; leadId: number | null; takenByVerdict: boolean }> {
+): Promise<{ done: T | null; leadId: number | null; listCustomerId: number | null; takenByVerdict: boolean }> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
     const { rows } = await client.query<LockedCall & { taken: boolean }>(
-      `SELECT c.lead_id, l.phone, ${TAKEN_BY_VERDICT_SQL} AS taken
-       FROM calls c JOIN leads l ON l.id = c.lead_id
+      `SELECT c.lead_id AS "leadId", c.list_customer_id AS "listCustomerId", COALESCE(l.phone, lc.phone) AS phone,
+              ${TAKEN_BY_VERDICT_SQL} AS taken
+       FROM calls c
+       LEFT JOIN leads l ON l.id = c.lead_id
+       LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
        WHERE c.id = $1 AND c.direction = 'automated'
        FOR UPDATE OF c`,
       [callId]
@@ -279,18 +313,18 @@ async function inCallLock<T>(
     const call = rows[0];
     if (!call) {
       await client.query('ROLLBACK');
-      return { done: null, leadId: null, takenByVerdict: false };
+      return { done: null, leadId: null, listCustomerId: null, takenByVerdict: false };
     }
     // The call is the voicemail message's now (T18): what Twilio sends after
     // is the greeting, or the page it replaced - never the lead's answer.
     if (call.taken) {
       await client.query('ROLLBACK');
-      return { done: null, leadId: call.lead_id, takenByVerdict: true };
+      return { done: null, leadId: call.leadId, listCustomerId: call.listCustomerId, takenByVerdict: true };
     }
 
     const done = await work(client, call);
     await client.query('COMMIT');
-    return { done, leadId: call.lead_id, takenByVerdict: false };
+    return { done, leadId: call.leadId, listCustomerId: call.listCustomerId, takenByVerdict: false };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -315,7 +349,7 @@ async function inCallLock<T>(
  */
 async function saveOutcome(
   client: PoolClient,
-  call: LockedCall,
+  call: { leadId: number; phone: string },
   opts: { callId: number; result: CallResult | null; blockNumber: boolean }
 ): Promise<boolean> {
   let saved = false;
@@ -331,7 +365,7 @@ async function saveOutcome(
     if (live.rowCount === 0) await blockNumber(client, call.phone, DNC_REASONS.callOptOut);
     await client.query(
       `UPDATE conversations SET status = 'suppressed', updated_at = now() WHERE lead_id = $1 AND status = 'open'`,
-      [call.lead_id]
+      [call.leadId]
     );
   }
   return saved;
@@ -479,14 +513,15 @@ export async function holdCall(callId: number): Promise<boolean> {
 
 /**
  * The automated call `callId` on hold: how long it has waited, and its place
- * in line among every call waiting - first on hold, first in line. Null when
- * it is not waiting: never held, taken, given its result, or ended.
+ * in line among every call waiting - first on hold, first in line, every lead
+ * before any list customer, as the hold line offers them (C13). Null when it is
+ * not waiting: never held, taken, given its result, or ended.
  */
 export async function holdState(callId: number): Promise<{ waitedSeconds: number; place: number } | null> {
   const { rows } = await pool.query<{ waited: number; place: number }>(
     `SELECT extract(epoch FROM now() - c.held_at)::int AS waited,
             (SELECT count(*) FROM calls o
-             WHERE ${onHoldSql('o')} AND (o.held_at, o.id) < (c.held_at, c.id))::int + 1 AS place
+             WHERE ${onHoldSql('o')} AND (o.lead_id IS NULL, o.held_at, o.id) < (c.lead_id IS NULL, c.held_at, c.id))::int + 1 AS place
      FROM calls c
      WHERE c.id = $1 AND c.direction = 'automated' AND ${ON_HOLD_SQL}`,
     [callId]
@@ -504,46 +539,85 @@ export async function callsOnHold(): Promise<{ callId: number; callSid: string; 
             EXISTS (SELECT 1 FROM call_offers o WHERE o.call_id = c.id AND o.ended_at IS NULL) AS offer_live
      FROM calls c
      WHERE c.direction = 'automated' AND c.twilio_call_sid IS NOT NULL AND ${ON_HOLD_SQL}
-     ORDER BY c.held_at, c.id`
+     ORDER BY c.lead_id IS NULL, c.held_at, c.id`
   );
   return rows.map((r) => ({ callId: r.id, callSid: r.twilio_call_sid, waitedSeconds: r.waited, offerLive: r.offer_live }));
 }
 
-/** What a transfer needs to know about its automated call - `transferContext`. */
-export interface TransferContext {
-  /** As a ring says who is calling - `ringAgentTwiml`'s same three. */
-  lead: { id: number; name: string; phone: string };
-  /** The agent holding the lead now, rung first if free (T15b) - or null. */
-  heldBy: number | null;
+/** The lead a transfer puts through: as a ring says who is calling - `ringAgentTwiml`'s same three. */
+export interface TransferLead {
+  id: number;
+  name: string;
+  phone: string;
+}
+
+/** The list customer a transfer puts through (C13): what the ring and the rep's screen show (C23). */
+export interface TransferCustomer {
+  id: number;
+  firstName: string | null;
+  phone: string;
+  listId: number;
+  listName: string;
 }
 
 /**
+ * What a transfer needs to know about its automated call - `transferContext`:
+ * who is put through, and the agent holding them now, rung first if free (T15b)
+ * - never anyone for a list customer, whom no agent holds.
+ */
+export type TransferContext =
+  | { kind: 'lead'; lead: TransferLead; heldBy: number | null }
+  | { kind: 'list'; customer: TransferCustomer; heldBy: null };
+
+/**
  * What a transfer needs to know about the automated call `callId` (T15a,
- * T15b), read as the lead says yes. Null when the row is not an automated
- * call - or is a list customer's (C02), which has no lead, until C13.
+ * T15b), read as the person says yes or presses 1 - a lead's or a list
+ * customer's (C13). Null when the row is not an automated call.
  */
 export async function transferContext(callId: number): Promise<TransferContext | null> {
   const { rows } = await pool.query<{
-    id: number;
+    lead_id: number | null;
     first_name: string | null;
     last_name: string | null;
-    phone: string;
+    lead_phone: string | null;
     assigned_to: number | null;
+    customer_id: number | null;
+    customer_first_name: string | null;
+    customer_phone: string | null;
+    list_id: number | null;
+    list_name: string | null;
   }>(
-    `SELECT l.id, l.first_name, l.last_name, l.phone, l.assigned_to
-     FROM calls c JOIN leads l ON l.id = c.lead_id
+    `SELECT l.id AS lead_id, l.first_name, l.last_name, l.phone AS lead_phone, l.assigned_to,
+            lc.id AS customer_id, lc.first_name AS customer_first_name, lc.phone AS customer_phone,
+            cl.id AS list_id, cl.name AS list_name
+     FROM calls c
+     LEFT JOIN leads l ON l.id = c.lead_id
+     LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
+     LEFT JOIN call_lists cl ON cl.id = lc.list_id
      WHERE c.id = $1 AND c.direction = 'automated'`,
     [callId]
   );
   const row = rows[0];
   if (!row) return null;
-  return {
-    lead: { id: row.id, name: [row.first_name, row.last_name].filter(Boolean).join(' '), phone: row.phone },
-    heldBy: row.assigned_to,
-  };
+  if (row.lead_id !== null && row.lead_phone !== null) {
+    return {
+      kind: 'lead',
+      lead: { id: row.lead_id, name: [row.first_name, row.last_name].filter(Boolean).join(' '), phone: row.lead_phone },
+      heldBy: row.assigned_to,
+    };
+  }
+  if (row.customer_id !== null && row.customer_phone !== null && row.list_id !== null && row.list_name !== null) {
+    return {
+      kind: 'list',
+      customer: { id: row.customer_id, firstName: row.customer_first_name, phone: row.customer_phone, listId: row.list_id, listName: row.list_name },
+      heldBy: null,
+    };
+  }
+  return null;
 }
 
-export type TakeTransferResult = TakeCallResult;
+/** A transfer taken: a lead's, as any call with a lead (`TakeCallResult`), or a list customer's (C13). */
+export type TakeTransferResult = TakeCallResult | { ok: true; leadId: null; listCustomerId: number; tookOverFrom: null };
 
 /**
  * Who took the automated call's transfer - null when nobody did. Twilio
@@ -579,6 +653,12 @@ export async function transferTakenBy(callId: number): Promise<number | null> {
  * a mistake, not a race to settle.
  */
 export async function takeTransfer(callId: number, agentId: number): Promise<TakeTransferResult> {
+  const party = await pool.query<{ list_customer_id: number | null }>(
+    `SELECT list_customer_id FROM calls WHERE id = $1 AND direction = 'automated'`,
+    [callId]
+  );
+  const listCustomerId = party.rows[0]?.list_customer_id ?? null;
+  if (listCustomerId !== null) return takeListTransfer(callId, agentId, listCustomerId);
   return takeCallWithLead(
     agentId,
     'transfer',
@@ -620,6 +700,51 @@ export async function takeTransfer(callId: number, agentId: number): Promise<Tak
       }
     }
   );
+}
+
+/**
+ * A rep accepted a list customer's transfer (C13): the call locked; over, or the
+ * voicemail message's, nobody to take; another's, `taken`; an account deactivated
+ * while it rang, `inactive`. Else the call becomes theirs and `transferred`, an
+ * offer from hold ended `taken`, and - the first time - `call.transferred` naming
+ * the list customer. No claim: a list customer is never a lead.
+ */
+async function takeListTransfer(callId: number, agentId: number, listCustomerId: number): Promise<TakeTransferResult> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query<{ agent_id: number | null; over: boolean }>(
+      `SELECT agent_id, (ended_at IS NOT NULL OR ${TAKEN_BY_VERDICT_SQL}) AS over
+       FROM calls WHERE id = $1 AND direction = 'automated' AND list_customer_id = $2
+       FOR UPDATE`,
+      [callId, listCustomerId]
+    );
+    const call = rows[0];
+    const refuse = async (reason: 'not_found' | 'taken' | 'inactive') => {
+      await client.query('ROLLBACK');
+      return { ok: false as const, reason };
+    };
+    if (!call || call.over) return await refuse('not_found');
+    if (call.agent_id !== null && call.agent_id !== agentId) return await refuse('taken');
+    const active = await client.query(`SELECT 1 FROM users WHERE id = $1 AND is_active`, [agentId]);
+    if (active.rowCount === 0) return await refuse('inactive');
+
+    await client.query(`UPDATE calls SET agent_id = $2, script_result = COALESCE(script_result, 'transferred') WHERE id = $1`, [callId, agentId]);
+    await client.query(`UPDATE call_offers SET ended_at = now(), outcome = 'taken' WHERE call_id = $1 AND agent_id = $2 AND ended_at IS NULL`, [
+      callId,
+      agentId,
+    ]);
+    if (call.agent_id === null) {
+      await recordActivity(client, { action: 'call.transferred', actorId: agentId, listCustomerId, detail: { callId } });
+    }
+    await client.query('COMMIT');
+    return { ok: true, leadId: null, listCustomerId, tookOverFrom: null };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 /**

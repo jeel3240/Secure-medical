@@ -556,6 +556,7 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v', ai_knowledge_key = 'antibiotics' WHERE id = $1`, [seriCall]);
     const { rows: seriPhone } = await pool.query(`SELECT phone FROM leads WHERE id = $1`, [seriLead]);
     check('her transfer rings with the lead, nobody holding them - no script step (B54)', await transferContext(seriCall), {
+      kind: 'lead',
       lead: { id: seriLead, name: '', phone: seriPhone[0].phone },
       heldBy: null,
     });

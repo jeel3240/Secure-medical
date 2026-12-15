@@ -12,7 +12,7 @@ pure and take no lead (`planTransfer`, `planNobodyTook`, `holdGoesOn` in
 and the ring's parameters (survey, 2026-12-14). The review of 2026-12-14 found
 `inCallLock` joins `leads`, so for a list call it finds nothing and does nothing.
 
-**Depends on:** C02, C04, C05 · **Size:** M · **Status:** To do · **Deploy note:**
+**Depends on:** C02, C04, C05 · **Size:** M · **Status:** Done · **Deploy note:**
 the transfer's code is shared with Seri's: the e2e and the transfer's live checks
 prove hers unchanged.
 
@@ -49,17 +49,17 @@ prove hers unchanged.
 
 ## Done when
 
-- [ ] `backend/scripts/auto-calls-live-check.ts`: `transferContext` gives each kind;
+- [x] `backend/scripts/auto-calls-live-check.ts`: `transferContext` gives each kind;
       `takeTransfer` for a list call writes `call.transferred` with the list
       customer and no `lead.picked_up`; `inCallLock` locks a list call and a lead's;
       `listCallResult` writes once, and returns `takenByVerdict` after a machine
       verdict.
-- [ ] `backend/scripts/call-script-live-check.ts`: a list call's lines are its
+- [x] `backend/scripts/call-script-live-check.ts`: a list call's lines are its
       bucket's.
-- [ ] `backend/scripts/hold-offers-live-check.ts`: a lead held after a list customer
+- [x] `backend/scripts/hold-offers-live-check.ts`: a lead held after a list customer
       is offered first; a held list customer is offered
       to the next person free and taken.
-- [ ] `backend/scripts/presence-live-check.ts`: a list call ringing its transfer
+- [x] `backend/scripts/presence-live-check.ts`: a list call ringing its transfer
       counts as ringing.
 
 ## Tests
@@ -79,7 +79,29 @@ The webhooks and the TwiML (C14); the key that starts it (C15); the ring on scre
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **The types:** `TransferContext` is a union of `TransferLead` and
+  `TransferCustomer` parties; `TakeTransferResult` adds `{ ok: true, leadId: null,
+  listCustomerId, tookOverFrom: null }`. `takeTransfer` reads the call's party first
+  and takes a list call in `takeListTransfer`, a transaction of its own.
+- **`inCallLock`** returns `listCustomerId` beside `leadId`; `keepCallResult` -
+  Seri's - keeps nothing on a list call, whose result is `listCallResult`'s.
+- **`listCallResult`** returns `keySaved` as well as `saved`; the key, like the
+  result, is written once.
+- **The hold line's place said** (`holdState`) and the hold watcher's list
+  (`callsOnHold`) order leads first too, as the offers do - else a lead held after
+  a list customer would hear "number 2 in line" and be offered first.
+- **`missTransfer`** needed no change: it writes `transfer_missed` on any automated
+  call.
+- **The webhooks** - `planYes`, `offerTwiml`, `/auto/after` - take a lead's call
+  alone (`kind === 'lead'`); the unit tests' contexts say `kind: 'lead'`. C14 adds
+  the list branch.
+- **Proved:** `auto-calls-live-check` 193 (the list's context, its transfer taken
+  with no claim or pick-up, `taken` and `inactive` and over, the key and the result
+  once each, nothing after the voicemail took the call, nothing on a lead's call),
+  `call-script-live-check` 37, `hold-offers-live-check` 40, `presence-live-check`
+  71, `ai-agent-live-check` 169, the webhooks' 136 unit tests.
 
 ---
 

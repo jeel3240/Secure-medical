@@ -125,17 +125,20 @@ const LINES_SQL = `b.voice, b.opt_out_words AS "optOutWords", b.opt_out_body AS 
 
 /**
  * The call lines of the automated call `callId` - its conversation's bucket's
- * (B50, B53): the voice everything is said in, what it says on a stop, leaves as
- * a voicemail, texts as the link, says on hold and when nobody is coming - read
- * fresh on every webhook. Null when the row is not an automated call.
+ * (B50, B53), or a list customer's call's, its list's bucket's (C13): the voice
+ * everything is said in, what it says on a stop, leaves as a voicemail, texts as
+ * the link, says on hold and when nobody is coming - read fresh on every webhook.
+ * Null when the row is not an automated call.
  */
 export async function loadCallLines(q: Db, callId: number): Promise<CallLines | null> {
   const { rows } = await q.query(
     `SELECT ${LINES_SQL}
      FROM calls k
-     JOIN conversations v ON v.id = k.conversation_id
-     JOIN flows f ON f.id = v.flow_id
-     JOIN buckets b ON b.id = f.bucket_id
+     LEFT JOIN conversations v ON v.id = k.conversation_id
+     LEFT JOIN flows f ON f.id = v.flow_id
+     LEFT JOIN list_customers lc ON lc.id = k.list_customer_id
+     LEFT JOIN call_lists cl ON cl.id = lc.list_id
+     JOIN buckets b ON b.id = COALESCE(f.bucket_id, cl.bucket_id)
      WHERE k.id = $1 AND k.direction = 'automated'`,
     [callId]
   );

@@ -74,7 +74,7 @@ import {
   transferTwiml,
   voicemailTwiml,
 } from '../integrations/twilio';
-import type { TransferContext } from '../db/auto-calls';
+import type { TransferLead } from '../db/auto-calls';
 import { errText, log } from '../lib/log';
 import type { AppDeps } from './deps';
 import { asyncHandler } from './http';
@@ -162,7 +162,7 @@ function autoCalls() {
 /** A "yes" planned against who is free (`planYes`), with the lead the ring shows. */
 interface PlannedYes {
   plan: TransferPlan;
-  lead: TransferContext['lead'];
+  lead: TransferLead;
 }
 
 const field = (body: Record<string, unknown>, key: string): string =>
@@ -513,7 +513,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   ): Promise<string | null> => {
     const ac = autoCalls();
     const [context, ringSeconds] = await Promise.all([ac.transferContext(call.callId), ac.readOfferRingSeconds()]);
-    if (!context) return null;
+    // A lead's call; a list customer's ring from hold comes with C14.
+    if (!context || context.kind !== 'lead') return null;
     return transferTwiml(deps.twilio!, {
       callId: call.callId,
       callSid: call.callSid,
@@ -546,7 +547,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       ac.freePeople(),
       ac.someoneOnOrJustOffCall(callId),
     ]);
-    if (!context) throw new Error('the automated call has no row');
+    // Seri's "yes" - a lead's call; a list customer's "1" is C14's.
+    if (!context || context.kind !== 'lead') throw new Error('the automated call has no lead');
     return { plan: planTransfer(lines, transfer, { free, holder: context.heldBy, onCall }), lead: context.lead };
   };
 
@@ -574,7 +576,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     call: { callId: number; callSid: string },
     lines: CallLines,
     plan: Extract<TransferPlan, { kind: 'ring' }>,
-    opts: { lead: TransferContext['lead']; notice: boolean }
+    opts: { lead: TransferLead; notice: boolean }
   ): Promise<string> => {
     log.info('auto_call.transfer', { callId: call.callId, rung: plan.agentIds.length, holderFirst: plan.holderFirst });
     return transferTwiml(deps.twilio!, {
@@ -966,7 +968,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           }
 
           // The notice was said before the first ring; a ring here is never the holder first (`planAfterHolder`).
-          if (plan?.kind === 'ring' && lines && context) {
+          if (plan?.kind === 'ring' && lines && context?.kind === 'lead') {
             reply = await ringTwiml(call, lines, plan, { lead: context.lead, notice: false });
           } else if (plan?.kind === 'hold' && lines) {
             reply = await holdNowTwiml(call.callId, lines, plan, false);

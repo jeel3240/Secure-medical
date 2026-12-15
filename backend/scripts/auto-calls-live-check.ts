@@ -41,6 +41,7 @@ import {
   holdState,
   keepCallResult,
   linkAutomatedCall,
+  listCallResult,
   missTransfer,
   settleAutomatedCall,
   startAutomatedCall,
@@ -457,6 +458,7 @@ async function main(): Promise<void> {
     const { leadId, callId } = await placedCall('+15550000521', 'CA-XFER-1');
     await pool.query(`UPDATE leads SET first_name = 'Priya', last_name = 'Sharma', assigned_to = $2, assigned_at = now() WHERE id = $1`, [leadId, sam]);
     check('what a ring says: the lead, and who holds them - rung first if free (T15b) - no step since B54', await transferContext(callId), {
+      kind: 'lead',
       lead: { id: leadId, name: 'Priya Sharma', phone: '+15550000521' },
       heldBy: sam,
     });
@@ -885,8 +887,6 @@ async function main(): Promise<void> {
   // for a list call is C13 to C16's.
   console.log('\na list customer\'s call through the robot\'s paths (C02)');
   {
-    const rep = (await pool.query(`INSERT INTO users (email, name, role, password_hash) VALUES ('list-rep@example.com', 'list-rep', 'agent', 'x') RETURNING id`))
-      .rows[0].id as number;
     const listId = await seedCallList(pool, { state: 'calling' });
     const customer = (phone: string) => seedListCustomer(pool, listId, { phone });
     const leadsBefore = (await pool.query(`SELECT count(*)::int AS n, count(assigned_to)::int AS held FROM leads`)).rows[0];
@@ -906,8 +906,11 @@ async function main(): Promise<void> {
     check('settled at its end: unanswered', await row(ended), { lead_id: null, agent_id: null, script_result: 'unanswered', held: false });
 
     const ringing = await seedListCall(pool, await customer('+15555550813'), { callSid: 'LIST-T1', answeredBy: 'human' });
-    check('no transfer context: it has no lead, until C13', await transferContext(ringing), null);
-    check('its transfer not taken: refused, nothing written', await takeTransfer(ringing, rep), { ok: false, reason: 'not_found' });
+    check(
+      'its transfer context: the list customer, nobody holding them (C13)',
+      (await transferContext(ringing))?.kind,
+      'list'
+    );
     check(
       'no result kept by the lead\'s path: the call is not locked there',
       await keepCallResult({ callId: ringing, result: 'transferred', blockNumber: false }),
@@ -933,6 +936,81 @@ async function main(): Promise<void> {
       [{ lead_id: null, list_customer_id: refusedCustomer, reason: 'twilio_refused' }]
     );
     check('no lead made or held by any of it', (await pool.query(`SELECT count(*)::int AS n, count(assigned_to)::int AS held FROM leads`)).rows[0], leadsBefore);
+  }
+
+  console.log("\na list customer's transfer, and the call's result and key (C13)");
+  {
+    const users = async (email: string, active = true) =>
+      (await pool.query(`INSERT INTO users (email, name, role, password_hash, is_active) VALUES ($1, $1, 'agent', 'x', $2) RETURNING id`, [email, active]))
+        .rows[0].id as number;
+    const ana = await users('ana-c13@example.com');
+    const ben = await users('ben-c13@example.com');
+    const gone = await users('gone-c13@example.com', false);
+    const listId = await seedCallList(pool, { state: 'calling', name: 'December' });
+    const customerId = await seedListCustomer(pool, listId, { phone: '+15555550821', firstName: 'Cleo' });
+    const call = await seedListCall(pool, customerId, { callSid: 'LIST-X1', answeredBy: 'human', keyPressed: '1' });
+
+    check('what the ring says: the customer, their list, nobody holding them', await transferContext(call), {
+      kind: 'list',
+      customer: { id: customerId, firstName: 'Cleo', phone: '+15555550821', listId, listName: 'December' },
+      heldBy: null,
+    });
+    const leadsBefore = (await pool.query(`SELECT count(*)::int AS n, count(assigned_to)::int AS held FROM leads`)).rows[0];
+    const pickUps = async () => (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'lead.picked_up'`)).rows[0].n;
+    const pickUpsBefore = await pickUps();
+
+    check('a deactivated account takes nothing', await takeTransfer(call, gone), { ok: false, reason: 'inactive' });
+    check('Ana takes it: hers, no lead, no claim', await takeTransfer(call, ana), { ok: true, leadId: null, listCustomerId: customerId, tookOverFrom: null });
+    check(
+      'the call hers and transferred',
+      (await pool.query(`SELECT agent_id, script_result FROM calls WHERE id = $1`, [call])).rows[0],
+      { agent_id: ana, script_result: 'transferred' }
+    );
+    check(
+      'call.transferred, naming the list customer and no lead, by Ana',
+      (await pool.query(`SELECT actor_id, lead_id, list_customer_id, detail FROM activity_log WHERE action = 'call.transferred' AND (detail->>'callId')::int = $1`, [call])).rows,
+      [{ actor_id: ana, lead_id: null, list_customer_id: customerId, detail: { callId: call } }]
+    );
+    check('no lead picked up, made or held', [await pickUps(), (await pool.query(`SELECT count(*)::int AS n, count(assigned_to)::int AS held FROM leads`)).rows[0]], [
+      pickUpsBefore,
+      leadsBefore,
+    ]);
+    check('the same request again: still hers, nothing new recorded', [
+      await takeTransfer(call, ana),
+      (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'call.transferred' AND (detail->>'callId')::int = $1`, [call])).rows[0].n,
+    ], [{ ok: true, leadId: null, listCustomerId: customerId, tookOverFrom: null }, 1]);
+    check('Ben cannot take a call Ana has', await takeTransfer(call, ben), { ok: false, reason: 'taken' });
+    await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now() WHERE id = $1`, [call]);
+    const over = await seedListCall(pool, await seedListCustomer(pool, listId, { phone: '+15555550822' }), { callSid: 'LIST-X2', outcome: 'no_answer' });
+    check('a call already over: nobody to take', await takeTransfer(over, ana), { ok: false, reason: 'not_found' });
+
+    // The result and the key, under the call's lock.
+    const keyed = await seedListCall(pool, await seedListCustomer(pool, listId, { phone: '+15555550823' }), { callSid: 'LIST-K1', answeredBy: 'human' });
+    check('a 2 pressed: the key kept', await listCallResult(keyed, { key: '2' }), { saved: false, keySaved: true, takenByVerdict: false });
+    check('a key again: the first stands', await listCallResult(keyed, { key: '1' }), { saved: false, keySaved: false, takenByVerdict: false });
+    check('its result: kept once', await listCallResult(keyed, { result: 'no_response' }), { saved: true, keySaved: false, takenByVerdict: false });
+    check('a second result: not kept', await listCallResult(keyed, { result: 'hung_up' }), { saved: false, keySaved: false, takenByVerdict: false });
+    check(
+      'the call: the key, when, and the result',
+      (await pool.query(`SELECT key_pressed, pressed_at IS NOT NULL AS pressed, script_result FROM calls WHERE id = $1`, [keyed])).rows[0],
+      { key_pressed: '2', pressed: true, script_result: 'no_response' }
+    );
+    const machine = await seedListCall(pool, await seedListCustomer(pool, listId, { phone: '+15555550824' }), { callSid: 'LIST-K2', answeredBy: 'machine' });
+    await actOnVerdict(machine, 'beep', async () => true);
+    check('after the voicemail took the call: nothing kept, and said so', await listCallResult(machine, { key: '1' }), {
+      saved: false,
+      keySaved: false,
+      takenByVerdict: true,
+    });
+    check('no key on it', (await pool.query(`SELECT key_pressed FROM calls WHERE id = $1`, [machine])).rows[0].key_pressed, null);
+    const leadCall = (await pool.query(`SELECT id FROM calls WHERE lead_id IS NOT NULL AND direction = 'automated' AND outcome IS NULL ORDER BY id LIMIT 1`)).rows[0]?.id as number | undefined;
+    if (leadCall !== undefined) {
+      check("a lead's call: nothing kept through the list's path", await listCallResult(leadCall, { key: '1', result: 'transferred' }), {
+        saved: false,
+        keySaved: false,
+        takenByVerdict: false,
+      });
+    }
   }
 
   console.log("\nevery call's record names its call's party (C04)");
