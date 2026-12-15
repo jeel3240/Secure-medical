@@ -193,6 +193,14 @@ export const ACTIVITY_ACTIONS = [
    */
   'list.uploaded',
   /**
+   * A person moved a list (C08) - `detail.listId`, `from` and `to`; a start also
+   * how many rows it `setAside`, waiting in another list since the upload.
+   */
+  'list.started',
+  'list.paused',
+  'list.resumed',
+  'list.cancelled',
+  /**
    * A list's lines or caller's name changed - `detail.listId`, and each that
    * changed, `from` and `to`, under `lines` and `callerName` (C09). Words that
    * are overwritten, so the record keeps both.

@@ -8,8 +8,10 @@
  */
 import type { Pool, PoolClient } from 'pg';
 import type { FileRow } from '../core/call-list-file';
+import { needsListsOn, nextListState, type ListAction, type ListState } from '../core/call-lists';
 import { DEFAULT_LIST_LINES, LINE_NAMES, type LineName, type ListLines } from '../core/list-lines';
 import { recordActivity } from './activity';
+import { readCallListsOn } from './call-script';
 import { pool } from './pool';
 
 /** Each line's column on `call_lists`. Names written here, never input. */
@@ -119,6 +121,16 @@ const INSERT_CHUNK = 5000;
  * join by phone on a second list (C07, found timing full lists). `ANALYZE` in
  * the transaction counts its own new rows.
  */
+/**
+ * The list's rows still to call whose phone is waiting in another list that is
+ * calling or paused - at upload, and again at start (C08). Its result is unset
+ * there too, so a customer reached or stopped in another list holds nothing.
+ */
+const OTHER_LIST_IDS = `SELECT c.id FROM list_customers c
+     WHERE c.list_id = $1 AND c.set_aside IS NULL AND c.result IS NULL
+       AND c.phone IN (SELECT o.phone FROM list_customers o JOIN call_lists ol ON ol.id = o.list_id
+                       WHERE o.list_id <> $1 AND ol.state IN ('calling', 'paused') AND o.set_aside IS NULL AND o.result IS NULL)`;
+
 const SET_ASIDE_SQL: [SetAsideReason, string][] = [
   [
     'dnc',
@@ -134,13 +146,7 @@ const SET_ASIDE_SQL: [SetAsideReason, string][] = [
      ) w WHERE w.nth > 1 AND w.set_aside IS NULL`,
   ],
   ['already_lead', `SELECT c.id FROM list_customers c JOIN leads l ON l.phone = c.phone WHERE c.list_id = $1 AND c.set_aside IS NULL`],
-  [
-    'other_list',
-    `SELECT c.id FROM list_customers c
-     WHERE c.list_id = $1 AND c.set_aside IS NULL
-       AND c.phone IN (SELECT o.phone FROM list_customers o JOIN call_lists ol ON ol.id = o.list_id
-                       WHERE o.list_id <> $1 AND ol.state IN ('calling', 'paused') AND o.set_aside IS NULL AND o.result IS NULL)`,
-  ],
+  ['other_list', OTHER_LIST_IDS],
 ];
 
 /** The statement setting aside the rows `SET_ASIDE_SQL`'s query names. */
@@ -233,7 +239,7 @@ export interface ListSummary {
   name: string;
   bucket: { key: string; name: string };
   fileName: string | null;
-  state: 'draft' | 'calling' | 'paused' | 'done' | 'cancelled';
+  state: ListState;
   uploadedBy: { id: number; name: string };
   createdAt: string;
   startedAt: string | null;
@@ -337,6 +343,77 @@ function summaryOf(r: SummaryRow): ListSummary {
 export async function listSummary(listId: number): Promise<ListSummary | null> {
   const { rows } = await pool.query<SummaryRow>(`${SUMMARY_SQL} WHERE l.id = $1`, [listId]);
   return rows[0] ? summaryOf(rows[0]) : null;
+}
+
+/**
+ * The lock every list start takes, so two starts at once run one after the
+ * other and the second sees the first's customers as waiting (C08): without it,
+ * two lists sharing a phone started together could each keep it, and call it
+ * twice.
+ */
+export const LIST_START_LOCK = 'call_list_start';
+
+/** Why a move was refused. */
+export type MoveRefusal = 'not_found' | 'wrong_state' | 'lists_off';
+
+/** The activity action for each move. */
+const MOVE_ACTIONS: Record<ListAction, 'list.started' | 'list.paused' | 'list.resumed' | 'list.cancelled'> = {
+  start: 'list.started',
+  pause: 'list.paused',
+  resume: 'list.resumed',
+  cancel: 'list.cancelled',
+};
+
+/**
+ * A person moves a list - C08, `CALL-LISTS.md`, "A list's life": start a draft,
+ * pause a list calling, resume one paused, cancel a draft. One transaction, the
+ * list's row locked: refused `wrong_state` from any other state, and a start or
+ * resume `lists_off` while the server's switch is off (`call_lists_on`). A start
+ * first takes `LIST_START_LOCK`, sets aside every row whose phone is now waiting
+ * in another calling or paused list (`other_list`), and writes `started_at`. Each
+ * move records itself, with who, from and to; a refusal changes and records
+ * nothing.
+ */
+export async function moveList(
+  listId: number,
+  action: ListAction,
+  by: number
+): Promise<{ ok: true; from: ListState; to: ListState; setAside: number } | { ok: false; reason: MoveRefusal }> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    if (action === 'start') await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [LIST_START_LOCK]);
+    const { rows } = await client.query<{ state: ListState }>(`SELECT state FROM call_lists WHERE id = $1 FOR UPDATE`, [listId]);
+    const refuse = async (reason: MoveRefusal) => {
+      await client.query('ROLLBACK');
+      return { ok: false as const, reason };
+    };
+    if (!rows[0]) return await refuse('not_found');
+    const from = rows[0].state;
+    const to = nextListState(from, action);
+    if (to === 'wrong_state') return await refuse('wrong_state');
+    if (needsListsOn(action) && !(await readCallListsOn(client))) return await refuse('lists_off');
+
+    let setAside = 0;
+    if (action === 'start') {
+      setAside = (await client.query(setAsideStatement(OTHER_LIST_IDS), [listId, 'other_list'])).rowCount ?? 0;
+      await client.query(`UPDATE call_lists SET state = $2, started_at = now() WHERE id = $1`, [listId, to]);
+    } else {
+      await client.query(`UPDATE call_lists SET state = $2 WHERE id = $1`, [listId, to]);
+    }
+    await recordActivity(client, {
+      action: MOVE_ACTIONS[action],
+      actorId: by,
+      detail: { listId, from, to, ...(action === 'start' ? { setAside } : {}) },
+    });
+    await client.query('COMMIT');
+    return { ok: true, from, to, setAside };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 /** Every list, newest first. */

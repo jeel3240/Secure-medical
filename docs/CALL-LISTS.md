@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C07 and C09 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the lines, and the upload, on `dev`; C08 and C10-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C09 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, and the lines, on `dev`; C10-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -54,6 +54,18 @@ the number goes on the DNC list ("The customer's page").
    until its link expires. The results can be downloaded at any time ("The results").
 
 Each step is recorded with who did it and when.
+
+Start, pause, resume and cancel are `POST /api/call-lists/:id/start` (and `/pause`,
+`/resume`, `/cancel`), anyone signed in (`moveList`, `db/call-lists.ts`; the states
+`core/call-lists.ts`). From the wrong state each is 409 `wrong_state`; a start or a
+resume while list calls are off on the server (`call_lists_on`) is 409 `lists_off`
+- pausing never needs the switch, so a list can always be stopped. A start sets
+aside, as `other_list`, every row whose phone is now waiting in another list that
+started since the upload, and takes a lock every start shares
+(`LIST_START_LOCK`), so two lists sharing a phone started at the same moment run
+one after the other and the phone is called once. Each move is recorded -
+`list.started`, `list.paused`, `list.resumed`, `list.cancelled` - with who, from and
+to.
 
 ### The file
 
@@ -466,6 +478,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C08 built: start, pause, resume, cancel - the switch, the start lock, the rows set aside at start ("A list's life") · C08
 - 2026-12-15 · C07 built: the upload and the check, and the lists read back ("A list's life", "Set aside") · C07
 - 2026-12-15 · C09 built: the lines, their check, and changing them with `list.lines_changed` ("The lines") · C09
 - 2026-12-15 · C06 built: reading the file (`readCustomerCsv`) and a phone (`readPhone`); "The file" says what is read and what is a bad number - toll-free and premium codes, the US territories, blank lines skipped · C06

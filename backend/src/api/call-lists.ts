@@ -7,12 +7,14 @@
  *
  * - `POST /` - a CSV file as the body, stored as a draft (C07);
  * - `GET /`, `GET /:id` - every list, or one, with its numbers (C07);
+ * - `POST /:id/start`, `/pause`, `/resume`, `/cancel` - a person moves a list (C08);
  * - `PUT /:id/lines` - a list's seven lines and the name its calls give, in any
  *   state (C09).
  */
 
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { readCustomerCsv } from '../core/call-list-file';
+import { LIST_ACTIONS } from '../core/call-lists';
 import { checkLines, LINE_NAMES, linkLength, type ListLines } from '../core/list-lines';
 import { log } from '../lib/log';
 import { requireAuth, requirePasswordChanged } from './auth/middleware';
@@ -40,6 +42,12 @@ const MAX_FILE_NAME_LENGTH = 255;
 export function formLinkBase(deps: AppDeps): string {
   return deps.twilio?.publicUrl ?? `https://${'x'.repeat(52)}`;
 }
+
+/** What a refused move says. */
+const MOVE_REFUSALS = {
+  wrong_state: 'The list cannot do that from where it is now.',
+  lists_off: 'List calls are off on this server.',
+} as const;
 
 /** The list's id in the path, or 404: a list that is not a positive whole number does not exist. */
 function listIdOf(req: Request): number {
@@ -144,6 +152,25 @@ export function callListsRouter(deps: AppDeps): Router {
       res.json(summary);
     })
   );
+
+  // Start, pause, resume, cancel (C08) - anyone signed in (Jeel, 2026-12-14).
+  for (const action of LIST_ACTIONS) {
+    router.post(
+      `/:id/${action}`,
+      asyncHandler(async (req, res) => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const db = require('../db/call-lists') as typeof import('../db/call-lists');
+        const listId = listIdOf(req);
+        const moved = await db.moveList(listId, action, req.user!.id);
+        if (!moved.ok) {
+          if (moved.reason === 'not_found') throw new HttpError(404, 'not_found', 'No such list.');
+          throw new HttpError(409, moved.reason, MOVE_REFUSALS[moved.reason]);
+        }
+        log.info('call_list.moved', { listId, action, from: moved.from, to: moved.to, setAside: moved.setAside, userId: req.user!.id });
+        res.json(await db.listSummary(listId));
+      })
+    );
+  }
 
   router.put(
     '/:id/lines',
