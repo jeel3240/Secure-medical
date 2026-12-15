@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C16 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, and a machine and the call's end, on `dev`; press 2 comes with C17, and list calls stay off (`call_lists_on`); C17-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C17 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, and press 2 with the form's text, on `dev`; the form itself comes with C18 and C19, and list calls stay off (`call_lists_on`); C18-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -162,6 +162,17 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   DNC**. A text EZ Texting refuses is kept as failed and leaves the customer to call
   again the next calling day, the try counted; if they press 2 again, a new text
   goes, with the same code and a new month.
+
+  How it is built (C17): the 2, the code and its month, Form sent and
+  `list_call.pressed` are written in the key's own transaction (`listCallResult`);
+  the form-sent line is answered at once, and the text sent after, so the call never
+  waits on EZ Texting (`sendFormText`, `db/list-texts.ts`) - the row first, then
+  the send, as every automated text. A text that took no answer in time may have
+  gone, so it is counted as sent. A refusal is read whenever it lands: before the
+  call settles, the settle reads it (`afterTry`'s `textFailed`); after, the try is
+  redone (`afterFailedText`) - the next calling day, or Not reached after the last.
+  A blocked number stops the customer, Form sent or not. Only one text stands per
+  customer: a 2 while one stands sends nothing.
 - **The page.** Opened by anyone holding the link, with no sign-in, built for a
   phone. "Please check your details" - no name - then:
 
@@ -523,6 +534,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C17 built: press 2 - the form-sent line, the customer's code and month, and the form's text, with each of EZ Texting's answers ("The form") · C17
 - 2026-12-15 · C16 built: a machine hears the list's voicemail, the goodbye waits for the verdict, and every end of a list call settles its try with its result ("The call", "Tries") · C16
 - 2026-12-15 · C15 built: the answer and the keys - the message and ask, 1 put through, the ask again, the goodbye (`AUTO-CALLS.md`, "The call's webhooks") · C15
 - 2026-12-15 · C14 built: the transfer's webhooks and ring for a list customer (`AUTO-CALL-TRANSFER.md`, `INCOMING-CALLS.md`) · C14

@@ -9,7 +9,7 @@ the form; we build the form; the link works for one month; no more calls after 2
 (`CALL-LISTS.md`, "The call", "The form"). Rule 1: the form's link is the only text a
 list customer ever gets.
 
-**Depends on:** C03, C15 · **Size:** M · **Status:** To do · **Deploy note:** a text
+**Depends on:** C03, C15 · **Size:** M · **Status:** Done · **Deploy note:** a text
 goes through the EZ Texting account production shares, so the probe below runs once
 on a test phone before the ticket is merged.
 
@@ -68,21 +68,21 @@ on a test phone before the ticket is merged.
 
 ## Done when
 
-- [ ] `backend/src/core/list-form.test.ts` (new): `newFormCode` - 22 characters,
+- [x] `backend/src/core/list-form.test.ts` (new): `newFormCode` - 22 characters,
       base64url, 1,000 of them all different; `isFormCode`; `formLink`.
-- [ ] `backend/src/api/__tests__/list-call-webhooks.test.ts`: 2 says the form-sent
+- [x] `backend/src/api/__tests__/list-call-webhooks.test.ts`: 2 says the form-sent
       line and answers before the text is sent; 2 after a machine verdict does
       nothing.
-- [ ] `backend/scripts/list-calls-live-check.ts`: 2's writes and record in one
+- [x] `backend/scripts/list-calls-live-check.ts`: 2's writes and record in one
       transaction; the code and the expiry a month on, kept on a second press; after
       a failed text, the same code and a new expiry.
-- [ ] `backend/src/db/list-texts.test.ts` (new), with the EZ Texting client replaced:
+- [x] `backend/src/db/list-texts.test.ts` (new), with the EZ Texting client replaced:
       sent, timed out, blocked and refused, each row and each customer as above; a
       second press sends nothing; a press after a refused text sends a new one and
       keeps the failed row.
-- [ ] `backend/src/core/list-tries.test.ts`: key 2 with the text sent and failed;
+- [x] `backend/src/core/list-tries.test.ts`: key 2 with the text sent and failed;
       a blocked text's `stopped_dnc` kept, the call settled before and after.
-- [ ] The probe's finding in `EZTEXTING-API.md`.
+- [x] The probe's finding in `EZTEXTING-API.md`.
 
 ## Tests
 
@@ -102,7 +102,55 @@ The form itself (C18, C19).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **`FORM_PUBLIC_URL` is read with the Twilio settings** (`twilio-settings.ts`,
+  `formPublicUrl`, `formAddress`), not `config.ts`: a list call needs calling on, and
+  `PUBLIC_URL` is read there. Malformed, calling is incomplete, as for the other
+  optional ones. Passed to the api by `docker-compose.yml`; `formLinkBase`
+  (`api/call-lists.ts`) checks the lines at the same address.
+- **`sendFormText` takes the call** (`sendFormText(callId, { formBase, send })`), not
+  the customer: the call names the customer and is the try a refusal must find. Its
+  `send` is EZ Texting's `sendMessage` unless a check gives its own.
+- **The press writes Form sent and the link only when a text is to go** - no text
+  standing for the customer - in `listCallResult`'s transaction, the customer's row
+  locked by the update; a result already there (a stop) kept.
+- **A refusal is read whichever way round it lands.** The settle reads this call's
+  text - the newest since the press (`afterTry`'s `textFailed`). After the settle,
+  `failFormText` locks the call and customer as the settle does and redoes the try
+  (`afterFailedText`): the same end as the other order. Recorded as
+  `list_customer.form_failed` - a change of the customer's result the ticket did
+  not name, so it has its record (`AUDIT.md`).
+- **A timed-out text** is recorded `list_customer.form_sent` with `confirmed: false`;
+  logged `list_text.unconfirmed`. Also logged: `list_text.not_sent`,
+  `list_text.record_failed` (`LOGGING.md`).
+- **A blocked text stops a customer whose 2 wrote Form sent**: `stopListCustomer`'s
+  `formSent`.
+- **`formCode` and `formLink` are redacted**; a plain `link` is not, as Seri's offers
+  use the word.
+- **The route tests are in `auto-call-webhooks.test.ts`**, as C14-C16's are.
+- **`list-texts.test.ts`** replaces the database and EZ Texting and proves the order
+  and the branches; every row and every customer is proved against Postgres by
+  `list-calls-live-check`, with EZ Texting replaced.
+- **Proved:** `list-form.test.ts` 6; `list-tries.test.ts` 6 more (a 2's text sent,
+  refused before and after the settle, on the last try, blocked first, either order
+  the same); 7 route tests (2's line and `link_sent`; the text after the answer, at
+  `PUBLIC_URL` or `FORM_PUBLIC_URL`; nothing after the voicemail or for a key kept
+  already; 2 during the wait; the database down); `list-texts.test.ts` 8; the
+  settings 4; `list-calls-live-check` 78, 29 new; every live check; the e2e's 219.
+- **The probe ran, 2026-12-15.** `scripts/dev-form-text-probe.ts`: `check` reads,
+  sending nothing, whether the account holds each of `AUTO_CALL_TEST_NUMBERS`;
+  `send <n>` texts one it does not hold, then reads what the send left against every
+  bucket's groups. The laptop's one test phone was held - groups "Try" and
+  "weightloss - In app" - so Jeel deleted its contact on the account; `check` then
+  found it not held, and `send 1` texted it the form text. The contact it left: no
+  group, source `OUTBOUND`, not opted out - in none of the groups the buckets read,
+  and still in none read again minutes later. The poller cannot take a list customer
+  in. Its old groups did not come back, so the answer is a new contact's
+  (`EZTEXTING-API.md`, "Findings"). The local worker was stopped for the run, so its
+  poller could not move the contact before it was read. The script reads the
+  database through `DATABASE_URL`; from the laptop that is the host's port, not
+  `postgres` - `DATABASE_URL=postgres://app:app@127.0.0.1:5433/leads`.
 
 ---
 

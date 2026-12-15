@@ -36,7 +36,7 @@ log.error('sms.failed', { leadId, key, err: errText(err) });
 
 | What | How |
 |---|---|
-| A forbidden field name | `phone`, `fromNumber`, `toNumber`, `number`, `body`, `message`, `text`, `name`, `firstName`, `lastName`, `email`, `customerId` - a list customer's id in the client's own system (C07) - `password`, `token`, `secret`, `authorization` and the EZ Texting credentials, in any case - and any name ending in `password`, `secret`, `token`, `key` or `phone` (`apiKey`, `accessToken`, `leadPhone`). Replaced with `[redacted]` rather than dropped: a field that vanishes is harder to debug than one plainly hidden. One level deep into plain objects |
+| A forbidden field name | `phone`, `fromNumber`, `toNumber`, `number`, `body`, `message`, `text`, `name`, `firstName`, `lastName`, `email`, `customerId` - a list customer's id in the client's own system (C07) - `formCode` and `formLink` - whoever holds one opens a customer's form (C17) - `password`, `token`, `secret`, `authorization` and the EZ Texting credentials, in any case - and any name ending in `password`, `secret`, `token`, `key` or `phone` (`apiKey`, `accessToken`, `leadPhone`). Replaced with `[redacted]` rather than dropped: a field that vanishes is harder to debug than one plainly hidden. One level deep into plain objects |
 | Allowed despite the suffix rule | `key` - which text an `sms.*` event is about, the field those events group by - and `eventKey`, `settingKey` |
 | A number inside a text | Any E.164 number (`+16025550123`) in any string logged - an error's message above all - becomes `[redacted phone]`: a field's name cannot see into a sentence. Our own ids have no `+` and are kept |
 | An `Error` | Reduced to its message, with numbers redacted |
@@ -244,6 +244,12 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `list_call.wait` | info | The goodbye waiting for Twilio's verdict (C16, `AUTO-CALLS.md`, "Voicemail"): `callId`, `wait` (its number), `verdict` (`none` or `machine`) | `api/twilio-webhooks.ts` |
 | `list_call.key_ignored` | info | A 1 not acted on: the voicemail had the call (`takenByVerdict`), or a key was kept already - Twilio asking again | `api/twilio-webhooks.ts` |
 | `list_call.key_failed` | error | The key route failed - the call hung up quietly: `callId`, `err` | `api/twilio-webhooks.ts` |
+| `list_text.sent` | info | A 2's form text sent: `callId`, `listCustomerId`, `textId`, `eztMessageId` - never its words, which hold the link (C17) | `db/list-texts.ts` |
+| `list_text.unconfirmed` | warn | No answer from EZ Texting in time: the text may have gone, left `sending` and counted as sent - `callId`, `listCustomerId`, `textId`, `err` | `db/list-texts.ts` |
+| `list_text.blocked` | info | The number on the DNC list: nothing sent, the customer stopped `stopped_dnc` - `callId`, `listCustomerId`, `textId` | `db/list-texts.ts` |
+| `list_text.failed` | warn | EZ Texting refused the text: the customer due again - `callId`, `listCustomerId`, `textId`, `err`. At error with `sent: false`: its row could not be written, so nothing was sent | `db/list-texts.ts` |
+| `list_text.not_sent` | info | No text asked for: `reason` - `already`, one stands for the customer (a second 2); `no_link`, the call holds no 2 or the customer no code or phone; `no_list` - with `callId`, `listCustomerId` | `db/list-texts.ts` |
+| `list_text.record_failed` | error | EZ Texting's answer could not be kept: the row stays `sending`, never sent again - `listCustomerId`, `textId`, `err` | `db/list-texts.ts` |
 | `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
 | `call_list.moved` | info | A person moved a list: `listId`, `action` (`start`, `pause`, `resume`, `cancel`), `from`, `to`, `setAside`, `userId` | `api/call-lists.ts` |
 | `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, `callerName` among them, never their words - and `userId` | `api/call-lists.ts` |
@@ -344,6 +350,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-15 · `list_text.*`; `formCode` and `formLink` redacted · C17
 - 2026-12-15 · `list_call.wait`; `list_call.key`'s `asking: 'wait'` and `waits` · C16
 - 2026-12-15 · `list_call.key`, `key_ignored`, `key_failed`; `auto_call.answered`'s `to: 'list'` · C15
 - 2026-12-15 · `auto_call.placed`, `refused`, `failed`, `not_placed`, `unconfirmed` and `link_failed` carry `listCustomerId` for a list customer's call · C12

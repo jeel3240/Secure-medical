@@ -157,6 +157,16 @@ second group, "<main group> - In app" ("Groups") - never touching the rest.
 `messages.ezt_message_id`. Whether `+1…` is also accepted is not checked - the app
 never sends it.
 
+**A list customer's form text** (`CALL-LISTS.md`, "The form", C17) goes the same
+way, to a number the account may never have held - an old customer is no lead.
+Its id is kept on `list_texts`, not `messages` (`sendFormText`,
+`db/list-texts.ts`). Such a send leaves a contact in **no group**, source `OUTBOUND`
+- checked once by `scripts/dev-form-text-probe.ts` on 2026-12-15 (C17, "Findings").
+The poller reads only its buckets' groups, and only contacts of `EZT_SOURCE`, so it
+cannot take a list customer in as a lead. Run the probe again if EZ Texting changes
+how it sends: `check` first, then `send <n>` to a test phone the account does not
+hold.
+
 The account's delivery type, Standard (130 characters) or Express (160), is not
 confirmed with the client. The antibiotics opener is 130 characters plus the first
 name - 134 for a four-letter name, up to 160 for a thirty-letter one; a longer name
@@ -401,6 +411,8 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 | A group's note of 84 characters is kept - the note `ensureInAppGroup` gives the in-app group it creates | B21's run: "zzb21-... - In app" created through `ensureInAppGroup`, its note read back from the list as given, then deleted | 2026-12-03 |
 | A group deleted on the account is gone from `GET /v1/contact-groups` at once - what the worker's look marks missing | B21's run: the next `listGroups` after the delete did not list it | 2026-12-03 |
 | The contacts list lags behind a move by a minute or more - the contact listed in the group it left, with its old `groups[]`; the contact read alone does not lag | "The list lags behind a move" - B45's text to the test phone, then eleven made-up contacts moved and watched, 184 requests | 2026-12-05 |
+| A text to a number the account does not hold creates a contact in **no group**, source `OUTBOUND` - a value not among the source filter's six - `optOut` false; still in no group read again minutes later | C17's probe: Jeel deleted the laptop's test phone from the account, then `dev-form-text-probe.ts` sent it the form text and read the contact back after 5 seconds and again later | 2026-12-15 |
+| A contact deleted on the account and texted again comes back as a new contact: its old groups are not restored | The same probe - the phone had been in two groups before the delete, and came back in none | 2026-12-15 |
 
 ## Decisions
 
@@ -418,6 +430,8 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 
 ## History
 
+- 2026-12-15 · A text to a number the account does not hold: a contact in no group, source `OUTBOUND`; a deleted contact texted again comes back new - "Sending", "Findings" · C17's probe
+- 2026-12-15 · "Sending": a list customer's form text, to a number the account may not hold · C17
 - 2026-12-12 · The field mapping: `source` and `createdAt` kept on each arrival only, the groups not stored - the lead's copies gone in 045 · B13
 - 2026-12-05 · The list lags behind a move, the contact read alone does not - found by B45, measured on the test account; `GET /v1/contacts/{phoneNumber}` now the poller's (`readContact`), a read alone before each person is taken in; B20's read-back corrected · B45, B56
 - 2026-12-03 · The switch-over's pace against the rate limit: 25 moves a cycle, about half the account's minute · B25

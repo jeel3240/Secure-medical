@@ -656,7 +656,7 @@ reads it before C07.
 | `result` | `reached`, `form_sent`, `form_filled`, `not_reached`, `stopped_dnc`, `stopped_lead`; none while still to call | `list_customers_result_known` | 047 |
 | `status`, `status_from`, `status_by`, `status_at` | How the customer wants to hear from the client - `sms`, `email`, `remove` - set by a `rep` or the `form`, who, and when | `list_customers_status_known`; `list_customers_status_from_known`; `status_by` references `users` (`list_customers_status_by_fk`); `list_customers_status_by_whom`: the three together, with `status_by` exactly when a rep set it | 047 |
 | `email_checked`, `email_checked_by`, `email_checked_at` | The email a rep confirmed, who and when - the results show it confirmed only while it is still the newest (C24, C25) | `email_checked_by` references `users` (`list_customers_email_checked_by_fk`); `list_customers_email_checked_by_whom`: the three together | 047 |
-| `form_code`, `form_expires_at` | The form's link - an unguessable code - and when it stops working (C17) | `list_customers_form_whole`: both or neither; `list_customers_form_code_key`: unique where set; the code kept once set | 047 |
+| `form_code`, `form_expires_at` | The form's link - an unguessable code - and when it stops working - written by a 2, with the key (`listCallResult`, C17) | `list_customers_form_whole`: both or neither; `list_customers_form_code_key`: unique where set; the code kept once set | 047 |
 
 Indexes: `list_customers_due_idx` on `(list_id, not_placed, tries, row_number)`
 where `set_aside` and `result` are NULL - who is due in a list, in its order;
@@ -709,7 +709,8 @@ The form's text to a list customer (`CALL-LISTS.md`, "The form") - not in
 EZ Texting refused stays, and a later press sends a new one (C17). The trigger
 `list_texts_state_only` lets an update write only the state - once, away from
 `sending` - and EZ Texting's id - once, when it comes; `list_texts_never_deleted`
-refuses every delete. Written by nothing until C17.
+refuses every delete. Written by `sendFormText` (`db/list-texts.ts`, C17): the row
+before the send, then its answer.
 
 | Column | What | Constraint | Migration |
 |---|---|---|---|
@@ -800,6 +801,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-15 · `list_texts` written by `sendFormText`; `list_customers.form_code` and `form_expires_at` by a 2 (`listCallResult`) · C17
 - 2026-12-15 · `list_call_tries` and `calls.try_settled_at`: their readers and writer · C10
 - 2026-12-15 · `call_lists_on` read by a list's start and resume · C08
 - 2026-12-15 · `call_lists_on` read by `readCallListsOn` · C07

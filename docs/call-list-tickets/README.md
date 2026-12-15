@@ -98,7 +98,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | C14 | [The transfer's webhooks for a list customer](C14-the-transfers-webhooks.md) | C13 | M | Done |
 | C15 | [The answer and the keys](C15-the-answer-and-the-keys.md) | C09, C12, C14 | M | Done |
 | C16 | [Machines and the call's end](C16-machines-and-the-calls-end.md) | C15 | M | Done |
-| C17 | [Press 2: the form's text](C17-press-2-the-forms-text.md) | C03, C15 | M | To do |
+| C17 | [Press 2: the form's text](C17-press-2-the-forms-text.md) | C03, C15 | M | Done |
 | | **D. The form** | | | |
 | C18 | [The form's server side](C18-the-forms-server-side.md) | C03, C17 | M | To do |
 | C19 | [The form page](C19-the-form-page.md) | C18 | M | To do |

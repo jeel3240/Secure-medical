@@ -63,9 +63,10 @@ tunnel is set up for a test ("Testing locally, on the dev number").
 ## Settings
 
 Seven variables switch calling on - the six `TWILIO_*` account settings and
-`PUBLIC_URL` - all or none. Two more are optional and apart from the seven:
-`TWILIO_TRANSCRIPTION_SERVICE_SID` and `TWILIO_IDENTITY_PREFIX` (lower-case
-letters and digits ending in a hyphen). Each variable: `ENVIRONMENT.md`.
+`PUBLIC_URL` - all or none. Three more are optional and apart from the seven:
+`TWILIO_TRANSCRIPTION_SERVICE_SID`, `TWILIO_IDENTITY_PREFIX` (lower-case
+letters and digits ending in a hyphen) and `FORM_PUBLIC_URL` (`https://`, the form
+link's address, C17). Each variable: `ENVIRONMENT.md`.
 
 `backend/src/twilio-settings.ts` (`readTwilioSettings`) reads them into one of
 three states, and checks the shape of each value - a typo here is a call that
@@ -190,6 +191,7 @@ runs `dev:twilio:configure` again. The robot's calls locally ring only
 
 ## History
 
+- 2026-12-15 · `FORM_PUBLIC_URL`, read with the Twilio settings · C17
 - 2026-11-27 · Written from `TWILIO.md`'s "What it needs on the Twilio account", "Settings", "Testing" and "Deploying it"; the variables linked to `ENVIRONMENT.md`; the production-number rule stated here once · how-to steps had sat in an area doc · D39
 - 2026-11-27 · ConversationRelay's onboarding added to what the account needs · it sat only in `AI-AGENT.md` and the A02 ticket · D41, D43
 - 2026-11-23 · Said plainly that `twilio:configure` does not check which number it is given, and that the pointing check is what stops a laptop · review R10

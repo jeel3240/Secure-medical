@@ -5,7 +5,9 @@
  * one call; a pause and a start at once, never a call after the pause; a call
  * Twilio never confirmed closed `not_placed` and its try settled. The key and its
  * record (C15). Every end of a list call settling its customer's try with its
- * result, once, whichever path ends it (C16).
+ * result, once, whichever path ends it (C16). A 2: the link's code and month with
+ * the key, and its text - sent, unconfirmed, blocked or refused, before and after
+ * the call settles - with EZ Texting replaced (C17).
  *
  * It writes rows, so it refuses to run against a database that holds any list:
  *
@@ -19,6 +21,7 @@ import { closeUnplacedCalls } from '../src/db/auto-dial';
 import { finishCall } from '../src/db/calls';
 import { moveList } from '../src/db/call-lists';
 import { listCallSpeech, startListCall } from '../src/db/list-calls';
+import { sendFormText, type FormTextSend } from '../src/db/list-texts';
 import { tidyLists } from '../src/db/list-dial';
 import { pool } from '../src/db/pool';
 
@@ -309,6 +312,149 @@ async function main(): Promise<void> {
       ).rows[0].id;
       return [await settleAutomatedCall(leadCall), await resultOfCall(leadCall)];
     })(), [null, 'unanswered']);
+  }
+
+  console.log("\na 2: the link with the key, then its text (C17)");
+  {
+    const BASE = 'https://app.example.com';
+    const sent: string[] = [];
+    const answer = (fn: () => Promise<{ id: string }>): FormTextSend => async (phones, body) => {
+      sent.push(`${phones.join()} ${body}`);
+      return fn();
+    };
+    const ok = (id: string) => answer(async () => ({ id }));
+    const refuse = answer(() => Promise.reject(Object.assign(new Error('refused'), { response: { status: 400, data: { message: 'refused' } } })));
+    const block = answer(() => Promise.reject(Object.assign(new Error('blocked'), { name: 'BlockedNumberError' })));
+    const timeOut = answer(() => Promise.reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })));
+
+    const customerOf = async (id: number) =>
+      (
+        await pool.query(
+          `SELECT form_code, form_expires_at, result, tries, next_try_at IS NOT NULL AS due_later,
+                  form_expires_at BETWEEN now() + interval '1 month' - interval '1 minute' AND now() + interval '1 month' AS month_on
+           FROM list_customers WHERE id = $1`,
+          [id]
+        )
+      ).rows[0];
+    const textsOf = async (id: number) =>
+      (await pool.query(`SELECT state, ezt_message_id, body FROM list_texts WHERE list_customer_id = $1 ORDER BY id`, [id])).rows;
+    // Each record's detail, its text's id read as whether it names one.
+    const recordsOf = async (id: number, action: string) =>
+      (await pool.query(`SELECT detail FROM activity_log WHERE action = $2 AND list_customer_id = $1 ORDER BY id`, [id, action])).rows.map((r) =>
+        'textId' in r.detail ? { ...r.detail, textId: typeof r.detail.textId } : r.detail
+      );
+    const resultOfCall = async (id: number) => (await pool.query(`SELECT script_result FROM calls WHERE id = $1`, [id])).rows[0].script_result;
+    let sids = 0;
+    /** A call to the customer, under way, its 2 kept. */
+    const pressed = async (id: number) => {
+      const call = await seedListCall(pool, id, { callSid: `LIST-C17-${++sids}`, answeredBy: 'human' });
+      const kept = await listCallResult(call, { key: '2', result: 'link_sent' });
+      return { call, kept, sid: `LIST-C17-${sids}` };
+    };
+    const settle = async (call: { call: number; sid: string }) => {
+      await finishCall({ callSid: call.sid, outcome: 'answered', durationSec: 20 });
+      return settleAutomatedCall(call.call);
+    };
+
+    const ann = await customer();
+    const first = await pressed(ann);
+    const annNow = await customerOf(ann);
+    check('the 2 kept', first.kept, { saved: true, keySaved: true, takenByVerdict: false });
+    check(
+      'with it: link_sent, a code of 22 characters, a month on, Form sent',
+      [await resultOfCall(first.call), /^[A-Za-z0-9_-]{22}$/.test(annNow.form_code), annNow.month_on, annNow.result],
+      ['link_sent', true, true, 'form_sent']
+    );
+    check('list_call.pressed with it', await recordsOf(ann, 'list_call.pressed'), [{ callId: first.call, key: '2' }]);
+    check('the text sent', await sendFormText(first.call, { formBase: BASE, send: ok('EZT-C17-1') }), 'sent');
+    check(
+      'its row: sent, EZ Texting\'s id, the link in its words - to their phone',
+      [await textsOf(ann), sent.at(-1)?.startsWith('+1555555')],
+      [[{ state: 'sent', ezt_message_id: 'EZT-C17-1', body: `form text ${BASE}/f/${annNow.form_code}` }], true]
+    );
+    check('list_customer.form_sent', await recordsOf(ann, 'list_customer.form_sent'), [{ callId: first.call, textId: 'number', eztMessageId: 'EZT-C17-1', confirmed: true }]);
+    const sentBefore = sent.length;
+    check('asked again for the same call: nothing sent', [await sendFormText(first.call, { formBase: BASE, send: ok('EZT-C17-X') }), sent.length], ['not_sent', sentBefore]);
+    await settle(first);
+    check('the call settles: form_sent, the tries over', await customerOf(ann).then((c) => [c.result, c.tries, c.due_later]), ['form_sent', 1, false]);
+    const again = await pressed(ann);
+    check('a 2 on another call while the text stands: the code and month kept, nothing sent', [
+      await customerOf(ann).then((c) => [c.form_code, c.form_expires_at.getTime()]),
+      await sendFormText(again.call, { formBase: BASE, send: ok('EZT-C17-Y') }),
+    ], [[annNow.form_code, annNow.form_expires_at.getTime()], 'not_sent']);
+
+    const bea = await customer();
+    const refused = await pressed(bea);
+    const beaCode = (await customerOf(bea)).form_code;
+    check('refused before the call settled: failed', await sendFormText(refused.call, { formBase: BASE, send: refuse }), 'failed');
+    check('the row failed, Form sent taken back', [await textsOf(bea).then((t) => t.map((r) => r.state)), (await customerOf(bea)).result], [['failed'], null]);
+    check('list_customer.form_failed', await recordsOf(bea, 'list_customer.form_failed'), [
+      { listId: list, callId: refused.call, textId: 'number', settled: false, result: null, nextTryAt: null },
+    ]);
+    await settle(refused);
+    check('then the settle: a try like any - due the next calling day', await customerOf(bea).then((c) => [c.result, c.tries, c.due_later]), [null, 1, true]);
+    const secondExpiry = (await customerOf(bea)).form_expires_at.getTime();
+    const pressedAgain = await pressed(bea);
+    const beaAgain = await customerOf(bea);
+    check('a 2 on the next call: the same code, a new month', [beaAgain.form_code, beaAgain.form_expires_at.getTime() > secondExpiry, beaAgain.result], [beaCode, true, 'form_sent']);
+    check('a new text, the refused one kept', [await sendFormText(pressedAgain.call, { formBase: BASE, send: ok('EZT-C17-2') }), await textsOf(bea).then((t) => t.map((r) => r.state))], [
+      'sent',
+      ['failed', 'sent'],
+    ]);
+    await settle(pressedAgain);
+    check('settled: form_sent', (await customerOf(bea)).result, 'form_sent');
+
+    const cal = await customer();
+    const settledFirst = await pressed(cal);
+    await settle(settledFirst);
+    check('settled before the text: form_sent', (await customerOf(cal)).result, 'form_sent');
+    await sendFormText(settledFirst.call, { formBase: BASE, send: refuse });
+    check('then refused: the try redone - due the next calling day, the try kept', await customerOf(cal).then((c) => [c.result, c.tries, c.due_later]), [null, 1, true]);
+    check('recorded, settled', (await recordsOf(cal, 'list_customer.form_failed'))[0].settled, true);
+
+    const dee = await customer({ tries: 4 });
+    const lastTry = await pressed(dee);
+    await settle(lastTry);
+    await sendFormText(lastTry.call, { formBase: BASE, send: refuse });
+    check('refused after the last try settled: not_reached', await customerOf(dee).then((c) => [c.result, c.tries, c.due_later]), ['not_reached', 5, false]);
+
+    const eve = await customer();
+    const blocked = await pressed(eve);
+    check('a blocked number: blocked', await sendFormText(blocked.call, { formBase: BASE, send: block }), 'blocked');
+    check('the row blocked, the customer stopped_dnc, recorded', [
+      await textsOf(eve).then((t) => t.map((r) => r.state)),
+      (await customerOf(eve)).result,
+      (await recordsOf(eve, 'list_customer.stopped')).map((d) => d.why),
+    ], [['blocked'], 'stopped_dnc', ['dnc']]);
+    await settle(blocked);
+    check('then the settle: stopped_dnc kept, the try counted', await customerOf(eve).then((c) => [c.result, c.tries]), ['stopped_dnc', 1]);
+
+    const fay = await customer();
+    const blockedLate = await pressed(fay);
+    await settle(blockedLate);
+    await sendFormText(blockedLate.call, { formBase: BASE, send: block });
+    check('blocked after the call settled as form_sent: stopped_dnc all the same', (await customerOf(fay)).result, 'stopped_dnc');
+
+    const gus = await customer();
+    const unsure = await pressed(gus);
+    check('no answer in time: unconfirmed', await sendFormText(unsure.call, { formBase: BASE, send: timeOut }), 'unconfirmed');
+    check('left sending, counted as sent - Form sent, recorded unconfirmed', [
+      await textsOf(gus).then((t) => t.map((r) => r.state)),
+      (await customerOf(gus)).result,
+      (await recordsOf(gus, 'list_customer.form_sent')).map((d) => d.confirmed),
+    ], [['sending'], 'form_sent', [false]]);
+
+    const hal = await customer();
+    const machine = await seedListCall(pool, hal, { callSid: 'LIST-C17-M', answeredBy: 'machine' });
+    await actOnVerdict(machine, 'beep', async () => true);
+    check('a 2 after the voicemail took the call: nothing kept', await listCallResult(machine, { key: '2', result: 'link_sent' }), { saved: false, keySaved: false, takenByVerdict: true });
+    check('no code, no result, no text', [await customerOf(hal).then((c) => [c.form_code, c.result]), await sendFormText(machine, { formBase: BASE, send: ok('EZT-C17-Z') })], [[null, null], 'not_sent']);
+
+    check(
+      'the code is the customer\'s for good: changing it is refused',
+      await pool.query(`UPDATE list_customers SET form_code = $2 WHERE id = $1`, [ann, 'B'.repeat(22)]).then(() => 'changed', (e: Error) => e.message),
+      "list_customers: a form's code cannot be changed"
+    );
   }
 
   console.log(verdict());

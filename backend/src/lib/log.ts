@@ -66,6 +66,9 @@ const FORBIDDEN = new Set([
   'email',
   // A list customer's id in the client's own system (C07): the client's data, as a name is.
   'customerid',
+  // A form's code, and its link: whoever holds one opens the customer's form (C17).
+  'formcode',
+  'formlink',
   'password',
   'passwordhash',
   'token',
