@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C09 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, and the lines, on `dev`; C10-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C10 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, and who is due, on `dev`; C11-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -117,7 +117,10 @@ number is now on the DNC list or a lead's - **Stopped · DNC** or **Stopped · B
 a lead** - and **right before every call** the customer is checked again, under their
 row's lock. A stopped customer gets no more tries. The same look marks **Not
 reached** anyone who has used up the tries setting, even if it was lowered after
-they were tried, so a list always finishes.
+they were tried, so a list always finishes (`stopUnreachableListCustomers`, each with
+`list_customer.stopped` and why: `dnc`, `lead` or `tries`). A customer with a call
+under way is left to that call's settling. Right before a call, one found on either
+is stopped the same way (`stopListCustomer`, C12).
 
 ### The call
 
@@ -234,6 +237,25 @@ daylight saving moves nothing.
   robot in a loop. One refused for the number counts at once.
 - **The order:** the list started first goes first; inside a list, fewest calls not
   placed, then fewest tries, then the file's order.
+
+The rules are `core/list-tries.ts`'s: `nextTryAt` reads the next calling day in the
+hours' own zone, so a try late in the evening - already tomorrow in UTC - is still
+today's; `afterTry` turns each ended call into the customer's tries, calls not
+placed, next due time and result. A call with no result yet counts as unanswered. A
+result written while the call was open - the form filled in, or a stop - is kept,
+the try counted. **Each call settles its customer's try once** (`settleListTry`,
+`db/list-dial.ts`): only once the call has ended, marking it `try_settled_at`, with
+`list_customer.settled`; asked again, from any other path, it does nothing.
+
+**Who is due** (`listCustomersToCall`): a customer of a list calling - not set
+aside, no result, fewer tries than the setting, due by `next_try_at` - with no call
+under way to them or to their phone from any list, the phone on no live DNC row and
+no lead's, and outside production one of the test numbers. A list call still open
+past 15 minutes holds its customer until the left-open sweep closes it from
+Twilio's record; the pick counts those for the worker to log (C11). Read on
+`list_customers_due_idx` once most of the table is finished lists; with half the
+table waiting, Postgres reads it all and keeps the first few - 42 ms for 100,000
+waiting of 200,000.
 
 ### When list calls go
 
@@ -478,6 +500,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C10 built: who is due, the customers no longer due stopped, each call's try settled once ("Tries", "Set aside") · C10
 - 2026-12-15 · C08 built: start, pause, resume, cancel - the switch, the start lock, the rows set aside at start ("A list's life") · C08
 - 2026-12-15 · C07 built: the upload and the check, and the lists read back ("A list's life", "Set aside") · C07
 - 2026-12-15 · C09 built: the lines, their check, and changing them with `list.lines_changed` ("The lines") · C09

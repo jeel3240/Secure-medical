@@ -12,11 +12,10 @@
  */
 
 import type { CallOutcome } from '../core/calls';
-import { outcomeForStatus, talkSeconds } from '../core/calls';
+import { LEFT_OPEN_MINUTES, outcomeForStatus, talkSeconds } from '../core/calls';
 import { errText, log } from '../lib/log';
 
-/** How long a call is open before Twilio is asked whether it is over - longer than a ring and a hold together. */
-export const LEFT_OPEN_MINUTES = 15;
+export { LEFT_OPEN_MINUTES };
 /** How often those calls are looked at. */
 export const LEFT_OPEN_CHECK_MS = 5 * 60_000;
 

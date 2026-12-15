@@ -201,6 +201,18 @@ export const ACTIVITY_ACTIONS = [
   'list.resumed',
   'list.cancelled',
   /**
+   * A list call's end turned into its customer's try (C10), once a call -
+   * `detail.callId`, `tries`, `notPlaced`, `result` and `nextTryAt` after it,
+   * naming the list customer. The system's doing.
+   */
+  'list_customer.settled',
+  /**
+   * A waiting list customer no longer called (C10): `detail.listId` and `why` -
+   * `dnc`, the number on the DNC list (`stopped_dnc`); `lead`, the number now a
+   * lead's (`stopped_lead`); or `tries`, the tries setting used up (`not_reached`).
+   */
+  'list_customer.stopped',
+  /**
    * A list's lines or caller's name changed - `detail.listId`, and each that
    * changed, `from` and `to`, under `lines` and `callerName` (C09). Words that
    * are overwritten, so the record keeps both.

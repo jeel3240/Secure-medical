@@ -13,7 +13,7 @@ checked again before every call. The review of 2026-12-14 found:
 - a try settled from two paths would count twice;
 - a customer whose call Twilio never places would be picked again every look.
 
-**Depends on:** C02, C04, C08 · **Size:** M · **Status:** To do · **Deploy note:**
+**Depends on:** C02, C04, C08 · **Size:** M · **Status:** Done · **Deploy note:**
 none - nothing calls it until C11.
 
 ## Build
@@ -66,12 +66,12 @@ none - nothing calls it until C11.
 
 ## Done when
 
-- [ ] `backend/src/core/list-tries.test.ts` (new): `nextTryAt` from a Monday, a
+- [x] `backend/src/core/list-tries.test.ts` (new): `nextTryAt` from a Monday, a
       Friday (to Monday), after the hours, in America/Phoenix and in a zone with
       daylight saving; `afterTry` for every `script_result`, key 2, the last try,
       one, two and three `not_placed` in a row, the setting at 3, an empty
       `script_result`, a result already `form_filled` or `stopped_dnc`.
-- [ ] `backend/scripts/list-dial-live-check.ts` (new): each reason a customer is not
+- [x] `backend/scripts/list-dial-live-check.ts` (new): each reason a customer is not
       due, one at a time - a call under way to the same phone from another list
       included; the order across two lists and by `not_placed`;
       `stopUnreachableListCustomers` stops a DNC number, a new lead and a customer
@@ -97,7 +97,26 @@ Calling these each look (C11); placing the call (C12); when a call settles (C16)
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **`afterTry` takes the customer's result now**, to keep a final one; a call never
+  placed on a customer whose result is already final is no try.
+- **The wall clock moved to `core/wall-clock.ts`** from `ai/callback-time.ts` -
+  `localTime`, `instantAt`, `addDays`, `weekday` - so `nextTryAt` reads a zone's
+  calendar as Seri's call-back times do, with no copy; Seri's 868 tests pass on it.
+- **`LEFT_OPEN_MINUTES` moved to `core/calls.ts`**, as `NOT_PLACED_LIMIT` to
+  `core/auto-dial.ts`: `db/` never imports `api/`. `api/left-open.ts` re-exports it.
+- **`listCustomersToCall` returns `{ due, stuck }`**; its SQL is `LIST_PICK_SQL`,
+  exported for the live check's `EXPLAIN`. `stillDueListCustomer(client, id, only)`
+  reads the same rules under the caller's lock.
+- **The stops are joins**, as C07's checks are - by the DNC list's and the leads'
+  phones, each with its record in the statement.
+- **The pick's plan:** with half the table waiting, Postgres reads it all and keeps
+  the first few - 42 ms for 100,000 waiting of 200,000 - and reads
+  `list_customers_due_idx` once most rows are finished, as on a database with a
+  past; the live check proves the second. C26 measures it at size.
+- **`list_call.stuck`** is logged by the worker, so `LOGGING.md` gets it with C11.
+- **Proved:** 31 unit tests (`core/list-tries.test.ts`), `list-dial-live-check` 38.
 
 ---
 

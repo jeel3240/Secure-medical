@@ -159,7 +159,7 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `ai_ended_with` | How her part ended: one of her five actions - `transfer_to_agent`, `book_callback`, `send_link`, `opt_out`, `end_call` - or `fallback`, when she failed: a goodbye, and a call back due now. The only record of a fallback, since the call is then saved `callback_booked`, as one she booked. NULL while she talks, or when the lead hung up first (`AI-AGENT.md`) | check; `calls_ai_ended_after_start` | 022 |
 | `conversation_id` | The conversation a lead's automated call was placed for - the lead's newest when it was placed, written by `startAutomatedCall` (B15). Filled in by 030 for every older one with its lead's newest conversation started at or before the call; 030 stops if one gets none. NULL on an agent's or an incoming call: a call to or from a person is about the person, not one bucket; and on a list call, which has none | `calls_automated_has_source`: an automated call has it or a list customer (048, in place of 030's `calls_automated_has_conversation`: not null on every automated call); with `lead_id`, references `conversations (id, lead_id)` - the lead's own (`calls_conversation_fk`) | 030, 048 |
 | `key_pressed`, `pressed_at` | The key a list customer pressed - `1` for a rep, `2` for the form's text - and when (C15) | `calls_key_pressed_known`; `calls_key_only_list`: the two together, only on a list call | 048 |
-| `try_settled_at` | When the call settled its customer's try - written once, by whichever path ends it (C10) | `calls_try_settled_only_list`: only on a list call | 048 |
+| `try_settled_at` | When the call settled its customer's try - written once, by `settleListTry` (`db/list-dial.ts`, C10), whichever path ends the call | `calls_try_settled_only_list`: only on a list call | 048 |
 
 All three `ai_*` columns are only on an automated call (`calls_ai_is_automated`).
 
@@ -753,7 +753,7 @@ its own transaction, and records it; a file is never run twice.
 | `auto_call_calls_per_person` | Automated calls at once for each person free; a value that is not a whole number from 1 to 10 is read as 5 | `5` (021) | `readCallsPerPerson` |
 | `auto_calls_on` | Whether the worker last started with automated calls on | no migration: the worker writes it | `db/auto-dial.ts` |
 | `auto_calls_since` | When automated calls were last switched on: leads that arrived after it are called first (`AUTO-CALLS.md`, "Leads already waiting"). Each switch-on overwrites it; `auto_calls.switched_on` keeps the time it replaced | no migration: the worker writes it | `db/auto-dial.ts` |
-| `list_call_tries` | Tries per list customer; a value that is not a whole number from 1 to 10 is read as 5 (`CALL-LISTS.md`, "Tries") | `5` (047) | nothing until C10 |
+| `list_call_tries` | Tries per list customer; a value that is not a whole number from 1 to 10 is read as 5 (`CALL-LISTS.md`, "Tries") | `5` (047) | `readListCallTries` (`db/call-script.ts`): who is due, who is stopped, and each settling (`db/list-dial.ts`, C10) |
 | `call_lists_on` | The server's switch for list calls: only the word `true` is on. Off, no list starts and no list call is placed - so a deploy before Phase 9's own rings nobody | `false` (047) | `readCallListsOn` (`db/call-script.ts`): the Lists route says whether list calls are on (C07); a list's start and resume are refused while it is off (`moveList`, C08) |
 
 ## Seeded rows
@@ -800,6 +800,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-15 · `list_call_tries` and `calls.try_settled_at`: their readers and writer · C10
 - 2026-12-15 · `call_lists_on` read by a list's start and resume · C08
 - 2026-12-15 · `call_lists_on` read by `readCallListsOn` · C07
 - 2026-12-15 · `activity_log.list_customer_id`'s writers: `recordActivity`, every record copied from a call, `blockNumber` - no migration · C04

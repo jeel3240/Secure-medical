@@ -64,6 +64,19 @@ export async function readCallListsOn(q: Db): Promise<boolean> {
   return rows[0]?.value === 'true';
 }
 
+/** Tries per list customer (C01's `list_call_tries`). */
+export const DEFAULT_LIST_CALL_TRIES = 5;
+
+/**
+ * `settings.list_call_tries`, read on every look and every settling (C10): 5 when
+ * it is not a whole number from 1 to 10, as `readCallsPerPerson` reads its own.
+ */
+export async function readListCallTries(q: Db): Promise<number> {
+  const { rows } = await q.query(`SELECT value FROM settings WHERE key = 'list_call_tries'`);
+  const value = Number(rows[0]?.value);
+  return Number.isInteger(value) && value >= 1 && value <= 10 ? value : DEFAULT_LIST_CALL_TRIES;
+}
+
 /** Calls going at once for each person free to take a "yes" - `auto_call_calls_per_person`, T29. */
 export const DEFAULT_CALLS_PER_PERSON = 5;
 
