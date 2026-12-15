@@ -28,14 +28,14 @@ none - with `call_lists_on` off a list can be uploaded but never started (C08).
     on (`call_lists_on`); `GET /:id` - one.
 - `backend/src/db/call-lists.ts` (new):
   - `createList({ name, bucketId, callerName, fileName, rows, by })` - one
-    transaction: the list with `DEFAULT_LIST_LINES` (C09); the rows in chunks of 5,000 through `unnest`, a
-    row with no phone written with `set_aside = 'bad_number'` in the insert itself
-    (`list_customers_phone_read`, C01); then the rest set aside, in
-    `CALL-LISTS.md`'s order: a live `dnc_list` row; an earlier row of the file with
-    the same phone; a lead with the phone; the phone waiting in a list that is
-    `calling` or `paused` (a customer there not set aside and with no result).
-    `list.uploaded` in the same transaction, with `listId`, `fileName`, the rows,
-    the number to call and each reason's count.
+    transaction: the list with `DEFAULT_LIST_LINES` (C09); the rows in chunks of
+    5,000 through `unnest`, a row with no phone written with
+    `set_aside = 'bad_number'` in the insert itself (`list_customers_phone_read`, C01); then the
+    rest set aside, in `CALL-LISTS.md`'s order: a live `dnc_list` row; an earlier
+    row of the file with the same phone; a lead with the phone; the phone waiting in
+    a list that is `calling` or `paused` (a customer there not set aside and with no
+    result). `list.uploaded` in the same transaction, with `listId`, `fileName`, the
+    rows, the number to call and each reason's count.
   - `listSummary(listId)` and `lists()`: the state, who uploaded and when, and the
     counts - to call, reached, form sent, form filled, not reached, stopped, each
     reason set aside, each status.

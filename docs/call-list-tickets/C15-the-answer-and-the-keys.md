@@ -25,13 +25,14 @@ routes only, behind `AUTO_CALLS` as every `/auto/*` route.
     list's lines filled (`fillLine`, `nextCallWords`) and its bucket's voice
     (`loadCallLines`, C13); nothing found or the database down - a quiet hang-up,
     never Twilio's "application error".
-  - `POST /auto/list-key` - every branch first checks `takenByVerdict`
-    (`listCallResult`, C13) and does nothing once a machine verdict has the call:
-    - `Digits` 1: `key_pressed` and `pressed_at` written, `list_call.pressed`, then
-      the transfer (`planListYes`, C14);
+  - `POST /auto/list-key` - every branch writes through `listCallResult` (C13),
+    which checks `takenByVerdict` in the same transaction, and does nothing once a
+    machine verdict has the call:
+    - `Digits` 1: `listCallResult(callId, { key: '1' })` - `key_pressed` and
+      `pressed_at` - `list_call.pressed`, then the transfer (`planListYes`, C14);
     - 2: until C17, as another key;
     - anything else or nothing: the ask again; after the second time the goodbye
-      line, and `listCallResult(callId, 'no_response')`.
+      line, and `listCallResult(callId, { result: 'no_response' })`.
 - `backend/src/core/activity.ts`: `list_call.pressed` (with the key).
 - Log `list_call.key` with `callId` and the key.
 
@@ -43,7 +44,8 @@ routes only, behind `AUTO_CALLS` as every `/auto/*` route.
       `no_response`; a key after a machine verdict does nothing; an unknown call
       hangs up quietly.
 - [ ] `backend/scripts/list-calls-live-check.ts`: the key and its record in one
-      transaction, naming the list customer.
+      transaction, naming the list customer; `actOnVerdict` run right after a "1"
+      is written carries on - the key seen.
 - [ ] `backend/scripts/auto-calls-live-check.ts`: Seri's calls' answers unchanged.
 
 ## Tests

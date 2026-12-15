@@ -28,9 +28,10 @@ outside sign-in; Caddy already serves `index.html` for any path but `/api` and
   - each field's fault under it, from the server's 400 and before sending (SMS with
     no phone, Email with no email);
   - after Submit, the thank-you, with "Change my answers" back to the form;
-  - 404 and 410: "This link no longer works", nothing else; 429: "Please try again
-    in a few minutes";
-  - a `noindex` robots tag while the page is open, and the page's title.
+  - 404 and 410: "This link no longer works", nothing else; 409: "This link can't
+    take more answers"; 429: "Please try again in a few minutes";
+  - a `noindex` robots tag and a `no-referrer` referrer policy while the page is
+    open - the fonts' server never sees the link - and the page's title.
 - `frontend/src/styles/form-page.css` (new): token sizes only
   (`FRONTEND-STYLE.md`); one column, inputs at a size a phone does not zoom into.
 
@@ -40,7 +41,7 @@ outside sign-in; Caddy already serves `index.html` for any path but `/api` and
       server; the Email box empty with the hint above it, and filled when the
       server sends a past answer; the two needs checked before sending; the
       server's faults shown under their fields; Submit posts and shows the
-      thank-you; "Change my answers"; the 404, 410 and 429 pages.
+      thank-you; "Change my answers"; the 404, 409, 410 and 429 pages.
 - [ ] The type-system test passes; the page seen in Chrome at phone width and on a
       real phone (screenshots under As built).
 

@@ -105,12 +105,14 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
 ### The form
 
 - **The text.** Pressing 2 sends one text, through EZ Texting as every text the app
-  sends, holding the customer's own link - `PUBLIC_URL`, `/f/`, and a code of 22
-  random characters nobody can guess. The code is stored on the customer, with the
-  moment the link stops working: **one month** after the text. The text is recorded
-  with its words and EZ Texting's id. A number on the DNC list gets no text, as for
-  every text, and is **Stopped · DNC**; a text EZ Texting refuses leaves the
-  customer to call again the next calling day, the try counted.
+  sends, holding the customer's own link - the app's address (`PUBLIC_URL`, or
+  `FORM_PUBLIC_URL` where set), `/f/`, and a code of 22 random characters nobody can
+  guess. The code is stored on the customer, with the moment the link stops working:
+  **one month** after the text. The text is recorded with its words and EZ Texting's
+  id. A number on the DNC list gets no text, as for every text, and is **Stopped ·
+  DNC**. A text EZ Texting refuses is kept as failed and leaves the customer to call
+  again the next calling day, the try counted; if they press 2 again, a new text
+  goes, with the same code and a new month.
 - **The page.** Opened by anyone holding the link, with no sign-in, built for a
   phone. "Hi {first name}, please check your details", then:
 
@@ -134,7 +136,8 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   details or the file's email - and Submit saves a new version. Every version is
   kept; the newest is the customer's details. At most 20 a link.
 - **After the month**, or with a code that is not one, the page says the link no
-  longer works, and nothing can be saved.
+  longer works, and nothing can be saved. After 20 answers it says the link can take
+  no more. A late or a 21st answer is refused and recorded, naming the customer.
 - **What a submission does,** in one transaction: the details saved; the status set
   to SMS or Email, by the form - unless a rep set Remove, which stands; the customer
   **Form filled**; the submission recorded, with no person as the actor.
@@ -157,11 +160,12 @@ recorded with what it replaced. The defaults:
 
 `{caller_name}` is the name the list's calls give, typed once at upload and
 changeable with the lines - a person's name, so it lives in the database, never in
-the code's defaults. `{first_name}` and `{product}` are filled
-in from the customer's row, in every line; `{next_call}` is "tomorrow", or "on
-Monday" when the next calling day is not tomorrow; `{link}`, in the form text only,
-is the customer's link, and the form text must hold it. The form text, filled in,
-must fit one text (`SEGMENT_LIMIT`, `core/messages.ts`).
+the code's defaults. `{first_name}` and `{product}` are filled in from the
+customer's row, in every spoken line; `{next_call}` is "tomorrow", or "on Monday"
+when the next calling day is not tomorrow; `{link}` is the customer's link. The form
+text holds `{link}` and nothing else that is filled in - a name or a product from
+the file has no fixed length - so it is checked once, when its words are saved, to
+fit one text (`SEGMENT_LIMIT`, `core/messages.ts`) for every customer.
 
 ### Tries
 
@@ -183,19 +187,25 @@ The robot's rules (`AUTO-CALLS.md`, "Traffic"), for list calls too: only while
 someone is free (`AUTO-CALL-TRANSFER.md`, "Who is free"), at most
 `auto_call_calls_per_person` calls at once for each person free, none while someone
 is on hold, none while Twilio's reports are missing or Twilio is refusing, none
-outside the calling hours, and none with `AUTO_CALLS` off.
+outside the calling hours, and none with `AUTO_CALLS` off. A list call Twilio
+refuses for our reasons pauses list calls only: old numbers are refused more often
+than new leads', and must not pause Seri.
 
 **And none until the server's switch is on** - the setting `call_lists_on`, off until
 the phase is deployed whole. Off, no list starts and the dialler places no list
 call; the Lists page shows that list calls are off.
 
 **Seri first.** In every look, the leads due for Seri's call take the room first; list
-calls take what is left. When no lead is due, or Seri cannot call - every bucket's
-calls off, her key missing, OpenAI down - list calls take the whole room. A bucket's
-Calls switch is Seri's and does not stop a list; a list stops with Pause.
+calls take what is left, at most `auto_call_calls_per_person` a look. When no lead is
+due, or Seri cannot call - every bucket's calls off, her key missing, OpenAI down -
+list calls take what is left, to the same cap. On the hold line a held lead is
+offered the next person free before any list customer. A bucket's Calls switch is
+Seri's and does not stop a list; a list stops with Pause.
 
-A list call takes its place in the room for as long as it lasts, about a minute: a
-lead who falls due just after it is placed waits until a call ends.
+What this does not promise: a list call takes its place in the room while it lasts -
+about a minute when nobody presses 1, as long as the talk when someone does. A rep
+talking to a list customer is not free, so a lead who falls due while every rep is
+on a list call waits until one is free.
 
 ### What a list call shares with Seri's
 
@@ -206,7 +216,7 @@ A list belongs to a bucket, and its calls are the bucket's in what follows the "
   out turns that person's "Taking calls" off, as for Seri's;
 - **the hold line** (`AUTO-CALL-TRANSFER.md`, "The hold line"): with nobody free but
   someone on a call, the customer waits with music, and the next person free is rung;
-  one line for everyone held, leads and list customers alike;
+  one line for everyone held, every held lead before any list customer;
 - **the busy line**, the hold lines and the voice: the bucket's;
 - the recording notice, the recording and the transcript.
 
@@ -220,8 +230,9 @@ the next one is the next calling day.
 Opened by accepting the ring, or from the list's page. Anyone signed in can open it.
 
 - The customer: first name, phone, product, Customer ID, the list, and every try -
-  when, what happened, and the recording when there is one; the form's text, its
-  link's state (sent, filled, expired) and every version the customer submitted.
+  when, what happened, and the recording when there is one; the form's text - its
+  link's code hidden, so no one signed in can open the customer's form - its link's
+  state (sent, filled, expired) and every version the customer submitted.
 - **Details:** phone, email and mailing address, the newest version shown - from the
   form, or saved here by a rep. A rep can save a new version; every version is kept,
   with who saved it. **Opened by accepting the ring, the details open ready to type
@@ -229,8 +240,9 @@ Opened by accepting the ring, or from the list's page. Anyone signed in can open
   opened later from the list's page, they show with Edit.
 - **Status:** SMS, Email or Remove from list - one at a time, changeable, each change
   recorded with what it replaced, and whether a rep or the form set it.
-  - **Email** shows the newest email: **Correct** confirms it; **Change** saves new
-    details with the new email. The file's email is never overwritten.
+  - **Email** shows the newest email: **Correct** confirms it, and the record keeps
+    which email was confirmed - a newer email shows as not confirmed; **Change**
+    saves new details with the new email. The file's email is never overwritten.
   - **Remove from list** asks to confirm, then puts the number on the DNC list (reason
     `list_removed`), so nothing in the app calls or texts it again. Changing the
     status later does not take the number off the DNC list.
@@ -257,7 +269,13 @@ A CSV file, one line per row of the uploaded file, in the file's order:
   when first filled in.
 - **The answer:** Status, set by (a rep's name, or "Form"), when.
 - **The newest details:** Phone, Email, Street, Apt, City, State, ZIP, from (a rep's
-  name, or "Form"), when; and who confirmed the email, when.
+  name, or "Form"), when; and who confirmed the email, when - only when it is the
+  newest email.
+- **On DNC now:** yes or no, read at the download - a customer who sent STOP after
+  the form's text, or was removed, says yes whatever their status.
+
+Phones are written as they are, `+` included. Any other value that starts with `=`,
+`+`, `-` or `@` starts with `'`, so a spreadsheet does not run it as a formula.
 
 Result is one of: to call, reached, form sent, form filled, not reached, stopped ·
 DNC, stopped · became a lead, or the reason it was set aside. Anyone signed in can
@@ -265,15 +283,16 @@ download it. Each download is recorded.
 
 ## Rules
 
-1. **A list customer gets one text at most: the form's link, after pressing 2.**
-   They are not leads; nothing else that sends a text reads their table.
+1. **A list customer gets one text at most: the form's link, after pressing 2** -
+   sent again only when EZ Texting refused it. They are not leads; nothing else that
+   sends a text reads their table.
 2. **A list customer is never in the queue,** in Admin > Leads, or in the Dashboard's
    lead and Seri numbers.
 3. **The DNC list and the leads are checked every look and under the customer's lock
    right before every call.** A customer found on either is stopped, not called.
 4. **At most `list_call_tries` tries, one a calling day,** one call under way per
-   customer and per phone - held by the database - and every call settles its
-   customer's try exactly once, however it ends.
+   customer - held by the database - and per phone - held by the pick - and every
+   call settles its customer's try exactly once, however it ends.
 5. **Seri's leads first:** a look gives its room to her due leads before any list
    call.
 6. **Every action is recorded** in `activity_log`, in the same statement or
@@ -396,6 +415,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · A second adversarial review, of the press-2, form and split tickets, read against the code; its faults folded in: a refused form text sent again on the next press; the results' phones written as they are, with an On DNC now column; the form text holding only `{link}`, so its length is fixed; `FORM_PUBLIC_URL` for the link on a laptop; a full link answered 409 and refusals recorded; the confirmed email named; the link's code hidden on the customer's page; a try's settling never over `form_filled` or a stop; the key written under the verdict's lock; leads first on the hold line, list calls capped a look, a refused list call pausing lists only; the wait for the verdict inside a `<Gather>` · Jeel
 - 2026-12-15 · The form shows the email we hold partly hidden, the box empty: whoever holds an old customer's number now may not be the customer · Jeel
 - 2026-12-14 · The client's message changed the plan: press 2 and the form (ours, its link a month), the mailing address, no press 9 and no "remove me" on the form, each decided with Jeel. Folded in with the twelve faults an adversarial review of the tickets found: customers never stopped kept a list from finishing; a try could settle twice or never; a call not placed could loop; a mid-build deploy could ring customers (the `call_lists_on` switch); the activity rows that name a call's party; four tickets split. Twenty-nine tickets, C01-C29 · Jeel
 - 2026-12-14 · Split into twenty tickets, C01-C20, approved by Jeel (`call-list-tickets/`) · Jeel

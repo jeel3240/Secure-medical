@@ -36,7 +36,8 @@ tables, a new nullable column, two new settings rows; the code before it reads n
       `form_filled`, `not_reached`, `stopped_dnc`, `stopped_lead`);
     - `status` (`list_customers_status_known`: `sms`, `email`, `remove`),
       `status_from` (`rep`, `form`), `status_by` (references `users`), `status_at`;
-    - `email_checked_by` (references `users`), `email_checked_at`;
+    - `email_checked` (the email confirmed), `email_checked_by` (references
+      `users`), `email_checked_at`;
     - `form_code` (unique where set, `list_customers_form_code_key`),
       `form_expires_at`.
   - Named checks:
@@ -47,7 +48,8 @@ tables, a new nullable column, two new settings rows; the code before it reads n
       result and no form;
     - `list_customers_status_by_whom` - `status`, `status_from` and `status_at` are
       filled together, and `status_by` exactly when `status_from` is `rep`;
-    - `list_customers_email_checked_by_whom` - the two email-check columns together;
+    - `list_customers_email_checked_by_whom` - the three email-check columns
+      together;
     - `list_customers_form_whole` - `form_code` and `form_expires_at` together.
   - Triggers: `list_customers_file_kept` refuses an update to `list_id`,
     `row_number` or any of the file's values, and to `form_code` once set;

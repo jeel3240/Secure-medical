@@ -20,17 +20,19 @@ no list call in the table every answer is as today.
 Each reader of automated calls decided, the decision in a comment beside it:
 
 - **Every automated call, list calls included** - as they are: `dialRoom`'s
-  `underway`, `silent` and `refused`, the hold check and `closeUnplacedCalls`
+  `underway` and `silent`, the hold check and `closeUnplacedCalls`
   (`db/auto-dial.ts`); `ON_HOLD_SQL` and `holdState` (`db/auto-calls.ts`);
   `ON_A_CALL_SQL` and `JUST_OFF_A_CALL_SQL` (`db/presence.ts`); `callsLeftOpen`
   (`db/calls.ts`); recordings and transcripts (`db/transcripts.ts`).
 - **Leads' calls only** - `lead_id IS NOT NULL`, or a join to `leads` that already
-  says it: `getDashboard`'s Seri and funnel reads (`db/dashboard.ts`), Admin >
-  Overview (`db/admin-overview.ts`), Seri's fallback streak (`ai/health.ts`),
-  `MISSED_YES_SQL` and the other queue reads (`db/lead-state.ts`), Admin > Leads'
-  Call column (`db/leads.ts`), the lead timeline (`db/timeline.ts`), the texts after
-  a call (`db/lead-texts.ts`), `worker/send-waiting-openers.ts`, callbacks
-  (`db/callbacks.ts`).
+  says it: `dialRoom`'s `refused` (`db/auto-dial.ts`) - a list call Twilio refuses
+  pauses list calls only (`listRefused`, C11), since old numbers are refused more
+  often than new leads' and must not pause Seri; `getDashboard`'s Seri and funnel
+  reads (`db/dashboard.ts`), Admin > Overview (`db/admin-overview.ts`), Seri's
+  fallback streak (`ai/health.ts`), `MISSED_YES_SQL` and the other queue reads
+  (`db/lead-state.ts`), Admin > Leads' Call column (`db/leads.ts`), the lead
+  timeline (`db/timeline.ts`), the texts after a call (`db/lead-texts.ts`),
+  `worker/send-waiting-openers.ts`, callbacks (`db/callbacks.ts`).
 
 ## Done when
 

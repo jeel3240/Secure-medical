@@ -21,8 +21,10 @@ can go on the DNC list today - `blockNumber` (`backend/src/db/dnc.ts`) needs no 
     and who or what set the old one; for `remove`, in the same transaction,
     `blockNumber(client, phone, 'list_removed', by)` naming the list customer (C04)
     unless `isBlockedNow` - an already blocked number keeps its reason;
-  - `confirmEmail(id, by)` - `email_checked_by`, `email_checked_at`;
-    `list_customer.email_checked` with the email confirmed;
+  - `confirmEmail(id, by)` - `email_checked` (the email confirmed, C01),
+    `email_checked_by`, `email_checked_at`; `list_customer.email_checked` with the
+    email confirmed; a newer email shows as not confirmed, since the check names
+    the email it was for;
   - `saveDetails(id, details, by)` - a details row, `source` `rep`, checked by
     `checkFormAnswers` (C18) with `contactBy` not asked;
     `list_customer.details_saved` with the details' id and what changed from the
@@ -48,7 +50,7 @@ can go on the DNC list today - `blockNumber` (`backend/src/db/dnc.ts`) needs no 
       `from`, a form's status replaced by a rep's; Remove's block and its record in
       one transaction, naming the list customer; an already blocked number not
       blocked again; a rep's details beside the form's, both kept; the file's email
-      unchanged.
+      unchanged; a confirmed email no longer confirmed once a newer one is saved.
 - [ ] `backend/src/api/__tests__/list-customers.test.ts`: `confirm_required`,
       `invalid_details`, each good call.
 - [ ] Frontend tests: the buttons, Remove's confirm, Correct and Change, the details

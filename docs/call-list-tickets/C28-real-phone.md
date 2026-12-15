@@ -16,8 +16,11 @@ No code, unless a path fails - each fault its own ticket, before C29. On a lapto
 whose `.env` holds the dev number, (480) 530-8582, and never production's, (480)
 470-8259 (`TWILIO-SETUP.md`, "Before you start"); the phones rung are in
 `AUTO_CALL_TEST_NUMBERS`; texts go through the test account (`EZTEXTING-API.md`,
-"The account"); `call_lists_on` turned on in the laptop's database. A list of the
-test phones uploaded, then:
+"The account"); `call_lists_on` turned on in the laptop's database. The form's
+link must open a page, and the API's tunnel on port 3000 serves none: a second
+tunnel to Vite on 5173 (whose `/api` proxy reaches the API), `FORM_PUBLIC_URL` set
+to it (C17), and its host allowed by Vite's `server.allowedHosts` - for this walk
+only, not committed. A list of the test phones uploaded, then:
 
 1. answer and press 1 - the ring, accept, the customer's page, a status, new details;
 2. answer and press 2 - the form-sent line; the text arrives with the link; the form

@@ -28,9 +28,14 @@ prove hers unchanged.
   - `inCallLock`: the call read with a `LEFT JOIN` to `leads` and to
     `list_customers`, `LockedCall` holding `leadId` or `listCustomerId` and the
     phone; `keepCallResult` and the other callers, Seri's, unchanged;
-  - `listCallResult(callId, result)` (new) - through `inCallLock`, `script_result`
-    written once, for C15 and C16; `takenByVerdict` returned as `keepCallResult`
-    returns it;
+  - `listCallResult(callId, { result, key })` (new) - through `inCallLock`, in one
+    transaction: `takenByVerdict` checked, then `script_result` written once and,
+    with a key, `key_pressed` and `pressed_at` - so a verdict landing at the same
+    moment sees the key, and never sends the voicemail over a "1"; for C15, C16
+    and C17; `takenByVerdict` returned as `keepCallResult` returns it;
+  - `transferContext`'s callers in `backend/src/api/twilio-webhooks.ts` - `planYes`,
+    `offerTwiml`, `/auto/after` - narrowed to `kind === 'lead'` here, so this ticket
+    compiles merged alone; C14 adds the list branch;
   - `missTransfer` and the hold line's end: a list call's `transfer_missed` - no
     queue (C05), the try settled at the call's end (C16).
 - `backend/src/db/call-script.ts`: `loadCallLines` (`LINES_SQL`) reads a list call's
@@ -38,7 +43,9 @@ prove hers unchanged.
 - `backend/src/db/presence.ts`: `TRANSFER_RINGING_SQL` counts a list call with key 1
   pressed, no agent and under way, as it counts Seri's `transfer_to_agent`.
 - `backend/src/db/hold-offers.ts`: a held list customer offered to the next person
-  free, as a held lead is.
+  free, as a held lead is - after every held lead: `waitingLeads` orders a lead's
+  call first, then by `held_at`, so a lead's "yes" never waits behind a list
+  customer (Seri first).
 
 ## Done when
 
@@ -49,7 +56,8 @@ prove hers unchanged.
       verdict.
 - [ ] `backend/scripts/call-script-live-check.ts`: a list call's lines are its
       bucket's.
-- [ ] `backend/scripts/hold-offers-live-check.ts`: a held list customer is offered
+- [ ] `backend/scripts/hold-offers-live-check.ts`: a lead held after a list customer
+      is offered first; a held list customer is offered
       to the next person free and taken.
 - [ ] `backend/scripts/presence-live-check.ts`: a list call ringing its transfer
       counts as ringing.

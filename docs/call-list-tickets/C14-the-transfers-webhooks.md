@@ -15,8 +15,9 @@ Seri's transfer: its route tests and the e2e prove hers unchanged.
 
 - `backend/src/api/twilio-webhooks.ts`: `planListYes(callId)` - "Connecting you
   now", then `planTransfer` with `holder: null`; when the plan ends the call,
-  `listCallResult(callId, 'transfer_missed')` (C13). `/auto/claim`, `/auto/after`,
-  `/auto/hold` and `/auto/offer` take a list call's party from `transferContext`.
+  `listCallResult(callId, { result: 'transfer_missed' })` (C13). `/auto/claim`,
+  `/auto/after`, `/auto/hold` and `/auto/offer` take a list call's party from
+  `transferContext`.
 - `backend/src/integrations/twilio.ts`: `transferTwiml` gives a list customer's ring
   `listCustomerId`, `customerName`, `listName`, `ring=group` and `reason=list`, and
   no lead's parameters.

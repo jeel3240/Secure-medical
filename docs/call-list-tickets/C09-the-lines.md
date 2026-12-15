@@ -23,11 +23,14 @@ defaults (CLAUDE.md, rule 8).
     `{next_call}`, `{link}`;
   - `nextCallWords(now, hours)` - "tomorrow" when the next calling day
     (`hours.days`, in `hours.timeZone`) is tomorrow, else "on Monday" and so on;
-  - `checkLines(lines)` - each 1 to 500 characters; the ask names 1 and 2; the form
-    text holds `{link}`, and no other line does; no `{...}` but the five; the form
-    text, filled with a 30-letter name and the longest link (`PUBLIC_URL`'s length,
-    `/f/` and 22 characters), within `SEGMENT_LIMIT` (`backend/src/core/messages.ts`);
-    else the fault and the line.
+  - `checkLines(lines, linkLength)` - each 1 to 500 characters; the ask names 1 and
+    2; the form text holds `{link}` and no other placeholder - a name or a product
+    from the file has no fixed length - and no other line holds `{link}`; no `{...}`
+    but the five; the form text with the link at `linkLength` within
+    `SEGMENT_LIMIT` (`backend/src/core/messages.ts`), so the text is checked once,
+    when its words are saved, for every customer; else the fault and the line;
+  - `linkLength(baseUrl)` - the base, `/f/` and 22 characters; `PUBLIC_URL` here,
+    the form's own address from C17.
 - `backend/src/db/call-lists.ts`: `changeLines(listId, lines, callerName, by)` -
   `list.lines_changed` with every line it changed, and the caller's name if it
   changed, from and to.
@@ -40,7 +43,8 @@ defaults (CLAUDE.md, rule 8).
 - [ ] `backend/src/core/list-lines.test.ts` (new): the defaults pass `checkLines`;
       each placeholder filled and missing; `nextCallWords` on a Thursday, a Friday
       and a Saturday in America/Phoenix and in a zone with daylight saving;
-      `checkLines` on each fault, the form text one character over included.
+      `checkLines` on each fault, the form text one character over included, a
+      form text holding `{first_name}`.
 - [ ] `backend/scripts/call-lists-live-check.ts`: `changeLines` keeps the old words
       in its record; unchanged lines record nothing.
 - [ ] `backend/src/api/__tests__/call-lists.test.ts`: `PUT /:id/lines`, good and bad.

@@ -25,9 +25,14 @@ none - nothing calls it until C11.
   - `afterTry({ tries, notPlaced, max, scriptResult, keyPressed, triedAt, hours })` -
     the new `tries`, `notPlaced`, `nextTryAt` and `result`: `transferred` is
     `reached`; key 2 is `form_sent`; `not_placed` adds to `notPlaced` and is due
-    again at once, until the third in a row (`NOT_PLACED_LIMIT`,
-    `backend/src/db/auto-calls.ts`), which counts as a try; any other result counts
-    and sets `notPlaced` back to 0; the last try's is `not_reached`.
+    again at once, until the third in a row (`NOT_PLACED_LIMIT`), which counts as a
+    try; any other result counts and sets `notPlaced` back to 0; the last try's is
+    `not_reached`; a `script_result` still empty counts as `unanswered`; a result
+    already final - `form_filled` or a `stopped_*` - is kept as it is.
+- `NOT_PLACED_LIMIT` moves from `backend/src/db/auto-calls.ts` to
+  `backend/src/core/auto-dial.ts`, and `db/auto-calls.ts` imports it from there:
+  nothing in `core/` imports from `db/`, whose pool reads the settings and stops
+  the process when one is missing, as under the unit tests.
 - `backend/src/db/call-script.ts`: `readListCallTries(q)` and
   `DEFAULT_LIST_CALL_TRIES` - a whole number from 1 to 10, else 5
   (`readCallsPerPerson`'s pattern).
@@ -43,11 +48,12 @@ none - nothing calls it until C11.
   - `stopUnreachableListCustomers(client)` - every waiting customer of a list
     `calling` or `paused` whose phone is now on a live `dnc_list` row
     (`stopped_dnc`) or a lead's (`stopped_lead`), or who has used up the tries
-    setting (`not_reached`) - each with `list_customer.stopped` and `why`; returns
-    the counts.
+    setting (`not_reached`) - each with `list_customer.stopped` and `why`; a customer
+    with a call under way is left to that call's settling; returns the counts.
   - `settleListTry(client, callId)` - in the caller's transaction, the call and the
     customer's row locked; only while the call has an outcome and
-    `try_settled_at` is empty: `afterTry` written, `try_settled_at` set,
+    `try_settled_at` is empty: `afterTry` written - never over `form_filled` or a
+    `stopped_*` result written while the call was open - `try_settled_at` set,
     `list_customer.settled` with `callId`, `tries`, `notPlaced`, `result` and
     `nextTryAt`. A second call to it does nothing.
   - `stopListCustomer(client, id, why)` - `stopped_dnc` or `stopped_lead`;
@@ -63,14 +69,17 @@ none - nothing calls it until C11.
 - [ ] `backend/src/core/list-tries.test.ts` (new): `nextTryAt` from a Monday, a
       Friday (to Monday), after the hours, in America/Phoenix and in a zone with
       daylight saving; `afterTry` for every `script_result`, key 2, the last try,
-      one, two and three `not_placed` in a row, the setting at 3.
+      one, two and three `not_placed` in a row, the setting at 3, an empty
+      `script_result`, a result already `form_filled` or `stopped_dnc`.
 - [ ] `backend/scripts/list-dial-live-check.ts` (new): each reason a customer is not
       due, one at a time - a call under way to the same phone from another list
       included; the order across two lists and by `not_placed`;
       `stopUnreachableListCustomers` stops a DNC number, a new lead and a customer
-      over a lowered setting, and leaves a due one; `settleListTry` run twice on one
-      call settles once; `settleListTry` and `stopListCustomer` write and record in
-      one transaction; the pick reads `list_customers_due_idx` (`EXPLAIN`).
+      over a lowered setting, and leaves a due one and one with a call under way;
+      `settleListTry` run twice on one call settles once; a form filled, then the
+      try settled late, stays `form_filled`; `settleListTry` and `stopListCustomer`
+      write and record in one transaction; the pick reads `list_customers_due_idx`
+      (`EXPLAIN`).
 
 ## Tests
 

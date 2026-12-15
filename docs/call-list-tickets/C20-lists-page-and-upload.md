@@ -26,9 +26,10 @@ calls are off and Start is refused, so a deploy of `dev` before then rings nobod
   off.
 - `frontend/src/pages/lists/UploadListModal.tsx` (new), a `Modal`: the file, the
   name (the file's name to start), the bucket (shown only with more than one), the
-  caller's name - the name the calls give, needed - then the check's numbers - to call, and each reason set aside - then the seven lines
-  with their defaults, editable, and Start, Save as draft or Cancel; a `lists_off`
-  or `invalid_lines` refusal shown in words.
+  caller's name - the name the calls give, needed - then the check's numbers - to
+  call, and each reason set aside - then the seven lines with their defaults,
+  editable, and Start, Save as draft or Cancel; a `lists_off` or `invalid_lines`
+  refusal shown in words.
 - `frontend/src/App.tsx`: `/lists`; `frontend/src/layout/AppShell.tsx`: Lists in the
   menu for everyone, after Dashboard.
 - `frontend/src/styles/lists.css` (new): token sizes only (`FRONTEND-STYLE.md`).

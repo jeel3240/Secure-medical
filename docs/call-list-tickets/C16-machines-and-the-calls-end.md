@@ -23,10 +23,17 @@ Seri's calls' end: the e2e proves hers unchanged.
     reads `pressed_at` as the key pressed, so a late machine verdict never cuts off
     a transfer or a form; a machine hears the list's voicemail line - its last
     voicemail line on the last try - through `voicemailTwiml`;
-  - the goodbye waits for the verdict: at the second silence, with `answered_by`
-    still empty, a short `<Pause>` and a `<Redirect>` back to `/auto/list-key`
-    (`ask=wait`), up to `machineDetectionTimeout`; the redirect after the verdict
-    says the goodbye to a person and nothing to a machine (the voicemail has it).
+  - a machine with no beep heard leaves the voicemail as for a lead who answered
+    nothing (`onVerdict`, `backend/src/core/call-script.ts`): a key is a list
+    call's only answer. A person listening in silence may hear the voicemail's
+    words, which are the message's again, and is called the next day - accepted;
+  - the goodbye waits for the verdict: at the second silence, while no verdict has
+    acted - `answered_by` empty, or a machine or fax verdict whose voicemail or
+    hang-up has not yet taken the call (`/auto/amd` writes `answered_by` before
+    `actOnVerdict` replaces the call) - a `<Gather>` of one key with a short
+    timeout, its action `/auto/list-key` (`ask=wait`), so a late 1 or 2 still
+    counts; up to `machineDetectionTimeout` and a margin. Then a person, or not
+    sure, hears the goodbye; a machine's voicemail has taken the call already.
 - `backend/src/integrations/twilio-calls.ts`: a list call's request sets
   `machineDetectionTimeout` to `LIST_AMD_TIMEOUT_SECONDS` (named, below the keys'
   length) - Seri's request unchanged.
@@ -41,7 +48,9 @@ Seri's calls' end: the e2e proves hers unchanged.
 - [ ] `backend/src/api/__tests__/list-call-webhooks.test.ts`: a machine hears the
       voicemail, on the last try the last voicemail; a machine verdict after a 1 is
       ignored; the second silence before the verdict waits, then says the goodbye
-      to a person.
+      to a person; a wait landing after a machine verdict is written but before
+      the voicemail took the call waits again, and never hangs up; a "1" during the
+      wait hands to the transfer; a machine with no beep leaves the voicemail.
 - [ ] `backend/scripts/list-calls-live-check.ts`: each end's `script_result`
       settles tries, result and next try; the fifth unanswered call is
       `not_reached`; `transferred` is `reached`; `/auto/status` and
