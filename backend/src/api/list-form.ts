@@ -10,7 +10,10 @@
  *   browser's, since the app trusts its one proxy (`app.ts`);
  * - what `GET` gives is picked field by field from `formFor`, so nothing else
  *   about the customer can ride along - never the first name, the file's email
- *   or a rep's details.
+ *   or a rep's details;
+ * - the name at the top of the page is the client's, the brand the customer heard
+ *   on the call and read in the text - the list's bucket's, from its knowledge
+ *   pack - never the app's own (Jeel, 2026-12-15, C19).
  *
  * - `GET /:code` - 200 with what the form shows; 404 `link_not_valid`; 410
  *   `link_expired`.
@@ -25,6 +28,7 @@
 
 import { Router, type Request } from 'express';
 import rateLimit from 'express-rate-limit';
+import { loadPacks } from '../ai/knowledge';
 import { checkFormAnswers, isFormCode } from '../core/list-form';
 import { log } from '../lib/log';
 import type { AppDeps } from './deps';
@@ -43,6 +47,11 @@ const EXPIRED = () => new HttpError(410, 'link_expired', 'This link no longer wo
 function db(): typeof import('../db/list-form') {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require('../db/list-form') as typeof import('../db/list-form');
+}
+
+/** The brand of the pack `key` - "eDrugstore" - or none: no pack yet, or one not compiled in (the API refuses to start with such a bucket). */
+export function brandOf(key: string | null): string | null {
+  return (key && loadPacks().get(key)?.campaign.brand) || null;
 }
 
 /** The code in the path, or 404 before any query: a code not shaped as one opens nothing. */
@@ -84,6 +93,7 @@ export function listFormRouter(_deps: AppDeps): Router {
         zip: shown.zip,
         contactBy: shown.contactBy,
         emailHint: view.emailHint,
+        brand: brandOf(view.knowledgeKey),
         expiresAt: view.expiresAt.toISOString(),
         full: view.full,
       });

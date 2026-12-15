@@ -726,6 +726,7 @@ async function main(): Promise<void> {
       kind: 'open',
       expiresAt: 'object',
       full: false,
+      knowledgeKey: 'antibiotics',
       emailHint: 'm•••@gmail.com',
       shown: { phone: ann.phone, email: null, street: null, apt: null, city: null, state: null, zip: null, contactBy: null },
     });
@@ -740,6 +741,7 @@ async function main(): Promise<void> {
       kind: 'open',
       expiresAt: 'object',
       full: false,
+      knowledgeKey: 'antibiotics',
       emailHint: 'r•••@example.com',
       shown: { phone: ann.phone, email: null, street: null, apt: null, city: null, state: null, zip: null, contactBy: null },
     });
@@ -782,6 +784,7 @@ async function main(): Promise<void> {
       kind: 'open',
       expiresAt: 'object',
       full: false,
+      knowledgeKey: 'antibiotics',
       emailHint: 'n•••@example.com',
       shown: {
         phone: '+15555550499',
@@ -816,6 +819,7 @@ async function main(): Promise<void> {
         kind: 'open',
         expiresAt: 'object',
         full: false,
+        knowledgeKey: 'antibiotics',
         emailHint: 'n•••@example.com',
         shown: { phone: '+15555550499', email: null, street: null, apt: null, city: null, state: null, zip: null, contactBy: 'sms' },
       }

@@ -45,6 +45,8 @@ export type FormView =
       full: boolean;
       /** The email we hold, partly hidden - the newest version's that holds one, else the file's. */
       emailHint: string | null;
+      /** The list's bucket's knowledge pack, whose brand the page shows (C19); none before its pack is written. */
+      knowledgeKey: string | null;
       shown: FormShown;
     };
 
@@ -53,6 +55,7 @@ export async function formFor(code: string): Promise<FormView> {
   const { rows } = await pool.query<{
     expired: boolean;
     expires_at: Date;
+    knowledge_key: string | null;
     phone: string | null;
     held_email: string | null;
     submissions: number;
@@ -66,7 +69,7 @@ export async function formFor(code: string): Promise<FormView> {
     zip: string | null;
     contact_by: ContactBy | null;
   }>(
-    `SELECT lc.form_expires_at <= now() AS expired, lc.form_expires_at AS expires_at, lc.phone,
+    `SELECT lc.form_expires_at <= now() AS expired, lc.form_expires_at AS expires_at, b.knowledge_key, lc.phone,
             COALESCE(
               (SELECT d.email FROM list_customer_details d
                WHERE d.list_customer_id = lc.id AND d.email IS NOT NULL
@@ -76,6 +79,8 @@ export async function formFor(code: string): Promise<FormView> {
             f.id IS NOT NULL AS sent,
             f.phone AS f_phone, f.email AS f_email, f.street, f.apt, f.city, f.state, f.zip, f.contact_by
      FROM list_customers lc
+     JOIN call_lists cl ON cl.id = lc.list_id
+     JOIN buckets b ON b.id = cl.bucket_id
      LEFT JOIN LATERAL (
        SELECT d.id, d.phone, d.email, d.street, d.apt, d.city, d.state, d.zip, d.contact_by
        FROM list_customer_details d
@@ -106,6 +111,7 @@ export async function formFor(code: string): Promise<FormView> {
     expiresAt: row.expires_at,
     full: row.submissions >= FORM_MAX_SUBMISSIONS,
     emailHint: maskEmail(row.held_email),
+    knowledgeKey: row.knowledge_key,
     shown,
   };
 }

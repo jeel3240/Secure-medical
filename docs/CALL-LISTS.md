@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C18 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, and the form's server side, on `dev`; the form's page comes with C19, and list calls stay off (`call_lists_on`); C19-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C19 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, and the form - its server side and its page - on `dev`; list calls stay off (`call_lists_on`); C20-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -174,7 +174,9 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   A blocked number stops the customer, Form sent or not. Only one text stands per
   customer: a 2 while one stands sends nothing.
 - **The page.** Opened by anyone holding the link, with no sign-in, built for a
-  phone. "Please check your details" - no name - then:
+  phone. At the top the client's name - the list's bucket's brand, "eDrugstore",
+  the name the customer heard on the call and read in the text, never the app's
+  (Jeel, 2026-12-15). "Please check your details" - no name - then:
 
   | Field | Filled in already | Needed |
   |---|---|---|
@@ -214,6 +216,15 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   sees them (`checkFormAnswers`, `core/list-form.ts`) - a fault named by field,
   never found by the database first. A submission is `saveFormAnswers`', in one
   transaction under the customer's lock.
+
+  The page (C19): `/f/:code` (`FormPage.tsx`), outside sign-in and the app's
+  shell, its only header the brand - `GET` gives it, from the list's bucket's
+  knowledge pack (`brandOf`, `api/list-form.ts`), none for a bucket with no pack
+  yet. Each box is filled only from what the server sends; the two needs - a way
+  chosen, and its phone or email - are checked before sending, every other fault
+  comes from the server and shows under its field. A link that opens no form shows
+  one line and nothing else. While it is open the page asks search engines not to
+  list it and the browser to send no referrer.
 
 ### The lines
 
@@ -542,9 +553,11 @@ tickets.
 | The form's email box starts empty: the email we hold shows partly hidden (m•••@gmail.com) and the customer types theirs - an old customer's number may now be someone else's. Replaces "email filled in" above | Jeel | 2026-12-15 |
 | The form greets no one by name - "Please check your details" - since whoever holds an old customer's number now may not be the customer. Replaces the "Hi {first name}" greeting of 2026-12-14 | Jeel | 2026-12-15 |
 | No rep kept free for leads: a lead due while every rep is on a list call waits until one is free - the team is small, leads are few, and the team handles it when it happens | Jeel | 2026-12-15 |
+| The form's page shows the client's name at the top - the list's bucket's brand, "eDrugstore" for antibiotics - not the app's "SM Call Center": the customer heard that name on the call and read it in the text, and a name they do not know could look like a scam | Jeel | 2026-12-15 |
 
 ## History
 
+- 2026-12-15 · C19 built: the form's page - the client's name at the top (decided), the fields filled only from the server, a link that opens no form one line ("The form") · C19
 - 2026-12-15 · C18 built: the form's server side - what a link shows, the answers checked, a submission saved with its record, a late or 21st refused ("The form") · C18
 - 2026-12-15 · C17 built: press 2 - the form-sent line, the customer's code and month, and the form's text, with each of EZ Texting's answers ("The form") · C17
 - 2026-12-15 · C16 built: a machine hears the list's voicemail, the goodbye waits for the verdict, and every end of a list call settles its try with its result ("The call", "Tries") · C16
