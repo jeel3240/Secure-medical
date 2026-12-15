@@ -82,7 +82,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | | **A. The database** | | | |
 | C01 | [Migration: lists and their customers](C01-migration-lists-and-customers.md) | - | S | Done |
 | C02 | [Migration: a call for a list customer](C02-migration-list-calls.md) | C01 | M | Done |
-| C03 | [Migration: a customer's details and texts](C03-migration-details-and-texts.md) | C01, C02 | S | To do |
+| C03 | [Migration: a customer's details and texts](C03-migration-details-and-texts.md) | C01, C02 | S | Done |
 | C04 | [The activity log names a list customer](C04-activity-names-a-list-customer.md) | C01, C02 | M | To do |
 | C05 | [List calls kept out of the leads' numbers](C05-list-calls-out-of-lead-numbers.md) | C02 | S | To do |
 | | **B. The upload** | | | |

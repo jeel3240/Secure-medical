@@ -4,7 +4,10 @@
  * Postgres: each named check refuses its bad row; the file's values and a form's
  * code once set cannot be written over; a list or a customer cannot be deleted,
  * nor a note changed; a good list, its customers and a note go in; an activity
- * row naming a list customer reads back (C01).
+ * row naming a list customer reads back (C01). A customer's details - every
+ * version, from the form or a rep - and the form's text: each check refuses its
+ * bad row, details are never changed, a text's state only once from `sending`
+ * (C03).
  *
  * It writes rows, so it refuses to run against a database that holds any list:
  * `scripts/live-checks.sh call-lists` gives it a scratch database.
@@ -294,6 +297,108 @@ async function main(): Promise<void> {
     'a customer who is not one',
     await refusedBy(() => pool.query(`INSERT INTO activity_log (action, list_customer_id) VALUES ('list_customer.noted', 9999)`)),
     'activity_log_list_customer_fk'
+  );
+
+  console.log("\na customer's details (C03)");
+  const details = (values: Values) => {
+    const columns = Object.keys(values);
+    return pool.query(
+      `INSERT INTO list_customer_details (list_customer_id, ${columns.join(', ')})
+       VALUES ($1, ${columns.map((_, i) => `$${i + 2}`).join(', ')}) RETURNING id`,
+      [first, ...Object.values(values)]
+    );
+  };
+  const formAnswer = { source: 'form', contact_by: 'email', phone: '+15555550101', email: 'test@example.com' };
+  check(
+    "the form's, whole: an address too, a ZIP+4 with no dash",
+    await refusedBy(() => details({ ...formAnswer, street: '1 Main St', apt: '2B', city: 'Phoenix', state: 'AZ', zip: '850041234' })),
+    'allowed'
+  );
+  check("a rep's, whole", await refusedBy(() => details({ source: 'rep', user_id: agent, email: 'new@example.com' })), 'allowed');
+  check("a rep's with no rep", await refusedBy(() => details({ source: 'rep', email: 'x@example.com' })), 'list_customer_details_by_whom');
+  check("the form's naming a rep", await refusedBy(() => details({ ...formAnswer, user_id: agent })), 'list_customer_details_by_whom');
+  check(
+    "the form's with no way to hear from us",
+    await refusedBy(() => details({ source: 'form', email: 'x@example.com' })),
+    'list_customer_details_contact_by_form'
+  );
+  check("a rep's with one", await refusedBy(() => details({ source: 'rep', user_id: agent, contact_by: 'sms' })), 'list_customer_details_contact_by_form');
+  check('a way not known', await refusedBy(() => details({ ...formAnswer, contact_by: 'post' })), 'list_customer_details_contact_by_known');
+  check('a source not known', await refusedBy(() => details({ source: 'import' })), 'list_customer_details_source_known');
+  check('a state not two capitals', await refusedBy(() => details({ ...formAnswer, state: 'Arizona' })), 'list_customer_details_state_shape');
+  check('a state in small letters', await refusedBy(() => details({ ...formAnswer, state: 'az' })), 'list_customer_details_state_shape');
+  check('a ZIP of 4 digits', await refusedBy(() => details({ ...formAnswer, zip: '8500' })), 'list_customer_details_zip_shape');
+  check('a ZIP+4 with its dash', await refusedBy(() => details({ ...formAnswer, zip: '85004-1234' })), 'list_customer_details_zip_shape');
+  check('a phone not read', await refusedBy(() => details({ ...formAnswer, phone: '555-0101' })), 'list_customer_details_phone_shape');
+  check(
+    'an email of 201 characters',
+    await refusedBy(() => details({ ...formAnswer, email: `${'x'.repeat(189)}@example.com` })),
+    'list_customer_details_lengths'
+  );
+  check('an empty street', await refusedBy(() => details({ ...formAnswer, street: '' })), 'list_customer_details_lengths');
+  check(
+    'a customer who is not one',
+    await refusedBy(() => pool.query(`INSERT INTO list_customer_details (list_customer_id, source, contact_by) VALUES (9999, 'form', 'sms')`)),
+    'list_customer_details_customer_fk'
+  );
+  const addOnly = 'list_customer_details is add-only: rows cannot be changed or deleted';
+  check(
+    'a version cannot be changed',
+    await refusedBy(() => pool.query(`UPDATE list_customer_details SET email = 'other@example.com' WHERE list_customer_id = $1`, [first])),
+    addOnly
+  );
+  check('nor deleted', await refusedBy(() => pool.query(`DELETE FROM list_customer_details WHERE list_customer_id = $1`, [first])), addOnly);
+  check(
+    'both versions kept, newest first',
+    (await pool.query(`SELECT source, email FROM list_customer_details WHERE list_customer_id = $1 ORDER BY created_at DESC, id DESC`, [first])).rows,
+    [
+      { source: 'rep', email: 'new@example.com' },
+      { source: 'form', email: 'test@example.com' },
+    ]
+  );
+
+  console.log("\nthe form's text (C03)");
+  const text = (customerId: number, state?: string) =>
+    state
+      ? pool.query(`INSERT INTO list_texts (list_customer_id, body, state) VALUES ($1, 'link: https://example.com/f/x', $2) RETURNING id`, [customerId, state])
+      : pool.query(`INSERT INTO list_texts (list_customer_id, body) VALUES ($1, 'link: https://example.com/f/x') RETURNING id`, [customerId]);
+  const onlyState = "list_texts: only a text's state and EZ Texting's id can be written";
+  const once = "list_texts: a text's state changes once, from sending";
+  const sent: number = (await text(second)).rows[0].id;
+  check('a text goes in, sending', (await pool.query(`SELECT state, ezt_message_id FROM list_texts WHERE id = $1`, [sent])).rows[0], {
+    state: 'sending',
+    ezt_message_id: null,
+  });
+  check('a state not known', await refusedBy(() => text(bad, 'queued')), 'list_texts_state_known');
+  check('a second while the first has not failed', await refusedBy(() => text(second)), 'list_texts_one_live_per_customer');
+  check('a customer who is not one', await refusedBy(() => text(9999)), 'list_texts_customer_fk');
+  check('its words cannot be changed', await refusedBy(() => pool.query(`UPDATE list_texts SET body = 'other' WHERE id = $1`, [sent])), onlyState);
+  check('nor its customer', await refusedBy(() => pool.query(`UPDATE list_texts SET list_customer_id = $2 WHERE id = $1`, [sent, first])), onlyState);
+  check('refused by EZ Texting: failed', await refusedBy(() => pool.query(`UPDATE list_texts SET state = 'failed' WHERE id = $1`, [sent])), 'allowed');
+  check('and never back to sending', await refusedBy(() => pool.query(`UPDATE list_texts SET state = 'sending' WHERE id = $1`, [sent])), once);
+  check('nor on to sent', await refusedBy(() => pool.query(`UPDATE list_texts SET state = 'sent' WHERE id = $1`, [sent])), once);
+  const again: number = (await text(second)).rows[0].id;
+  check('after a failed one, a new text', again > sent, true);
+  check(
+    "sent, with EZ Texting's id",
+    await refusedBy(() => pool.query(`UPDATE list_texts SET state = 'sent', ezt_message_id = 'ezt-1' WHERE id = $1`, [again])),
+    'allowed'
+  );
+  check(
+    'its id cannot be changed',
+    await refusedBy(() => pool.query(`UPDATE list_texts SET ezt_message_id = 'ezt-2' WHERE id = $1`, [again])),
+    "list_texts: EZ Texting's id cannot be changed"
+  );
+  check('a third while the second was sent', await refusedBy(() => text(second)), 'list_texts_one_live_per_customer');
+  check(
+    'a text cannot be deleted',
+    await refusedBy(() => pool.query(`DELETE FROM list_texts WHERE id = $1`, [sent])),
+    'list_texts is add-only: rows cannot be changed or deleted'
+  );
+  check(
+    'both kept',
+    (await pool.query(`SELECT state FROM list_texts WHERE list_customer_id = $1 ORDER BY id`, [second])).rows.map((r) => r.state),
+    ['failed', 'sent']
   );
 
   console.log(verdict());
