@@ -9,7 +9,7 @@ Jeel, 2026-12-14: anyone signed in starts and pauses a list. The review of
 2026-12-14 found two lists started at the same moment could each miss the other's
 customers, and call one number twice.
 
-**Depends on:** C07 · **Size:** S · **Status:** To do · **Deploy note:** none -
+**Depends on:** C07 · **Size:** S · **Status:** Done · **Deploy note:** none -
 `call_lists_on` is off until C29.
 
 ## Build
@@ -35,13 +35,13 @@ customers, and call one number twice.
 
 ## Done when
 
-- [ ] `backend/src/core/call-lists.test.ts` (new): every state with every action.
-- [ ] `backend/scripts/call-lists-live-check.ts`: each move recorded with who, from
+- [x] `backend/src/core/call-lists.test.ts` (new): every state with every action.
+- [x] `backend/scripts/call-lists-live-check.ts`: each move recorded with who, from
       and to; a refused move changes and records nothing; start with the switch off
       refused; start sets aside a phone now in another calling list; two lists
       sharing a phone started at once from two connections - the second sets it
       aside; two starts of one list at once - one wins, one is `wrong_state`.
-- [ ] `backend/src/api/__tests__/call-lists.test.ts`: the four routes, both 409s and
+- [x] `backend/src/api/__tests__/call-lists.test.ts`: the four routes, both 409s and
       404.
 
 ## Tests
@@ -60,7 +60,24 @@ C21).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **`needsListsOn(action)`** (`core/call-lists.ts`) says which moves need the
+  switch: start and resume. Pausing never does, so a list can always be stopped;
+  the switch is read after the state, so a wrong move is `wrong_state` whatever the
+  switch says.
+- **`moveList`** returns `{ ok, from, to, setAside }` or the refusal - `not_found`,
+  `wrong_state`, `lists_off`; the routes answer 200 with the list's summary, 409 or
+  404, and log `call_list.moved` (`LOGGING.md`).
+- **The start's check** is the upload's own (`OTHER_LIST_IDS`, shared), now also
+  requiring a row still to call - no result.
+- **The race, proved for certain:** the live check holds `LIST_START_LOCK` from a
+  second connection while it starts one list, and the other list's start waits,
+  then sets the shared phone aside. With the lock taken out of `moveList`, those
+  checks fail; started together from one process, the two starts rarely overlapped
+  and passed without it - so that version was replaced.
+- **Proved:** 22 unit tests (`core/call-lists.test.ts`), 8 new route tests,
+  `call-lists-live-check` 142.
 
 ---
 

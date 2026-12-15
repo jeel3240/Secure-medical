@@ -240,6 +240,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
 | `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
+| `call_list.moved` | info | A person moved a list: `listId`, `action` (`start`, `pause`, `resume`, `cancel`), `from`, `to`, `setAside`, `userId` | `api/call-lists.ts` |
 | `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, `callerName` among them, never their words - and `userId` | `api/call-lists.ts` |
 
 ### Transcripts and errors
@@ -338,6 +339,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-15 · `call_list.moved` · C08
 - 2026-12-15 · `call_list.uploaded`; `customerId` redacted · C07
 - 2026-12-15 · "Call lists": `call_list.lines_changed` · C09
 - 2026-12-12 · `bucket.group_not_filled`, the look's `bucket.group_set`, `bucket.switched_over` and `poll.tick`'s `switchingOver` and `fromBefore` gone with the switch-over and `EZT_GROUP`; the `poller` check reads `ezt_last_read_at` alone, no `checkpointValue` · B55

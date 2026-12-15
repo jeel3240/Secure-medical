@@ -16,7 +16,7 @@ import { check, failureCount, refusedBy, verdict } from './check';
 import { seedCallList, seedLead, seedListCustomer } from './seed';
 import type { FileRow } from '../src/core/call-list-file';
 import { DEFAULT_LIST_LINES } from '../src/core/list-lines';
-import { changeLines, createList, lists, listSummary, readListWords } from '../src/db/call-lists';
+import { changeLines, createList, LIST_START_LOCK, lists, listSummary, moveList, readListWords } from '../src/db/call-lists';
 import { pool } from '../src/db/pool';
 
 type Values = Record<string, unknown>;
@@ -545,6 +545,117 @@ async function main(): Promise<void> {
       [(await pool.query(`SELECT count(*)::int AS n FROM call_lists`)).rows[0].n, (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list.uploaded'`)).rows[0].n],
       [listsBefore + 1, records]
     );
+  }
+
+  console.log('\nstart, pause, resume, cancel (C08)');
+  {
+    const stateOf = async (id: number) =>
+      (await pool.query(`SELECT state, started_at IS NOT NULL AS started FROM call_lists WHERE id = $1`, [id])).rows[0];
+    const moves = async (id: number) =>
+      (
+        await pool.query(
+          `SELECT action, actor_id, detail FROM activity_log WHERE action LIKE 'list.%' AND action NOT IN ('list.uploaded', 'list.lines_changed')
+             AND (detail->>'listId')::int = $1 ORDER BY id`,
+          [id]
+        )
+      ).rows;
+    const switchLists = (on: boolean) => pool.query(`UPDATE settings SET value = $1 WHERE key = 'call_lists_on'`, [String(on)]);
+
+    const list = await seedCallList(pool, { createdBy: agent });
+    await seedListCustomer(pool, list, { phone: '+15555550301' });
+    check('list calls off - as on every server until the deploy: a start refused', await moveList(list, 'start', agent), { ok: false, reason: 'lists_off' });
+    check('nothing changed, nothing recorded', [await stateOf(list), await moves(list)], [{ state: 'draft', started: false }, []]);
+
+    await switchLists(true);
+    check('on: started', await moveList(list, 'start', agent), { ok: true, from: 'draft', to: 'calling', setAside: 0 });
+    check('calling, its start written', await stateOf(list), { state: 'calling', started: true });
+    check('a second start: wrong_state, nothing recorded', [await moveList(list, 'start', agent), (await moves(list)).length], [{ ok: false, reason: 'wrong_state' }, 1]);
+    check('paused', await moveList(list, 'pause', agent), { ok: true, from: 'calling', to: 'paused', setAside: 0 });
+    await switchLists(false);
+    check('switched off: a resume refused', await moveList(list, 'resume', agent), { ok: false, reason: 'lists_off' });
+    await switchLists(true);
+    check('on again: resumed', await moveList(list, 'resume', agent), { ok: true, from: 'paused', to: 'calling', setAside: 0 });
+    await switchLists(false);
+    check('pausing needs no switch: lists can always be stopped', await moveList(list, 'pause', agent), { ok: true, from: 'calling', to: 'paused', setAside: 0 });
+    await switchLists(true);
+    check('a paused list cannot be cancelled', await moveList(list, 'cancel', agent), { ok: false, reason: 'wrong_state' });
+    check('each move recorded with who, from and to', await moves(list), [
+      { action: 'list.started', actor_id: agent, detail: { listId: list, from: 'draft', to: 'calling', setAside: 0 } },
+      { action: 'list.paused', actor_id: agent, detail: { listId: list, from: 'calling', to: 'paused' } },
+      { action: 'list.resumed', actor_id: agent, detail: { listId: list, from: 'paused', to: 'calling' } },
+      { action: 'list.paused', actor_id: agent, detail: { listId: list, from: 'calling', to: 'paused' } },
+    ]);
+
+    const draft = await seedCallList(pool, { createdBy: agent });
+    check('a draft cancelled', await moveList(draft, 'cancel', agent), { ok: true, from: 'draft', to: 'cancelled', setAside: 0 });
+    check('and never started after', await moveList(draft, 'start', agent), { ok: false, reason: 'wrong_state' });
+    check('no such list', await moveList(999999, 'start', agent), { ok: false, reason: 'not_found' });
+
+    // A phone uploaded to call here, now waiting in a list that started since.
+    const later = await seedCallList(pool, { createdBy: agent });
+    const kept = await seedListCustomer(pool, later, { phone: '+15555550302' });
+    const shared = await seedListCustomer(pool, later, { phone: '+15555550303' });
+    await seedListCustomer(pool, await seedCallList(pool, { state: 'calling', createdBy: agent }), { phone: '+15555550303' });
+    check('a start sets aside a phone now waiting in another calling list - and says how many', await moveList(later, 'start', agent), {
+      ok: true,
+      from: 'draft',
+      to: 'calling',
+      setAside: 1,
+    });
+    check(
+      'that one other_list, the rest to call',
+      (await pool.query(`SELECT id, set_aside FROM list_customers WHERE id = ANY($1) ORDER BY id`, [[kept, shared]])).rows,
+      [
+        { id: kept, set_aside: null },
+        { id: shared, set_aside: 'other_list' },
+      ]
+    );
+
+    // Two lists sharing a phone, started at the same moment from two connections.
+    // Made certain rather than left to timing: another connection is part-way
+    // through starting the first - holding the start lock, the list calling but
+    // not yet committed - when the second's start comes. Without the lock the
+    // second would go straight on, not see the first's uncommitted start, and
+    // keep the phone: called twice.
+    const first = await seedCallList(pool, { createdBy: agent });
+    const second = await seedCallList(pool, { createdBy: agent });
+    await seedListCustomer(pool, first, { phone: '+15555550304' });
+    const secondsRow = await seedListCustomer(pool, second, { phone: '+15555550304' });
+    const starting = await pool.connect();
+    await starting.query('BEGIN');
+    await starting.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [LIST_START_LOCK]);
+    await starting.query(`UPDATE call_lists SET state = 'calling', started_at = now() WHERE id = $1`, [first]);
+    let settled = false;
+    const secondStart = moveList(second, 'start', agent).then((m) => {
+      settled = true;
+      return m;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    check('the second start waits while the first holds the start lock', settled, false);
+    await starting.query('COMMIT');
+    starting.release();
+    check('then goes on, and sees the first calling: the shared phone set aside', await secondStart, {
+      ok: true,
+      from: 'draft',
+      to: 'calling',
+      setAside: 1,
+    });
+    check(
+      'kept by the first, never called twice',
+      (await pool.query(`SELECT set_aside FROM list_customers WHERE id = $1`, [secondsRow])).rows[0].set_aside,
+      'other_list'
+    );
+
+    // One list started twice at once.
+    const twice = await seedCallList(pool, { createdBy: agent });
+    const racing = await Promise.all([moveList(twice, 'start', agent), moveList(twice, 'start', agent)]);
+    check(
+      'one start wins, the other is wrong_state',
+      racing.map((m) => (m.ok ? 'started' : m.reason)).sort(),
+      ['started', 'wrong_state']
+    );
+    check('recorded once', (await moves(twice)).length, 1);
+    await switchLists(false);
   }
 
   console.log(verdict());

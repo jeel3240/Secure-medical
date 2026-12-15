@@ -13,7 +13,9 @@ const changeLines = jest.fn();
 const createList = jest.fn();
 const listSummary = jest.fn();
 const lists = jest.fn();
+const moveList = jest.fn();
 jest.mock('../../db/call-lists', () => ({
+  moveList: (...args: unknown[]) => moveList(...args),
   changeLines: (...args: unknown[]) => changeLines(...args),
   createList: (...args: unknown[]) => createList(...args),
   listSummary: (...args: unknown[]) => listSummary(...args),
@@ -33,6 +35,7 @@ beforeEach(() => {
   createList.mockReset().mockResolvedValue(12);
   listSummary.mockReset().mockResolvedValue(SUMMARY);
   lists.mockReset().mockResolvedValue([SUMMARY]);
+  moveList.mockReset().mockResolvedValue({ ok: true, from: 'draft', to: 'calling', setAside: 0 });
   bucketByKey.mockReset().mockImplementation(async (_q: unknown, key: string) => (key === 'antibiotics' ? 1 : null));
   readCallListsOn.mockReset().mockResolvedValue(false);
 });
@@ -214,5 +217,43 @@ describe('GET /api/call-lists and /:id (C07)', () => {
     listSummary.mockResolvedValue(null);
     expect((await agent.get('/api/call-lists/99')).status).toBe(404);
     expect((await agent.get('/api/call-lists/abc')).status).toBe(404);
+  });
+});
+
+describe('POST /api/call-lists/:id/start, /pause, /resume, /cancel (C08)', () => {
+  it.each(['start', 'pause', 'resume', 'cancel'])('%s: anyone signed in, with who did it - the list back', async (action) => {
+    const { agent, app, mayaId } = await setup();
+    expect((await request(app).post(`/api/call-lists/12/${action}`)).status).toBe(401);
+    const res = await agent.post(`/api/call-lists/12/${action}`);
+    expect([res.status, res.body]).toEqual([200, SUMMARY]);
+    expect(moveList).toHaveBeenCalledWith(12, action, mayaId);
+  });
+
+  it('from the wrong state: 409 wrong_state', async () => {
+    const { agent } = await setup();
+    moveList.mockResolvedValue({ ok: false, reason: 'wrong_state' });
+    const res = await agent.post('/api/call-lists/12/pause');
+    expect([res.status, res.body.error]).toEqual([409, 'wrong_state']);
+  });
+
+  it('list calls off on this server: 409 lists_off', async () => {
+    const { agent } = await setup();
+    moveList.mockResolvedValue({ ok: false, reason: 'lists_off' });
+    const res = await agent.post('/api/call-lists/12/start');
+    expect([res.status, res.body.error]).toEqual([409, 'lists_off']);
+  });
+
+  it('no such list, or an id that is not one: 404', async () => {
+    const { agent } = await setup();
+    moveList.mockResolvedValue({ ok: false, reason: 'not_found' });
+    expect((await agent.post('/api/call-lists/99/start')).status).toBe(404);
+    moveList.mockClear();
+    expect((await agent.post('/api/call-lists/abc/start')).status).toBe(404);
+    expect(moveList).not.toHaveBeenCalled();
+  });
+
+  it('no other action', async () => {
+    const { agent } = await setup();
+    expect((await agent.post('/api/call-lists/12/finish')).status).toBe(404);
   });
 });

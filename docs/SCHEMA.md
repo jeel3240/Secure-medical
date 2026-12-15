@@ -754,7 +754,7 @@ its own transaction, and records it; a file is never run twice.
 | `auto_calls_on` | Whether the worker last started with automated calls on | no migration: the worker writes it | `db/auto-dial.ts` |
 | `auto_calls_since` | When automated calls were last switched on: leads that arrived after it are called first (`AUTO-CALLS.md`, "Leads already waiting"). Each switch-on overwrites it; `auto_calls.switched_on` keeps the time it replaced | no migration: the worker writes it | `db/auto-dial.ts` |
 | `list_call_tries` | Tries per list customer; a value that is not a whole number from 1 to 10 is read as 5 (`CALL-LISTS.md`, "Tries") | `5` (047) | nothing until C10 |
-| `call_lists_on` | The server's switch for list calls: only the word `true` is on. Off, no list starts and no list call is placed - so a deploy before Phase 9's own rings nobody | `false` (047) | `readCallListsOn` (`db/call-script.ts`): the Lists route says whether list calls are on (C07); starting a list from C08 |
+| `call_lists_on` | The server's switch for list calls: only the word `true` is on. Off, no list starts and no list call is placed - so a deploy before Phase 9's own rings nobody | `false` (047) | `readCallListsOn` (`db/call-script.ts`): the Lists route says whether list calls are on (C07); a list's start and resume are refused while it is off (`moveList`, C08) |
 
 ## Seeded rows
 
@@ -800,6 +800,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-15 · `call_lists_on` read by a list's start and resume · C08
 - 2026-12-15 · `call_lists_on` read by `readCallListsOn` · C07
 - 2026-12-15 · `activity_log.list_customer_id`'s writers: `recordActivity`, every record copied from a call, `blockNumber` - no migration · C04
 - 2026-12-15 · Migration 049: `list_customer_details`, every version of a list customer's details from the form or a rep, add-only; `list_texts`, the form's text, one per customer that has not failed, only its state and EZ Texting's id written after, never deleted · C03
