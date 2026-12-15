@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `048`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `049`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -43,6 +43,8 @@ written.
 | `call_lists` | An uploaded call list - never deleted | `CALL-LISTS.md` |
 | `list_customers` | Each row of a list's file: the file's values, kept, and where the customer stands - never deleted | `CALL-LISTS.md` |
 | `list_customer_notes` | A rep's notes on a list customer - add-only | `CALL-LISTS.md` |
+| `list_customer_details` | Every version of a list customer's details, from the form or a rep - add-only | `CALL-LISTS.md`, "The form" |
+| `list_texts` | The form's text to a list customer - never deleted | `CALL-LISTS.md`, "The form" |
 | `schema_migrations` | Which migration files have run | `WORKFLOW.md`, "Migrations" |
 
 ## `users`
@@ -677,6 +679,50 @@ A rep's notes on a list customer, as `notes` on a lead. Add-only:
 Index: `list_customer_notes_customer_idx` on `(list_customer_id, created_at)` - a
 customer's notes, oldest first (047).
 
+## `list_customer_details`
+
+Every version of a list customer's details - from the form, or a rep on their page -
+the newest being the customer's details (`CALL-LISTS.md`, "The form"). Add-only:
+`list_customer_details_add_only`. Written by nothing until C18 (the form) and C24 (a
+rep).
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key | 049 |
+| `list_customer_id` | | not null, references `list_customers` (`list_customer_details_customer_fk`) | 049 |
+| `source` | `form` - the customer's own answers - or `rep` | not null; `list_customer_details_source_known` | 049 |
+| `user_id` | The rep who saved them | references `users` (`list_customer_details_user_fk`); `list_customer_details_by_whom`: set exactly for `rep` | 049 |
+| `phone` | E.164 | `list_customer_details_phone_shape`: `+` and 8 to 15 digits | 049 |
+| `email`, `street`, `apt`, `city` | | `list_customer_details_lengths`: 1 to 200 characters where set | 049 |
+| `state` | Two letters: a state's, or DC | `list_customer_details_state_shape`: two capitals | 049 |
+| `zip` | 5 digits, or 9 for a ZIP+4, stored without its dash | `list_customer_details_zip_shape` | 049 |
+| `contact_by` | How they want to hear from the client, `sms` or `email` - asked on the form only; a rep sets the customer's status instead (`list_customers.status`) | `list_customer_details_contact_by_known`; `list_customer_details_contact_by_form`: set exactly for `form` | 049 |
+| `created_at` | | not null, default now() | 049 |
+
+Index: `list_customer_details_customer_idx` on `(list_customer_id, created_at
+DESC)` - a customer's newest details first (049).
+
+## `list_texts`
+
+The form's text to a list customer (`CALL-LISTS.md`, "The form") - not in
+`messages`, whose rows are a lead's. One per customer that has not failed: a text
+EZ Texting refused stays, and a later press sends a new one (C17). The trigger
+`list_texts_state_only` lets an update write only the state - once, away from
+`sending` - and EZ Texting's id - once, when it comes; `list_texts_never_deleted`
+refuses every delete. Written by nothing until C17.
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key | 049 |
+| `list_customer_id` | | not null, references `list_customers` (`list_texts_customer_fk`) | 049 |
+| `body` | The words as sent, the link in them | not null | 049 |
+| `state` | `sending` while EZ Texting is asked; `sent`; `failed`, refused; `blocked`, the number on the do-not-call list, so nothing went | not null, default `sending`; `list_texts_state_known` | 049 |
+| `ezt_message_id` | EZ Texting's id for the text | written once | 049 |
+| `created_at` | | not null, default now() | 049 |
+
+Index: `list_texts_one_live_per_customer`, unique on `list_customer_id` where
+`state` is not `failed` (049).
+
 ## `schema_migrations`
 
 Made by `backend/scripts/migrate.js`, not by a migration. The runner takes an
@@ -754,6 +800,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-15 · Migration 049: `list_customer_details`, every version of a list customer's details from the form or a rep, add-only; `list_texts`, the form's text, one per customer that has not failed, only its state and EZ Texting's id written after, never deleted · C03
 - 2026-12-15 · Migration 048: a call is a lead's or a list customer's (`calls.list_customer_id`, `lead_id` nullable, `calls_one_party`); a list call automated, with no conversation and never Seri's; `calls_automated_has_source` in place of `calls_automated_has_conversation`; `key_pressed`, `pressed_at` and `try_settled_at`, a list call's alone; one list call under way per customer, with no time limit. No row changed · C02
 - 2026-12-15 · Migration 047: `call_lists`, `list_customers` and `list_customer_notes` - lists and customers never deleted, the file's values and a form's code kept, notes add-only; `activity_log.list_customer_id`; the settings rows `list_call_tries` (`5`) and `call_lists_on` (`false`). Additive: nothing reads them yet · C01
 - 2026-12-12 · `schema_migrations.applied_at`, which `migrate.js` has always made, written down - it was missing here

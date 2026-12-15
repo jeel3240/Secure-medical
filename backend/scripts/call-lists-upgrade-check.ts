@@ -3,7 +3,9 @@
  * it: leads, their conversations, an agent's call and a robot call, notes,
  * activity rows and settings - and 047 applied over them adds the call lists'
  * tables, `activity_log.list_customer_id` and two settings rows, with every
- * existing row exactly as it was: list calls off, five tries.
+ * existing row exactly as it was: list calls off, five tries. Then 049 (C03)
+ * over 048's shape - a list, a customer called, its call, note and record - adds
+ * the details and texts tables, every row as it was.
  * The pattern: docs/TESTING.md, "Upgrade checks".
  *
  * It migrates the database itself, so it refuses one that has been migrated:
@@ -85,6 +87,42 @@ async function main() {
       ['call_lists_on', 'false'],
       ['list_call_tries', '5'],
     ]
+  );
+
+  console.log('\nto 048, a list called');
+  check('048 applied', migrateTo('048'), 'applied 1 migration(s) up to 048');
+  // A list as 048 leaves it: a customer called, ended, with a note and a record.
+  const list = await one(
+    `INSERT INTO call_lists (name, bucket_id, caller_name, message, ask_line, form_sent_line, voicemail_line, last_voicemail_line,
+                             goodbye_line, form_text, state, created_by, started_at)
+     SELECT 'A list', id, 'Test caller', 'm', 'a', 'f', 'v', 'l', 'g', '{link}', 'calling', $1, now() FROM buckets WHERE key = 'antibiotics'
+     RETURNING id`,
+    [agent]
+  );
+  const customer = await one(
+    `INSERT INTO list_customers (list_id, row_number, first_name, phone_given, phone, tries, result, form_code, form_expires_at)
+     VALUES ($1, 1, 'Test', '(555) 555-0321', '+15555550321', 1, 'form_sent', 'code-1', now() + interval '1 month') RETURNING id`,
+    [list]
+  );
+  await pool.query(
+    `INSERT INTO calls (list_customer_id, direction, twilio_call_sid, outcome, key_pressed, pressed_at, try_settled_at, started_at, ended_at)
+     VALUES ($1, 'automated', 'CA-LIST', 'answered', '2', now(), now(), now() - interval '2 minutes', now())`,
+    [customer]
+  );
+  await pool.query(`INSERT INTO list_customer_notes (list_customer_id, author_id, body) VALUES ($1, $2, 'Pressed 2')`, [customer, agent]);
+  await pool.query(`INSERT INTO activity_log (action, list_customer_id, detail) VALUES ('list_customer.key_pressed', $1, '{"key": "2"}')`, [customer]);
+  const lists = ['call_lists', 'list_customers', 'list_customer_notes', 'calls', 'activity_log'];
+  const listsBefore = Object.fromEntries(await Promise.all(lists.map(async (t) => [t, await rowsOf(t)] as const)));
+
+  console.log('\n049');
+  check('applied', migrateTo('049'), 'applied 1 migration(s) up to 049');
+  for (const table of lists) {
+    check(`every ${table} row as it was`, await rowsOf(table), listsBefore[table]);
+  }
+  check(
+    'the two tables made, empty',
+    (await pool.query(`SELECT (SELECT count(*)::int FROM list_customer_details) AS details, (SELECT count(*)::int FROM list_texts) AS texts`)).rows[0],
+    { details: 0, texts: 0 }
   );
 
   // Every later migration over these rows too, so one that cannot run over them fails here.
