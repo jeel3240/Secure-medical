@@ -114,7 +114,7 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   again the next calling day, the try counted; if they press 2 again, a new text
   goes, with the same code and a new month.
 - **The page.** Opened by anyone holding the link, with no sign-in, built for a
-  phone. "Hi {first name}, please check your details", then:
+  phone. "Please check your details" - no name - then:
 
   | Field | Filled in already | Needed |
   |---|---|---|
@@ -125,13 +125,14 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
 
   Then Submit, and a thank-you page. There is no "remove me" on the form: removing
   is a rep's, on a call.
-- **Why the email is hidden.** These are old customers, and a number changes hands:
-  whoever answers and presses 2 gets the link, and may not be the customer. So the
-  page never shows an email or an address in full unless it was sent through that
-  same link. The number we called is shown, since it rang the phone that holds the
-  link. The email we hold - the newest version's, else the file's - shows only as
-  its first letter, then `•••`, then `@` and the domain: enough for the customer
-  to know it, too little for a stranger to use (Jeel, 2026-12-15).
+- **Why no name, and the email hidden.** These are old customers, and a number
+  changes hands: whoever answers and presses 2 gets the link, and may not be the
+  customer. So the page never shows the customer's name, nor an email or an
+  address in full unless it was sent through that same link. The number we called
+  is shown, since it rang the phone that holds the link. The email we hold - the
+  newest version's, else the file's - shows only as its first letter, then
+  `•••`, then `@` and the domain: enough for the customer to know it, too little
+  for a stranger to use (Jeel, 2026-12-15).
 - **Opening it again** shows the answers last sent through this link - never a rep's
   details or the file's email - and Submit saves a new version. Every version is
   kept; the newest is the customer's details. At most 20 a link.
@@ -412,9 +413,11 @@ tickets.
 | The voicemail in the message's words - "this is {caller_name} from eDrugstore … I'll call you back tomorrow" - decided by us, not waited on from the client; the caller's name typed at upload | Jeel | 2026-12-14 |
 | After a "1", the rep saves the customer's phone, email and mailing address - the form's fields - on the customer's page, which opens with them ready to type in during the call | Jeel | 2026-12-14 |
 | The form's email box starts empty: the email we hold shows partly hidden (m•••@gmail.com) and the customer types theirs - an old customer's number may now be someone else's. Replaces "email filled in" above | Jeel | 2026-12-15 |
+| The form greets no one by name - "Please check your details" - since whoever holds an old customer's number now may not be the customer. Replaces the "Hi {first name}" greeting of 2026-12-14 | Jeel | 2026-12-15 |
 
 ## History
 
+- 2026-12-15 · The form greets no one by name: an old customer's name is never shown to whoever holds the number now · Jeel
 - 2026-12-15 · A second adversarial review, of the press-2, form and split tickets, read against the code; its faults folded in: a refused form text sent again on the next press; the results' phones written as they are, with an On DNC now column; the form text holding only `{link}`, so its length is fixed; `FORM_PUBLIC_URL` for the link on a laptop; a full link answered 409 and refusals recorded; the confirmed email named; the link's code hidden on the customer's page; a try's settling never over `form_filled` or a stop; the key written under the verdict's lock; leads first on the hold line, list calls capped a look, a refused list call pausing lists only; the wait for the verdict inside a `<Gather>` · Jeel
 - 2026-12-15 · The form shows the email we hold partly hidden, the box empty: whoever holds an old customer's number now may not be the customer · Jeel
 - 2026-12-14 · The client's message changed the plan: press 2 and the form (ours, its link a month), the mailing address, no press 9 and no "remove me" on the form, each decided with Jeel. Folded in with the twelve faults an adversarial review of the tickets found: customers never stopped kept a list from finishing; a try could settle twice or never; a call not placed could loop; a mid-build deploy could ring customers (the `call_lists_on` switch); the activity rows that name a call's party; four tickets split. Twenty-nine tickets, C01-C29 · Jeel

@@ -1,13 +1,13 @@
 # C19 · The form page
 
-**Goal:** a customer who opens their link on a phone sees "Hi {first name}, please
-check your details", the phone filled in, the email box empty under a partly hidden
+**Goal:** a customer who opens their link on a phone sees "Please check your
+details" with no name, the phone filled in, the email box empty under a partly hidden
 hint, SMS or Email, Submit and a thank-you - or a plain page saying the link no
 longer works.
 
 **Why:** `CALL-LISTS.md`, "The form"; Jeel, 2026-12-14: the fields, the address not
 needed, SMS or Email; Jeel, 2026-12-15: the email only as a hint, the box left to
-type in. The form is the app's first page for someone who is not signed
+type in, and no name. The form is the app's first page for someone who is not signed
 in, and it is read on a phone.
 
 **Depends on:** C18 · **Size:** M · **Status:** To do · **Deploy note:** a new route
@@ -21,8 +21,9 @@ outside sign-in; Caddy already serves `index.html` for any path but `/api` and
   answers)` - no session cookie needed.
 - `frontend/src/pages/FormPage.tsx` (new), `/f/:code` in `frontend/src/App.tsx`,
   outside `RequireAuth` and `AppShell` - no menu, no header but the brand:
-  - the greeting; Phone, Email, the address (street, apt, city, a state picker, ZIP)
-    and "How would you like to hear from us?" with SMS and Email; Submit;
+  - "Please check your details", with no name; Phone, Email, the address
+    (street, apt, city, a state picker, ZIP) and "How would you like to hear from
+    us?" with SMS and Email; Submit;
   - each field filled only from what the server sends; above an empty Email box,
     "We have {emailHint}" when there is a hint;
   - each field's fault under it, from the server's 400 and before sending (SMS with
@@ -41,7 +42,8 @@ outside sign-in; Caddy already serves `index.html` for any path but `/api` and
       server; the Email box empty with the hint above it, and filled when the
       server sends a past answer; the two needs checked before sending; the
       server's faults shown under their fields; Submit posts and shows the
-      thank-you; "Change my answers"; the 404, 409, 410 and 429 pages.
+      thank-you; "Change my answers"; the 404, 409, 410 and 429 pages; no name
+      anywhere on the page.
 - [ ] The type-system test passes; the page seen in Chrome at phone width and on a
       real phone (screenshots under As built).
 
