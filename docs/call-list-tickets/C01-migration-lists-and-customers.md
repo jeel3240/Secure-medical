@@ -9,7 +9,7 @@ customer - nothing reads them yet.
 overwritten, lists and customers never deleted (rule 7). The switch keeps a deploy
 of `dev` before C29 from ringing anyone (the tracker's rules).
 
-**Depends on:** - · **Size:** S · **Status:** To do · **Deploy note:** additive - new
+**Depends on:** - · **Size:** S · **Status:** Done · **Deploy note:** additive - new
 tables, a new nullable column, two new settings rows; the code before it reads none.
 
 ## Build
@@ -71,12 +71,12 @@ tables, a new nullable column, two new settings rows; the code before it reads n
 
 ## Done when
 
-- [ ] `backend/scripts/call-lists-live-check.ts` (new): each named check refuses its
+- [x] `backend/scripts/call-lists-live-check.ts` (new): each named check refuses its
       bad row, named (`refusedBy`); the file's values and a set form code cannot be
       updated, a list or a customer cannot be deleted, a note cannot be changed; a
       good list, customers and a note go in; an activity row naming a list customer
       reads back.
-- [ ] `backend/scripts/call-lists-upgrade-check.ts` (new): 047 over 046's shape
+- [x] `backend/scripts/call-lists-upgrade-check.ts` (new): 047 over 046's shape
       holding leads, calls and activity rows applies, and every existing row is as
       it was (`rowsOf`); `list_call_tries` is `5`, `call_lists_on` `false`.
 
@@ -99,7 +99,25 @@ A call for a list customer (C02); the details and texts (C03); reading the file
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15, migration `047_call_lists.sql`. As the ticket, but:
+
+- **Stricter checks.** `list_customers_phone_read` holds both ways - no phone
+  exactly for a bad number, so a bad number never carries one; and
+  `list_customers_set_aside_never_called` covers calls not placed too. Three more
+  named checks: `list_customers_tries_counted`, `list_customers_not_placed_counted`
+  (each at least 0) and `list_customers_status_from_known` (`rep`, `form`). Every
+  foreign key is named (`call_lists_bucket_fk`, `list_customers_list_fk`, ...), so
+  `refusedBy` names it.
+- **An index the ticket did not name:** `list_customer_notes_customer_idx` on
+  `(list_customer_id, created_at)`, a customer's notes for their page (C22).
+- **The seed:** `seedCallList(db, { name, bucket, state, createdBy })` - `bucket` a
+  key or an id, as `seedLead`'s, and the uploader the seed's own agent unless
+  named; `seedListCustomer` sets a `null` phone aside as `bad_number`, as the
+  upload will.
+- **An old check changed:** `one-calls-switch-upgrade-check` counted the
+  migrations after 044 as two; three now.
+- **Proved:** `call-lists-live-check` 69 checks, `call-lists-upgrade-check` 14;
+  every live and upgrade check passes.
 
 ---
 

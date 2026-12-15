@@ -107,6 +107,9 @@ activity_log is add-only: rows cannot be changed or deleted
 | `call_ai_turns` | `call_ai_turns_add_only` | Every change and delete |
 | `call_offers` | `call_offers_end_once`, `call_offers_never_deleted` | Anything but writing an open offer's end once (`call_offers: only an offer's end can be written`, `call_offers: an ended offer cannot be changed`), and every delete (`call_offers: rows cannot be deleted`) |
 | `bucket_arrivals` | `bucket_arrivals_moved_once`, `bucket_arrivals_never_deleted` | Anything but filling an empty `moved_at` once (`bucket_arrivals: only an arrival's moved_at can be written`, `bucket_arrivals: a moved arrival cannot be changed`), and every delete (`refuse_change()`) |
+| `list_customer_notes` | `list_customer_notes_add_only` | Every change and delete |
+| `list_customers` | `list_customers_file_kept`, `list_customers_never_deleted` | A change to the file's values or the row's place in it (`list_customers: the file's values cannot be changed`), to a form's code once given (`list_customers: a form's code cannot be changed`), and every delete (`refuse_change()`). Tries, result and status change as the list runs, each change recorded by the code that makes it (`CALL-LISTS.md`, rule 7) |
+| `call_lists` | `call_lists_never_deleted` | Every delete (`refuse_change()`); a list's state and lines change, each change recorded |
 
 ## The raw webhook archive
 
@@ -222,6 +225,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-15 · `call_lists` and `list_customers` never deleted, the file's values and a form's code kept; `list_customer_notes` add-only; `activity_log.list_customer_id`, written by nothing until C04 · C01
 - 2026-12-12 · The switch-over's two actions and `bucket.group_set` with `via: environment` written by nothing since B55 - past rows kept; 046 deletes the checkpoint row only once `bucket.switched_over` keeps its value · B55
 - 2026-12-06 · `bucket.switches_joined`: each bucket's calls switch and Seri's, as they were, kept by migration 044 as it joins them; `ai_agent.switched` no longer written - her calls are `bucket.switched`, `which: 'calls'` · B58
 - 2026-12-04 · `bucket.switched` also from Admin > Configuration's Texts and Calls cards, with the superadmin as actor and `via: 'website'` · B32

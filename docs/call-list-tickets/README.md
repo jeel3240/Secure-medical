@@ -80,7 +80,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | # | Ticket | Depends on | Size | Status |
 |---|---|---|---|---|
 | | **A. The database** | | | |
-| C01 | [Migration: lists and their customers](C01-migration-lists-and-customers.md) | - | S | To do |
+| C01 | [Migration: lists and their customers](C01-migration-lists-and-customers.md) | - | S | Done |
 | C02 | [Migration: a call for a list customer](C02-migration-list-calls.md) | C01 | M | To do |
 | C03 | [Migration: a customer's details and texts](C03-migration-details-and-texts.md) | C01, C02 | S | To do |
 | C04 | [The activity log names a list customer](C04-activity-names-a-list-customer.md) | C01, C02 | M | To do |
