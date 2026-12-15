@@ -9,7 +9,7 @@ The phase is three parts, each able to go live on its own:
 | Part | What | Status |
 |---|---|---|
 | 1 | Several buckets at the same time - tickets B01-B58, [`bucket-tickets/README.md`](bucket-tickets/README.md); the second bucket's tickets wait on the client ("Not done") | On production 2026-12-12 (B46), its cleanup the same day; the second bucket waits on the client |
-| 2 | Upload a list of past customers for reminder calls | Paused 2026-11-27 - Part 1 comes first |
+| 2 | Upload a list of past customers and call them - its own phase since 2026-12-14, Phase 9, [`CALL-LISTS.md`](CALL-LISTS.md) | Moved 2026-12-14 |
 | 3 | Screens that make setting up a bucket easy - after Parts 1 and 2 are in use | To do |
 
 A **bucket** is one campaign: the EZ Texting group its leads arrive in, its text
@@ -431,51 +431,8 @@ The tracker has every ticket's state. Beyond Part 1's tickets:
     different introduction for Seri, and maybe a different name.
   - *The next bucket:* which comes next, and when can the client send its content
     (`ADD-A-BUCKET.md`, "Before you start")?
-- **Part 2: upload a list and call it - paused.** Part 1 comes first; what follows
-  records the client's answers so far, for when it is picked up.
+- **Part 2: upload a list and call it** - its own phase, Phase 9: [`CALL-LISTS.md`](CALL-LISTS.md).
 - **Part 3: easy setup - later.**
-
-### Part 2: upload a list and call it
-
-A superadmin uploads a list of past customers, and the robot calls each with a
-reminder. The client's answers:
-
-| Question | Answer |
-|---|---|
-| The file's columns | Customer ID, First Name, Email, Phone, Product |
-| Calls or texts | Calls only: these customers have no SMS approval - so no texts of any kind, not the link after the call nor the missed-call text |
-| Who talks on the call | Nobody: the calls are reminders, never Seri |
-| A second call | Yes, a second call or a time to call back |
-| List size | Up to 100,000 people |
-
-What the answers mean for the build:
-
-- Each list can be a bucket of its own. Its reminders are fixed calls, not
-  conversations - the client's answer: never Seri - so Part 2 brings back a script
-  per list, built on the robot script code B54 removed (`AUTO-CALL-SCRIPT.md`, the
-  record of it); Part 1's buckets have none.
-- A second call breaks today's one robot call per conversation
-  (`calls_one_automated_per_conversation`).
-- The texts the app sends on its own - the missed-call text, the link after a "yes"
-  (`db/lead-texts.ts`) - must never reach a list's people.
-- 100,000 people in one list is twice what the speed check loads in total (50,000
-  leads, `npm run speed`); whether list people are leads or their own table is
-  decided first. Reminder calls go to nobody, so their pace is not tied to the people
-  free, as the robot's is (`AUTO-CALLS.md`, "Traffic").
-
-The plan when it is picked up: upload a CSV and name the list; a preview (to call,
-repeated in the file, bad numbers, on the DNC list); then start or save it. A Lists
-page shows each list's progress - called, answered, voicemail, second calls to come -
-with pause and resume. A list's people do not fill the agents' queue; an agent sees
-one only when they call back.
-
-Still open with the client:
-
-- [ ] **The reminder call:** what does it say, and can the person do anything on it, such as press a key to reach a person?
-- [ ] **The second call:** how many days after the first, at what time of day, and does a voicemail left on the first count as reached?
-- [ ] **Calling hours:** today's robot hours, or each person's own time zone?
-- [ ] **Pace:** a 100,000-person list called within a day, or over several?
-- [ ] **Customer ID and Email:** only kept and shown, or used for anything else, such as matching a customer across lists?
 
 ### Part 3: easy setup
 
@@ -542,6 +499,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-14 · Part 2 moved to its own phase, Phase 9, `CALL-LISTS.md`: the client's purpose changed - a rep asks old customers how they want to be contacted, not a reminder - and its customers are not leads nor its lists buckets. What "Part 2: upload a list and call it" said until then: a superadmin uploads a list of past customers, and the robot calls each with a reminder; the client's answers - the file's columns Customer ID, First Name, Email, Phone, Product; calls only, these customers having no SMS approval, so no texts of any kind; nobody talks, never Seri; a second call or a time to call back; up to 100,000 people. What they meant: each list could be a bucket of its own with a script per list built on the robot script code B54 removed; a second call breaks one robot call per conversation; the app's own texts must never reach a list's people; 100,000 people is twice what the speed check loads, so whether list people are leads or their own table is decided first; reminder calls go to nobody, so their pace is not tied to the people free. The plan then: upload a CSV and name it; a preview; start or save; a Lists page with progress, pause and resume; a list's people not in the queue. Open with the client then: the call's words and keys, the second call's timing and voicemail, calling hours, pace, Customer ID and Email · Jeel, the client's reply
 - 2026-12-12 · The cleanup on production - B13, B52, B55 - the gate met; a second bucket waits only on its content · release
 - 2026-12-12 · Part 1 on production: deployed, the switch-over finished - 3,711 moved without a text, none taken in, the old checkpoint kept in its record · B46
 - 2026-12-12 · `EZT_GROUP`, the old checkpoint and the switch-over's code retired (046), built for the deploy after Phase 8's: the checkpoint row deleted only once every switch-over is finished and `bucket.switched_over` keeps its value · B55

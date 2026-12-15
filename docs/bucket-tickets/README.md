@@ -11,8 +11,8 @@ built differently from the ticket goes under *As built* - in the ticket and in
 `BUCKETS.md` - in the same commit. The ticket's row below is updated in its own
 merge.
 
-Part 2 (uploaded lists) is on hold and Part 3 (setup screens) comes later: neither
-has tickets. B01 to B05 are not bucket work: they were decided while planning it and
+Part 2 (uploaded lists) became a phase of its own, Phase 9 (`CALL-LISTS.md`), and
+Part 3 (setup screens) comes later: neither has tickets here. B01 to B05 are not bucket work: they were decided while planning it and
 are built on their own.
 
 ## The rules every ticket keeps
