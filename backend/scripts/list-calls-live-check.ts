@@ -1,0 +1,192 @@
+/**
+ * Proves starting a list customer's call - C12, docs/CALL-LISTS.md, rules 3 and 4
+ * - against a real Postgres: each refusal recorded and the stops written; the call
+ * row and `call.started` together, naming the list customer; two starts at once,
+ * one call; a pause and a start at once, never a call after the pause; a call
+ * Twilio never confirmed closed `not_placed` and its try settled.
+ *
+ * It writes rows, so it refuses to run against a database that holds any list:
+ *
+ *   scripts/live-checks.sh list-calls
+ */
+import { check, failureCount, verdict } from './check';
+import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
+import { closeUnplacedCalls } from '../src/db/auto-dial';
+import { moveList } from '../src/db/call-lists';
+import { startListCall } from '../src/db/list-calls';
+import { tidyLists } from '../src/db/list-dial';
+import { pool } from '../src/db/pool';
+
+let nextPhone = 500;
+const phone = () => `+1555555${String(nextPhone++).padStart(4, '0')}`;
+const anyone = () => true;
+
+const refusals = async (listCustomerId: number) =>
+  (
+    await pool.query(
+      `SELECT detail->>'reason' AS reason, lead_id, list_customer_id FROM activity_log WHERE action = 'call.refused' AND list_customer_id = $1 ORDER BY id`,
+      [listCustomerId]
+    )
+  ).rows;
+const resultOf = async (id: number) => (await pool.query(`SELECT result FROM list_customers WHERE id = $1`, [id])).rows[0].result;
+
+async function main(): Promise<void> {
+  const { rows: existing } = await pool.query(`SELECT count(*)::int AS n FROM call_lists`);
+  if (existing[0].n > 0) {
+    console.error('Refusing to run: this database already holds call lists. Use a scratch database.');
+    process.exit(1);
+  }
+  const agent: number = (await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('rep@example.com', 'x', 'Rep', 'agent') RETURNING id`))
+    .rows[0].id;
+  const list = await seedCallList(pool, { state: 'calling', createdBy: agent });
+  const customer = (opts: Partial<Parameters<typeof seedListCustomer>[2]> = {}) => seedListCustomer(pool, list, { phone: phone(), ...opts });
+
+  console.log('\neach refusal, in order, recorded');
+  {
+    check('no such customer', await startListCall(999999, anyone), { ok: false, reason: 'not_found' });
+    check(
+      'recorded with the id kept, naming nobody',
+      (await pool.query(`SELECT list_customer_id, detail FROM activity_log WHERE action = 'call.refused' AND (detail->>'listCustomerId')::int = 999999`)).rows,
+      [{ list_customer_id: null, detail: { reason: 'not_found', direction: 'automated', listCustomerId: 999999 } }]
+    );
+
+    const paused = await seedCallList(pool, { state: 'paused', createdBy: agent });
+    const inPaused = await seedListCustomer(pool, paused, { phone: phone() });
+    check('their list paused: list_not_calling', await startListCall(inPaused, anyone), { ok: false, reason: 'list_not_calling' });
+
+    const dncPhone = phone();
+    const blocked = await customer({ phone: dncPhone });
+    await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ($1, 'sms_stop')`, [dncPhone]);
+    check('their phone now on the DNC list: blocked', await startListCall(blocked, anyone), { ok: false, reason: 'blocked' });
+    check('and stopped - stopped_dnc - with its record', [await resultOf(blocked), (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list_customer.stopped' AND list_customer_id = $1`, [blocked])).rows[0].n], ['stopped_dnc', 1]);
+
+    const leadPhone = phone();
+    const aLead = await customer({ phone: leadPhone });
+    await seedLead(pool, { phone: leadPhone, firstName: 'Lead', conversation: { start: 'open' } });
+    check("their phone now a lead's: lead", await startListCall(aLead, anyone), { ok: false, reason: 'lead' });
+    check('and stopped - stopped_lead', await resultOf(aLead), 'stopped_lead');
+
+    const reached = await customer({ result: 'reached', tries: 1 });
+    const later = await customer();
+    await pool.query(`UPDATE list_customers SET next_try_at = now() + interval '1 day' WHERE id = $1`, [later]);
+    const outOfTries = await customer({ tries: 5 });
+    const aside = await customer({ setAside: 'duplicate' });
+    const badNumber = await customer({ phone: null });
+    check(
+      'with a result, due later, out of tries, set aside, no phone: not_due',
+      await Promise.all([reached, later, outOfTries, aside, badNumber].map((id) => startListCall(id, anyone))),
+      Array(5).fill({ ok: false, reason: 'not_due' })
+    );
+
+    const sharedPhone = phone();
+    const ringing = await customer({ phone: sharedPhone });
+    await seedListCall(pool, ringing, { callSid: 'LIST-C12-1' });
+    const otherList = await seedCallList(pool, { state: 'calling', createdBy: agent });
+    const samePhone = await seedListCustomer(pool, otherList, { phone: sharedPhone });
+    check('a call under way to them: under_way', await startListCall(ringing, anyone), { ok: false, reason: 'under_way' });
+    check('or to their phone, from another list: under_way', await startListCall(samePhone, anyone), { ok: false, reason: 'under_way' });
+
+    const notOurs = await customer();
+    check('outside production, not a test number: not_test_number', await startListCall(notOurs, () => false), { ok: false, reason: 'not_test_number' });
+    check('each recorded, naming the list customer and no lead', [...(await refusals(blocked)), ...(await refusals(notOurs))], [
+      { reason: 'blocked', lead_id: null, list_customer_id: blocked },
+      { reason: 'not_test_number', lead_id: null, list_customer_id: notOurs },
+    ]);
+    check('no call row for any of them', (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE list_customer_id = ANY($1)`, [[blocked, aLead, reached, later, notOurs, inPaused]])).rows[0].n, 0);
+  }
+
+  console.log('\nstarted: the row and its record together');
+  {
+    const due = await customer();
+    const started = await startListCall(due, anyone);
+    check('started, with the phone to ring', started.ok && started.phone.startsWith('+1555555'), true);
+    const callId = started.ok ? started.callId : 0;
+    check(
+      'an automated call, the customer\'s, no lead, no conversation, under way',
+      (await pool.query(`SELECT direction, lead_id, list_customer_id, conversation_id, outcome, started_at IS NOT NULL AS started FROM calls WHERE id = $1`, [callId])).rows[0],
+      { direction: 'automated', lead_id: null, list_customer_id: due, conversation_id: null, outcome: null, started: true }
+    );
+    check(
+      'call.started, naming the list customer',
+      (await pool.query(`SELECT lead_id, list_customer_id, detail FROM activity_log WHERE action = 'call.started' AND (detail->>'callId')::int = $1`, [callId])).rows,
+      [{ lead_id: null, list_customer_id: due, detail: { callId, direction: 'automated' } }]
+    );
+    check('a second start while it is under way: under_way', await startListCall(due, anyone), { ok: false, reason: 'under_way' });
+  }
+
+  console.log('\ntwo starts at once: one call');
+  {
+    const twice = await customer();
+    const both = await Promise.all([startListCall(twice, anyone), startListCall(twice, anyone)]);
+    check('one started, the other under_way', both.map((r) => (r.ok ? 'started' : r.reason)).sort(), ['started', 'under_way']);
+    check('one call row', (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE list_customer_id = $1`, [twice])).rows[0].n, 1);
+  }
+
+  console.log('\na pause and a start at once: never a call after the pause');
+  {
+    await pool.query(`UPDATE settings SET value = 'true' WHERE key = 'call_lists_on'`);
+    const racing = await seedCallList(pool, { state: 'calling', createdBy: agent });
+    const waiting = await seedListCustomer(pool, racing, { phone: phone() });
+    // A pause part-way: the list's row locked and paused, not yet committed.
+    const pausing = await pool.connect();
+    await pausing.query('BEGIN');
+    await pausing.query(`SELECT id FROM call_lists WHERE id = $1 FOR UPDATE`, [racing]);
+    await pausing.query(`UPDATE call_lists SET state = 'paused' WHERE id = $1`, [racing]);
+    let settled = false;
+    const start = startListCall(waiting, anyone).then((r) => {
+      settled = true;
+      return r;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    check('the start waits for the pause', settled, false);
+    await pausing.query('COMMIT');
+    pausing.release();
+    check('then sees it: list_not_calling, no call', [await start, (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE list_customer_id = $1`, [waiting])).rows[0].n], [
+      { ok: false, reason: 'list_not_calling' },
+      0,
+    ]);
+
+    // The other way: a start part-way holds the list's row; the pause waits for it.
+    await pool.query(`UPDATE call_lists SET state = 'calling' WHERE id = $1`, [racing]);
+    const starting = await pool.connect();
+    await starting.query('BEGIN');
+    await starting.query(`SELECT id FROM call_lists WHERE id = $1 FOR SHARE`, [racing]);
+    let paused = false;
+    const pause = moveList(racing, 'pause', agent).then((m) => {
+      paused = true;
+      return m;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    check('a pause waits for a start in progress', paused, false);
+    await starting.query('COMMIT');
+    starting.release();
+    check('then pauses', (await pause).ok, true);
+    await pool.query(`UPDATE settings SET value = 'false' WHERE key = 'call_lists_on'`);
+  }
+
+  console.log('\na call Twilio never confirmed: closed not_placed, its try settled');
+  {
+    const unconfirmed = await customer();
+    const started = await startListCall(unconfirmed, anyone);
+    const callId = started.ok ? started.callId : 0;
+    await pool.query(`UPDATE calls SET started_at = now() - interval '11 minutes' WHERE id = $1`, [callId]);
+    await closeUnplacedCalls();
+    await pool.query(`UPDATE calls SET ended_at = now() - interval '2 minutes' WHERE id = $1`, [callId]);
+    const tidy = await tidyLists();
+    check('settled by the look\'s tidying', tidy.settled >= 1, true);
+    check(
+      'not_placed - no try, one call not placed, due again at once',
+      (await pool.query(`SELECT tries, not_placed, next_try_at, result FROM list_customers WHERE id = $1`, [unconfirmed])).rows[0],
+      { tries: 0, not_placed: 1, next_try_at: null, result: null }
+    );
+  }
+
+  console.log(verdict());
+  await pool.end();
+  process.exit(failureCount() === 0 ? 0 : 1);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

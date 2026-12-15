@@ -24,6 +24,7 @@ import {
   sendToOffer,
   transferRings,
 } from './twilio-calls';
+import { AUTO_LIST_ANSWER_PATH } from './twilio';
 
 const SETTINGS: TwilioSettings = {
   accountSid: `AC${'1'.repeat(32)}`,
@@ -62,9 +63,22 @@ describe('what Twilio is asked for', () => {
       asyncAmdStatusCallbackMethod: 'POST',
     });
   });
+
+  it('a list customer\'s call (C12): answered at the list\'s route - its status and voicemail detection as a lead\'s', () => {
+    const lead = automatedCallRequest(SETTINGS, { to: '+16025550123', callId: 42 });
+    const listCall = automatedCallRequest(SETTINGS, { to: '+16025550123', callId: 42, answerPath: AUTO_LIST_ANSWER_PATH });
+    expect(listCall.url).toBe(`${BASE}/list-answer?call=42`);
+    expect({ ...listCall, url: lead.url }).toEqual(lead);
+  });
 });
 
 describe('placing it', () => {
+  it('a list customer\'s call asks for the list\'s answer route', async () => {
+    create.mockResolvedValue({ sid: 'CA901' });
+    await placeAutomatedCall(SETTINGS, { to: '+16025550123', callId: 43, answerPath: AUTO_LIST_ANSWER_PATH });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ url: `${BASE}/list-answer?call=43`, machineDetection: 'DetectMessageEnd', asyncAmd: 'true' }));
+  });
+
   it('asks once, with a time limit and the library\'s own retry off, and keeps Twilio\'s id', async () => {
     create.mockResolvedValue({ sid: 'CA900' });
     const result = await placeAutomatedCall(SETTINGS, { to: '+16025550123', callId: 42 });

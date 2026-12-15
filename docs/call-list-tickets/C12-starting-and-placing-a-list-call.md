@@ -9,7 +9,7 @@ customer's lock right before every call; rule 4: one call under way per customer
 The review of 2026-12-14 found a list paused between the pick and the start could
 still ring, unless the start holds the list's row.
 
-**Depends on:** C04, C10, C11 · **Size:** M · **Status:** To do · **Deploy note:**
+**Depends on:** C04, C10, C11 · **Size:** M · **Status:** Done · **Deploy note:**
 none - `call_lists_on` is off until C29, so nothing is placed on production.
 
 ## Build
@@ -32,14 +32,14 @@ none - `call_lists_on` is off until C29, so nothing is placed on production.
 
 ## Done when
 
-- [ ] `backend/scripts/list-calls-live-check.ts` (new): each refusal of
+- [x] `backend/scripts/list-calls-live-check.ts` (new): each refusal of
       `startListCall` recorded, the stops written; the call row and `call.started`
       in one transaction, naming the list customer; two starts at once - one call; a
       pause committed during a start - the start refused `list_not_calling` or the
       pause waits for it, never a call after the pause.
-- [ ] `backend/src/worker/auto-calls.test.ts`: a list customer placed through
+- [x] `backend/src/worker/auto-calls.test.ts`: a list customer placed through
       `placeList`; one never placed is closed `not_placed` and settles (C10).
-- [ ] `backend/src/integrations/twilio-calls.test.ts`: the request with the list's
+- [x] `backend/src/integrations/twilio-calls.test.ts`: the request with the list's
       answer path, voicemail detection as for a lead's.
 
 ## Tests
@@ -58,7 +58,31 @@ What the call says (C15); the transfer (C13, C14).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **The locks, then the checks**, in two statements: a statement that waits for a
+  lock still reads the rest from its first snapshot, so the live check's two starts
+  at once saw the second miss the first's call and hit
+  `calls_one_list_call_under_way` - no second call, but an error, not a refusal.
+  Read after the lock, the second is `under_way`.
+- **The checks are `LIST_DUE_PARTS`** (`db/list-dial.ts`) - the pick's own, split
+  into named parts both read - so neither copies the other; `stillDueListCustomer`
+  (C10, C11) is gone, `startListCall` asking the same under the lock with each
+  reason. A customer with no phone is `not_due`.
+- **Records** go through `recordActivity`, which writes `list_customer_id` since C04.
+- **`ListPlaceResult`** lives beside `PlaceAutoCallResult` in
+  `worker/place-auto-call.ts`; a refusal is `skipped`, logged `auto_call.refused`
+  with the reason.
+- **`/auto/list-answer` has no route until C15**: a list call placed before then
+  would reach Twilio's error. None can be - list calls are off everywhere until C29
+  (`call_lists_on`) - and the e2e and live checks place none.
+- **The worker test** of a list customer through `placeList` is C11's; a call never
+  placed, closed `not_placed` and its try settled, is proved in the live check,
+  where the database is.
+- **Proved:** `list-calls-live-check` 25 (each refusal and its stop, the row and its
+  record, two starts at once, a pause and a start at once both ways, the
+  unconfirmed call settled); 2 request tests (`twilio-calls.test.ts`); 5 unit tests of
+  `placeListCall` (`worker/place-auto-call.test.ts`, which now mocks `db/list-calls`).
 
 ---
 

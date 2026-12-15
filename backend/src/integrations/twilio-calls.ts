@@ -39,8 +39,9 @@ export type PlaceResult =
  * What Twilio is asked for. Pure, so what a call is placed with is tested
  * without placing one.
  *
- * - Twilio fetches what to say from `/auto/answer` once the lead picks up,
- *   and reports how the call ended to `/auto/status`.
+ * - Twilio fetches what to say from `/auto/answer` once the lead picks up - a
+ *   list customer's call from `/auto/list-answer` (`answerPath`, C12) - and
+ *   reports how the call ended to `/auto/status`.
  * - Voicemail detection runs beside the call, not in front of it (`asyncAmd`):
  *   the lead hears the question at once, and the verdict - person or machine,
  *   after the machine's greeting ends (`DetectMessageEnd`) - arrives at
@@ -48,12 +49,12 @@ export type PlaceResult =
  */
 export function automatedCallRequest(
   settings: TwilioSettings,
-  opts: { to: string; callId: number }
+  opts: { to: string; callId: number; answerPath?: string }
 ): CallListInstanceCreateOptions {
   return {
     to: opts.to,
     from: settings.callerId,
-    url: autoCallUrl(settings, AUTO_ANSWER_PATH, opts.callId),
+    url: autoCallUrl(settings, opts.answerPath ?? AUTO_ANSWER_PATH, opts.callId),
     method: 'POST',
     statusCallback: autoCallUrl(settings, AUTO_STATUS_PATH, opts.callId),
     statusCallbackMethod: 'POST',
@@ -74,7 +75,7 @@ export function automatedCallRequest(
  */
 export async function placeAutomatedCall(
   settings: TwilioSettings,
-  opts: { to: string; callId: number }
+  opts: { to: string; callId: number; answerPath?: string }
 ): Promise<PlaceResult> {
   try {
     const client = twilio(settings.accountSid, settings.authToken, { timeout: REQUEST_TIMEOUT_MS, autoRetry: false });
