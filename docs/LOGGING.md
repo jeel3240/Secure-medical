@@ -36,7 +36,7 @@ log.error('sms.failed', { leadId, key, err: errText(err) });
 
 | What | How |
 |---|---|
-| A forbidden field name | `phone`, `fromNumber`, `toNumber`, `number`, `body`, `message`, `text`, `name`, `firstName`, `lastName`, `email`, `password`, `token`, `secret`, `authorization` and the EZ Texting credentials, in any case - and any name ending in `password`, `secret`, `token`, `key` or `phone` (`apiKey`, `accessToken`, `leadPhone`). Replaced with `[redacted]` rather than dropped: a field that vanishes is harder to debug than one plainly hidden. One level deep into plain objects |
+| A forbidden field name | `phone`, `fromNumber`, `toNumber`, `number`, `body`, `message`, `text`, `name`, `firstName`, `lastName`, `email`, `customerId` - a list customer's id in the client's own system (C07) - `password`, `token`, `secret`, `authorization` and the EZ Texting credentials, in any case - and any name ending in `password`, `secret`, `token`, `key` or `phone` (`apiKey`, `accessToken`, `leadPhone`). Replaced with `[redacted]` rather than dropped: a field that vanishes is harder to debug than one plainly hidden. One level deep into plain objects |
 | Allowed despite the suffix rule | `key` - which text an `sms.*` event is about, the field those events group by - and `eventKey`, `settingKey` |
 | A number inside a text | Any E.164 number (`+16025550123`) in any string logged - an error's message above all - becomes `[redacted phone]`: a field's name cannot see into a sentence. Our own ids have no `+` and are kept |
 | An `Error` | Reduced to its message, with numbers redacted |
@@ -239,6 +239,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
+| `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
 | `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, `callerName` among them, never their words - and `userId` | `api/call-lists.ts` |
 
 ### Transcripts and errors
@@ -337,6 +338,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-15 · `call_list.uploaded`; `customerId` redacted · C07
 - 2026-12-15 · "Call lists": `call_list.lines_changed` · C09
 - 2026-12-12 · `bucket.group_not_filled`, the look's `bucket.group_set`, `bucket.switched_over` and `poll.tick`'s `switchingOver` and `fromBefore` gone with the switch-over and `EZT_GROUP`; the `poller` check reads `ezt_last_read_at` alone, no `checkpointValue` · B55
 - 2026-12-06 · Gone with Seri's own switch: `ai_agent.switched` (info: her switch for a bucket changed from Admin > Configuration - `bucketId`, `to`, `changed`, `via: 'website'`, `userId`); her calls are the bucket's calls switch, `bucket.switched` with `which: 'calls'`. `auto_call.seri_unavailable` and `ai_agent.no_key` read that switch · B58

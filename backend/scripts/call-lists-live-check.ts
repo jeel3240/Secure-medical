@@ -13,9 +13,10 @@
  * `scripts/live-checks.sh call-lists` gives it a scratch database.
  */
 import { check, failureCount, refusedBy, verdict } from './check';
-import { seedCallList, seedListCustomer } from './seed';
+import { seedCallList, seedLead, seedListCustomer } from './seed';
+import type { FileRow } from '../src/core/call-list-file';
 import { DEFAULT_LIST_LINES } from '../src/core/list-lines';
-import { changeLines, readListWords } from '../src/db/call-lists';
+import { changeLines, createList, lists, listSummary, readListWords } from '../src/db/call-lists';
 import { pool } from '../src/db/pool';
 
 type Values = Record<string, unknown>;
@@ -436,6 +437,114 @@ async function main(): Promise<void> {
     check('no such list', await changeLines(999999, lines, 'x', agent), null);
     await pool.query(`UPDATE call_lists SET state = 'done' WHERE id = $1`, [words]);
     check('in any state: done too', await changeLines(words, { ...lines, goodbye: 'Goodbye.' }, 'Third caller', agent), { changed: ['goodbye'] });
+  }
+
+  console.log('\nan upload: every row kept, each set aside or to call (C07)');
+  {
+    const bucketId: number = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id;
+    // A number on the DNC list that is also a lead; a lead; a block since lifted.
+    await seedLead(pool, { phone: '+15555550201', firstName: 'Lead', conversation: { start: 'open' } });
+    await seedLead(pool, { phone: '+15555550202', firstName: 'Lead', conversation: { start: 'open' } });
+    await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15555550201', 'sms_stop')`);
+    await pool.query(`INSERT INTO dnc_list (phone, reason, released_at, released_reason) VALUES ('+15555550204', 'sms_stop', now(), 'sms_start')`);
+    // The same numbers waiting in other lists, in every state.
+    const waitingIn = async (state: 'calling' | 'paused' | 'draft' | 'done' | 'cancelled', phone: string, opts: { result?: 'reached' } = {}) =>
+      seedListCustomer(pool, await seedCallList(pool, { state, createdBy: agent }), { phone, ...opts });
+    await waitingIn('calling', '+15555550205');
+    await waitingIn('paused', '+15555550206');
+    await waitingIn('draft', '+15555550207');
+    await waitingIn('done', '+15555550208');
+    await waitingIn('cancelled', '+15555550209');
+    await waitingIn('calling', '+15555550210', { result: 'reached' });
+
+    const row = (line: number, phone: string | null, firstName = `Row ${line}`): FileRow => ({
+      line,
+      customerId: `C-${line}`,
+      firstName,
+      email: null,
+      phoneGiven: phone ?? 'none',
+      phone,
+      product: null,
+    });
+    const rows = [
+      row(1, '+15555550201'),
+      row(2, '+15555550202'),
+      row(3, null),
+      row(4, '+15555550203', 'First'),
+      row(6, '+15555550203', 'Second'),
+      row(7, '+15555550204'),
+      row(8, '+15555550205'),
+      row(9, '+15555550206'),
+      row(10, '+15555550207'),
+      row(11, '+15555550208'),
+      row(12, '+15555550209'),
+      row(13, '+15555550210'),
+    ];
+    const listsBefore = (await pool.query(`SELECT count(*)::int AS n FROM call_lists`)).rows[0].n;
+    const uploaded = await createList({ name: 'Upload', bucketId, callerName: 'Test caller', fileName: 'upload.csv', rows, by: agent });
+    check(
+      'every row stored with its line - each set aside, in order, or to call',
+      (await pool.query(`SELECT row_number, first_name, phone, set_aside FROM list_customers WHERE list_id = $1 ORDER BY row_number`, [uploaded])).rows,
+      [
+        { row_number: 1, first_name: 'Row 1', phone: '+15555550201', set_aside: 'dnc' },
+        { row_number: 2, first_name: 'Row 2', phone: '+15555550202', set_aside: 'already_lead' },
+        { row_number: 3, first_name: 'Row 3', phone: null, set_aside: 'bad_number' },
+        { row_number: 4, first_name: 'First', phone: '+15555550203', set_aside: null },
+        { row_number: 6, first_name: 'Second', phone: '+15555550203', set_aside: 'duplicate' },
+        { row_number: 7, first_name: 'Row 7', phone: '+15555550204', set_aside: null },
+        { row_number: 8, first_name: 'Row 8', phone: '+15555550205', set_aside: 'other_list' },
+        { row_number: 9, first_name: 'Row 9', phone: '+15555550206', set_aside: 'other_list' },
+        { row_number: 10, first_name: 'Row 10', phone: '+15555550207', set_aside: null },
+        { row_number: 11, first_name: 'Row 11', phone: '+15555550208', set_aside: null },
+        { row_number: 12, first_name: 'Row 12', phone: '+15555550209', set_aside: null },
+        { row_number: 13, first_name: 'Row 13', phone: '+15555550210', set_aside: null },
+      ]
+    );
+    check(
+      'a draft, with the default lines and the caller typed at upload',
+      [(await pool.query(`SELECT state FROM call_lists WHERE id = $1`, [uploaded])).rows[0].state, await readListWords(pool, uploaded)],
+      ['draft', { lines: DEFAULT_LIST_LINES, callerName: 'Test caller' }]
+    );
+    check(
+      'list.uploaded, with its numbers',
+      (await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'list.uploaded' AND (detail->>'listId')::int = $1`, [uploaded])).rows,
+      [
+        {
+          actor_id: agent,
+          detail: {
+            listId: uploaded,
+            fileName: 'upload.csv',
+            rows: 12,
+            toCall: 6,
+            setAside: { dnc: 1, bad_number: 1, duplicate: 1, already_lead: 1, other_list: 2 },
+          },
+        },
+      ]
+    );
+    const summary = (await listSummary(uploaded))!;
+    check('its summary', [summary.state, summary.rows, summary.toCall, summary.setAside, summary.uploadedBy, summary.bucket.key, summary.fileName], [
+      'draft',
+      12,
+      6,
+      { dnc: 1, bad_number: 1, duplicate: 1, already_lead: 1, other_list: 2 },
+      { id: agent, name: 'Rep' },
+      'antibiotics',
+      'upload.csv',
+    ]);
+    check('every list, the newest first', (await lists())[0].id, uploaded);
+    check('no such list: none', await listSummary(999999), null);
+
+    const records = (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list.uploaded'`)).rows[0].n;
+    check(
+      'a failure part-way - two rows on one line: refused',
+      await refusedBy(() => createList({ name: 'Broken', bucketId, callerName: 'Test caller', fileName: null, rows: [row(1, '+15555550211'), row(1, '+15555550212')], by: agent })),
+      'list_customers_one_per_row'
+    );
+    check(
+      'and neither list nor record stored',
+      [(await pool.query(`SELECT count(*)::int AS n FROM call_lists`)).rows[0].n, (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list.uploaded'`)).rows[0].n],
+      [listsBefore + 1, records]
+    );
   }
 
   console.log(verdict());

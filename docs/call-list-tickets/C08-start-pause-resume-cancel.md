@@ -19,7 +19,7 @@ customers, and call one number twice.
   or the refusal `wrong_state`: start from a draft, pause from calling, resume from
   paused, cancel from a draft.
 - `backend/src/db/call-script.ts`: `readCallListsOn(q)` - `call_lists_on` is the
-  word `true`; anything else, or no row, is off.
+  word `true`; anything else, or no row, is off. Made by C07.
 - `backend/src/db/call-lists.ts`: `moveList(listId, action, by)`:
   - `start` and `resume` refused `lists_off` while `readCallListsOn` is off;
   - `start` takes a transaction-scoped advisory lock shared by every list start

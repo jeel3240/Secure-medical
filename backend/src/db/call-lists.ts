@@ -7,7 +7,8 @@
  * overwritten on its row, so the record is where the old ones survive.
  */
 import type { Pool, PoolClient } from 'pg';
-import { LINE_NAMES, type LineName, type ListLines } from '../core/list-lines';
+import type { FileRow } from '../core/call-list-file';
+import { DEFAULT_LIST_LINES, LINE_NAMES, type LineName, type ListLines } from '../core/list-lines';
 import { recordActivity } from './activity';
 import { pool } from './pool';
 
@@ -94,4 +95,252 @@ export async function changeLines(
   } finally {
     client.release();
   }
+}
+
+/** Why a row is never called, in the order the upload checks (`CALL-LISTS.md`, "Set aside"). */
+export const SET_ASIDE_REASONS = ['dnc', 'bad_number', 'duplicate', 'already_lead', 'other_list'] as const;
+export type SetAsideReason = (typeof SET_ASIDE_REASONS)[number];
+
+/** Rows written per statement: a 100,000-row file is twenty inserts. */
+const INSERT_CHUNK = 5000;
+
+/**
+ * Each check after the rows are in, in `CALL-LISTS.md`'s order - each only on a
+ * row not set aside already, so a number on the DNC list that is also a lead is
+ * `dnc`. A row with no phone went in as `bad_number`, in its insert. "In another
+ * list" is a customer of a list calling or paused, not set aside and with no
+ * result: one still to call there.
+ *
+ * Each names the rows to set aside by id, from a join of the list's rows with a
+ * set, never a check per row. And `createList` analyses the table once the rows
+ * are in, before these: the rows were written in this same transaction, so
+ * Postgres had no statistics for them, and planned a 100,000-row list as every
+ * row against every other - a correlated `EXISTS` ran for minutes, and so did a
+ * join by phone on a second list (C07, found timing full lists). `ANALYZE` in
+ * the transaction counts its own new rows.
+ */
+const SET_ASIDE_SQL: [SetAsideReason, string][] = [
+  [
+    'dnc',
+    `SELECT c.id FROM list_customers c JOIN dnc_list d ON d.phone = c.phone AND d.released_at IS NULL
+     WHERE c.list_id = $1 AND c.set_aside IS NULL`,
+  ],
+  [
+    'duplicate',
+    // Every row after the file's first with its phone - the first is called.
+    `SELECT w.id FROM (
+       SELECT c.id, c.set_aside, row_number() OVER (PARTITION BY c.phone ORDER BY c.row_number) AS nth
+       FROM list_customers c WHERE c.list_id = $1 AND c.phone IS NOT NULL
+     ) w WHERE w.nth > 1 AND w.set_aside IS NULL`,
+  ],
+  ['already_lead', `SELECT c.id FROM list_customers c JOIN leads l ON l.phone = c.phone WHERE c.list_id = $1 AND c.set_aside IS NULL`],
+  [
+    'other_list',
+    `SELECT c.id FROM list_customers c
+     WHERE c.list_id = $1 AND c.set_aside IS NULL
+       AND c.phone IN (SELECT o.phone FROM list_customers o JOIN call_lists ol ON ol.id = o.list_id
+                       WHERE o.list_id <> $1 AND ol.state IN ('calling', 'paused') AND o.set_aside IS NULL AND o.result IS NULL)`,
+  ],
+];
+
+/** The statement setting aside the rows `SET_ASIDE_SQL`'s query names. */
+function setAsideStatement(ids: string): string {
+  return `UPDATE list_customers lc SET set_aside = $2 FROM (${ids}) s WHERE lc.id = s.id`;
+}
+
+/**
+ * Stores an uploaded file as a list, a draft - C07, `CALL-LISTS.md`, "A list's
+ * life". One transaction: the list with the default lines, every row of the file
+ * with its line, then the rows set aside, and `list.uploaded` - all or nothing,
+ * so a failure part-way stores neither list nor record. Returns the list's id.
+ */
+export async function createList(opts: {
+  name: string;
+  bucketId: number;
+  callerName: string;
+  fileName: string | null;
+  rows: FileRow[];
+  by: number;
+}): Promise<number> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const columns = LINE_NAMES.map((n) => LINE_COLUMNS[n]);
+    const listId: number = (
+      await client.query(
+        `INSERT INTO call_lists (name, bucket_id, caller_name, file_name, created_by, ${columns.join(', ')})
+         VALUES ($1, $2, $3, $4, $5, ${columns.map((_, i) => `$${i + 6}`).join(', ')})
+         RETURNING id`,
+        [opts.name, opts.bucketId, opts.callerName, opts.fileName, opts.by, ...LINE_NAMES.map((n) => DEFAULT_LIST_LINES[n])]
+      )
+    ).rows[0].id;
+
+    for (let at = 0; at < opts.rows.length; at += INSERT_CHUNK) {
+      const chunk = opts.rows.slice(at, at + INSERT_CHUNK);
+      await client.query(
+        `INSERT INTO list_customers (list_id, row_number, customer_id, first_name, email, phone_given, phone, product, set_aside)
+         SELECT $1, r.line, r.customer_id, r.first_name, r.email, r.phone_given, r.phone, r.product,
+                CASE WHEN r.phone IS NULL THEN 'bad_number' END
+         FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[])
+              AS r(line, customer_id, first_name, email, phone_given, phone, product)`,
+        [
+          listId,
+          chunk.map((r) => r.line),
+          chunk.map((r) => r.customerId),
+          chunk.map((r) => r.firstName),
+          chunk.map((r) => r.email),
+          chunk.map((r) => r.phoneGiven),
+          chunk.map((r) => r.phone),
+          chunk.map((r) => r.product),
+        ]
+      );
+    }
+    // Statistics that count the rows just written, so the checks below are planned for them.
+    await client.query('ANALYZE list_customers');
+    for (const [reason, ids] of SET_ASIDE_SQL) {
+      await client.query(setAsideStatement(ids), [listId, reason]);
+    }
+
+    const { rows: counted } = await client.query<{ set_aside: SetAsideReason | null; n: number }>(
+      `SELECT set_aside, count(*)::int AS n FROM list_customers WHERE list_id = $1 GROUP BY set_aside`,
+      [listId]
+    );
+    const setAside = Object.fromEntries(SET_ASIDE_REASONS.map((r) => [r, counted.find((c) => c.set_aside === r)?.n ?? 0]));
+    await recordActivity(client, {
+      action: 'list.uploaded',
+      actorId: opts.by,
+      detail: {
+        listId,
+        fileName: opts.fileName,
+        rows: opts.rows.length,
+        toCall: counted.find((c) => c.set_aside === null)?.n ?? 0,
+        setAside,
+      },
+    });
+    await client.query('COMMIT');
+    return listId;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** A list as the Lists page and a list's page show it: who uploaded it, its state, and its numbers. */
+export interface ListSummary {
+  id: number;
+  name: string;
+  bucket: { key: string; name: string };
+  fileName: string | null;
+  state: 'draft' | 'calling' | 'paused' | 'done' | 'cancelled';
+  uploadedBy: { id: number; name: string };
+  createdAt: string;
+  startedAt: string | null;
+  doneAt: string | null;
+  /** Every row of the file. */
+  rows: number;
+  /** Still to call: not set aside, no result yet. */
+  toCall: number;
+  results: { reached: number; formSent: number; formFilled: number; notReached: number; stoppedDnc: number; stoppedLead: number };
+  setAside: Record<SetAsideReason, number>;
+  statuses: { sms: number; email: number; remove: number };
+}
+
+const SUMMARY_SQL = `
+  SELECT l.id, l.name, l.file_name, l.state, l.created_at, l.started_at, l.done_at,
+         b.key AS bucket_key, b.name AS bucket_name, u.id AS by_id, u.name AS by_name, n.*
+  FROM call_lists l
+  JOIN buckets b ON b.id = l.bucket_id
+  JOIN users u ON u.id = l.created_by
+  CROSS JOIN LATERAL (
+    SELECT count(*)::int AS rows,
+           count(*) FILTER (WHERE set_aside IS NULL AND result IS NULL)::int AS to_call,
+           count(*) FILTER (WHERE result = 'reached')::int AS reached,
+           count(*) FILTER (WHERE result = 'form_sent')::int AS form_sent,
+           count(*) FILTER (WHERE result = 'form_filled')::int AS form_filled,
+           count(*) FILTER (WHERE result = 'not_reached')::int AS not_reached,
+           count(*) FILTER (WHERE result = 'stopped_dnc')::int AS stopped_dnc,
+           count(*) FILTER (WHERE result = 'stopped_lead')::int AS stopped_lead,
+           ${SET_ASIDE_REASONS.map((r) => `count(*) FILTER (WHERE set_aside = '${r}')::int AS aside_${r}`).join(',\n           ')},
+           count(*) FILTER (WHERE status = 'sms')::int AS status_sms,
+           count(*) FILTER (WHERE status = 'email')::int AS status_email,
+           count(*) FILTER (WHERE status = 'remove')::int AS status_remove
+    FROM list_customers lc WHERE lc.list_id = l.id
+  ) n`;
+
+/** `SUMMARY_SQL`'s row. */
+interface SummaryRow {
+  id: number;
+  name: string;
+  file_name: string | null;
+  state: ListSummary['state'];
+  created_at: Date;
+  started_at: Date | null;
+  done_at: Date | null;
+  bucket_key: string;
+  bucket_name: string;
+  by_id: number;
+  by_name: string;
+  rows: number;
+  to_call: number;
+  reached: number;
+  form_sent: number;
+  form_filled: number;
+  not_reached: number;
+  stopped_dnc: number;
+  stopped_lead: number;
+  aside_dnc: number;
+  aside_bad_number: number;
+  aside_duplicate: number;
+  aside_already_lead: number;
+  aside_other_list: number;
+  status_sms: number;
+  status_email: number;
+  status_remove: number;
+}
+
+function summaryOf(r: SummaryRow): ListSummary {
+  const at = (v: Date | null) => (v ? new Date(v).toISOString() : null);
+  return {
+    id: r.id,
+    name: r.name,
+    bucket: { key: r.bucket_key, name: r.bucket_name },
+    fileName: r.file_name,
+    state: r.state,
+    uploadedBy: { id: r.by_id, name: r.by_name },
+    createdAt: new Date(r.created_at).toISOString(),
+    startedAt: at(r.started_at),
+    doneAt: at(r.done_at),
+    rows: r.rows,
+    toCall: r.to_call,
+    results: {
+      reached: r.reached,
+      formSent: r.form_sent,
+      formFilled: r.form_filled,
+      notReached: r.not_reached,
+      stoppedDnc: r.stopped_dnc,
+      stoppedLead: r.stopped_lead,
+    },
+    setAside: {
+      dnc: r.aside_dnc,
+      bad_number: r.aside_bad_number,
+      duplicate: r.aside_duplicate,
+      already_lead: r.aside_already_lead,
+      other_list: r.aside_other_list,
+    },
+    statuses: { sms: r.status_sms, email: r.status_email, remove: r.status_remove },
+  };
+}
+
+/** One list's summary - null for no such list. */
+export async function listSummary(listId: number): Promise<ListSummary | null> {
+  const { rows } = await pool.query<SummaryRow>(`${SUMMARY_SQL} WHERE l.id = $1`, [listId]);
+  return rows[0] ? summaryOf(rows[0]) : null;
+}
+
+/** Every list, newest first. */
+export async function lists(): Promise<ListSummary[]> {
+  const { rows } = await pool.query<SummaryRow>(`${SUMMARY_SQL} ORDER BY l.created_at DESC, l.id DESC`);
+  return rows.map(summaryOf);
 }

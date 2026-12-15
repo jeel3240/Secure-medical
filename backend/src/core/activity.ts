@@ -188,6 +188,11 @@ export const ACTIVITY_ACTIONS = [
   'dev.test_reset',
   // Call lists (Phase 9, CALL-LISTS.md). A list is named in `detail.listId`.
   /**
+   * A file uploaded as a list, a draft (C07) - `detail.listId`, `fileName`, how
+   * many `rows`, how many `toCall`, and each reason rows were `setAside`.
+   */
+  'list.uploaded',
+  /**
    * A list's lines or caller's name changed - `detail.listId`, and each that
    * changed, `from` and `to`, under `lines` and `callerName` (C09). Words that
    * are overwritten, so the record keeps both.

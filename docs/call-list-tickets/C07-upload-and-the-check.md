@@ -9,7 +9,7 @@ every row, each one set aside or to call; `GET /api/call-lists` and
 limit is 100 kB (`backend/src/api/app.ts`), far below a 100,000-row file, so the
 file comes as the raw body of its own route.
 
-**Depends on:** C01, C06, C09 · **Size:** M · **Status:** To do · **Deploy note:**
+**Depends on:** C01, C06, C09 · **Size:** M · **Status:** Done · **Deploy note:**
 none - with `call_lists_on` off a list can be uploaded but never started (C08).
 
 ## Build
@@ -46,15 +46,15 @@ none - with `call_lists_on` off a list can be uploaded but never started (C08).
 
 ## Done when
 
-- [ ] `backend/src/api/__tests__/call-lists.test.ts` (new): signed out 401; a file
+- [x] `backend/src/api/__tests__/call-lists.test.ts` (new): signed out 401; a file
       fault 400 with its code and line; an unknown bucket and a bad name 400; a good
       file 201 with the summary; over 20 MB 413.
-- [ ] `backend/scripts/call-lists-live-check.ts`: each reason set aside, in order (a
+- [x] `backend/scripts/call-lists-live-check.ts`: each reason set aside, in order (a
       number on the DNC list that is also a lead is `dnc`); a released DNC number
       called; a duplicate keeps the file's first row; another list counts only while
       `calling` or `paused`; every row stored with its line; `list.uploaded` in the
       same transaction - a failure part-way stores neither list nor record.
-- [ ] `backend/src/lib/log.test.ts`: `customerId` redacted.
+- [x] `backend/src/lib/log.test.ts`: `customerId` redacted.
 
 ## Tests
 
@@ -72,7 +72,30 @@ Starting the list (C08); changing its lines (C09); the screen (C20).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **The set-aside checks are joins, and the table is analysed first.** Timing a
+  100,000-row upload found the ticket's per-row `EXISTS` ran for minutes: the rows
+  were written in the same transaction, Postgres had no statistics for them, and
+  planned every row against every other. A join by phone then stalled the same way
+  on a second list. Now `createList` runs `ANALYZE list_customers` once the rows are
+  in - inside the transaction, it counts its own new rows - and each check names the
+  rows to set aside by id (`SET_ASIDE_SQL`); duplicates by a window over the list's
+  rows. Three 100,000-row uploads took 1.2 s, 1.2 s and 2.3 s on a laptop, the last
+  checked against a calling list of 100,000. C26 measures it properly.
+- **`readCallListsOn`** (`db/call-script.ts`), which C08 named, is added here: `GET /`
+  says whether list calls are on.
+- **The 413** is the route's own: its text parser's "too large" answered as 413
+  `too_large`, not the unhandled error it would otherwise become. A body of another
+  type - JSON, say - is 400 `not_csv`.
+- **`fileName`** is trimmed and cut to 255 characters; empty, none.
+- **The summary** (`ListSummary`) gives `rows`, `toCall`, `results` (reached, form
+  sent, form filled, not reached, stopped DNC, stopped lead), `setAside` by reason
+  and `statuses`, with the bucket, who uploaded it and the three times.
+- **Proved:** 20 route tests (11 new), the redaction test, `call-lists-live-check`
+  121 - each reason in order, a released DNC number called, the file's first row
+  kept, another list only while calling or paused, every row with its line,
+  `list.uploaded`, and a failure part-way storing nothing.
 
 ---
 

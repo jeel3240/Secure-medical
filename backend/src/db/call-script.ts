@@ -54,6 +54,16 @@ export async function readHoldMaxSeconds(q: Db): Promise<number> {
   return (Number.isInteger(value) && value >= 1 && value <= 60 ? value : DEFAULT_HOLD_MAX_MINUTES) * 60;
 }
 
+/**
+ * The server's switch for list calls - `settings.call_lists_on` (C01): on only
+ * when it is the word `true`; anything else, or no row, is off. Off until Phase
+ * 9's deploy (C29), so no list starts and no list call is placed before then.
+ */
+export async function readCallListsOn(q: Db): Promise<boolean> {
+  const { rows } = await q.query(`SELECT value FROM settings WHERE key = 'call_lists_on'`);
+  return rows[0]?.value === 'true';
+}
+
 /** Calls going at once for each person free to take a "yes" - `auto_call_calls_per_person`, T29. */
 export const DEFAULT_CALLS_PER_PERSON = 5;
 

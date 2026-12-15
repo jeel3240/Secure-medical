@@ -5,11 +5,14 @@
  * and pauses a list) - so it is a page of everyone's, not under the read-only
  * Admin. Each change records itself in the activity log, in the database layer.
  *
+ * - `POST /` - a CSV file as the body, stored as a draft (C07);
+ * - `GET /`, `GET /:id` - every list, or one, with its numbers (C07);
  * - `PUT /:id/lines` - a list's seven lines and the name its calls give, in any
  *   state (C09).
  */
 
-import { Router, type Request } from 'express';
+import express, { Router, type NextFunction, type Request, type Response } from 'express';
+import { readCustomerCsv } from '../core/call-list-file';
 import { checkLines, LINE_NAMES, linkLength, type ListLines } from '../core/list-lines';
 import { log } from '../lib/log';
 import { requireAuth, requirePasswordChanged } from './auth/middleware';
@@ -18,6 +21,15 @@ import { asyncHandler, HttpError } from './http';
 
 /** The longest name a list's calls give (`call_lists_caller_name_length`). */
 export const MAX_CALLER_NAME_LENGTH = 50;
+
+/** The longest list name (`call_lists_name_length`). */
+export const MAX_LIST_NAME_LENGTH = 100;
+
+/** The largest file taken: a 100,000-row file of the five columns is a fraction of it. */
+export const MAX_UPLOAD = '20mb';
+
+/** The file's name as kept: the browser's, cut to this. */
+const MAX_FILE_NAME_LENGTH = 255;
 
 /**
  * The address a form link starts with, for the length the form text is checked
@@ -45,9 +57,93 @@ export function callerNameOf(raw: unknown): string {
   return name;
 }
 
+/** The list's name as sent: trimmed, 1 to 100 characters - else 400. */
+function listNameOf(raw: unknown): string {
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (name.length < 1 || name.length > MAX_LIST_NAME_LENGTH) {
+    throw new HttpError(400, 'invalid_name', `A list's name must be 1 to ${MAX_LIST_NAME_LENGTH} characters.`);
+  }
+  return name;
+}
+
+/**
+ * The file as the body, as text - its own parser, since the app's JSON limit is
+ * 100 kB. A file over `MAX_UPLOAD` is 413 here rather than the unhandled error
+ * the parser's would otherwise become.
+ */
+const fileBody = (() => {
+  const parse = express.text({ type: ['text/csv', 'text/plain', 'application/vnd.ms-excel'], limit: MAX_UPLOAD });
+  return (req: Request, res: Response, next: NextFunction) =>
+    parse(req, res, (err?: unknown) => {
+      if (err && typeof err === 'object' && (err as { type?: string }).type === 'entity.too.large') {
+        res.status(413).json({ error: 'too_large', message: `A list's file can be at most ${MAX_UPLOAD.toUpperCase()}.` });
+        return;
+      }
+      next(err);
+    });
+})();
+
 export function callListsRouter(deps: AppDeps): Router {
   const router = Router();
   router.use(requireAuth(deps), requirePasswordChanged);
+
+  router.post(
+    '/',
+    fileBody,
+    asyncHandler(async (req, res) => {
+      // Required here, not at the top, as every route's database module is: a
+      // test that mocks it gets the mock.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const db = require('../db/call-lists') as typeof import('../db/call-lists');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { bucketByKey } = require('../db/buckets') as typeof import('../db/buckets');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { pool } = require('../db/pool') as typeof import('../db/pool');
+
+      const name = listNameOf(req.query.name);
+      const callerName = callerNameOf(req.query.callerName);
+      const bucketId = typeof req.query.bucket === 'string' ? await bucketByKey(pool, req.query.bucket) : null;
+      if (bucketId === null) throw new HttpError(400, 'unknown_bucket', 'No such bucket.');
+      const fileName = typeof req.query.fileName === 'string' ? req.query.fileName.trim().slice(0, MAX_FILE_NAME_LENGTH) || null : null;
+
+      // Not text of a type taken: nothing to read.
+      const read = typeof req.body === 'string' ? readCustomerCsv(req.body) : { error: 'not_csv' as const };
+      if ('error' in read) {
+        res.status(400).json({ error: read.error, ...(read.line === undefined ? {} : { line: read.line }), message: 'This file cannot be read.' });
+        return;
+      }
+
+      const listId = await db.createList({ name, bucketId, callerName, fileName, rows: read.rows, by: req.user!.id });
+      const summary = (await db.listSummary(listId))!;
+      log.info('call_list.uploaded', { listId, rows: summary.rows, toCall: summary.toCall, userId: req.user!.id });
+      res.status(201).json(summary);
+    })
+  );
+
+  router.get(
+    '/',
+    asyncHandler(async (_req, res) => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const db = require('../db/call-lists') as typeof import('../db/call-lists');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { readCallListsOn } = require('../db/call-script') as typeof import('../db/call-script');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { pool } = require('../db/pool') as typeof import('../db/pool');
+      const [lists, listsOn] = await Promise.all([db.lists(), readCallListsOn(pool)]);
+      res.json({ lists, listsOn });
+    })
+  );
+
+  router.get(
+    '/:id',
+    asyncHandler(async (req, res) => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const db = require('../db/call-lists') as typeof import('../db/call-lists');
+      const summary = await db.listSummary(listIdOf(req));
+      if (!summary) throw new HttpError(404, 'not_found', 'No such list.');
+      res.json(summary);
+    })
+  );
 
   router.put(
     '/:id/lines',

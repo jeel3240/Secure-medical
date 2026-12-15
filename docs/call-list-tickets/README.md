@@ -87,7 +87,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | C05 | [List calls kept out of the leads' numbers](C05-list-calls-out-of-lead-numbers.md) | C02 | S | Done |
 | | **B. The upload** | | | |
 | C06 | [Reading the file](C06-reading-the-file.md) | - | S | Done |
-| C07 | [Upload and the check](C07-upload-and-the-check.md) | C01, C06, C09 | M | To do |
+| C07 | [Upload and the check](C07-upload-and-the-check.md) | C01, C06, C09 | M | Done |
 | C08 | [Start, pause, resume, cancel](C08-start-pause-resume-cancel.md) | C07 | S | To do |
 | C09 | [The lines](C09-the-lines.md) | C01 | S | Done |
 | | **C. The calls** | | | |

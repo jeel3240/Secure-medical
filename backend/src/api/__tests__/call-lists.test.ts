@@ -10,15 +10,31 @@ import type { TwilioSettings } from '../../twilio-settings';
 import { buildApp, seedUser, signIn } from './helpers';
 
 const changeLines = jest.fn();
+const createList = jest.fn();
+const listSummary = jest.fn();
+const lists = jest.fn();
 jest.mock('../../db/call-lists', () => ({
   changeLines: (...args: unknown[]) => changeLines(...args),
+  createList: (...args: unknown[]) => createList(...args),
+  listSummary: (...args: unknown[]) => listSummary(...args),
+  lists: (...args: unknown[]) => lists(...args),
 }));
+const bucketByKey = jest.fn();
+jest.mock('../../db/buckets', () => ({ bucketByKey: (...args: unknown[]) => bucketByKey(...args) }));
+const readCallListsOn = jest.fn();
+jest.mock('../../db/call-script', () => ({ readCallListsOn: (...args: unknown[]) => readCallListsOn(...args) }));
 jest.mock('../../db/pool', () => ({ pool: { name: 'the pool' } }));
 
 const PASSWORD = 'correct-horse-battery';
+const SUMMARY = { id: 12, name: 'December', rows: 2, toCall: 2 };
 
 beforeEach(() => {
   changeLines.mockReset().mockResolvedValue({ changed: ['message'] });
+  createList.mockReset().mockResolvedValue(12);
+  listSummary.mockReset().mockResolvedValue(SUMMARY);
+  lists.mockReset().mockResolvedValue([SUMMARY]);
+  bucketByKey.mockReset().mockImplementation(async (_q: unknown, key: string) => (key === 'antibiotics' ? 1 : null));
+  readCallListsOn.mockReset().mockResolvedValue(false);
 });
 
 async function setup(opts: Parameters<typeof buildApp>[0] = {}) {
@@ -102,5 +118,101 @@ describe('PUT /api/call-lists/:id/lines', () => {
       expect((await agent.put(`/api/call-lists/${id}/lines`).send(good)).status).toBe(404);
     }
     expect(changeLines).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/call-lists - the upload (C07)', () => {
+  const FILE = 'Customer ID,First Name,Email,Phone,Product\nC-1,Ann,ann@example.com,(555) 555-0101,Amoxicillin\nC-2,Bo,,555.555.0102,\n';
+  const query = 'name=%20December%20&bucket=antibiotics&callerName=Test%20caller&fileName=december.csv';
+  const upload = (agent: Awaited<ReturnType<typeof setup>>['agent'], q = query, body = FILE, type = 'text/csv') =>
+    agent.post(`/api/call-lists?${q}`).set('Content-Type', type).send(body);
+
+  it('turns away anyone not signed in', async () => {
+    const { app } = await setup();
+    expect((await request(app).post(`/api/call-lists?${query}`).set('Content-Type', 'text/csv').send(FILE)).status).toBe(401);
+    expect(createList).not.toHaveBeenCalled();
+  });
+
+  it('an agent uploads a file: 201 with its summary, every row read and handed over with who did it', async () => {
+    const { agent, mayaId } = await setup();
+    const res = await upload(agent);
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual(SUMMARY);
+    expect(createList).toHaveBeenCalledWith({
+      name: 'December',
+      bucketId: 1,
+      callerName: 'Test caller',
+      fileName: 'december.csv',
+      by: mayaId,
+      rows: [
+        { line: 1, customerId: 'C-1', firstName: 'Ann', email: 'ann@example.com', phoneGiven: '(555) 555-0101', phone: '+15555550101', product: 'Amoxicillin' },
+        { line: 2, customerId: 'C-2', firstName: 'Bo', email: null, phoneGiven: '555.555.0102', phone: '+15555550102', product: null },
+      ],
+    });
+    expect(listSummary).toHaveBeenCalledWith(12);
+  });
+
+  it('a file saved as plain text or by Excel is read too', async () => {
+    const { agent } = await setup();
+    expect((await upload(agent, query, FILE, 'text/plain')).status).toBe(201);
+    expect((await upload(agent, query, FILE, 'application/vnd.ms-excel')).status).toBe(201);
+  });
+
+  it('a file fault: 400 with its code and line, nothing stored', async () => {
+    const { agent } = await setup();
+    const unclosed = await upload(agent, query, 'First Name,Phone\nAnn,5555550101\n"Bo,5555550102');
+    expect([unclosed.status, unclosed.body.error, unclosed.body.line]).toEqual([400, 'not_csv', 2]);
+    const noPhone = await upload(agent, query, 'First Name,Mobile\nAnn,5555550101');
+    expect([noPhone.status, noPhone.body.error, noPhone.body.line]).toEqual([400, 'no_phone_column', undefined]);
+    expect(createList).not.toHaveBeenCalled();
+  });
+
+  it('not a text file at all: not_csv', async () => {
+    const { agent } = await setup();
+    const res = await upload(agent, query, '{"a":1}', 'application/json');
+    expect([res.status, res.body.error]).toEqual([400, 'not_csv']);
+  });
+
+  it('an unknown bucket, or none: 400 unknown_bucket', async () => {
+    const { agent } = await setup();
+    expect((await upload(agent, query.replace('antibiotics', 'nope'))).body.error).toBe('unknown_bucket');
+    expect((await upload(agent, query.replace('&bucket=antibiotics', ''))).body.error).toBe('unknown_bucket');
+    expect(createList).not.toHaveBeenCalled();
+  });
+
+  it('a list name empty or over 100 characters: 400 invalid_name', async () => {
+    const { agent } = await setup();
+    expect((await upload(agent, query.replace('name=%20December%20', 'name=%20%20'))).body.error).toBe('invalid_name');
+    expect((await upload(agent, query.replace('name=%20December%20', `name=${'x'.repeat(101)}`))).body.error).toBe('invalid_name');
+  });
+
+  it("a caller's name missing: 400 invalid_caller_name", async () => {
+    const { agent } = await setup();
+    expect((await upload(agent, query.replace('&callerName=Test%20caller', ''))).body.error).toBe('invalid_caller_name');
+  });
+
+  it('a file over 20 MB: 413, nothing read', async () => {
+    const { agent } = await setup();
+    const big = `First Name,Phone\n${'Ann,5555550101\n'.repeat(Math.ceil((20 * 1024 * 1024) / 15) + 10)}`;
+    const res = await upload(agent, query, big);
+    expect([res.status, res.body.error]).toEqual([413, 'too_large']);
+    expect(createList).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/call-lists and /:id (C07)', () => {
+  it('every list, and whether list calls are on - to anyone signed in', async () => {
+    const { agent, app } = await setup();
+    expect((await request(app).get('/api/call-lists')).status).toBe(401);
+    const res = await agent.get('/api/call-lists');
+    expect([res.status, res.body]).toEqual([200, { lists: [SUMMARY], listsOn: false }]);
+  });
+
+  it('one list; 404 for none or an id that is not one', async () => {
+    const { agent } = await setup();
+    expect((await agent.get('/api/call-lists/12')).body).toEqual(SUMMARY);
+    listSummary.mockResolvedValue(null);
+    expect((await agent.get('/api/call-lists/99')).status).toBe(404);
+    expect((await agent.get('/api/call-lists/abc')).status).toBe(404);
   });
 });
