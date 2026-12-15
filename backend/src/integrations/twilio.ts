@@ -327,13 +327,24 @@ export function seriTwiml(settings: TwilioSettings, opts: { callId: number; gree
 }
 
 /**
+ * Who a transfer's ring is for, as the browsers show it: a lead (T11), or a list
+ * customer who pressed 1 (C14) - their first name and their list, never their
+ * number, which a rep's screen reads from the customer's page (C23).
+ */
+export type RingParty =
+  | { kind: 'lead'; lead: { id: number; name: string; phone: string } }
+  | { kind: 'list'; customer: { id: number; firstName: string | null; listName: string } };
+
+/**
  * A "yes" put through to people - T15a, AUTO-CALL-TRANSFER.md "The transfer".
  *
  * The lines, then - on a transfer's first ring of a recorded call - the
  * recording notice, then every person in `agentIds` rung together for
  * `ringSeconds`. The first to accept is connected; Twilio stops ringing the
  * rest. Each ring carries the lead and marks itself a transfer - `ring=group`,
- * `reason=transfer` - so the browsers show it as one (T11). `ring=group` goes on the lead's own agent rung alone first (T15b) as
+ * `reason=transfer` - so the browsers show it as one (T11); a list customer's 1
+ * carries `listCustomerId`, `customerName` and `listName`, `reason=list`, and
+ * nothing of a lead (C14). `ring=group` goes on the lead's own agent rung alone first (T15b) as
  * well: the ring goes on without them if they do not take it, so their browser
  * treats it as it does any shared ring - it clears quietly, and is declined
  * while they are busy.
@@ -363,7 +374,7 @@ export function transferTwiml(
     holderFirst: boolean;
     /** The ring is a lead on hold offered to whoever came free (T17): the end names the offer. */
     offerId?: number;
-    lead: { id: number; name: string; phone: string };
+    party: RingParty;
     ringSeconds: number;
   }
 ): string {
@@ -386,11 +397,17 @@ export function transferTwiml(
   for (const agentId of opts.agentIds) {
     const client = dial.client({ url: autoCallUrl(settings, AUTO_CLAIM_PATH, opts.callId), method: 'POST' });
     client.identity(identityFor(agentId, settings.identityPrefix));
-    client.parameter({ name: 'leadId', value: String(opts.lead.id) });
-    client.parameter({ name: 'leadName', value: opts.lead.name });
-    client.parameter({ name: 'leadPhone', value: opts.lead.phone });
+    if (opts.party.kind === 'lead') {
+      client.parameter({ name: 'leadId', value: String(opts.party.lead.id) });
+      client.parameter({ name: 'leadName', value: opts.party.lead.name });
+      client.parameter({ name: 'leadPhone', value: opts.party.lead.phone });
+    } else {
+      client.parameter({ name: 'listCustomerId', value: String(opts.party.customer.id) });
+      client.parameter({ name: 'customerName', value: opts.party.customer.firstName ?? '' });
+      client.parameter({ name: 'listName', value: opts.party.customer.listName });
+    }
     client.parameter({ name: 'ring', value: 'group' });
-    client.parameter({ name: 'reason', value: 'transfer' });
+    client.parameter({ name: 'reason', value: opts.party.kind === 'lead' ? 'transfer' : 'list' });
   }
   return response.toString();
 }

@@ -1525,3 +1525,76 @@ describe('a lead on hold offered to whoever came free (T17)', () => {
     expect(res.text).toContain('Please stay on the line.</Say><Say voice="Google.en-US-Chirp3-HD-Kore">This call may be recorded');
   });
 });
+
+describe("a list customer's transfer - their 1 put through as Seri's yes is (C14)", () => {
+  const CLAIM = '/api/webhooks/twilio/auto/claim?call=42';
+  const AFTER = '/api/webhooks/twilio/auto/after?call=42';
+  const OFFER = '/api/webhooks/twilio/auto/offer?call=42&offer=7';
+  const HOLD = '/api/webhooks/twilio/auto/hold?call=42';
+  const live = { CallSid: 'CA900', CallStatus: 'in-progress' };
+  const listParty = { kind: 'list' as const, customer: { id: 9, firstName: 'Cleo', phone: '+15555550901', listId: 3, listName: 'December' }, heldBy: null };
+
+  beforeEach(() => {
+    transferContext.mockResolvedValue(listParty);
+    takeTransfer.mockResolvedValue({ ok: true, leadId: null, listCustomerId: 9, tookOverFrom: null });
+  });
+
+  it('a held list customer offered: the person rung alone, with the customer\'s and the list\'s names - nothing of a lead, no number', async () => {
+    liveOffer.mockResolvedValue({ offerId: 7, agentId: 19 });
+    const { app } = await on();
+    const res = await fromTwilio(app, OFFER, live);
+    expect(res.text).toContain('<Identity>dev-agent-19</Identity>');
+    for (const [name, value] of [
+      ['listCustomerId', '9'],
+      ['customerName', 'Cleo'],
+      ['listName', 'December'],
+      ['ring', 'group'],
+      ['reason', 'list'],
+    ]) {
+      expect(res.text).toContain(`<Parameter name="${name}" value="${value}"/>`);
+    }
+    expect(res.text).not.toMatch(/<Parameter name="lead/);
+    expect(res.text).not.toContain('+1555555');
+  });
+
+  it('the same from the hold music\'s own request while its offer is live', async () => {
+    holdState.mockResolvedValue({ waitedSeconds: 30, place: 1 });
+    liveOffer.mockResolvedValue({ offerId: 7, agentId: 19 });
+    const { app } = await on();
+    const res = await fromTwilio(app, HOLD, live);
+    expect(res.text).toContain('<Parameter name="reason" value="list"/>');
+    expect(res.text).not.toMatch(/<Hangup\/>/);
+  });
+
+  it('a rep accepts: the call taken - no lead - and they are connected', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, CLAIM, { CallSid: 'CA-AGENT', ParentCallSid: 'CA900', To: 'client:dev-agent-16', CallStatus: 'in-progress' });
+    expect(takeTransfer).toHaveBeenCalledWith(42, 16);
+    expect(res.text).toMatch(/<Response\/>$/);
+  });
+
+  it('nobody took the ring, someone on a call: back on hold - their lines, their place', async () => {
+    someoneOnOrJustOffCall.mockResolvedValue(true);
+    const { app } = await on();
+    const res = await fromTwilio(app, `${AFTER}&rung=16`, { CallSid: 'CA900', DialCallStatus: 'no-answer' });
+    expect(holdCall).toHaveBeenCalledWith(42);
+    expect(missTransfer).not.toHaveBeenCalled();
+    expect(res.text).toContain('auto/hold?call=42');
+  });
+
+  it('nobody at all: transfer_missed, and the busy line', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, `${AFTER}&rung=16`, { CallSid: 'CA900', DialCallStatus: 'no-answer' });
+    expect(missTransfer).toHaveBeenCalledWith(42);
+    expect(res.text).toContain('All our agents are busy right now.');
+  });
+
+  it('a request after the voicemail took the call: nothing done', async () => {
+    takenByVerdict.mockResolvedValue(true);
+    const { app } = await on();
+    const res = await fromTwilio(app, `${AFTER}&rung=16`, { CallSid: 'CA900', DialCallStatus: 'no-answer' });
+    expect(missTransfer).not.toHaveBeenCalled();
+    expect(holdCall).not.toHaveBeenCalled();
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+  });
+});

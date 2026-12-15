@@ -73,8 +73,8 @@ import {
   seriTwiml,
   transferTwiml,
   voicemailTwiml,
+  type RingParty,
 } from '../integrations/twilio';
-import type { TransferLead } from '../db/auto-calls';
 import { errText, log } from '../lib/log';
 import type { AppDeps } from './deps';
 import { asyncHandler } from './http';
@@ -159,10 +159,10 @@ function autoCalls() {
   };
 }
 
-/** A "yes" planned against who is free (`planYes`), with the lead the ring shows. */
+/** A "yes" planned against who is free (`planYes`), with who the ring shows. */
 interface PlannedYes {
   plan: TransferPlan;
-  lead: TransferLead;
+  party: RingParty;
 }
 
 const field = (body: Record<string, unknown>, key: string): string =>
@@ -513,8 +513,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   ): Promise<string | null> => {
     const ac = autoCalls();
     const [context, ringSeconds] = await Promise.all([ac.transferContext(call.callId), ac.readOfferRingSeconds()]);
-    // A lead's call; a list customer's ring from hold comes with C14.
-    if (!context || context.kind !== 'lead') return null;
+    // A lead, or a list customer who pressed 1 (C14).
+    if (!context) return null;
     return transferTwiml(deps.twilio!, {
       callId: call.callId,
       callSid: call.callSid,
@@ -524,7 +524,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       agentIds: [offer.agentId],
       holderFirst: false,
       offerId: offer.offerId,
-      lead: context.lead,
+      party: context,
       ringSeconds,
     });
   };
@@ -547,9 +547,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       ac.freePeople(),
       ac.someoneOnOrJustOffCall(callId),
     ]);
-    // Seri's "yes" - a lead's call; a list customer's "1" is C14's.
-    if (!context || context.kind !== 'lead') throw new Error('the automated call has no lead');
-    return { plan: planTransfer(lines, transfer, { free, holder: context.heldBy, onCall }), lead: context.lead };
+    // Seri's "yes" is a lead's call; a list customer's 1 is planned the same way (C15).
+    if (!context) throw new Error('the automated call has no row');
+    return { plan: planTransfer(lines, transfer, { free, holder: context.heldBy, onCall }), party: context };
   };
 
   /**
@@ -560,7 +560,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    */
   const yesTwiml = async (call: { callId: number; callSid: string }, lines: CallLines, yes: PlannedYes): Promise<string> => {
     const { plan } = yes;
-    if (plan.kind === 'ring') return ringTwiml(call, lines, plan, { lead: yes.lead, notice: true });
+    if (plan.kind === 'ring') return ringTwiml(call, lines, plan, { party: yes.party, notice: true });
     if (plan.kind === 'hold') return holdNowTwiml(call.callId, lines, plan, true);
     log.info('auto_call.transfer_missed', { callId: call.callId, reason: 'nobody_free' });
     return endTwiml(lines, plan);
@@ -576,7 +576,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     call: { callId: number; callSid: string },
     lines: CallLines,
     plan: Extract<TransferPlan, { kind: 'ring' }>,
-    opts: { lead: TransferLead; notice: boolean }
+    opts: { party: RingParty; notice: boolean }
   ): Promise<string> => {
     log.info('auto_call.transfer', { callId: call.callId, rung: plan.agentIds.length, holderFirst: plan.holderFirst });
     return transferTwiml(deps.twilio!, {
@@ -587,7 +587,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       notice: opts.notice,
       agentIds: plan.agentIds,
       holderFirst: plan.holderFirst,
-      lead: opts.lead,
+      party: opts.party,
       ringSeconds: await autoCalls().readRingSeconds(),
     });
   };
@@ -875,7 +875,13 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           res.send(hangupTwiml());
           return;
         }
-        log.info('auto_call.transferred', { callId, agentId, leadId: taken.leadId, tookOverFrom: taken.tookOverFrom });
+        log.info('auto_call.transferred', {
+          callId,
+          agentId,
+          leadId: taken.leadId,
+          tookOverFrom: taken.tookOverFrom,
+          ...('listCustomerId' in taken ? { listCustomerId: taken.listCustomerId } : {}),
+        });
       } catch (err) {
         log.error('auto_call.claim_failed', { callId, agentId, err: errText(err) });
       }
@@ -968,8 +974,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           }
 
           // The notice was said before the first ring; a ring here is never the holder first (`planAfterHolder`).
-          if (plan?.kind === 'ring' && lines && context?.kind === 'lead') {
-            reply = await ringTwiml(call, lines, plan, { lead: context.lead, notice: false });
+          if (plan?.kind === 'ring' && lines && context) {
+            reply = await ringTwiml(call, lines, plan, { party: context, notice: false });
           } else if (plan?.kind === 'hold' && lines) {
             reply = await holdNowTwiml(call.callId, lines, plan, false);
           } else {
