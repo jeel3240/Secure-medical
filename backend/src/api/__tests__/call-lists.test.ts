@@ -14,7 +14,9 @@ const createList = jest.fn();
 const listSummary = jest.fn();
 const lists = jest.fn();
 const moveList = jest.fn();
+const readListWords = jest.fn();
 jest.mock('../../db/call-lists', () => ({
+  readListWords: (...args: unknown[]) => readListWords(...args),
   moveList: (...args: unknown[]) => moveList(...args),
   changeLines: (...args: unknown[]) => changeLines(...args),
   createList: (...args: unknown[]) => createList(...args),
@@ -22,7 +24,11 @@ jest.mock('../../db/call-lists', () => ({
   lists: (...args: unknown[]) => lists(...args),
 }));
 const bucketByKey = jest.fn();
-jest.mock('../../db/buckets', () => ({ bucketByKey: (...args: unknown[]) => bucketByKey(...args) }));
+const listBuckets = jest.fn();
+jest.mock('../../db/buckets', () => ({
+  bucketByKey: (...args: unknown[]) => bucketByKey(...args),
+  listBuckets: (...args: unknown[]) => listBuckets(...args),
+}));
 const readCallListsOn = jest.fn();
 jest.mock('../../db/call-script', () => ({ readCallListsOn: (...args: unknown[]) => readCallListsOn(...args) }));
 jest.mock('../../db/pool', () => ({ pool: { name: 'the pool' } }));
@@ -38,6 +44,11 @@ beforeEach(() => {
   moveList.mockReset().mockResolvedValue({ ok: true, from: 'draft', to: 'calling', setAside: 0 });
   bucketByKey.mockReset().mockImplementation(async (_q: unknown, key: string) => (key === 'antibiotics' ? 1 : null));
   readCallListsOn.mockReset().mockResolvedValue(false);
+  readListWords.mockReset().mockResolvedValue({ lines: DEFAULT_LIST_LINES, callerName: 'Test caller' });
+  listBuckets.mockReset().mockResolvedValue([
+    { id: 1, key: 'antibiotics', name: 'Antibiotics', textsOn: true, callsOn: true, packed: true },
+    { id: 2, key: 'weightloss', name: 'Weight loss', textsOn: false, callsOn: false, packed: false },
+  ]);
 });
 
 async function setup(opts: Parameters<typeof buildApp>[0] = {}) {
@@ -255,5 +266,51 @@ describe('POST /api/call-lists/:id/start, /pause, /resume, /cancel (C08)', () =>
   it('no other action', async () => {
     const { agent } = await setup();
     expect((await agent.post('/api/call-lists/12/finish')).status).toBe(404);
+  });
+});
+
+describe('GET /api/call-lists/buckets (C20)', () => {
+  it('turns away anyone not signed in', async () => {
+    const { app } = await setup();
+    expect((await request(app).get('/api/call-lists/buckets')).status).toBe(401);
+    expect(listBuckets).not.toHaveBeenCalled();
+  });
+
+  it("every bucket's key and name for an agent - the upload's picker; nothing of its switches", async () => {
+    const { agent } = await setup();
+    const res = await agent.get('/api/call-lists/buckets');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      { key: 'antibiotics', name: 'Antibiotics' },
+      { key: 'weightloss', name: 'Weight loss' },
+    ]);
+  });
+
+  it('is not taken for a list called "buckets"', async () => {
+    const { agent } = await setup();
+    await agent.get('/api/call-lists/buckets');
+    expect(listSummary).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/call-lists/:id/lines (C20)', () => {
+  it('turns away anyone not signed in', async () => {
+    const { app } = await setup();
+    expect((await request(app).get('/api/call-lists/7/lines')).status).toBe(401);
+  });
+
+  it("a list's lines and caller's name, to edit", async () => {
+    const { agent } = await setup();
+    const res = await agent.get('/api/call-lists/7/lines');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ lines: DEFAULT_LIST_LINES, callerName: 'Test caller' });
+    expect(readListWords).toHaveBeenCalledWith({ name: 'the pool' }, 7);
+  });
+
+  it('no such list: 404, as an id that is no list', async () => {
+    const { agent } = await setup();
+    readListWords.mockResolvedValueOnce(null);
+    expect((await agent.get('/api/call-lists/7/lines')).status).toBe(404);
+    expect((await agent.get('/api/call-lists/x/lines')).status).toBe(404);
   });
 });

@@ -25,6 +25,10 @@ export function AppShell() {
             <NavLink to="/dashboard" className="appbar__link">
               Dashboard
             </NavLink>
+            {/* Everyone's too: anyone signed in uploads and starts a list (Jeel, 2026-12-14) - CALL-LISTS.md. */}
+            <NavLink to="/lists" className="appbar__link">
+              Lists
+            </NavLink>
             <NavLink to="/callbacks" className="appbar__link">
               My Callbacks
             </NavLink>
