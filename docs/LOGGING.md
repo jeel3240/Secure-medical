@@ -149,8 +149,8 @@ The robot's calls and voicemail are `AUTO-CALLS.md`'s; Seri's part `AI-AGENT.md`
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
-| `auto_call.placed` | info | Twilio took the call: `leadId`, `callId`, `callSid` | `worker/place-auto-call.ts` |
-| `auto_call.refused` | warn | Not placed: `reason` | `worker/place-auto-call.ts` |
+| `auto_call.placed` | info | Twilio took the call: `leadId` - or `listCustomerId` for a list customer's (C12) - `callId`, `callSid` | `worker/place-auto-call.ts` |
+| `auto_call.refused` | warn | Not placed: `reason`, with `leadId` or `listCustomerId`. A list call's reasons are `startListCall`'s (`AUTO-CALLS.md`, "How a call is placed") | `worker/place-auto-call.ts` |
 | `auto_call.failed` | error | Twilio refused the lead's number - their call, used: `twilioStatus`, `twilioCode` | `worker/place-auto-call.ts` |
 | `auto_call.not_placed` | error | Twilio refused for any other reason - our account, a limit - and the lead's call was not used (`AUTO-CALLS.md`, "When Twilio refuses"): `twilioStatus`, `twilioCode` | `worker/place-auto-call.ts` |
 | `auto_call.unconfirmed` | warn | Twilio did not answer - the call may have gone out: `error` | `worker/place-auto-call.ts` |
@@ -340,6 +340,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-15 · `auto_call.placed`, `refused`, `failed`, `not_placed`, `unconfirmed` and `link_failed` carry `listCustomerId` for a list customer's call · C12
 - 2026-12-15 · `auto_call.dial` counts the lists' work; `list_call.stuck` · C11
 - 2026-12-15 · `call_list.moved` · C08
 - 2026-12-15 · `call_list.uploaded`; `customerId` redacted · C07

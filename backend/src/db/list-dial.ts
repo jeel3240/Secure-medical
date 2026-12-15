@@ -32,14 +32,29 @@ export interface DueListCustomer {
  * one of those phones: the test numbers outside production, as `leadsToCall`
  * takes them.
  */
+/**
+ * The customer `lc`'s reasons not to be called, one by one - the pick reads them
+ * together (`DUE_SQL`), the start one at a time, to say which (`startListCall`,
+ * C12). `waiting` takes the tries setting as an SQL expression.
+ */
+export const LIST_DUE_PARTS = {
+  /** Their phone on a live DNC row. */
+  blocked: `EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = lc.phone AND d.released_at IS NULL)`,
+  /** Their phone a lead's. */
+  lead: `EXISTS (SELECT 1 FROM leads ld WHERE ld.phone = lc.phone)`,
+  /** A call under way to them, or to their phone from any list. */
+  underWay: `EXISTS (SELECT 1 FROM list_customers pc JOIN calls uc ON uc.list_customer_id = pc.id
+                     WHERE pc.phone = lc.phone AND uc.outcome IS NULL)`,
+  /** Still to call, and due: not set aside, no result, fewer tries than the setting, `next_try_at` empty or past. */
+  waiting: (max: string) =>
+    `(lc.set_aside IS NULL AND lc.result IS NULL AND lc.tries < ${max} AND (lc.next_try_at IS NULL OR lc.next_try_at <= now()))`,
+};
+
 const DUE_SQL = `
-  l.state = 'calling' AND lc.set_aside IS NULL AND lc.result IS NULL
-  AND lc.tries < $1
-  AND (lc.next_try_at IS NULL OR lc.next_try_at <= now())
-  AND NOT EXISTS (SELECT 1 FROM list_customers pc JOIN calls uc ON uc.list_customer_id = pc.id
-                  WHERE pc.phone = lc.phone AND uc.outcome IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = lc.phone AND d.released_at IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM leads ld WHERE ld.phone = lc.phone)
+  l.state = 'calling' AND ${LIST_DUE_PARTS.waiting('$1')}
+  AND NOT ${LIST_DUE_PARTS.underWay}
+  AND NOT ${LIST_DUE_PARTS.blocked}
+  AND NOT ${LIST_DUE_PARTS.lead}
   AND ($2::text[] IS NULL OR lc.phone = ANY($2::text[]))`;
 
 /** The pick: $1 the tries setting, $2 the test numbers or none, $3 how many. Exported for the live check's `EXPLAIN`. */
@@ -69,16 +84,6 @@ export async function listCustomersToCall(limit: number, only: readonly string[]
     ),
   ]);
   return { due: due.rows, stuck: stuck.rows[0].n };
-}
-
-/** Whether the customer is due now, read again just before their call - under their row's lock, in the caller's transaction (C12). */
-export async function stillDueListCustomer(q: PoolClient, listCustomerId: number, only: readonly string[] | null): Promise<boolean> {
-  const max = await readListCallTries(q);
-  const { rows } = await q.query(
-    `SELECT 1 FROM call_lists l JOIN list_customers lc ON lc.list_id = l.id WHERE lc.id = $3 AND ${DUE_SQL}`,
-    [max, only, listCustomerId]
-  );
-  return rows.length > 0;
 }
 
 /** Why a waiting customer is stopped, and the result it is given. */

@@ -252,6 +252,8 @@ export function hangupTwiml(): string {
  */
 export const AUTO_ANSWER_PATH = '/api/webhooks/twilio/auto/answer';
 export const AUTO_STATUS_PATH = '/api/webhooks/twilio/auto/status';
+/** A list customer's call answered: the list's message and its two keys (C12, C15). Its status and verdict are the lead's call's. */
+export const AUTO_LIST_ANSWER_PATH = '/api/webhooks/twilio/auto/list-answer';
 /** Twilio's verdict on who picked up: a person or a machine. */
 export const AUTO_AMD_PATH = '/api/webhooks/twilio/auto/amd';
 /** A person accepted the transfer - run on their leg before they are connected (T15a). */

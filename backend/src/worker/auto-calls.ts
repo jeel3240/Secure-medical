@@ -46,19 +46,7 @@
 import type { SeriHold, SeriReadiness } from '../ai/health';
 import { callsToPlace, insideCallHours, listRoom, type CallHours, type DialRoom, type DueCall } from '../core/auto-dial';
 import type { DueListCustomer, ListTidy } from '../db/list-dial';
-import type { PlaceAutoCallResult } from './place-auto-call';
-
-/** A list customer's call, placed or not (C12). */
-export type ListPlaceResult =
-  | { kind: 'placed'; callId: number }
-  /** No longer due when asked again under the customer's lock - stopped, or a call to the phone meanwhile. */
-  | { kind: 'skipped' }
-  /** Twilio refused the customer's number: a try, used. */
-  | { kind: 'failed'; callId: number }
-  /** Twilio refused it for our account's reasons: not the customer's try (`listRefused`). */
-  | { kind: 'notPlaced'; callId: number }
-  /** Twilio did not answer: the call may have gone out. */
-  | { kind: 'unconfirmed'; callId: number };
+import type { ListPlaceResult, PlaceAutoCallResult } from './place-auto-call';
 
 /** What one look reads and does - the database and Twilio, replaced in tests. */
 export interface DialDeps {

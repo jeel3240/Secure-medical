@@ -23,8 +23,10 @@ import {
   startAutomatedCall,
   type AutoCallRefusal,
 } from '../db/auto-calls';
+import { startListCall } from '../db/list-calls';
 import { refusedForTheNumber } from '../core/auto-dial';
-import { placeAutomatedCall } from '../integrations/twilio-calls';
+import { AUTO_LIST_ANSWER_PATH } from '../integrations/twilio';
+import { placeAutomatedCall, type PlaceResult } from '../integrations/twilio-calls';
 import { errText, log } from '../lib/log';
 import type { TwilioSettings } from '../twilio-settings';
 
@@ -81,6 +83,66 @@ export async function placeAutoCall(opts: {
 
     case 'unknown':
       log.warn('auto_call.unconfirmed', { leadId, callId, error: placed.error });
+      return { kind: 'unconfirmed', callId };
+  }
+}
+
+/** A list customer's call, placed or not (C12). */
+export type ListPlaceResult =
+  | { kind: 'placed'; callId: number }
+  /** Not started: no longer due under the customer's lock - stopped, paused, a call to the phone meanwhile (`startListCall`). */
+  | { kind: 'skipped' }
+  /** Twilio refused the customer's number: a try, used. */
+  | { kind: 'failed'; callId: number }
+  /** Twilio refused it for our account's reasons: not the customer's try; the lists pause (`listRefused`). */
+  | { kind: 'notPlaced'; callId: number }
+  /** Twilio did not answer: the call may have gone out. */
+  | { kind: 'unconfirmed'; callId: number };
+
+/**
+ * Places one list customer's call - C12, CALL-LISTS.md "When list calls go" - as
+ * `placeAutoCall` places a lead's: the row first (`startListCall`: the customer
+ * locked, the DNC list and the leads checked again, their list still calling),
+ * then Twilio once, answering at the list's route (`/auto/list-answer`), then its
+ * answer kept. The call's end settles the customer's try (C10, C16).
+ */
+export async function placeListCall(opts: {
+  listCustomerId: number;
+  settings: TwilioSettings;
+  numbers: AutoCallNumbers;
+}): Promise<ListPlaceResult> {
+  const { listCustomerId } = opts;
+  const started = await startListCall(listCustomerId, (phone) => mayRing(opts.numbers, phone));
+  if (!started.ok) {
+    log.warn('auto_call.refused', { listCustomerId, reason: started.reason });
+    return { kind: 'skipped' };
+  }
+  const { callId } = started;
+  const placed: PlaceResult = await placeAutomatedCall(opts.settings, { to: started.phone, callId, answerPath: AUTO_LIST_ANSWER_PATH });
+  switch (placed.kind) {
+    case 'placed':
+      try {
+        await linkAutomatedCall(callId, placed.callSid);
+      } catch (err) {
+        log.error('auto_call.link_failed', { listCustomerId, callId, callSid: placed.callSid, err: errText(err) });
+      }
+      log.info('auto_call.placed', { listCustomerId, callId, callSid: placed.callSid });
+      return { kind: 'placed', callId };
+
+    case 'refused': {
+      const forTheNumber = refusedForTheNumber(placed.code);
+      await failAutomatedCall(callId, { status: placed.status, code: placed.code, forTheNumber });
+      const fields = { listCustomerId, callId, twilioStatus: placed.status, twilioCode: placed.code };
+      if (forTheNumber) {
+        log.error('auto_call.failed', fields);
+        return { kind: 'failed', callId };
+      }
+      log.error('auto_call.not_placed', fields);
+      return { kind: 'notPlaced', callId };
+    }
+
+    case 'unknown':
+      log.warn('auto_call.unconfirmed', { listCustomerId, callId, error: placed.error });
       return { kind: 'unconfirmed', callId };
   }
 }

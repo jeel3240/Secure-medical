@@ -19,7 +19,6 @@ import {
   listCustomersToCall,
   settleListTry,
   settleOpenListTries,
-  stillDueListCustomer,
   stopListCustomer,
   stopUnreachableListCustomers,
   tidyLists,
@@ -119,11 +118,6 @@ async function main(): Promise<void> {
     );
     check('nothing asked for: nothing given', (await listCustomersToCall(0, null)).due, []);
 
-    await inTransaction(async (q) => {
-      check('stillDueListCustomer agrees: due', await stillDueListCustomer(q, due, null), true);
-      check('and not due', await stillDueListCustomer(q, aLead, null), false);
-      check('outside the test numbers', await stillDueListCustomer(q, due, ['+15555550001']), false);
-    });
   }
 
   console.log('\nthe order');

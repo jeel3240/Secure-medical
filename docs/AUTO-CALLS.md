@@ -357,6 +357,17 @@ command:
    message, which can quote the number - as the lead's call if Twilio refused their
    number, otherwise `not_placed` ("When Twilio refuses"). No answer, or a 5xx: the
    row is left as it is; if the call did go out, its first webhook fills in the id.
+
+**A list customer's call** (`CALL-LISTS.md`, C12) takes the same three steps through
+`placeListCall`: the row first - `startListCall` (`db/list-calls.ts`), the customer
+locked and their list read `FOR SHARE`, so a pause waits for the start or the start
+sees the pause; refused, with `call.refused` naming the customer, as `not_found`,
+`list_not_calling`, `blocked` (stopped `stopped_dnc`), `lead` (stopped
+`stopped_lead`), `not_due`, `under_way` (a call to them or their phone) or
+`not_test_number` - then Twilio once, answering at `/auto/list-answer` with its
+status and voicemail verdict at the lead's routes, then its answer kept as a lead's.
+The locks are taken in a statement of their own before the checks are read, so a
+call another start committed meanwhile is seen.
    A row whose call never went out is closed after 10 minutes ("Traffic").
 
 **Outside production, only our own phones are rung** - the numbers in
@@ -647,6 +658,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-15 · "How a call is placed": a list customer's call, through `placeListCall` and `startListCall` · C12
 - 2026-12-15 · "Traffic": the room no longer depends on Seri - her stops keep her leads out and leave it to the call lists, after her leads; a refused list call pauses the lists only · C11
 - 2026-12-15 · "Traffic": a list call takes a place in the room and holds it on hold; a list call refused does not pause Seri · C05
 - 2026-12-15 · "Data": a robot call is a lead's or a list customer's (048); a list call has no conversation · C02

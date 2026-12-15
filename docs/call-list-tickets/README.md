@@ -93,7 +93,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | | **C. The calls** | | | |
 | C10 | [Who is due](C10-who-is-due.md) | C02, C04, C08 | M | Done |
 | C11 | [The room and the worker](C11-room-and-worker.md) | C05, C10 | M | Done |
-| C12 | [Starting and placing a list call](C12-starting-and-placing-a-list-call.md) | C04, C10, C11 | M | To do |
+| C12 | [Starting and placing a list call](C12-starting-and-placing-a-list-call.md) | C04, C10, C11 | M | Done |
 | C13 | [The transfer's data for a list customer](C13-the-transfers-data.md) | C02, C04, C05 | M | To do |
 | C14 | [The transfer's webhooks for a list customer](C14-the-transfers-webhooks.md) | C13 | M | To do |
 | C15 | [The answer and the keys](C15-the-answer-and-the-keys.md) | C09, C12, C14 | M | To do |

@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C11 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, and the dialler's room for lists, on `dev` - no list call is placed until C12; C12-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C12 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, and placing a list call, on `dev` - its answer route comes with C15, and list calls stay off (`call_lists_on`); C13-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -514,6 +514,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C12 built: a list call started under the customer's lock and placed, answering at `/auto/list-answer` (`AUTO-CALLS.md`, "How a call is placed") · C12
 - 2026-12-15 · C11 built: each look tidies the lists and gives the room Seri's leads leave to list customers - placed from C12 ("When list calls go") · C11
 - 2026-12-15 · C10 built: who is due, the customers no longer due stopped, each call's try settled once ("Tries", "Set aside") · C10
 - 2026-12-15 · C08 built: start, pause, resume, cancel - the switch, the start lock, the rows set aside at start ("A list's life") · C08

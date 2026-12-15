@@ -21,7 +21,7 @@ import { DEFAULT_POLL_INTERVAL_SECONDS, pollIntervalSeconds } from '../db/sql';
 import { dialDueLeads, holdChanges, stopChange, worthLogging, type DialDeps, type DialLook } from './auto-calls';
 import { expireStaleConversations } from './expiry';
 import { groupsLogLines } from './groups';
-import { placeAutoCall } from './place-auto-call';
+import { placeAutoCall, placeListCall } from './place-auto-call';
 import { pollOnce } from './poller';
 import { errText, log } from '../lib/log';
 import { retryFailedOpeners } from './retry-openers';
@@ -67,10 +67,12 @@ function autoDialler(): DialDeps | null {
       paused: (bucketId) => fallbackStreak(pool, REFUSED_PAUSE_MINUTES, bucketId),
       probe: cachedProbe(openAiProbe(config.openai.apiKey)),
     }),
-    // Call lists (C11): tidied every look; the customers due, with the same test
-    // numbers outside production. No `placeList` until C12 - no list call placed.
+    // Call lists (C11, C12): tidied every look; the customers due, with the same
+    // test numbers outside production, each placed - started under their lock,
+    // checked again - with the list's own answer route.
     tidyLists,
     listCustomersToCall: (limit) => listCustomersToCall(limit, only),
+    placeList: (customer) => placeListCall({ listCustomerId: customer.listCustomerId, settings, numbers }),
   };
 }
 
