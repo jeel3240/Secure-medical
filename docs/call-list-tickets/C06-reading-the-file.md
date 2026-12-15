@@ -12,7 +12,7 @@ that shares +1 is refused by Twilio with 21215, which is not among the refusals
 that count against a number (`NUMBER_REFUSALS`, `backend/src/core/auto-dial.ts`) -
 so each such call would pause the robot for 15 minutes.
 
-**Depends on:** - · **Size:** S · **Status:** To do · **Deploy note:** none - nothing
+**Depends on:** - · **Size:** S · **Status:** Done · **Deploy note:** none - nothing
 calls it yet.
 
 ## Build
@@ -38,13 +38,13 @@ calls it yet.
 
 ## Done when
 
-- [ ] Unit tests: every `FileError`, with its line where it has one; quotes,
+- [x] Unit tests: every `FileError`, with its line where it has one; quotes,
       doubled quotes, a comma and a line break inside quotes; a BOM; CRLF; the
       columns in another order and in other cases; extra columns ignored; a row with
       no phone kept with `phone` null; `readPhone` on 10 and 11 digits, punctuation,
       too short, too long, an area code starting 0 or 1, a Caribbean and a Canadian
       area code - every whole number in the tests in the 555 range.
-- [ ] A 100,000-row file reads in under two seconds (a unit test that builds it).
+- [x] A 100,000-row file reads in under two seconds (a unit test that builds it).
 
 ## Tests
 
@@ -60,7 +60,23 @@ Storing the rows and setting them aside (C07).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15, `backend/src/core/call-list-file.ts`. As the ticket, but:
+
+- **`NOT_US_AREA_CODES`** is wider than "the Caribbean, Canadian and Pacific
+  codes": also the Caribbean's US territories (Puerto Rico, the US Virgin
+  Islands), Bermuda, Canada's reserved and planned codes, and toll-free and
+  premium-rate codes - no one's own line. Read from the plan's table on Wikipedia
+  on 2026-12-15, the date in the comment.
+- **`readPhone`** also refuses a service code (`N11`) as an area code or exchange,
+  an area code whose middle digit is 9 (kept for the plan's growth), letters, an
+  extension, and a `+` anywhere but the front.
+- **A line with no value** - blank, or commas only - is skipped, the rows after it
+  keeping their own numbers; a quote inside an unquoted value, or text after a
+  closing quote, is kept as written; a lone CR ends a line, as old Mac files do.
+- **Lines:** a row's `line` counts records from 1 after the header, so a line
+  break inside a quoted value does not move it; `not_csv` names the record the
+  quote opened on, and none for the header.
+- **Proved:** 52 unit tests; 100,000 rows read in under two seconds.
 
 ---
 

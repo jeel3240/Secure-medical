@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C05 built: the database's tables, the activity log naming a list customer, and list calls kept out of the leads' numbers, on `dev`; C06-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C06 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, and reading the file, on `dev`; C07-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -53,11 +53,25 @@ Each step is recorded with who did it and when.
   `Email`, `Phone`, `Product` - matched without regard to case or spaces, in any
   order; other columns are ignored.
 - **Phone** is the one value a row needs. A US number: 10 digits, or 11 starting
-  with 1, with any spaces, dots, dashes or brackets, and a US area code. The
-  Caribbean and Canadian area codes that share +1 are bad numbers: Twilio refuses
-  them from our number, and every refusal would pause the robot.
-- At most 100,000 rows. A file that cannot be read, has no `Phone` or `First Name`
-  column, or holds more rows is refused whole, and nothing is stored.
+  with 1, with any spaces, dots, dashes or brackets and a `+` in front, and a US
+  area code. Bad numbers: the Canadian, Caribbean, Bermudan and US territories'
+  area codes that share +1 - Twilio refuses them from our number, and every refusal
+  would pause the robot - toll-free and premium-rate codes, which are no one's own
+  line, and anything the numbering plan cannot dial: an area code or exchange
+  starting 0 or 1, a service code such as 911, letters or an extension
+  (`readPhone`, `core/call-list-file.ts`; the codes are `NOT_US_AREA_CODES`, read
+  from the plan's table on 2026-12-15 - a code added after reads as a US one until
+  it is listed).
+- A line with no value at all - a blank line, or commas only, as a spreadsheet
+  saves its empty rows - is no customer and is skipped; every other row keeps its
+  place in the file as its number, from 1 after the header.
+- Read as Excel and Google Sheets save a CSV: values in quotes may hold commas,
+  line breaks and doubled quotes; lines end CRLF, LF or CR; a byte-order mark is
+  dropped. Each value is trimmed, and an empty one is none.
+- At most 100,000 rows, and no value read over 500 characters. A file that cannot
+  be read - a quote never closed - is empty, has no `Phone` or `First Name` column,
+  or breaks either limit is refused whole, naming the line where it has one, and
+  nothing is stored.
 
 ### Set aside
 
@@ -426,6 +440,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C06 built: reading the file (`readCustomerCsv`) and a phone (`readPhone`); "The file" says what is read and what is a bad number - toll-free and premium codes, the US territories, blank lines skipped · C06
 - 2026-12-15 · C05 built: the queue, Admin, the Dashboard and Seri's health count leads' calls only; the robot's room, the hold line and who is busy count list calls too · C05
 - 2026-12-15 · C04 built: every record about a list call names its customer, never a lead (`AUDIT.md`, "How a record is written") · C04
 - 2026-12-15 · C03 built: a customer's details, every version, and the form's text (049) · C03
