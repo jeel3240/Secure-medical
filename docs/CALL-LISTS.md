@@ -206,7 +206,10 @@ Seri's and does not stop a list; a list stops with Pause.
 What this does not promise: a list call takes its place in the room while it lasts -
 about a minute when nobody presses 1, as long as the talk when someone does. A rep
 talking to a list customer is not free, so a lead who falls due while every rep is
-on a list call waits until one is free.
+on a list call waits until one is free. No rep is kept back for leads: the team is
+small and leads are few, so the wait is rare and short, and the team handles it
+when it happens (Jeel, 2026-12-15). Should it come often, keeping one person's room
+for leads is the change to make.
 
 ### What a list call shares with Seri's
 
@@ -414,9 +417,11 @@ tickets.
 | After a "1", the rep saves the customer's phone, email and mailing address - the form's fields - on the customer's page, which opens with them ready to type in during the call | Jeel | 2026-12-14 |
 | The form's email box starts empty: the email we hold shows partly hidden (m•••@gmail.com) and the customer types theirs - an old customer's number may now be someone else's. Replaces "email filled in" above | Jeel | 2026-12-15 |
 | The form greets no one by name - "Please check your details" - since whoever holds an old customer's number now may not be the customer. Replaces the "Hi {first name}" greeting of 2026-12-14 | Jeel | 2026-12-15 |
+| No rep kept free for leads: a lead due while every rep is on a list call waits until one is free - the team is small, leads are few, and the team handles it when it happens | Jeel | 2026-12-15 |
 
 ## History
 
+- 2026-12-15 · No rep kept free for leads: a lead due while every rep is on a list call waits, rare with a small team and few leads · Jeel
 - 2026-12-15 · The form greets no one by name: an old customer's name is never shown to whoever holds the number now · Jeel
 - 2026-12-15 · A second adversarial review, of the press-2, form and split tickets, read against the code; its faults folded in: a refused form text sent again on the next press; the results' phones written as they are, with an On DNC now column; the form text holding only `{link}`, so its length is fixed; `FORM_PUBLIC_URL` for the link on a laptop; a full link answered 409 and refusals recorded; the confirmed email named; the link's code hidden on the customer's page; a try's settling never over `form_filled` or a stop; the key written under the verdict's lock; leads first on the hold line, list calls capped a look, a refused list call pausing lists only; the wait for the verdict inside a `<Gather>` · Jeel
 - 2026-12-15 · The form shows the email we hold partly hidden, the box empty: whoever holds an old customer's number now may not be the customer · Jeel
