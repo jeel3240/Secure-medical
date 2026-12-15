@@ -211,6 +211,18 @@ export const ACTIVITY_ACTIONS = [
   'list_customer.form_sent',
   'list_customer.form_failed',
   /**
+   * A list customer's form submitted through their link (C18) - `detail.listId`,
+   * `detailsId`, `contactBy`, and the `status` and `result` each `from` and `to`.
+   * The customer's own doing; no actor.
+   */
+  'list_customer.form_filled',
+  /**
+   * A submission through a list customer's link refused (C18) - `detail.listId`
+   * and `why`: `expired`, the link past its month; `too_many`, its 20 taken.
+   * Nothing saved, so a late answer leaves its trace. No actor.
+   */
+  'list_customer.form_refused',
+  /**
    * A list call's end turned into its customer's try (C10), once a call -
    * `detail.callId`, `tries`, `notPlaced`, `result` and `nextTryAt` after it,
    * naming the list customer. The system's doing.

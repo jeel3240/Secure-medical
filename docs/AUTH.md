@@ -40,6 +40,17 @@ load asks it before anyone has signed in, so "nobody" is the normal answer
 there; a 401 would put a red network error in the browser console on every
 visit to the sign-in page.
 
+**Routes that need no session.** Beside the webhooks - Twilio's signed, EZ
+Texting's behind a secret path segment (`WEBHOOKS.md`) - one route under `/api`
+needs no session: **a list customer's form**, `GET` and `POST /api/form/:code`
+(C18, `CALL-LISTS.md`, "The form"). Whoever holds the link texted after a
+customer pressed 2 opens it - an old customer has no account, and the phone that
+got the link is all we know of them - so the link's code, 16 random bytes, is the
+only key. A code not shaped as one is 404 before any query; every address is
+limited (rule 6); and the form shows only what the link's holder may see -
+never the customer's name, nor an email or address in full that did not come
+through that link ("Why no name, and the email hidden").
+
 ### How a session works
 
 Signing in sets a JWT in a cookie named `sm_session`. The token holds the
@@ -133,6 +144,12 @@ not poll; each change replaces its row with the server's answer.
    other start-up refusals - no webhook token, Twilio settings only partly set,
    a broken knowledge file of Seri's - are listed under `api.refused_start` in
    `LOGGING.md`.
+6. **60 requests per IP in 15 minutes to a list customer's form, then 429.**
+   Every request counts, opening and sending alike - unlike sign-in's, there is
+   no success to leave out, and a customer opening and sending their form a few
+   times needs a handful. The IP is the browser's, as for sign-in, and the count
+   is in memory too (`FORM_WINDOW_MS`, `FORM_MAX_REQUESTS`, `api/list-form.ts`).
+   A link's 20 answers (409 `too_many`) are its own limit, held in the database.
 
 ## Data
 
@@ -162,6 +179,7 @@ database.
 | `backend/src/db/users.ts` | `pgUserStore`, the users table's SQL |
 | `backend/src/api/startup-checks.ts` | `startupProblems`: the weak-secret refusal and the others |
 | `backend/src/cli/create-superadmin.ts` | The first account |
+| `backend/src/api/list-form.ts` | A list customer's form, the one `/api` route but the webhooks that needs no session; its limit per address (C18) |
 | `frontend/src/auth/store.ts`, `frontend/src/auth/guards.tsx` | The session store and the route guards |
 | `frontend/src/components/OneTimeSecret.tsx` | A temporary password, shown once |
 
@@ -174,6 +192,7 @@ database.
 | `ringable_until` cleared by a bumped session - SQL in `db/users.ts` | `backend/scripts/presence-live-check.ts` |
 | The Postgres store itself | the live checks that create accounts (`presence-live-check.ts`, `hold-offers-live-check.ts`) and `backend/scripts/end-to-end.ts` |
 | The start-up refusals | `backend/src/api/startup-checks.test.ts` |
+| The form with no session; a code not shaped as one refused before any query; the limit per address | `backend/src/api/__tests__/list-form.test.ts` |
 
 ## Not done
 
@@ -195,6 +214,7 @@ database.
 
 ## History
 
+- 2026-12-15 · Routes that need no session: a list customer's form beside the webhooks; rule 6, its limit per address · C18
 - 2026-12-12 · The dashboard, every signed-in person's: agents see each other's sold, talked to and calls made · Jeel · `DASHBOARD.md`
 - 2026-11-27 · Rewritten to the area template: the decisions in a table, the
   first-account steps to `RUNNING.md` and `DEPLOY.md`, the tests' list

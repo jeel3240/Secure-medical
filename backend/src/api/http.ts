@@ -24,10 +24,13 @@ export function asyncHandler(
 /**
  * A request's path, fit for a log: the EZ Texting webhook's address holds its
  * secret token (`/api/webhooks/eztexting/<token>`, WEBHOOKS.md), and an error
- * before its own handling reached here with it (review H2, 2026-11-22).
+ * before its own handling reached here with it (review H2, 2026-11-22). So does a
+ * list customer's form (`/api/form/<code>`, C18): whoever holds the code opens it.
  */
 export function loggablePath(path: string): string {
-  return path.replace(/^(\/api\/webhooks\/eztexting\/)[^/]+/, '$1:token');
+  return path
+    .replace(/^(\/api\/webhooks\/eztexting\/)[^/]+/, '$1:token')
+    .replace(/^(\/api\/form\/)[^/]+/, '$1:code');
 }
 
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {

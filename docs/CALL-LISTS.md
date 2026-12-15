@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C17 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, and press 2 with the form's text, on `dev`; the form itself comes with C18 and C19, and list calls stay off (`call_lists_on`); C18-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C18 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, and the form's server side, on `dev`; the form's page comes with C19, and list calls stay off (`call_lists_on`); C19-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -203,6 +203,17 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   to SMS or Email, by the form - unless a rep set Remove, which stands; the customer
   **Form filled**; the submission recorded, with no person as the actor.
 - The form's requests are limited per address, as the sign-in's are.
+
+  How it is built (C18): `GET` and `POST /api/form/:code` (`api/list-form.ts`), the
+  one `/api` route but the webhooks with no sign-in (`AUTH.md`, rule 6: 60
+  requests an address in 15 minutes). A code not shaped as one is refused before
+  any query. What a link shows is `formFor`'s (`db/list-form.ts`): the answers last
+  sent through it, else the phone we called; the hint from the newest version that
+  holds an email, else the file's (`maskEmail`); and whether its 20 are taken, so
+  the page can say so before anyone types. Answers are checked before the database
+  sees them (`checkFormAnswers`, `core/list-form.ts`) - a fault named by field,
+  never found by the database first. A submission is `saveFormAnswers`', in one
+  transaction under the customer's lock.
 
 ### The lines
 
@@ -534,6 +545,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C18 built: the form's server side - what a link shows, the answers checked, a submission saved with its record, a late or 21st refused ("The form") · C18
 - 2026-12-15 · C17 built: press 2 - the form-sent line, the customer's code and month, and the form's text, with each of EZ Texting's answers ("The form") · C17
 - 2026-12-15 · C16 built: a machine hears the list's voicemail, the goodbye waits for the verdict, and every end of a list call settles its try with its result ("The call", "Tries") · C16
 - 2026-12-15 · C15 built: the answer and the keys - the message and ask, 1 put through, the ask again, the goodbye (`AUTO-CALLS.md`, "The call's webhooks") · C15

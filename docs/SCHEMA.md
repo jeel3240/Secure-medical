@@ -683,8 +683,8 @@ customer's notes, oldest first (047).
 
 Every version of a list customer's details - from the form, or a rep on their page -
 the newest being the customer's details (`CALL-LISTS.md`, "The form"). Add-only:
-`list_customer_details_add_only`. Written by nothing until C18 (the form) and C24 (a
-rep).
+`list_customer_details_add_only`. Written by `saveFormAnswers` (`db/list-form.ts`,
+C18) - a version per submission through the customer's link - and by a rep from C24.
 
 | Column | What | Constraint | Migration |
 |---|---|---|---|
@@ -801,6 +801,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-15 · `list_customer_details` written by the form; `list_customers.status` and `result` by a submission · C18
 - 2026-12-15 · `list_texts` written by `sendFormText`; `list_customers.form_code` and `form_expires_at` by a 2 (`listCallResult`) · C17
 - 2026-12-15 · `list_call_tries` and `calls.try_settled_at`: their readers and writer · C10
 - 2026-12-15 · `call_lists_on` read by a list's start and resume · C08

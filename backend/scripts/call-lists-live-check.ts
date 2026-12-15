@@ -7,7 +7,9 @@
  * row naming a list customer reads back (C01). A customer's details - every
  * version, from the form or a rep - and the form's text: each check refuses its
  * bad row, details are never changed, a text's state only once from `sending`
- * (C03).
+ * (C03). The form (C18): what a link shows - never the first name, an email or an
+ * address in full but what came through it - and what a submission writes, in one
+ * transaction, with its record; a late or a 21st refused and recorded.
  *
  * It writes rows, so it refuses to run against a database that holds any list:
  * `scripts/live-checks.sh call-lists` gives it a scratch database.
@@ -17,6 +19,8 @@ import { seedCallList, seedLead, seedListCustomer } from './seed';
 import type { FileRow } from '../src/core/call-list-file';
 import { DEFAULT_LIST_LINES } from '../src/core/list-lines';
 import { changeLines, createList, LIST_START_LOCK, lists, listSummary, moveList, readListWords } from '../src/db/call-lists';
+import { FORM_MAX_SUBMISSIONS, newFormCode, type FormAnswers } from '../src/core/list-form';
+import { formFor, saveFormAnswers } from '../src/db/list-form';
 import { pool } from '../src/db/pool';
 
 type Values = Record<string, unknown>;
@@ -656,6 +660,234 @@ async function main(): Promise<void> {
     );
     check('recorded once', (await moves(twice)).length, 1);
     await switchLists(false);
+  }
+
+  console.log("\nthe form: what a link shows, and what a submission writes (C18)");
+  {
+    const list = await seedCallList(pool, { createdBy: agent });
+    let phones = 400;
+    /** A customer texted their link - Form sent, the code and a month on it - or one past its month. */
+    const linked = async (opts: { expired?: boolean } = {}) => {
+      const id = await seedListCustomer(pool, list, {
+        phone: `+1555555${String(phones++).padStart(4, '0')}`,
+        firstName: 'Maria',
+        email: 'maria.k@gmail.com',
+        result: 'form_sent',
+      });
+      const code = newFormCode();
+      await pool.query(`UPDATE list_customers SET form_code = $2, form_expires_at = now() + $3::interval WHERE id = $1`, [
+        id,
+        code,
+        opts.expired ? '-1 minute' : '1 month',
+      ]);
+      return { id, code, phone: `+1555555${String(phones - 1).padStart(4, '0')}` };
+    };
+    const answers = (values: Partial<FormAnswers> = {}): FormAnswers => ({
+      contactBy: 'email',
+      phone: '+15555550499',
+      email: 'new.address@example.com',
+      street: '1 Main St',
+      apt: '4B',
+      city: 'Phoenix',
+      state: 'AZ',
+      zip: '850041234',
+      ...values,
+    });
+    const versions = async (id: number) =>
+      (
+        await pool.query(
+          `SELECT source, user_id, phone, email, street, apt, city, state, zip, contact_by FROM list_customer_details WHERE list_customer_id = $1 ORDER BY id`,
+          [id]
+        )
+      ).rows;
+    const standing = async (id: number) =>
+      (
+        await pool.query(
+          `SELECT status, status_from, status_by, status_at IS NOT NULL AS status_at, result FROM list_customers WHERE id = $1`,
+          [id]
+        )
+      ).rows[0];
+    const recordsOf = async (id: number) =>
+      (
+        await pool.query(
+          `SELECT action, actor_id, detail FROM activity_log WHERE list_customer_id = $1 AND action LIKE 'list_customer.form_%' ORDER BY id`,
+          [id]
+        )
+      ).rows;
+    const shownOf = (view: Awaited<ReturnType<typeof formFor>>) => (view.kind === 'open' ? { ...view, expiresAt: typeof view.expiresAt } : view);
+
+    check('a code no one holds: unknown', await formFor(newFormCode()), { kind: 'unknown' });
+    const late = await linked({ expired: true });
+    check('a link past its month: expired, nothing shown', await formFor(late.code), { kind: 'expired' });
+
+    const ann = await linked();
+    const fresh = await formFor(ann.code);
+    check("before any submission: the phone we called, no email or address, the file's email only as a hint", shownOf(fresh), {
+      kind: 'open',
+      expiresAt: 'object',
+      full: false,
+      emailHint: 'm•••@gmail.com',
+      shown: { phone: ann.phone, email: null, street: null, apt: null, city: null, state: null, zip: null, contactBy: null },
+    });
+    check("no first name, nor the file's email, anywhere in it", /Maria|maria\.k/.test(JSON.stringify(fresh)), false);
+
+    await pool.query(
+      `INSERT INTO list_customer_details (list_customer_id, source, user_id, email, street, city) VALUES ($1, 'rep', $2, 'rep.typed@example.com', '9 Rep St', 'Tempe')`,
+      [ann.id, agent]
+    );
+    const afterRep = await formFor(ann.code);
+    check('after a rep\'s details: still no email or address in full, the hint from the rep\'s email', shownOf(afterRep), {
+      kind: 'open',
+      expiresAt: 'object',
+      full: false,
+      emailHint: 'r•••@example.com',
+      shown: { phone: ann.phone, email: null, street: null, apt: null, city: null, state: null, zip: null, contactBy: null },
+    });
+    check('none of the rep\'s words in it', /rep\.typed|Rep St|Tempe/.test(JSON.stringify(afterRep)), false);
+
+    const saved = await saveFormAnswers(ann.code, answers());
+    check('a submission saved', saved.kind, 'saved');
+    const detailsId = saved.kind === 'saved' ? saved.detailsId : -1;
+    check(
+      'the version the form\'s, no rep, every answer as given',
+      (await versions(ann.id)).at(-1),
+      {
+        source: 'form',
+        user_id: null,
+        phone: '+15555550499',
+        email: 'new.address@example.com',
+        street: '1 Main St',
+        apt: '4B',
+        city: 'Phoenix',
+        state: 'AZ',
+        zip: '850041234',
+        contact_by: 'email',
+      }
+    );
+    check('the status Email, by the form, no rep; Form filled', await standing(ann.id), {
+      status: 'email',
+      status_from: 'form',
+      status_by: null,
+      status_at: true,
+      result: 'form_filled',
+    });
+    check('recorded with it, no actor: the version, the way, the status and result each from and to', await recordsOf(ann.id), [
+      {
+        action: 'list_customer.form_filled',
+        actor_id: null,
+        detail: { listId: list, detailsId, contactBy: 'email', status: { from: null, to: 'email' }, result: { from: 'form_sent', to: 'form_filled' } },
+      },
+    ]);
+    check('opened again: that submission\'s answers in full, the hint from its email', shownOf(await formFor(ann.code)), {
+      kind: 'open',
+      expiresAt: 'object',
+      full: false,
+      emailHint: 'n•••@example.com',
+      shown: {
+        phone: '+15555550499',
+        email: 'new.address@example.com',
+        street: '1 Main St',
+        apt: '4B',
+        city: 'Phoenix',
+        state: 'AZ',
+        zip: '850041234',
+        contactBy: 'email',
+      },
+    });
+
+    await saveFormAnswers(ann.code, answers({ contactBy: 'sms', email: null, street: null, apt: null, city: null, state: null, zip: null }));
+    check('a second submission: a new version, the first kept', (await versions(ann.id)).map((v) => [v.source, v.contact_by]), [
+      ['rep', null],
+      ['form', 'email'],
+      ['form', 'sms'],
+    ]);
+    check('the status changed again; Form filled kept', await standing(ann.id), {
+      status: 'sms',
+      status_from: 'form',
+      status_by: null,
+      status_at: true,
+      result: 'form_filled',
+    });
+    check('recorded: email to sms', (await recordsOf(ann.id)).at(-1).detail.status, { from: 'email', to: 'sms' });
+    check(
+      'opened now: the newest submission, which left the email and address empty; the hint from the newest email held',
+      shownOf(await formFor(ann.code)),
+      {
+        kind: 'open',
+        expiresAt: 'object',
+        full: false,
+        emailHint: 'n•••@example.com',
+        shown: { phone: '+15555550499', email: null, street: null, apt: null, city: null, state: null, zip: null, contactBy: 'sms' },
+      }
+    );
+
+    const bea = await linked();
+    await pool.query(`UPDATE list_customers SET status = 'remove', status_from = 'rep', status_by = $2, status_at = now() WHERE id = $1`, [bea.id, agent]);
+    await saveFormAnswers(bea.code, answers());
+    check('a rep\'s Remove stands: the submission kept, the status not touched', [await standing(bea.id), (await versions(bea.id)).length], [
+      { status: 'remove', status_from: 'rep', status_by: agent, status_at: true, result: 'form_filled' },
+      1,
+    ]);
+    check('recorded: remove to remove', (await recordsOf(bea.id))[0].detail.status, { from: 'remove', to: 'remove' });
+
+    const lateRecords = (await recordsOf(late.id)).length;
+    check('a late submission: refused, nothing saved', [await saveFormAnswers(late.code, answers()), await versions(late.id), await standing(late.id)], [
+      { kind: 'expired', listCustomerId: late.id },
+      [],
+      { status: null, status_from: null, status_by: null, status_at: false, result: 'form_sent' },
+    ]);
+    check('and recorded, naming the customer', (await recordsOf(late.id)).slice(lateRecords), [
+      { action: 'list_customer.form_refused', actor_id: null, detail: { listId: list, why: 'expired' } },
+    ]);
+
+    const before = (await pool.query(`SELECT count(*)::int AS n FROM activity_log`)).rows[0].n;
+    check('a code no one holds: unknown, nothing saved or recorded', [
+      await saveFormAnswers(newFormCode(), answers()),
+      (await pool.query(`SELECT count(*)::int AS n FROM activity_log`)).rows[0].n,
+    ], [{ kind: 'unknown' }, before]);
+
+    const cal = await linked();
+    for (let i = 0; i < FORM_MAX_SUBMISSIONS; i++) await saveFormAnswers(cal.code, answers({ apt: String(i) }));
+    check(`${FORM_MAX_SUBMISSIONS} taken, and the form says it is full`, [(await versions(cal.id)).length, (await formFor(cal.code)).kind === 'open' && (await formFor(cal.code) as { full: boolean }).full], [
+      FORM_MAX_SUBMISSIONS,
+      true,
+    ]);
+    check('the 21st refused, nothing saved', [await saveFormAnswers(cal.code, answers()), (await versions(cal.id)).length], [
+      { kind: 'too_many', listCustomerId: cal.id },
+      FORM_MAX_SUBMISSIONS,
+    ]);
+    check('and recorded, naming the customer', (await recordsOf(cal.id)).at(-1), {
+      action: 'list_customer.form_refused',
+      actor_id: null,
+      detail: { listId: list, why: 'too_many' },
+    });
+
+    // Two submissions at once with one left: the customer's lock counts them one
+    // after the other - one saved, the other the 21st.
+    const dee = await linked();
+    for (let i = 0; i < FORM_MAX_SUBMISSIONS - 1; i++) await saveFormAnswers(dee.code, answers());
+    const both = await Promise.all([saveFormAnswers(dee.code, answers()), saveFormAnswers(dee.code, answers())]);
+    check('two at once with one left: one saved, the other too_many', [both.map((b) => b.kind).sort(), (await versions(dee.id)).length], [
+      ['saved', 'too_many'],
+      FORM_MAX_SUBMISSIONS,
+    ]);
+
+    // One transaction: a record that cannot be written takes the version, the
+    // status and the result back with it. A trigger on this scratch database
+    // refuses the record for the run, and is dropped after.
+    const eve = await linked();
+    await pool.query(`CREATE FUNCTION c18_refuse_record() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'c18: record refused'; END; $$ LANGUAGE plpgsql`);
+    await pool.query(
+      `CREATE TRIGGER c18_refuse_record BEFORE INSERT ON activity_log FOR EACH ROW WHEN (NEW.action = 'list_customer.form_filled') EXECUTE FUNCTION c18_refuse_record()`
+    );
+    const failed = await saveFormAnswers(eve.code, answers()).then(() => 'saved', (e: Error) => e.message);
+    await pool.query(`DROP TRIGGER c18_refuse_record ON activity_log`);
+    await pool.query(`DROP FUNCTION c18_refuse_record()`);
+    check('the record refused: the submission fails whole - no version, the status and result as they were', [failed, await versions(eve.id), await standing(eve.id)], [
+      'c18: record refused',
+      [],
+      { status: null, status_from: null, status_by: null, status_at: false, result: 'form_sent' },
+    ]);
   }
 
   console.log(verdict());
