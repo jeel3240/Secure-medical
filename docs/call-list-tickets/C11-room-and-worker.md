@@ -12,7 +12,7 @@ all unless Seri can call, so with her off a list would never be called. The revi
 of 2026-12-14 found the stops and the finish must run every look whatever the room
 or the hour, or a list waits forever on a customer nobody will call.
 
-**Depends on:** C05, C10 · **Size:** M · **Status:** To do · **Deploy note:** the
+**Depends on:** C05, C10 · **Size:** M · **Status:** Done · **Deploy note:** the
 dialler changes for Seri's leads too - the e2e and `auto-dial-live-check` prove her
 calls unchanged; on production watch the first look after the deploy (`auto_call.*`
 in the logs).
@@ -60,22 +60,22 @@ in the logs).
 
 ## Done when
 
-- [ ] `backend/src/core/auto-dial.test.ts`: the room with Seri off; on hold, silent
+- [x] `backend/src/core/auto-dial.test.ts`: the room with Seri off; on hold, silent
       and refused still none; `listRoom` after leads placed.
-- [ ] `backend/src/worker/auto-calls.test.ts`: due leads first, list calls the rest,
+- [x] `backend/src/worker/auto-calls.test.ts`: due leads first, list calls the rest,
       never more than the cap a look; Seri off - list calls get the room, to the
       cap; a break on `notPlaced` places no list call; a list call not placed ends
       the list loop; `listRefused` stops list calls and leaves Seri's; the switch
       off or no list calling - nothing more read; the stops, the settling and the
       finish run outside the calling hours and with no room.
-- [ ] `backend/scripts/auto-dial-live-check.ts`: `dialRoom` gives room with Seri off
+- [x] `backend/scripts/auto-dial-live-check.ts`: `dialRoom` gives room with Seri off
       when a list is calling; Seri's stops as before for her leads; a list call's
       `not_placed` sets `listRefused` and not `refused`.
-- [ ] `backend/scripts/list-dial-live-check.ts`: `settleOpenListTries` settles a
+- [x] `backend/scripts/list-dial-live-check.ts`: `settleOpenListTries` settles a
       call ended by `closeUnplacedCalls`, writing its `script_result`, and leaves
       one ended seconds ago; `finishDoneLists` ends a list once its
       last customer has a result, and leaves one with a customer still to call.
-- [ ] `npm run e2e` passes unchanged: Seri's calls as before.
+- [x] `npm run e2e` passes unchanged: Seri's calls as before.
 
 ## Tests
 
@@ -93,7 +93,30 @@ Starting and placing a list call (C12).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **`look.room` stays Seri's leads' room** - none when she cannot call - so every
+  existing worker test and log reads as before; `callsToPlace` is the robot's room,
+  whoever's, and the lists get `listRoom(total, placed)`, capped, in `look.listRoom`.
+  OpenAI is still asked only when her leads have room.
+- **`DialRoom` gains `listsCalling`** - a list calling and `readCallListsOn` - and
+  `listRefused`, the leads' `refused` unchanged.
+- **The tidying is one dependency, `tidyLists`** (`db/list-dial.ts`):
+  `settleOpenListTries`, then `stopUnreachableListCustomers` and `finishDoneLists` in
+  one transaction - in that order, so a stop can finish a list in the same look.
+- **`stillDueListCustomer` is `placeList`'s**, asked under the customer's lock
+  (C12): `ListPlaceResult` adds `skipped`, which the loop counts past. Until C12
+  there is no `placeList`, and the lists' pick is not even read.
+- **`DialLook` gains** `listSettled`, `listStopped`, `listsDone`, `listRoom`,
+  `listDue`, `listPlaced`, `listStuck`; `worthLogging` counts the lists' work.
+  `list_call.stuck` is logged when its number changes, only when the pick ran.
+- **`finishDoneLists`** writes its record with `activityInsertSql`, the shared
+  insert; a list's move `from` and `to` as a person's are.
+- **Proved:** 20 core tests (`listRoom`; Seri off still gives room, her other stops
+  stop it), 39 worker tests (13 new), `auto-dial-live-check` 130 (`listRefused`, not
+  `refused`; `listsCalling` following the switch; room with every bucket's calls
+  off), `list-dial-live-check` 48 (the sweep - a call closed unplaced, one with no
+  result, one ended seconds ago left - and the finish), and the e2e unchanged.
 
 ---
 

@@ -12,7 +12,18 @@
 import { check, failureCount, verdict } from './check';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import { pool } from '../src/db/pool';
-import { LIST_PICK_SQL, listCustomersToCall, settleListTry, stillDueListCustomer, stopListCustomer, stopUnreachableListCustomers } from '../src/db/list-dial';
+import { closeUnplacedCalls } from '../src/db/auto-dial';
+import { finishDoneLists } from '../src/db/call-lists';
+import {
+  LIST_PICK_SQL,
+  listCustomersToCall,
+  settleListTry,
+  settleOpenListTries,
+  stillDueListCustomer,
+  stopListCustomer,
+  stopUnreachableListCustomers,
+  tidyLists,
+} from '../src/db/list-dial';
 
 let nextPhone = 400;
 const phone = () => `+1555555${String(nextPhone++).padStart(4, '0')}`;
@@ -247,6 +258,84 @@ async function main(): Promise<void> {
     const before = (await listCustomersToCall(1, null)).stuck;
     await seedListCall(pool, customer, { callSid: 'LIST-STUCK', startedAt: { ago: '20 minutes' } });
     check('one open past 15 minutes: counted, for the worker to log', (await listCustomersToCall(1, null)).stuck, before + 1);
+  }
+
+  console.log('\nlist calls left unsettled, settled by the sweep (C11)');
+  {
+    await pool.query(`UPDATE call_lists SET state = 'done' WHERE state IN ('calling', 'paused')`);
+    const list = await seedCallList(pool, { state: 'calling', createdBy: agent });
+    const unplacedCustomer = await seedListCustomer(pool, list, { phone: phone() });
+    const silentCustomer = await seedListCustomer(pool, list, { phone: phone() });
+    const freshCustomer = await seedListCustomer(pool, list, { phone: phone() });
+    // Never confirmed by Twilio, eleven minutes on: closed by closeUnplacedCalls - not_placed.
+    const unplaced = await seedListCall(pool, unplacedCustomer, { startedAt: { ago: '11 minutes' } });
+    await closeUnplacedCalls();
+    await pool.query(`UPDATE calls SET ended_at = now() - interval '2 minutes' WHERE id = $1`, [unplaced]);
+    // Ended a while ago with no result - its /auto/status never came.
+    const silent = await seedListCall(pool, silentCustomer, { callSid: 'LIST-SW-1', outcome: 'no_answer', startedAt: { ago: '5 minutes' } });
+    // Ended seconds ago: /auto/status may be settling it now.
+    const fresh = await seedListCall(pool, freshCustomer, { callSid: 'LIST-SW-2', outcome: 'no_answer', startedAt: 'now' });
+    await pool.query(`UPDATE calls SET ended_at = now() - interval '5 seconds' WHERE id = $1`, [fresh]);
+
+    check('two settled', await settleOpenListTries(), 2);
+    const calls = async () =>
+      (await pool.query(`SELECT id, script_result, try_settled_at IS NOT NULL AS settled FROM calls WHERE id = ANY($1) ORDER BY id`, [[unplaced, silent, fresh]])).rows;
+    check('the one closed unplaced: settled as not placed; the silent one given its result first, unanswered; the fresh one left', await calls(), [
+      { id: unplaced, script_result: 'not_placed', settled: true },
+      { id: silent, script_result: 'unanswered', settled: true },
+      { id: fresh, script_result: null, settled: false },
+    ]);
+    check(
+      'the customers: not placed is no try; unanswered is one',
+      (await pool.query(`SELECT id, tries, not_placed FROM list_customers WHERE id = ANY($1) ORDER BY id`, [[unplacedCustomer, silentCustomer]])).rows,
+      [
+        { id: unplacedCustomer, tries: 0, not_placed: 1 },
+        { id: silentCustomer, tries: 1, not_placed: 0 },
+      ]
+    );
+    check('nothing settled twice', await settleOpenListTries(), 0);
+  }
+
+  console.log('\nlists finished, once nobody is left (C11)');
+  {
+    const finishing = await seedCallList(pool, { state: 'calling', createdBy: agent });
+    const last = await seedListCustomer(pool, finishing, { phone: phone() });
+    await seedListCustomer(pool, finishing, { phone: phone(), result: 'reached', tries: 1 });
+    await seedListCustomer(pool, finishing, { phone: null });
+    const pausedWaiting = await seedCallList(pool, { state: 'paused', createdBy: agent });
+    await seedListCustomer(pool, pausedWaiting, { phone: phone() });
+    const transaction = async <T>(fn: (q: import('pg').PoolClient) => Promise<T>) => {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const out = await fn(client);
+        await client.query('COMMIT');
+        return out;
+      } finally {
+        client.release();
+      }
+    };
+    check('a customer still to call: no list done', await transaction((q) => finishDoneLists(q)), 0);
+    await pool.query(`UPDATE list_customers SET result = 'not_reached', tries = 5 WHERE id = $1`, [last]);
+    check('its last customer with a result: done', await transaction((q) => finishDoneLists(q)), 1);
+    check(
+      'done, with its time; the paused one with a customer still to call left',
+      (await pool.query(`SELECT id, state, done_at IS NOT NULL AS ended FROM call_lists WHERE id = ANY($1) ORDER BY id`, [[finishing, pausedWaiting]])).rows,
+      [
+        { id: finishing, state: 'done', ended: true },
+        { id: pausedWaiting, state: 'paused', ended: false },
+      ]
+    );
+    check(
+      'list.done, by the system, from and to',
+      (await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'list.done' AND (detail->>'listId')::int = $1`, [finishing])).rows,
+      [{ actor_id: null, detail: { listId: finishing, from: 'calling', to: 'done' } }]
+    );
+    // The paused list's last customer becomes a lead: the look's tidying stops them and finishes it.
+    const lastPhone = (await pool.query(`SELECT phone FROM list_customers WHERE list_id = $1`, [pausedWaiting])).rows[0].phone;
+    await seedLead(pool, { phone: lastPhone, firstName: 'Lead', conversation: { start: 'open' } });
+    check('one look\'s tidying: stopped, then the list done - the same look', await tidyLists(), { settled: 0, stopped: 1, done: 1 });
+    check('done', (await pool.query(`SELECT state FROM call_lists WHERE id = $1`, [pausedWaiting])).rows[0].state, 'done');
   }
 
   console.log('\nthe pick reads its index');

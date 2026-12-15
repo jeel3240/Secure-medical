@@ -208,7 +208,11 @@ The robot slows down and stops by itself:
 The room (`callsToPlace`, `core/auto-dial.ts`; `dialRoom`, `db/auto-dial.ts`) is
 `auto_call_calls_per_person` calls for each person free (`FREE_SQL`,
 `AUTO-CALL-TRANSFER.md`, "Who is free") less the robot's calls still going with
-nobody on them - no end, started within 10 minutes (`UNDER_WAY_MINUTES`). A call
+nobody on them - no end, started within 10 minutes (`UNDER_WAY_MINUTES`). It does
+not depend on Seri (C11): every bucket's calls off, or nobody to answer, keeps her
+leads out of it - the look's `room` is then none - and leaves it to the call lists
+(`CALL-LISTS.md`, "When list calls go"). Her leads take it first; list customers
+what they leave (`listRoom`), at most `auto_call_calls_per_person` a look. A call
 taken by someone is theirs, so they are no longer free. With two people free and
 three calls going, seven more go out; with one free, five in all. **A list
 customer's call** (`CALL-LISTS.md`) is an automated call like a lead's: it takes a
@@ -224,7 +228,9 @@ busy line (`AUTO-CALL-TRANSFER.md`, "The hold line"). Twilio places an account's
 calls at its own pace, one a second unless raised, and holds the rest in line for a
 moment rather than refusing them.
 
-Nothing at all is placed while:
+Nothing at all is placed while the first two, or the last, of these hold; the
+other two - every bucket's calls off, nobody to answer - are Seri's, and stop her
+leads only, leaving the room to the call lists (C11):
 
 - **a lead waits on hold** - counting only a hold younger than the safety stop and
   two minutes: no real one lasts longer, so an older one is a call whose end never
@@ -641,6 +647,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-15 · "Traffic": the room no longer depends on Seri - her stops keep her leads out and leave it to the call lists, after her leads; a refused list call pauses the lists only · C11
 - 2026-12-15 · "Traffic": a list call takes a place in the room and holds it on hold; a list call refused does not pause Seri · C05
 - 2026-12-15 · "Data": a robot call is a lead's or a list customer's (048); a list call has no conversation · C02
 - 2026-12-06 · One switch for a bucket's calls, Seri's too: her own joined into it by migration 044, on only where both were; the dialler and `startAutomatedCall` read it with the bucket's pack (`SERI_CALLS_BUCKET_SQL`); on refused without her key or a pack by the command as by the website · B58

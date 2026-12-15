@@ -140,24 +140,47 @@ export interface DialRoom {
   /**
    * Twilio refused one of its calls for our account's reasons, or never
    * confirmed placing it, a short while ago (`not_placed`): every call now
-   * would go the same way.
+   * would go the same way. A lead's call: a list call refused is `listRefused`
+   * (C05, C11).
    */
   refused: boolean;
+  /**
+   * Some list is calling, and list calls are on on this server (`call_lists_on`,
+   * C08): list customers may take the room Seri's leads leave (C11).
+   */
+  listsCalling: boolean;
+  /**
+   * Twilio refused a list call for our account's reasons, or never confirmed
+   * placing it, a short while ago: list calls pause, Seri's leads go on - a
+   * list's old numbers are refused more often than new leads' (C11).
+   */
+  listRefused: boolean;
 }
 
 /**
- * How many calls to place now - "Traffic": never more going at once than
- * `perPerson` for each person free to take a "yes" - most calls end without
- * one (T29) - none while a lead waits on hold, and none when nobody is free.
- * None either while Twilio's reports are not reaching us - each call would
- * reach a lead as Twilio's error, and use up the one call they get - nor a
- * while after Twilio refused one for our account's reasons, nor with nobody to
- * answer in a bucket whose calls are on - Seri off (B53, B54) - none
- * when every bucket's are off (B34).
+ * How many calls the robot may place now, whoever's - "Traffic": never more
+ * going at once than `perPerson` for each person free to take a "yes" - most
+ * calls end without one (T29) - none while a lead waits on hold, and none when
+ * nobody is free. None either while Twilio's reports are not reaching us - each
+ * call would reach a lead as Twilio's error, and use up the one call they get -
+ * nor a while after Twilio refused one of a lead's for our account's reasons.
+ *
+ * Whether Seri can call does not change it (C11): her stops - every bucket's
+ * calls off (B34), nobody to answer (B53, B54) - keep her leads out of it, and
+ * leave it to the list customers (`listRoom`).
  */
 export function callsToPlace(room: DialRoom): number {
-  if (room.onHold || room.silent > 0 || room.refused || !room.callable) return 0;
+  if (room.onHold || room.silent > 0 || room.refused) return 0;
   return Math.max(0, room.free * room.perPerson - room.underway);
+}
+
+/**
+ * The room left for list calls after the leads placed this look (C11) - Seri's
+ * leads first (Jeel, 2026-12-14). The worker also caps it at
+ * `auto_call_calls_per_person` a look.
+ */
+export function listRoom(room: number, placed: number): number {
+  return Math.max(0, room - placed);
 }
 
 /**

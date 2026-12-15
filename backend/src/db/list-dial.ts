@@ -12,6 +12,8 @@ import type { PoolClient } from 'pg';
 import { afterTry, type ListResult, type TryOut } from '../core/list-tries';
 import { LEFT_OPEN_MINUTES } from '../core/calls';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
+import { settleAutomatedCall } from './auto-calls';
+import { finishDoneLists } from './call-lists';
 import { readCallHours, readListCallTries } from './call-script';
 import { pool } from './pool';
 
@@ -181,6 +183,71 @@ export async function settleListTry(q: PoolClient, callId: number): Promise<TryO
     },
   });
   return out;
+}
+
+/** Runs `fn` in one transaction on its own connection: committed, or rolled back and thrown. */
+async function inTransaction<T>(fn: (q: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const out = await fn(client);
+    await client.query('COMMIT');
+    return out;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** How long after a list call ends the sweep may settle it: `/auto/status` writes the end and the result in two statements. */
+export const SETTLE_AFTER_SECONDS = 60;
+
+/**
+ * Settles every list call that ended over a minute ago with its try never
+ * settled - the net under every path that ends a call (C11): each given its
+ * result first, as `/auto/status` gives it (`settleAutomatedCall`), then its try
+ * (`settleListTry`). The minute keeps the sweep off a call `/auto/status` is
+ * settling. C16 makes the two one transaction. Returns how many it settled.
+ */
+export async function settleOpenListTries(): Promise<number> {
+  const { rows } = await pool.query<{ id: number }>(
+    `SELECT id FROM calls
+     WHERE list_customer_id IS NOT NULL AND outcome IS NOT NULL AND try_settled_at IS NULL
+       AND ended_at < now() - make_interval(secs => $1)
+     ORDER BY id
+     LIMIT 500`,
+    [SETTLE_AFTER_SECONDS]
+  );
+  let settled = 0;
+  for (const { id } of rows) {
+    await settleAutomatedCall(id);
+    if (await inTransaction((q) => settleListTry(q, id))) settled += 1;
+  }
+  return settled;
+}
+
+/** What one look's tidying of the lists did. */
+export interface ListTidy {
+  settled: number;
+  stopped: number;
+  done: number;
+}
+
+/**
+ * The lists' tidying, every look whatever the hour or the room (C11): list calls
+ * left unsettled settled, the customers no longer due stopped, then the lists with
+ * nobody left finished - in that order, so a stop or a settling can finish a list
+ * in the same look.
+ */
+export async function tidyLists(): Promise<ListTidy> {
+  const settled = await settleOpenListTries();
+  return inTransaction(async (q) => {
+    const stops = await stopUnreachableListCustomers(q);
+    const done = await finishDoneLists(q);
+    return { settled, stopped: stops.dnc + stops.lead + stops.tries, done };
+  });
 }
 
 /**

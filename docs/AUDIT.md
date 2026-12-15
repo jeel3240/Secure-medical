@@ -60,6 +60,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `ai_agent.ended` | How Seri's part ended - one of her five actions, or `fallback` - in the transaction that writes `calls.ai_ended_with`, once per call. Also when the relay ends her part itself: `end_call` for silence or the time limit, `fallback` when she failed - what the robot counts before pausing. A call back's time and reason are in the `action` turn of `call_ai_turns` | None | `callId`, `action`; `reason` for `end_call` (`no_response`, `time_limit`, or hers); `why` for `fallback` - `model_failed`, `model_slow`, `socket_error`, `relay_failed`, `twilio_failed` (Twilio's side failed before the relay recorded anything, written by `/auto/ai-after`), or, for an end Twilio hands back that cannot be read, `no_handoff`, `unreadable_handoff`, `unknown_action` (`fromHandoff`, `ai/actions.ts`) |
 | `list.uploaded` | A file stored as a list, a draft - every row kept, each set aside or to call - in the same transaction as the rows | The person | `listId`, `fileName`, `rows`, `toCall`, and `setAside`: each reason's count |
 | `list.started`, `list.paused`, `list.resumed`, `list.cancelled` | A person moved a list: start and cancel a draft, pause a list calling, resume one paused. A refused move records nothing | The person | `listId`, `from`, `to`; a start also `setAside`, the rows set aside as waiting in another list |
+| `list.done` | A list calling or paused with nobody left to call - every customer set aside or with a result - finished by itself, in the look's tidying | None: the system | `listId`, `from`, `to` |
 | `list_customer.settled` | A list call's end turned into its customer's try - once a call, whichever path ends it | None: the system | `listId`, `callId`, and after it `tries`, `notPlaced`, `result`, `nextTryAt`; names the list customer |
 | `list_customer.stopped` | A waiting list customer no longer called: the number now on the DNC list, now a lead's, or the tries setting used up | None: the system | `listId`, `why` - `dnc`, `lead`, `tries`; names the list customer |
 | `list.lines_changed` | A list's lines or the name its calls give changed (`CALL-LISTS.md`, "The lines"), in any state; only when something differs | The person | `listId`; each line that changed under `lines`, and `callerName`, each `from` and `to` - the words overwritten on the list |
@@ -206,6 +207,7 @@ reset possible. It needs the table owner's rights. Never run it on production.
 | The wording on screen | `frontend/src/components/Timeline.test.tsx` |
 | `list.uploaded` - and nothing, neither list nor record, when the upload fails part-way | `scripts/call-lists-live-check.ts` |
 | `list.started`, `list.paused`, `list.resumed`, `list.cancelled` - and nothing for a refused move | `scripts/call-lists-live-check.ts` |
+| `list.done` - only once nobody is left | `scripts/list-dial-live-check.ts` |
 | `list_customer.settled` once a call, `list_customer.stopped` - each in its write's transaction | `scripts/list-dial-live-check.ts` |
 | `list.lines_changed` | `scripts/call-lists-live-check.ts` |
 | `dev.test_reset` | No test: the scripts that write it run only on a laptop |
@@ -249,6 +251,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-15 · `list.done` · C11
 - 2026-12-15 · `list_customer.settled`, `list_customer.stopped` · C10
 - 2026-12-15 · `list.started`, `list.paused`, `list.resumed`, `list.cancelled` · C08
 - 2026-12-15 · `list.uploaded`, in the upload's transaction · C07

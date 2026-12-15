@@ -10,7 +10,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { FileRow } from '../core/call-list-file';
 import { needsListsOn, nextListState, type ListAction, type ListState } from '../core/call-lists';
 import { DEFAULT_LIST_LINES, LINE_NAMES, type LineName, type ListLines } from '../core/list-lines';
-import { recordActivity } from './activity';
+import { activityInsertSql, recordActivity } from './activity';
 import { readCallListsOn } from './call-script';
 import { pool } from './pool';
 
@@ -414,6 +414,28 @@ export async function moveList(
   } finally {
     client.release();
   }
+}
+
+/**
+ * Finishes every list calling or paused with nobody left to call - each customer
+ * set aside or with a result: `done`, `done_at` written, `list.done` by the
+ * system, in the caller's transaction (C11). Every look runs it, whatever the
+ * hour, after the stops (`stopUnreachableListCustomers`), so a list never waits
+ * for ever on a customer nobody will call. Returns how many.
+ */
+export async function finishDoneLists(q: PoolClient): Promise<number> {
+  const { rowCount } = await q.query(
+    `WITH finished AS (
+       UPDATE call_lists l SET state = 'done', done_at = now()
+       FROM (SELECT id, state AS was FROM call_lists WHERE state IN ('calling', 'paused') FOR UPDATE) f
+       WHERE l.id = f.id
+         AND NOT EXISTS (SELECT 1 FROM list_customers lc WHERE lc.list_id = l.id AND lc.set_aside IS NULL AND lc.result IS NULL)
+       RETURNING l.id, f.was
+     )
+     ${activityInsertSql}
+     SELECT NULL::int, 'list.done', NULL::int, NULL::int, jsonb_build_object('listId', id, 'from', was, 'to', 'done') FROM finished`
+  );
+  return rowCount ?? 0;
 }
 
 /** Every list, newest first. */

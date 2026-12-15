@@ -24,7 +24,7 @@
 import { check, failureCount, verdict } from './check';
 import { newestConversationId, callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead, seedListCallBeside } from './seed';
-import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
+import { callsToPlace, DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
 import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
 import {
@@ -37,6 +37,8 @@ import {
   withDialLock,
 } from '../src/db/auto-dial';
 import { pool } from '../src/db/pool';
+import { setRingable } from '../src/db/presence';
+import { pgUserStore } from '../src/db/users';
 import { dialDueLeads, type DialDeps } from '../src/worker/auto-calls';
 
 
@@ -270,6 +272,8 @@ async function main(): Promise<void> {
       callsOn: true,
       callable: true,
       refused: false,
+      listsCalling: false,
+      listRefused: false,
     });
     await person('ann@example.com', true);
     await person('ben@example.com', true);
@@ -300,6 +304,8 @@ async function main(): Promise<void> {
       callsOn: true,
       callable: true,
       refused: false,
+      listsCalling: false,
+      listRefused: false,
     });
 
     // Twilio's reports not reaching us: a call placed a while ago, never heard of.
@@ -695,13 +701,37 @@ async function main(): Promise<void> {
 
     // Every refusal so far an hour old: nothing pausing.
     await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE script_result = 'not_placed'`);
-    check('no refusal in the last 15 minutes: not paused', (await room()).refused, false);
+    check('no refusal in the last 15 minutes: not paused', [(await room()).refused, (await room()).listRefused], [false, false]);
     await seedListCallBeside(pool, maya, { outcome: 'failed', scriptResult: 'not_placed', startedAt: 'now' });
     check('a list call Twilio refused for our reasons: Seri not paused - old numbers are refused more often', (await room()).refused, false);
+    check('the lists paused instead (C11)', (await room()).listRefused, true);
     await pool.query(
       `UPDATE calls SET ended_at = now() WHERE id = (SELECT min(id) FROM calls WHERE script_result = 'not_placed' AND lead_id IS NOT NULL)`
     );
     check('a lead\'s call refused: paused, as before', (await room()).refused, true);
+  }
+
+  console.log('\nthe room with Seri off, for the lists (C11)');
+  {
+    // Every refusal an hour old again: nothing pausing.
+    await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE script_result = 'not_placed'`);
+    const calling = (await pool.query(`SELECT count(*)::int AS n FROM call_lists WHERE state = 'calling'`)).rows[0].n;
+    check('lists calling - the ones seeded beside the leads', calling > 0, true);
+    check('list calls off on this server - every server until the deploy: no list calling, as the room reads it', (await room()).listsCalling, false);
+    await pool.query(`UPDATE settings SET value = 'true' WHERE key = 'call_lists_on'`);
+    check('on: lists calling', (await room()).listsCalling, true);
+    // Seri off: no bucket's calls on.
+    const on = (await pool.query(`SELECT id FROM buckets WHERE calls_on`)).rows.map((r) => r.id as number);
+    await pool.query(`UPDATE buckets SET calls_on = false`);
+    await pgUserStore.update(maya, { takingCalls: { on: true, why: 'by_hand' } });
+    await setRingable(pool, maya, true);
+    const off = await room();
+    check('Seri off - every bucket\'s calls off: her stops as before', [off.callsOn, off.callable], [false, false]);
+    check('and still room, for the lists: the free people\'s calls, less those going', [off.free > 0, callsToPlace(off)], [true, Math.max(0, off.free * off.perPerson - off.underway)]);
+    check('some room', callsToPlace(off) > 0, true);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE id = ANY($1)`, [on]);
+    await pool.query(`UPDATE settings SET value = 'false' WHERE key = 'call_lists_on'`);
+    await pgUserStore.update(maya, { takingCalls: { on: false, why: 'by_hand' } });
   }
 
   console.log(verdict());
