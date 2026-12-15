@@ -21,8 +21,8 @@ test phones uploaded, then:
 
 1. answer and press 1 - the ring, accept, the customer's page, a status, new details;
 2. answer and press 2 - the form-sent line; the text arrives with the link; the form
-   opens on the phone, filled in; submitted; the customer's page shows it; opened
-   again and changed;
+   opens on the phone, the phone filled in, the email only as a hint; submitted; the
+   customer's page shows it; opened again and changed;
 3. answer and press nothing - the ask twice, the goodbye;
 4. let it go to voicemail - the voicemail line, whole; on a last try, the last one;
 5. a machine that stays silent through the ask - timed: the verdict comes before the

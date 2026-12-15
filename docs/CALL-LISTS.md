@@ -117,14 +117,22 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   | Field | Filled in already | Needed |
   |---|---|---|
   | Phone | The number we called | For SMS |
-  | Email | The file's email, if any | For Email |
+  | Email | Nothing - the email we hold is shown above the box, partly hidden ("We have m•••@gmail.com"), and the customer types theirs | For Email |
   | Mailing address - street, apt, city, state, ZIP | Nothing: the file has none | No |
   | How would you like to hear from us? SMS or Email | Nothing | Yes |
 
   Then Submit, and a thank-you page. There is no "remove me" on the form: removing
   is a rep's, on a call.
-- **Opening it again** shows the last answers, and Submit saves a new version. Every
-  version is kept; the newest is the customer's details. At most 20 a link.
+- **Why the email is hidden.** These are old customers, and a number changes hands:
+  whoever answers and presses 2 gets the link, and may not be the customer. So the
+  page never shows an email or an address in full unless it was sent through that
+  same link. The number we called is shown, since it rang the phone that holds the
+  link. The email we hold - the newest version's, else the file's - shows only as
+  its first letter, then `•••`, then `@` and the domain: enough for the customer
+  to know it, too little for a stranger to use (Jeel, 2026-12-15).
+- **Opening it again** shows the answers last sent through this link - never a rep's
+  details or the file's email - and Submit saves a new version. Every version is
+  kept; the newest is the customer's details. At most 20 a link.
 - **After the month**, or with a code that is not one, the page says the link no
   longer works, and nothing can be saved.
 - **What a submission does,** in one transaction: the details saved; the status set
@@ -283,7 +291,8 @@ download it. Each download is recorded.
 9. **Outside production only the test numbers ring** (`AUTO_CALL_TEST_NUMBERS`), as
    for Seri's calls.
 10. **The form shows and takes one customer's details, only with their link,** and
-    only until it expires.
+    only until it expires. It shows no email or address in full that was not sent
+    through that link.
 
 ## Data
 
@@ -383,9 +392,11 @@ tickets.
 | No "remove me" on the form and no key to stop the calls - the client's message has neither; a customer who wants off tells a rep, who sets Remove. Replaces the same day's "press 9 to stop" | Jeel | 2026-12-14 |
 | The voicemail in the message's words - "this is {caller_name} from eDrugstore … I'll call you back tomorrow" - decided by us, not waited on from the client; the caller's name typed at upload | Jeel | 2026-12-14 |
 | After a "1", the rep saves the customer's phone, email and mailing address - the form's fields - on the customer's page, which opens with them ready to type in during the call | Jeel | 2026-12-14 |
+| The form's email box starts empty: the email we hold shows partly hidden (m•••@gmail.com) and the customer types theirs - an old customer's number may now be someone else's. Replaces "email filled in" above | Jeel | 2026-12-15 |
 
 ## History
 
+- 2026-12-15 · The form shows the email we hold partly hidden, the box empty: whoever holds an old customer's number now may not be the customer · Jeel
 - 2026-12-14 · The client's message changed the plan: press 2 and the form (ours, its link a month), the mailing address, no press 9 and no "remove me" on the form, each decided with Jeel. Folded in with the twelve faults an adversarial review of the tickets found: customers never stopped kept a list from finishing; a try could settle twice or never; a call not placed could loop; a mid-build deploy could ring customers (the `call_lists_on` switch); the activity rows that name a call's party; four tickets split. Twenty-nine tickets, C01-C29 · Jeel
 - 2026-12-14 · Split into twenty tickets, C01-C20, approved by Jeel (`call-list-tickets/`) · Jeel
 - 2026-12-14 · Written: Phase 8's Part 2, "upload a list and call it", planned as a phase of its own, Phase 9 - no longer reminder calls but a rep's question, its customers not leads, its call a key and a transfer rather than a bucket's script. The client's answers of 2026-11-25 carried over (the file, calls only, up to 100,000), the rest decided with Jeel one question at a time; drawn from three read-only surveys of the dialler, the transfer and the supporting code · Jeel

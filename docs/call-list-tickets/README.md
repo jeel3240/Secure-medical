@@ -143,8 +143,9 @@ client's message, word for word but the rep's name - press 1 for someone now, pr
 2 for the form's text; no key to stop the calls and no "remove me" on the form; the
 voicemail in the message's words, the caller's name typed at upload; the form
 ours, its link a month; no calls after 2; the form's fields, the address asked
-but not needed; the voicemail and the next day; five tries; the robot's traffic
-rules with Seri's leads first; the status only saved; the email confirmed or
-corrected; anyone signed in uploads and starts; customers in a table of their own,
+but not needed, the email we hold only partly shown (Jeel, 2026-12-15); the
+voicemail and the next day; five tries; the robot's traffic rules with Seri's leads
+first; the status only saved; the email confirmed or corrected; anyone signed in
+uploads and starts; customers in a table of their own,
 set aside at upload and checked again before every call; the results file with every
 column, phone numbers included.

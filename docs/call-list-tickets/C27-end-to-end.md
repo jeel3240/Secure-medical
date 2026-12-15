@@ -19,8 +19,8 @@ together (`TESTING.md`, "The end-to-end script").
   - a customer presses 1: rung, accepted, `reached`; the status Email; the email
     confirmed; new details saved by the rep;
   - one presses 2: the form-sent line, `form_sent`, one text to the fake EZ Texting
-    with a link; the form read and submitted through `/api/form` - `form_filled`,
-    the status SMS by the form; submitted again - a second version;
+    with a link; the form read - no email in full - and submitted through
+    `/api/form` - `form_filled`, the status SMS by the form; submitted again - a second version;
   - a machine: the voicemail, due the next calling day;
   - silence twice: the goodbye, due the next calling day;
   - five unanswered tries: `not_reached`;

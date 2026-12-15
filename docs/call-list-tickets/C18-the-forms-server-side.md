@@ -4,9 +4,10 @@
 /api/form/:code` saves a customer's answers - with no sign-in, only with a live
 link, every submission kept.
 
-**Why:** Jeel, 2026-12-14: phone and email filled in from what we have, the mailing
-address asked but not needed, SMS or Email, no "remove me"; every submission kept
-(`CALL-LISTS.md`, "The form"; rules 7 and 10). The routes are the app's first a
+**Why:** Jeel, 2026-12-14: the phone filled in, the mailing address asked but not
+needed, SMS or Email, no "remove me"; every submission kept; Jeel, 2026-12-15: the
+email we hold only partly hidden, since an old customer's number may now be someone
+else's (`CALL-LISTS.md`, "The form"; rules 7 and 10). The routes are the app's first a
 stranger can reach with no token but the link, so they are limited per address as
 sign-in is (`backend/src/api/auth/routes.ts`, `express-rate-limit`).
 
@@ -21,10 +22,17 @@ public route under `/api`, which Caddy already forwards.
     `street`, `apt`, `city` up to 200 characters; `state` one of `US_STATES` (the
     fifty and DC); `zip` 5 digits, or 5 and 4; every field trimmed, empty is none;
     the answers or each field's fault;
+  - `maskEmail(email)` - the first character before the `@`, then `•••`, then `@`
+    and the domain (`maria.k@gmail.com` gives `m•••@gmail.com`); none for none;
   - `FORM_MAX_SUBMISSIONS` - 20.
 - `backend/src/db/list-form.ts` (new):
-  - `formFor(code)` - `unknown`, `expired`, or the first name, and the newest
-    details - else the file's email and the phone we called - with the expiry;
+  - `formFor(code)` - `unknown`, `expired`, or the first name, the expiry, and:
+    - the answers last sent through this link (`source` `form`), in full, when
+      there are any;
+    - else the phone we called, and no email or address;
+    - always `emailHint` - `maskEmail` of the newest version's email, else the
+      file's. A rep's details and the file's email never leave the server in full
+      (`CALL-LISTS.md`, "Why the email is hidden");
   - `saveFormAnswers(code, answers)` - one transaction, the customer locked by
     `form_code`: `unknown`, `expired` or `too_many` refused, recording nothing; else
     the details row (`source` `form`), the status set to `contactBy` with
@@ -49,14 +57,18 @@ public route under `/api`, which Caddy already forwards.
 
 - [ ] `backend/src/core/list-form.test.ts`: `checkFormAnswers` - each field's fault,
       SMS with no phone, Email with no email, an address left out, a ZIP+4, a state
-      in lower case.
+      in lower case; `maskEmail` - a usual email, a one-letter name, none.
 - [ ] `backend/scripts/call-lists-live-check.ts`: `formFor` for a live, an expired
-      and an unknown code, filled from the file and then from the newest details;
+      and an unknown code; before any submission, the phone we called, no email and
+      the file's email only as a hint; after a rep's details, still no email or
+      address in full, the hint from the rep's email; after a submission, that
+      submission's answers in full;
       `saveFormAnswers` writes the details, the status and the result with its
       record in one transaction; a second submission adds a version and changes
       the status again; Remove stands; the 21st refused.
 - [ ] `backend/src/api/__tests__/list-form.test.ts` (new): no session needed; a bad
-      code 404 with no query; 410; 400 with the faults; 200; the limiter's 429.
+      code 404 with no query; 410; 400 with the faults; 200; the limiter's 429; the
+      `GET` body never holds the file's email or a rep's details.
 - [ ] `backend/src/api/__tests__/http.test.ts`: the code hidden.
 
 ## Tests
