@@ -264,7 +264,9 @@ interface LockedCall {
 /**
  * Runs `work` in one transaction with the automated call `callId` locked -
  * unless it is not an automated call (`leadId` null), or the voicemail
- * message has taken it (T18): then nothing is done or kept.
+ * message has taken it (T18): then nothing is done or kept. A list customer's
+ * call (C02) has no lead, so the join leaves it out and it is not locked here
+ * either: nothing is kept for it until C13 gives it its own path.
  */
 async function inCallLock<T>(
   callId: number,
@@ -524,7 +526,7 @@ export interface TransferContext {
 /**
  * What a transfer needs to know about the automated call `callId` (T15a,
  * T15b), read as the lead says yes. Null when the row is not an automated
- * call.
+ * call - or is a list customer's (C02), which has no lead, until C13.
  */
 export async function transferContext(callId: number): Promise<TransferContext | null> {
   const { rows } = await pool.query<{
@@ -596,6 +598,7 @@ export async function takeTransfer(callId: number, agentId: number): Promise<Tak
         [callId]
       );
       const call = rows[0];
+      // A list customer's call (C02) has no lead: the join leaves it out, and its transfer is refused until C13.
       // Over, or the voicemail message took it while the accept waited on its lock (`actOnVerdict` holds it as it
       // asks Twilio): nobody is on the line to take (review H8, 2026-11-22) - the other order, the accept first, is
       // `onVerdict`'s, which then carries on.

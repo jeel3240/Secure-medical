@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01 built: the tables, on `dev`; C02-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01 and C02 built: the tables, and a call for a list customer, on `dev`; C03-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -11,7 +11,7 @@ can update their phone, email and mailing address. A customer who presses 2 gets
 text, opens the form on their phone and gives the same details themselves. The
 client downloads the results and cleans their own database with them. List
 customers are never leads, never in the queue, never Seri's, and get no text but the
-form's link. The database's tables are built (C01); the rest is not yet. The code it
+form's link. The database's tables are built (C01, C02); the rest is not yet. The code it
 changes is listed under "Code", and the build is
 [the tracker](call-list-tickets/README.md).
 
@@ -322,8 +322,9 @@ download it. Each download is recorded.
 
 Each table and column, with its constraints and the migration that adds it, is
 `SCHEMA.md`'s. Built: `call_lists`, `list_customers`, `list_customer_notes`,
-`activity_log.list_customer_id` and the two settings rows (047, C01). Still planned:
-`calls` (C02), the details and texts (C03), `dnc_list` (C24).
+`activity_log.list_customer_id` and the two settings rows (047, C01); `calls` for a
+list customer (048, C02). Still planned: the details and texts (C03), `dnc_list`
+(C24).
 
 - **A list:** its name, bucket, file name, the name its calls give, lines, state,
   who uploaded it and when.
@@ -425,6 +426,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C02 built: a call is a lead's or a list customer's (048); every reader of `calls` checked for a call with no lead · C02
 - 2026-12-15 · Status In progress: C01 built - `call_lists`, `list_customers`, `list_customer_notes`, `activity_log.list_customer_id` and the two settings rows (047); "Data" points at `SCHEMA.md` · C01
 - 2026-12-15 · No rep kept free for leads: a lead due while every rep is on a list call waits, rare with a small team and few leads · Jeel
 - 2026-12-15 · The form greets no one by name: an old customer's name is never shown to whoever holds the number now · Jeel

@@ -23,7 +23,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationId, callsOnFor, startRobotCall } from './robot-call';
-import { seedArrival, seedBucket, seedLead } from './seed';
+import { seedArrival, seedBucket, seedLead, seedListCallBeside } from './seed';
 import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
 import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
@@ -113,6 +113,8 @@ async function main(): Promise<void> {
   // Antibiotics' calls on - Seri's, every call hers (B54): 044 joined them with her switch, off on a fresh database (039).
   await callsOnFor(pool);
   const maya = await person('maya@example.com', false);
+  // C02: a list customer's call beside the leads', with no lead - every read below gives the leads the same answer.
+  await seedListCallBeside(pool, maya);
   // Conversation ids far from lead ids: in a fresh database each lead's one
   // conversation would share its lead's id, and a call naming the one for the
   // other would pass unseen (B15).
