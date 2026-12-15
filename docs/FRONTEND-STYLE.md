@@ -120,7 +120,9 @@ included, so `vite.config.ts` opts every file under `src/styles` in (`css:
 
 `global.css` is only `@import`s. Their order is the cascade, so a later file can
 override an earlier one: `base`, `controls`, `auth`, `shell`, `tables`,
-`timeline`, `callbacks`, `admin`, `workspace`, `call-bar`, `incoming-call`.
+`timeline`, `callbacks`, `admin`, `dashboard`, `workspace`, `call-bar`,
+`incoming-call`, `form-page` - the last a list customer's form, its own page
+outside the app (C19).
 `tokens.css` comes first, from `main.tsx`.
 
 ## Shared class names
@@ -275,6 +277,7 @@ tag"; `ADMIN-LEADS.md`, "Status". Bold is
 
 ## History
 
+- 2026-12-15 · `form-page.css` in the import order; `dashboard` there too, missing since its file came · C19
 - 2026-12-06 · `Switch.tsx`, the on/off toggle, and the green of a live call for it when on · B57
 - 2026-12-01 · The warning triangle for the queue's Needs review · 2 buckets as well - a review too, so one picture for one state · B28
 - 2026-11-27 · Written, from `FRONTEND.md`'s type system, shared class names,

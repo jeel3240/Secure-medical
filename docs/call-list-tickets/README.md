@@ -101,7 +101,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | C17 | [Press 2: the form's text](C17-press-2-the-forms-text.md) | C03, C15 | M | Done |
 | | **D. The form** | | | |
 | C18 | [The form's server side](C18-the-forms-server-side.md) | C03, C17 | M | Done |
-| C19 | [The form page](C19-the-form-page.md) | C18 | M | To do |
+| C19 | [The form page](C19-the-form-page.md) | C18 | M | Built - the phone look in C28 |
 | | **E. The screens** | | | |
 | C20 | [The Lists page and the upload](C20-lists-page-and-upload.md) | C07, C08, C09 | M | To do |
 | C21 | [A list's page](C21-a-lists-page.md) | C20 | M | To do |

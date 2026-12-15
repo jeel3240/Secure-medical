@@ -22,7 +22,7 @@ const EXPIRES = new Date('2027-01-15T18:00:00.000Z');
 const SHOWN = { phone: '+15555550101', email: null, street: null, apt: null, city: null, state: null, zip: null, contactBy: null };
 
 beforeEach(() => {
-  formFor.mockReset().mockResolvedValue({ kind: 'open', expiresAt: EXPIRES, full: false, emailHint: 't•••@example.com', shown: SHOWN });
+  formFor.mockReset().mockResolvedValue({ kind: 'open', expiresAt: EXPIRES, full: false, emailHint: 't•••@example.com', knowledgeKey: 'antibiotics', shown: SHOWN });
   saveFormAnswers.mockReset().mockResolvedValue({ kind: 'saved', listCustomerId: 9, detailsId: 31 });
 });
 
@@ -31,7 +31,7 @@ describe('GET /api/form/:code', () => {
     const { app } = await buildApp();
     const res = await request(app).get(`/api/form/${CODE}`);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ...SHOWN, emailHint: 't•••@example.com', expiresAt: EXPIRES.toISOString(), full: false });
+    expect(res.body).toEqual({ ...SHOWN, emailHint: 't•••@example.com', brand: 'eDrugstore', expiresAt: EXPIRES.toISOString(), full: false });
     expect(formFor).toHaveBeenCalledWith(CODE);
     expect(res.headers['cache-control']).toBe('no-store');
   });
@@ -49,10 +49,21 @@ describe('GET /api/form/:code', () => {
     const { app } = await buildApp();
     const res = await request(app).get(`/api/form/${CODE}`);
     expect(Object.keys(res.body).sort()).toEqual(
-      ['apt', 'city', 'contactBy', 'email', 'emailHint', 'expiresAt', 'full', 'phone', 'state', 'street', 'zip'].sort()
+      ['apt', 'brand', 'city', 'contactBy', 'email', 'emailHint', 'expiresAt', 'full', 'phone', 'state', 'street', 'zip'].sort()
     );
     expect(JSON.stringify(res.body)).not.toMatch(/Maria|maria\.k|rep\.typed/);
     expect(res.body.full).toBe(true);
+  });
+
+  it("the brand is the list's bucket's - the client's name the customer heard, never the app's; none without a pack (C19)", async () => {
+    const { app } = await buildApp();
+    formFor.mockResolvedValueOnce({ kind: 'open', expiresAt: EXPIRES, full: false, emailHint: null, knowledgeKey: null, shown: SHOWN });
+    expect((await request(app).get(`/api/form/${CODE}`)).body.brand).toBeNull();
+    formFor.mockResolvedValueOnce({ kind: 'open', expiresAt: EXPIRES, full: false, emailHint: null, knowledgeKey: 'not_compiled_in', shown: SHOWN });
+    expect((await request(app).get(`/api/form/${CODE}`)).body.brand).toBeNull();
+    const res = await request(app).get(`/api/form/${CODE}`);
+    expect(res.body.brand).toBe('eDrugstore');
+    expect(JSON.stringify(res.body)).not.toMatch(/SM Call Center|Secure Medical/);
   });
 
   it('a code not shaped as one: 404 link_not_valid, with no query', async () => {

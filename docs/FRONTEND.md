@@ -22,6 +22,7 @@ for calling. Plain CSS on design tokens - no UI framework; the components in
 | Route | Screen | Doc |
 |---|---|---|
 | `/login`, `/change-password` | Sign in, and the forced first password change | `AUTH.md` |
+| `/f/:code` | A list customer's form - outside sign-in and the app's shell, for a customer on a phone: the client's name at the top, nothing of the app's | `CALL-LISTS.md`, "The form" |
 | `/queue` | The priority queue - where an agent lands | `QUEUE.md` |
 | `/leads/:id` | The agent workspace, with the Call button and the call bar | `AGENT-WORKSPACE.md`, `TWILIO.md` |
 | `/leads/:id/timeline` | The lead timeline, read-only, with its summary sidebar | `TIMELINE.md` |
@@ -35,6 +36,8 @@ for calling. Plain CSS on design tokens - no UI framework; the components in
 | every signed-in screen | The incoming-call card and the "Taking calls" switch | `INCOMING-CALLS.md`, `AUTO-CALL-TRANSFER.md` |
 
 `App.tsx` holds the routes. `/` goes to `/queue`, an unknown address to `/`.
+`/login` and `/f/:code` are the two outside `RequireAuth`; the form is outside the
+shell too, as whoever opens it has no account (C19).
 `RequireAuth` (`auth/guards.tsx`) sends a signed-out visitor to `/login` and
 someone on a temporary password to `/change-password`; `RequireRole` sends an
 agent away from `/admin`. Every admin endpoint refuses an agent on its own - the
@@ -168,7 +171,7 @@ release").
 ### Types mirror the backend
 
 `api/leads.ts`, `api/workspace.ts`, `api/admin.ts`, `api/calls.ts`,
-`api/users.ts` and `api/types.ts` hold interfaces that mirror backend ones, each
+`api/users.ts`, `api/list-form.ts` and `api/types.ts` hold interfaces that mirror backend ones, each
 naming the file it mirrors ("Mirrors LeadDetail in
 backend/src/db/lead-detail.ts"). They are written by hand, so they can drift,
 and a drifted one renders blanks rather than errors: **check a new type against
@@ -245,7 +248,7 @@ start over.
 | `frontend/src/auth/store.ts`, `auth/guards.tsx` | The session store; `RequireAuth` and `RequireRole` |
 | `frontend/src/api/client.ts` | axios on `/api`, `toApiError`, the 401 that ends a session, `viewerTimeZone` |
 | `frontend/src/api/usePolling.ts` | The polling hook |
-| `frontend/src/api/leads.ts`, `workspace.ts`, `admin.ts`, `calls.ts`, `users.ts`, `auth.ts`, `types.ts` | One file per area: the requests and the mirrored types |
+| `frontend/src/api/leads.ts`, `workspace.ts`, `admin.ts`, `calls.ts`, `users.ts`, `auth.ts`, `list-form.ts`, `types.ts` | One file per area: the requests and the mirrored types |
 | `frontend/src/lib/lock.ts` | `rowAction`, `mayRelease` |
 | `frontend/src/lib/format.ts` | Phone, dates, ages, names, and `dayLabel` - one rule for naming a day on every screen |
 | `frontend/src/lib/useSecond.ts` | A clock that re-renders every second, for an age that ticks |
@@ -348,6 +351,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-15 · `/f/:code`, a list customer's form, outside sign-in and the shell; `api/list-form.ts` · C19
 - 2026-12-12 · The dashboard: `/dashboard`, in the top menu for everyone between Queue and My Callbacks; polled every 30 seconds · Jeel · `DASHBOARD.md`
 - 2026-12-06 · Configuration's Seri card gone: the bucket's Calls card is hers, two switch cards; `setAiAgent` out of `api/admin.ts` · B58
 - 2026-12-06 · Configuration's switch cards hold an on/off toggle, `components/Switch.tsx` - the "Taking calls" look on a light card - in place of their Switch on / Switch off button; the confirm and the state's line kept · Jeel · B57
