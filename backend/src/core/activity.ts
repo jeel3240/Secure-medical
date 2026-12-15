@@ -211,6 +211,8 @@ export interface ActivityEntry {
   /** Who did it. Null when the system did - the poller, a webhook, Twilio. */
   actorId: number | null;
   leadId?: number | null;
+  /** The list customer it was done to (`activity_log.list_customer_id`, C04) - a list customer is never a lead. */
+  listCustomerId?: number | null;
   /** The user it was done to, when that is not the actor. */
   subjectUserId?: number | null;
   /** What would otherwise be lost. Never a password, a token or a message body. */

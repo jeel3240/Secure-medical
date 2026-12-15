@@ -21,7 +21,7 @@ import { newestConversationOf } from './robot-call';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import { pool } from '../src/db/pool';
 import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
-import { saveRecording } from '../src/db/transcripts';
+import { markCompleted, markFailed, saveRecording } from '../src/db/transcripts';
 import * as transcriptClient from '../src/integrations/twilio-transcripts';
 import { advanceTranscripts } from '../src/worker/transcripts';
 import { createCallback, listCallbacks } from '../src/db/callbacks';
@@ -873,11 +873,11 @@ async function main(): Promise<void> {
       { outcome: 'answered', lead_id: null, ended: true }
     );
     check(
-      'its records name no lead',
-      (await pool.query(`SELECT action, lead_id FROM activity_log WHERE (detail->>'callId')::int = $1 ORDER BY id`, [first])).rows,
+      'its records name the list customer, and no lead (C04)',
+      (await pool.query(`SELECT action, lead_id, list_customer_id FROM activity_log WHERE (detail->>'callId')::int = $1 ORDER BY id`, [first])).rows,
       [
-        { action: 'call.answered_by', lead_id: null },
-        { action: 'call.ended', lead_id: null },
+        { action: 'call.answered_by', lead_id: null, list_customer_id: customer },
+        { action: 'call.ended', lead_id: null, list_customer_id: customer },
       ]
     );
     check('and no callback is booked', (await pool.query(`SELECT count(*)::int AS n FROM callbacks`)).rows[0].n, callbacksBefore);
@@ -886,7 +886,50 @@ async function main(): Promise<void> {
       await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, direction) VALUES ($1, 'automated')`, [customer])),
       'allowed'
     );
+
+    // C04: a list call's recording and its transcripts record the list customer.
+    const recorded = { callSid: 'LIST-1', durationSec: 30, channels: 2 };
+    check('its recording is kept', await saveRecording({ ...recorded, recordingSid: `RE${'5'.repeat(32)}` }), true);
+    await saveRecording({ ...recorded, recordingSid: `RE${'4'.repeat(32)}` });
+    const transcripts = (
+      await pool.query(`SELECT t.id FROM call_transcripts t WHERE t.call_id = $1 ORDER BY t.id`, [first])
+    ).rows.map((r) => r.id as number);
+    await markCompleted(transcripts[0], [{ speaker: 'lead', text: 'Hello', startSec: 0 }]);
+    await markFailed(transcripts[1], 'a check');
+    check(
+      'recorded, transcribed, and a transcript failed - each naming the list customer, and no lead',
+      (
+        await pool.query(
+          `SELECT action, lead_id, list_customer_id FROM activity_log
+           WHERE (detail->>'callId')::int = $1 AND action IN ('call.recorded', 'call.transcribed', 'call.transcript_failed') ORDER BY id`,
+          [first]
+        )
+      ).rows,
+      [
+        { action: 'call.recorded', lead_id: null, list_customer_id: customer },
+        { action: 'call.recorded', lead_id: null, list_customer_id: customer },
+        { action: 'call.transcribed', lead_id: null, list_customer_id: customer },
+        { action: 'call.transcript_failed', lead_id: null, list_customer_id: customer },
+      ]
+    );
   }
+
+  console.log('\nno record about a lead names a list customer (C04)');
+  check(
+    'every row with a lead has none',
+    (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE lead_id IS NOT NULL AND list_customer_id IS NOT NULL`)).rows[0].n,
+    0
+  );
+  check(
+    "and every call's record took its call's party: a lead's call its lead",
+    (
+      await pool.query(
+        `SELECT count(*)::int AS n FROM activity_log a JOIN calls c ON c.id = (a.detail->>'callId')::int
+         WHERE a.action LIKE 'call.%' AND (a.lead_id IS DISTINCT FROM c.lead_id OR a.list_customer_id IS DISTINCT FROM c.list_customer_id)`
+      )
+    ).rows[0].n,
+    0
+  );
 
   console.log(verdict());
   await pool.end();

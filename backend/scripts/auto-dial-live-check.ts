@@ -653,6 +653,34 @@ async function main(): Promise<void> {
     for (const b of [antibiotics, weight.bucketId, hair.bucketId]) await switchCalls(pool, b, true);
   }
 
+  console.log('\na list call Twilio never confirmed placing (C04)');
+  {
+    const unconfirmed = await seedListCallBeside(pool, maya, { callSid: undefined, outcome: undefined, scriptResult: undefined, startedAt: { ago: '11 minutes' } });
+    const customer: number = (await pool.query(`SELECT list_customer_id FROM calls WHERE id = $1`, [unconfirmed])).rows[0].list_customer_id;
+    await closeUnplacedCalls();
+    check(
+      'closed, not placed, its record naming the list customer and no lead',
+      (
+        await pool.query(
+          `SELECT c.script_result, a.lead_id, a.list_customer_id, a.detail->>'reason' AS reason
+           FROM calls c JOIN activity_log a ON a.action = 'call.ended' AND (a.detail->>'callId')::int = c.id WHERE c.id = $1`,
+          [unconfirmed]
+        )
+      ).rows,
+      [{ script_result: 'not_placed', lead_id: null, list_customer_id: customer, reason: 'no_webhook' }]
+    );
+    check(
+      "and every robot call it closed for a lead names its lead, as before",
+      (
+        await pool.query(
+          `SELECT count(*)::int AS n FROM activity_log a JOIN calls c ON c.id = (a.detail->>'callId')::int
+           WHERE a.action = 'call.ended' AND (a.lead_id IS DISTINCT FROM c.lead_id OR a.list_customer_id IS DISTINCT FROM c.list_customer_id)`
+        )
+      ).rows[0].n,
+      0
+    );
+  }
+
   console.log(verdict());
   await pool.end();
   process.exit(failureCount() === 0 ? 0 : 1);

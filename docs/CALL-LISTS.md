@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C03 built: the database's tables, on `dev`; C04-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C04 built: the database's tables, and the activity log naming a list customer, on `dev`; C05-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -11,7 +11,7 @@ can update their phone, email and mailing address. A customer who presses 2 gets
 text, opens the form on their phone and gives the same details themselves. The
 client downloads the results and cleans their own database with them. List
 customers are never leads, never in the queue, never Seri's, and get no text but the
-form's link. The database's tables are built (C01-C03); the rest is not yet. The code it
+form's link. The database's tables are built (C01-C03), and a list call's records name its customer (C04); the rest is not yet. The code it
 changes is listed under "Code", and the build is
 [the tracker](call-list-tickets/README.md).
 
@@ -426,6 +426,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C04 built: every record about a list call names its customer, never a lead (`AUDIT.md`, "How a record is written") · C04
 - 2026-12-15 · C03 built: a customer's details, every version, and the form's text (049) · C03
 - 2026-12-15 · C02 built: a call is a lead's or a list customer's (048); every reader of `calls` checked for a call with no lead · C02
 - 2026-12-15 · Status In progress: C01 built - `call_lists`, `list_customers`, `list_customer_notes`, `activity_log.list_customer_id` and the two settings rows (047); "Data" points at `SCHEMA.md` · C01

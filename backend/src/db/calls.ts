@@ -11,7 +11,7 @@
  * agent's activity on Admin > Overview; nothing here needs to know that.
  */
 
-import { activityInsertSql, recordActivity } from './activity';
+import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { leadBucketIdSql } from './buckets';
 import { finishMissedCallCallbacks } from './callbacks';
 import { takeCallWithLead, type TakeCallResult } from './claims';
@@ -159,7 +159,7 @@ export async function finishCall(opts: {
            duration_sec = $3,
            ended_at = now()
        WHERE twilio_call_sid = $1 AND ended_at IS NULL
-       RETURNING id, lead_id, agent_id, direction, outcome
+       RETURNING id, lead_id, list_customer_id, agent_id, direction, outcome
      ),
      booked AS (
        INSERT INTO callbacks (lead_id, agent_id, scheduled_at, reason)
@@ -183,18 +183,19 @@ export async function finishCall(opts: {
        RETURNING cb.id, cb.lead_id, cb.agent_id, cb.scheduled_at, e.agent_id AS answered_by
      ),
      logged AS (
-       ${activityInsertSql}
+       ${activityInsertWithCustomerSql}
        SELECT NULL::int, CASE WHEN outcome = 'missed' THEN 'call.missed' ELSE 'call.ended' END, lead_id, agent_id,
               jsonb_build_object('callId', id, 'callSid', $1::text, 'direction', direction,
-                                 'outcome', outcome, 'durationSec', $3::int)
+                                 'outcome', outcome, 'durationSec', $3::int),
+              list_customer_id
        FROM ended
        UNION ALL
        SELECT NULL::int, 'callback.booked', lead_id, agent_id,
-              jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'because', 'missed_call')
+              jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'because', 'missed_call'), NULL::int
        FROM booked
        UNION ALL
        SELECT answered_by, 'callback.done', lead_id, agent_id,
-              jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'because', 'answered')
+              jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'because', 'answered'), NULL::int
        FROM returned
      )
      SELECT lead_id, outcome = 'missed' AS missed FROM ended`,
@@ -236,16 +237,17 @@ export async function recordAnsweredBy(opts: { callSid: string; answeredBy: Answ
            END
        FROM prev
        WHERE c.id = prev.id
-       RETURNING c.id, c.lead_id, c.agent_id, c.outcome, prev.outcome AS outcome_was
+       RETURNING c.id, c.lead_id, c.list_customer_id, c.agent_id, c.outcome, prev.outcome AS outcome_was
      ),
      logged AS (
-       ${activityInsertSql}
+       ${activityInsertWithCustomerSql}
        SELECT NULL::int, 'call.answered_by', lead_id, agent_id,
               jsonb_strip_nulls(jsonb_build_object(
                 'callId', id, 'callSid', $1::text, 'answeredBy', $2::text,
                 'outcome', outcome,
                 'outcomeWas', CASE WHEN outcome IS DISTINCT FROM outcome_was THEN outcome_was END
-              ))
+              )),
+              list_customer_id
        FROM verdict
      )
      SELECT 1 FROM verdict`,

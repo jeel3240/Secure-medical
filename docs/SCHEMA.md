@@ -171,9 +171,9 @@ conversation, a list call its customer (048; until then 030's
 lead's newest while 030 deployed, was dropped by 045 (B13).
 
 **A call with no lead** is a list customer's (048). Every read that joins `leads`
-leaves it out by itself; one that reads `lead_id` without the join gets none - the
-activity rows of its start, verdict, hold and end name no lead until C04 names the
-list customer. Which counts take list calls in - the robot's room, the Dashboard's
+leaves it out by itself; one that reads `lead_id` without the join gets none. The
+activity rows of its verdict, hold, end, recording and transcripts name the list
+customer instead (C04). Which counts take list calls in - the robot's room, the Dashboard's
 Seri numbers - is C05's.
 
 Indexes: `idx_calls_lead_id` (001); `calls_under_way_by_agent` on `agent_id` where
@@ -304,7 +304,7 @@ actions and what each keeps are `AUDIT.md`'s.
 | `action` | What, as `area.verb`: `lead.picked_up` (`core/activity.ts`, `ACTIVITY_ACTIONS`) | not null; no check | 006 |
 | `lead_id` | The lead it was done to, when there is one | references `leads` | 006 |
 | `subject_user_id` | The user it was done to: the agent whose claim was released, the account deactivated | references `users` | 006 |
-| `list_customer_id` | The list customer it was done to, as `lead_id` names a lead (`CALL-LISTS.md`). Written by nothing until C04 | references `list_customers` (`activity_log_list_customer_fk`) | 047 |
+| `list_customer_id` | The list customer it was done to, as `lead_id` names a lead (`CALL-LISTS.md`): written by `recordActivity` (`listCustomerId`), by every record copied from a `calls` row - a list call's names its customer, never a lead (`activityInsertWithCustomerSql`, C04) - and by `blockNumber` for the customer its caller names (`AUDIT.md`, "How a record is written") | references `list_customers` (`activity_log_list_customer_fk`) | 047 |
 | `detail` | What would otherwise be lost, as JSON | not null, default `{}` | 006 |
 
 Indexes: `activity_log_lead_idx`, `activity_log_actor_idx`, `activity_log_action_idx` (006);
@@ -800,6 +800,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-15 · `activity_log.list_customer_id`'s writers: `recordActivity`, every record copied from a call, `blockNumber` - no migration · C04
 - 2026-12-15 · Migration 049: `list_customer_details`, every version of a list customer's details from the form or a rep, add-only; `list_texts`, the form's text, one per customer that has not failed, only its state and EZ Texting's id written after, never deleted · C03
 - 2026-12-15 · Migration 048: a call is a lead's or a list customer's (`calls.list_customer_id`, `lead_id` nullable, `calls_one_party`); a list call automated, with no conversation and never Seri's; `calls_automated_has_source` in place of `calls_automated_has_conversation`; `key_pressed`, `pressed_at` and `try_settled_at`, a list call's alone; one list call under way per customer, with no time limit. No row changed · C02
 - 2026-12-15 · Migration 047: `call_lists`, `list_customers` and `list_customer_notes` - lists and customers never deleted, the file's values and a form's code kept, notes add-only; `activity_log.list_customer_id`; the settings rows `list_call_tries` (`5`) and `call_lists_on` (`false`). Additive: nothing reads them yet · C01

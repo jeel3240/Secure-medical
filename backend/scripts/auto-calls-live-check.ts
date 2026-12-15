@@ -919,12 +919,34 @@ async function main(): Promise<void> {
     check('its place in line', (await holdState(ringing))?.place, 1);
     check('waiting with the rest', (await callsOnHold()).map((c) => c.callId), [ringing]);
     check(
-      'held, recorded with no lead',
-      (await pool.query(`SELECT lead_id FROM activity_log WHERE action = 'call.held' AND (detail->>'callId')::int = $1`, [ringing])).rows,
-      [{ lead_id: null }]
+      'held, recorded naming the list customer and no lead (C04)',
+      (await pool.query(`SELECT lead_id, list_customer_id FROM activity_log WHERE action = 'call.held' AND (detail->>'callId')::int = $1`, [ringing])).rows,
+      [{ lead_id: null, list_customer_id: (await pool.query(`SELECT list_customer_id FROM calls WHERE id = $1`, [ringing])).rows[0].list_customer_id }]
+    );
+
+    const refusedCustomer = await customer('+15555550814');
+    const refused = await seedListCall(pool, refusedCustomer);
+    await failAutomatedCall(refused, { status: 400, code: 21211, forTheNumber: true });
+    check(
+      'refused by Twilio: its end recorded naming the list customer and no lead (C04)',
+      (await pool.query(`SELECT lead_id, list_customer_id, detail->>'reason' AS reason FROM activity_log WHERE action = 'call.ended' AND (detail->>'callId')::int = $1`, [refused])).rows,
+      [{ lead_id: null, list_customer_id: refusedCustomer, reason: 'twilio_refused' }]
     );
     check('no lead made or held by any of it', (await pool.query(`SELECT count(*)::int AS n, count(assigned_to)::int AS held FROM leads`)).rows[0], leadsBefore);
   }
+
+  console.log("\nevery call's record names its call's party (C04)");
+  check(
+    "a lead's call its lead, a list call its customer - never the other",
+    (
+      await pool.query(
+        `SELECT count(*)::int AS n FROM activity_log a JOIN calls c ON c.id = (a.detail->>'callId')::int
+         WHERE a.action IN ('call.ended', 'call.held', 'call.answered_by', 'call.missed')
+           AND (a.lead_id IS DISTINCT FROM c.lead_id OR a.list_customer_id IS DISTINCT FROM c.list_customer_id)`
+      )
+    ).rows[0].n,
+    0
+  );
 
   console.log(verdict());
   await pool.end();

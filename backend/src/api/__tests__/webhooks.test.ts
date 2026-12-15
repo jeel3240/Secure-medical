@@ -319,8 +319,9 @@ describe('a reply from a number with no lead', () => {
 
     const dnc = calls.find((c) => /INSERT INTO dnc_list/i.test(c.sql));
     expect(dnc).toBeDefined();
-    // The third value is who did it: nobody, for a STOP - the lead's own doing.
-    expect(dnc?.values).toEqual(['+15551230000', 'sms_stop', null]);
+    // The third value is who did it: nobody, for a STOP - the lead's own doing. The
+    // fourth, the list customer it was done for: none (C04).
+    expect(dnc?.values).toEqual(['+15551230000', 'sms_stop', null, null]);
     // And the block records itself in the activity log, in the same statement.
     expect(dnc?.sql).toMatch(/INSERT INTO activity_log[\s\S]*'dnc\.blocked'/);
     expect(sqlOf(calls)).not.toMatch(/INSERT INTO leads/i);
@@ -500,6 +501,7 @@ describe('a reply from a lead we hold', () => {
     expect(calls.find((c) => /INSERT INTO dnc_list/i.test(c.sql))?.values).toEqual([
       '+15551230000',
       'sms_stop',
+      null,
       null,
     ]);
     expect(savedConversation(calls)?.status).toBe('suppressed');

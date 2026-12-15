@@ -6,7 +6,7 @@
  */
 
 import { UNDER_WAY_MINUTES, type DialRoom, type DueCall } from '../core/auto-dial';
-import { activityInsertSql, recordActivity } from './activity';
+import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { automatedCallUsedSql, ON_HOLD_SQL } from './auto-calls';
 import { SERI_CALLS_BUCKET_SQL } from './buckets';
 import { readCallsPerPerson, readHoldMaxSeconds } from './call-script';
@@ -317,11 +317,12 @@ export async function closeUnplacedCalls(): Promise<number> {
        UPDATE calls SET outcome = 'failed', duration_sec = 0, ended_at = now(), script_result = 'not_placed'
        WHERE direction = 'automated' AND twilio_call_sid IS NULL AND ended_at IS NULL
          AND started_at < now() - interval '${UNDER_WAY_MINUTES} minutes'
-       RETURNING id, lead_id
+       RETURNING id, lead_id, list_customer_id
      )
-     ${activityInsertSql}
+     ${activityInsertWithCustomerSql}
      SELECT NULL::int, 'call.ended', lead_id, NULL::int,
-            jsonb_build_object('callId', id, 'direction', 'automated', 'outcome', 'failed', 'reason', 'no_webhook')
+            jsonb_build_object('callId', id, 'direction', 'automated', 'outcome', 'failed', 'reason', 'no_webhook'),
+            list_customer_id
      FROM closed`
   );
   return rowCount ?? 0;
