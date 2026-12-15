@@ -48,7 +48,8 @@ import { retryGaveUp } from './retry-openers';
 /**
  * Nobody has done anything with the lead since its conversation (`c`) began:
  * not holding it, and no call, outcome, callback, note or text of a person's
- * since (`sinceConversationSql`, B14).
+ * since (`sinceConversationSql`, B14). Each keyed by the lead, so a list
+ * customer's call is never one of them (C05).
  */
 const NOBODY_HAS_WORKED_IT = `
   l.assigned_to IS NULL

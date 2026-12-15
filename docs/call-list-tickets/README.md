@@ -84,7 +84,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | C02 | [Migration: a call for a list customer](C02-migration-list-calls.md) | C01 | M | Done |
 | C03 | [Migration: a customer's details and texts](C03-migration-details-and-texts.md) | C01, C02 | S | Done |
 | C04 | [The activity log names a list customer](C04-activity-names-a-list-customer.md) | C01, C02 | M | Done |
-| C05 | [List calls kept out of the leads' numbers](C05-list-calls-out-of-lead-numbers.md) | C02 | S | To do |
+| C05 | [List calls kept out of the leads' numbers](C05-list-calls-out-of-lead-numbers.md) | C02 | S | Done |
 | | **B. The upload** | | | |
 | C06 | [Reading the file](C06-reading-the-file.md) | - | S | To do |
 | C07 | [Upload and the check](C07-upload-and-the-check.md) | C01, C06, C09 | M | To do |

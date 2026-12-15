@@ -184,7 +184,8 @@ const STATUS_SQL = `
  * conversations began after it (`isNewestConversationSql`). A call Twilio never
  * placed (`not_placed` - our account's problem) is not the conversation's: with
  * only those, the lead reads Not called. One per conversation
- * (`calls_one_automated_per_conversation`).
+ * (`calls_one_automated_per_conversation`). Through the conversation, so a list
+ * customer's call - which has none - is never a lead's Call column (C05).
  */
 const CALL_COLUMN_CALLS = `calls ac
     JOIN conversations cc ON cc.id = ac.conversation_id

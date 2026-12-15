@@ -42,7 +42,7 @@ as often as the queue for no gain.
 |---|---|
 | Leads in | Overview's: leads received in the period, by "Received" (`QUEUE.md`, "When a lead was received") |
 | Calls made | Calls an agent placed from the browser in the period (`direction = 'outbound'`), answered or not |
-| Talked to | **Different leads** a person spoke to on a call in the period: an answered call with a person on it - one they placed, one they took, or one they took over from Seri (`agent_id` set, `outcome = 'answered'`). A voicemail is not talking |
+| Talked to | **Different leads** a person spoke to on a call in the period: an answered call with a person on it - one they placed, one they took, or one they took over from Seri (`agent_id` set, `outcome = 'answered'`). A voicemail is not talking. A list customer is not a lead, so a rep's talk with one is not counted (`CALL-LISTS.md`, rule 2) |
 | Sold | Overview's: leads closed as sold in the period - a Closed with the reason Sold, or the retired `sold` (`soldSql`). Leads, not presses. An agent's is what they saved |
 | Callbacks due today | Open callbacks due by the end of the viewer's today, overdue ones included - Overview's Due today (`ADMIN.md`). The team's include Seri's not yet taken; Me's are the viewer's own. Overdue: due before now |
 | Picked up | Different leads the viewer picked up in the period (`lead.picked_up` in the activity log, `AUDIT.md`) - a transfer or call back they took included |
@@ -50,7 +50,7 @@ as often as the queue for no gain.
 | The funnel's steps | Each counts only the leads that came in (Team) or were picked up (Me) in the period, and only what happened to them since the period began - so each step is a share of the first, and the bars only narrow. Replied: an inbound text. Finished: `conversations.completed_at`. Talked to: as above. Sold: as above, by anyone (Team) or by the viewer (Me) |
 | Leads per day | Leads received and leads sold on each day of the viewer's calendar. Days with nothing are listed, with zeros |
 | Queue right now | The queue page's own set - its `BASE` and `INCLUDED` (`QUEUE.md`, "Who is in it") - counted by the bucket of each lead's newest conversation and by tier. Every bucket is listed, one with nobody in it with zeros. "Waiting longest" counts only leads nobody holds |
-| Seri's calls | Automated calls that ended in the period, by `script_result`, a call Twilio never placed (`not_placed`) left out. A call still going counts once it ends |
+| Seri's calls | Leads' automated calls that ended in the period, by `script_result`, a call Twilio never placed (`not_placed`) left out. A call still going counts once it ends. A list customer's call is never hers and never counted (`lead_id IS NOT NULL`, C05) |
 
 **The funnel is not the five numbers again.** Overview lost its funnel on 2026-09-28
 because it drew the cards' own numbers as bars (`ADMIN.md`). This one follows one
@@ -121,9 +121,10 @@ Reads only: `leads` and `bucket_arrivals` (Received), `messages` (replied),
 
 ## Not done
 
-- **Seri's calls count every automated call** in the period. Since B54 every
-  automated call is hers; on production the robot's last calls, before Seri took
-  them all, fall out of the 30-day window by early January.
+- **Seri's calls count every lead's automated call** in the period. Since B54
+  every one is hers; on production the robot's last calls, before Seri took them
+  all, fall out of the 30-day window by early January. A list customer's call is
+  left out (C05).
 - **Calls made counts agents' browser calls only** - not calls rung in, nor Seri's
   transfers they took; those show in Talked to.
 - **No team per bucket.** The leaderboard is one team. A team per bucket waits on
@@ -141,6 +142,7 @@ Reads only: `leads` and `bucket_arrivals` (Received), `messages` (replied),
 
 ## History
 
+- 2026-12-15 · Seri's calls and the funnel are leads' calls only: a list customer's call is never counted · C05
 - 2026-12-12 · On production · release
 - 2026-12-12 · Built: the page, `GET /api/dashboard`, `queueByBucket`; Overview's
   `sinceSql` and `soldSql` shared; agents see each other's sold, talked to and calls

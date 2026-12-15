@@ -681,6 +681,29 @@ async function main(): Promise<void> {
     );
   }
 
+  console.log('\nthe room counts list calls; a list call refused does not pause Seri (C05)');
+  {
+    const room = () => dialRoom();
+    const before = await room();
+    const underway = await seedListCallBeside(pool, maya, { callSid: 'LIST-UW', outcome: undefined, scriptResult: undefined, startedAt: 'now' });
+    check('a list call under way takes a place in the room', (await room()).underway, before.underway + 1);
+    check('nothing on hold yet', (await room()).onHold, false);
+    await pool.query(`UPDATE calls SET held_at = now() WHERE id = $1`, [underway]);
+    check('held - a "1" waiting for a rep: the robot stops, as for a held lead', (await room()).onHold, true);
+    await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now(), script_result = 'transfer_missed' WHERE id = $1`, [underway]);
+    check('its end frees the room and the hold', [(await room()).underway, (await room()).onHold], [before.underway, false]);
+
+    // Every refusal so far an hour old: nothing pausing.
+    await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE script_result = 'not_placed'`);
+    check('no refusal in the last 15 minutes: not paused', (await room()).refused, false);
+    await seedListCallBeside(pool, maya, { outcome: 'failed', scriptResult: 'not_placed', startedAt: 'now' });
+    check('a list call Twilio refused for our reasons: Seri not paused - old numbers are refused more often', (await room()).refused, false);
+    await pool.query(
+      `UPDATE calls SET ended_at = now() WHERE id = (SELECT min(id) FROM calls WHERE script_result = 'not_placed' AND lead_id IS NOT NULL)`
+    );
+    check('a lead\'s call refused: paused, as before', (await room()).refused, true);
+  }
+
   console.log(verdict());
   await pool.end();
   process.exit(failureCount() === 0 ? 0 : 1);

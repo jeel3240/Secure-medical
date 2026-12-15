@@ -343,6 +343,7 @@ export async function listCallbacks(opts: {
      LEFT JOIN LATERAL (
        SELECT count(*)::int AS count, max(k.started_at) AS last_at
        FROM calls k
+       -- The lead's own calls: a list customer's is never one (C05).
        WHERE cb.reason = 'missed_call' AND k.lead_id = cb.lead_id
          AND k.direction = 'inbound' AND k.outcome = 'missed'
          AND k.ended_at >= cb.created_at

@@ -25,6 +25,7 @@ export async function saveRecording(opts: {
   const { rowCount } = await pool.query(
     `WITH kept AS (
        INSERT INTO call_recordings (call_id, recording_sid, duration_sec, channels)
+       -- Any call of ours, a list customer's too (C05): its recording is kept as a lead's.
        SELECT id, $2, $3, $4 FROM calls WHERE twilio_call_sid = $1
        ON CONFLICT (recording_sid) DO NOTHING
        RETURNING id, call_id

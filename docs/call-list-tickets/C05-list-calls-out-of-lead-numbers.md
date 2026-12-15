@@ -12,7 +12,7 @@ Dashboard counts every automated call as Seri's (`db/dashboard.ts`, its automate
 calls, or the robot would place more than `auto_call_calls_per_person` for each
 person free.
 
-**Depends on:** C02 · **Size:** S · **Status:** To do · **Deploy note:** none - with
+**Depends on:** C02 · **Size:** S · **Status:** Done · **Deploy note:** none - with
 no list call in the table every answer is as today.
 
 ## Build
@@ -36,16 +36,16 @@ Each reader of automated calls decided, the decision in a comment beside it:
 
 ## Done when
 
-- [ ] `backend/scripts/dashboard-live-check.ts`: a list call answered, transferred
+- [x] `backend/scripts/dashboard-live-check.ts`: a list call answered, transferred
       and missed changes neither the team's numbers nor Seri's.
-- [ ] `backend/scripts/queue-live-check.ts`: a list call ending `transfer_missed`
+- [x] `backend/scripts/queue-live-check.ts`: a list call ending `transfer_missed`
       puts nobody in the queue.
-- [ ] `backend/scripts/admin-live-check.ts`: Overview unchanged by list calls.
-- [ ] `backend/scripts/ai-agent-live-check.ts`: list calls are not in Seri's
+- [x] `backend/scripts/admin-live-check.ts`: Overview unchanged by list calls.
+- [x] `backend/scripts/ai-agent-live-check.ts`: list calls are not in Seri's
       fallback streak.
-- [ ] `backend/scripts/auto-dial-live-check.ts`: a list call under way takes a place
+- [x] `backend/scripts/auto-dial-live-check.ts`: a list call under way takes a place
       in the room; a held list call stops the robot, as a held lead does.
-- [ ] `backend/scripts/presence-live-check.ts`: a rep on a list call is not free.
+- [x] `backend/scripts/presence-live-check.ts`: a rep on a list call is not free.
 
 ## Tests
 
@@ -65,7 +65,35 @@ Placing list calls after Seri's leads (C11).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. Three reads changed; every other reader already counted as decided -
+a join with `leads` or the conversation, or keyed by the lead - and carries a
+comment saying so:
+
+- **`dialRoom`'s `refused`** reads leads' calls only (`c.lead_id IS NOT NULL`);
+  under way, silent and on hold count every automated call. The comment says why,
+  and that `listRefused` is C11's.
+- **The Dashboard's Seri numbers** read leads' calls only. Its team and per-person
+  numbers needed no change: Calls made is browser calls, and Talked to counts
+  distinct leads, so a rep's talk with a list customer - no lead - is not one; a
+  comment at `TALKED` says so.
+- **Admin > Overview's Last active** leaves out a list customer's call. Its other
+  numbers read leads, outcomes and texts.
+- **Comments only** at `fallbackStreak`, `MISSED_YES_CALL`, Admin > Leads'
+  `CALL_COLUMN_CALLS`, the timeline, `sendCallLinkText`, the opener resend,
+  callbacks' missed calls, `ON_A_CALL_SQL`, `JUST_OFF_A_CALL_SQL`, `onHoldSql`,
+  `callsLeftOpen` and `saveRecording`.
+
+**Proved:** `dashboard-live-check` 46 (every period, both viewers, before and after
+five list calls of every ending), `queue-live-check` 147, `admin-live-check` 113
+(Overview without its moving `since`), `ai-agent-live-check` 169 (a list call
+Seri took refused - `calls_list_call_not_seri`; one between fallbacks neither adds
+to the streak nor breaks it), `auto-dial-live-check` 123 (the room, the hold, a
+list call refused not pausing Seri, a lead's still pausing it),
+`presence-live-check` 68. On the code before the change the Dashboard's, Admin's
+and the refusal's checks fail; the queue's, Seri's and presence's pass both ways -
+the joins already left list calls out - and guard that from here. Every live and
+upgrade check passes. The end-to-end script, 219; the speed check at 50,000 leads -
+the Dashboard today 111 ms, Overview 30 days 33 ms, the robot's look 1 ms.
 
 ---
 

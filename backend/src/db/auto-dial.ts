@@ -156,6 +156,11 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
     callable: boolean;
     refused: boolean;
   }>(
+    // Under way, on hold and silent count every automated call, list calls included
+    // (C05): a list call takes a place in the room and holds it as a lead's does, or
+    // the robot would place more than its calls per person free. Refused counts
+    // leads' calls only: old numbers are refused more often than new leads', and a
+    // list call Twilio refuses must not pause Seri - it pauses list calls (C11).
     `SELECT (SELECT count(*)::int FROM users u WHERE ${FREE_SQL}) AS free,
             (SELECT count(*)::int FROM calls c
              WHERE c.direction = 'automated' AND c.outcome IS NULL AND c.agent_id IS NULL
@@ -169,7 +174,7 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
             EXISTS (SELECT 1 FROM buckets b WHERE b.calls_on) AS calls_on,
             EXISTS (SELECT 1 FROM buckets b WHERE ${callableBucketSql('$2::boolean')}) AS callable,
             EXISTS (SELECT 1 FROM calls c
-                    WHERE c.direction = 'automated' AND c.script_result = 'not_placed'
+                    WHERE c.direction = 'automated' AND c.script_result = 'not_placed' AND c.lead_id IS NOT NULL
                       AND c.ended_at > now() - interval '${REFUSED_PAUSE_MINUTES} minutes') AS refused`,
     [holdMaxSeconds + 120, opts.seriOn]
   );

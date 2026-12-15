@@ -416,7 +416,7 @@ export type TakeIncomingResult = TakeCallResult;
 
 /**
  * Calls Twilio placed that are still open `olderThanMinutes` after they
- * started - any direction: their end never reached us, or they are still
+ * started - any direction, a list customer's too (C05): their end never reached us, or they are still
  * going (`api/left-open.ts`, review H4). The oldest first, a look's worth.
  */
 export async function callsLeftOpen(olderThanMinutes: number): Promise<{ callId: number; callSid: string }[]> {

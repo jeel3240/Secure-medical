@@ -17,7 +17,7 @@
  */
 import { check, eventually, failureCount, refusedBy, verdict } from './check';
 import { newestConversationOf } from './robot-call';
-import { seedBucket, seedLead } from './seed';
+import { seedBucket, seedLead, seedListCallBeside } from './seed';
 import { DROPPED_CALLBACK_NOTE } from '../src/ai/after';
 import { seriGreeting } from '../src/ai/answer';
 import { fallbackStreak, seriReadiness } from '../src/ai/health';
@@ -694,6 +694,28 @@ async function main(): Promise<void> {
     check('a skin care call she ended herself breaks its streak, not antibiotics\'', [await paused(skin), await paused()], [false, true]);
     await seriCall('send_link', 0);
     check('a call she ended herself: the streak is broken', await paused(), false);
+
+    // C05: a list call is never hers - the database refuses one she took - so it is
+    // in no bucket's streak, neither adding to it nor breaking it.
+    const listRep: number = (
+      await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('list-rep-a@example.com', 'x', 'List rep', 'agent') RETURNING id`)
+    ).rows[0].id;
+    await seriCall('fallback', 0);
+    await seriCall('fallback', 0);
+    const listCall = await seedListCallBeside(pool, listRep, { outcome: 'answered', scriptResult: 'hung_up', startedAt: 'now' });
+    check(
+      'a list call she took: refused',
+      await refusedBy(() =>
+        pool.query(
+          `UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v', ai_knowledge_key = 'antibiotics', ai_ended_with = 'fallback' WHERE id = $1`,
+          [listCall]
+        )
+      ),
+      'calls_list_call_not_seri'
+    );
+    await seriCall('fallback', 0);
+    check('two fallbacks, a list call, a third: paused - the list call is not in the streak', await paused(), true);
+    await seriCall('send_link', 0);
     await switchCalls(pool, antibiotics, false);
     await switchCalls(pool, skin, false);
   }

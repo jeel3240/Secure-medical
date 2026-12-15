@@ -239,6 +239,14 @@ async function main(): Promise<void> {
     check('once that ring ends: free again', await freePeople(pool), [kim, boss]);
     await end(held);
 
+    // C05: a list customer's call is a call like any - a rep talking to one is busy.
+    const listCall = await seedListCallBeside(pool, kim, { callSid: 'LIST-FREE-1', outcome: undefined, scriptResult: undefined, startedAt: 'now' });
+    check('a list call nobody has taken keeps nobody busy', await freePeople(pool), [kim, boss]);
+    await pool.query(`UPDATE calls SET agent_id = $1 WHERE id = $2`, [kim, listCall]);
+    check('a rep who took a list customer\'s "1": on it, not free', await freePeople(pool), [boss]);
+    await end(listCall);
+    check('once it ends: free again', await freePeople(pool), [kim, boss]);
+
     await pool.query(`UPDATE users SET is_active = false WHERE id = $1`, [kim]);
     await pool.query(`UPDATE users SET ringable_until = now() + interval '1 minute' WHERE id = $1`, [kim]);
     check('deactivated, even with the switch on and a browser open: not free', await freePeople(pool), [boss]);

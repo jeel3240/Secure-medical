@@ -456,7 +456,8 @@ export async function takenByVerdict(callId: number): Promise<boolean> {
 
 /**
  * A call waiting on hold: it went on hold, has no result yet, and has not
- * ended - T16. `call` names `calls` in the query: `ON_HOLD_SQL` for `c`.
+ * ended - T16. A list customer's call too: it holds the robot as a lead's does
+ * (C05); who gets the next person free is C13's. `call` names `calls` in the query: `ON_HOLD_SQL` for `c`.
  */
 export function onHoldSql(call: string): string {
   return `(${call}.held_at IS NOT NULL AND ${call}.script_result IS NULL AND ${call}.outcome IS NULL)`;
