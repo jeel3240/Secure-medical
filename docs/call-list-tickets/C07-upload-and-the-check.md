@@ -14,9 +14,9 @@ none - with `call_lists_on` off a list can be uploaded but never started (C08).
 
 ## Build
 
-- `backend/src/api/call-lists.ts` (new), `callListsRouter(deps)`, mounted in
-  `backend/src/api/app.ts` at `/api/call-lists`, behind `requireAuth` and
-  `requirePasswordChanged` (`backend/src/api/auth/middleware.ts`) - every role:
+- `backend/src/api/call-lists.ts` - `callListsRouter(deps)`, made and mounted by C09
+  at `/api/call-lists`, behind `requireAuth` and `requirePasswordChanged` - every
+  role:
   - `POST /` with its own `express.text({ type: ['text/csv', 'text/plain',
     'application/vnd.ms-excel'], limit: '20mb' })`; `name`, `bucket` (its key),
     `callerName` and `fileName` in the query. A name of 1 to 100 characters, else

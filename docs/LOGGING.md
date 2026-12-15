@@ -235,6 +235,12 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `ai_brain.unreadable` | warn | The understand step's answer could not be read: taken as a line not made out, and she asks them to say it again | `ai/brain.ts` |
 | `ai_policy.guard` | warn | The call's own check (`toHandoff`) refused an action the policy chose - a policy fault: the safe move is said instead, never the action | `ai/brain.ts` |
 
+### Call lists
+
+| Event | Level | When, and its fields | File |
+|---|---|---|---|
+| `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, `callerName` among them, never their words - and `userId` | `api/call-lists.ts` |
+
 ### Transcripts and errors
 
 | Event | Level | When, and its fields | File |
@@ -331,6 +337,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-15 · "Call lists": `call_list.lines_changed` · C09
 - 2026-12-12 · `bucket.group_not_filled`, the look's `bucket.group_set`, `bucket.switched_over` and `poll.tick`'s `switchingOver` and `fromBefore` gone with the switch-over and `EZT_GROUP`; the `poller` check reads `ezt_last_read_at` alone, no `checkpointValue` · B55
 - 2026-12-06 · Gone with Seri's own switch: `ai_agent.switched` (info: her switch for a bucket changed from Admin > Configuration - `bucketId`, `to`, `changed`, `via: 'website'`, `userId`); her calls are the bucket's calls switch, `bucket.switched` with `which: 'calls'`. `auto_call.seri_unavailable` and `ai_agent.no_key` read that switch · B58
 - 2026-12-05 · `poll.tick`'s `lagging`: people listed in a main group but moved out of it, left alone - the list lags behind a move · B56

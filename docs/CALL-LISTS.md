@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C06 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, and reading the file, on `dev`; C07-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C06 and C09 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, and the lines, on `dev`; C07, C08 and C10-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -182,6 +182,18 @@ when the next calling day is not tomorrow; `{link}` is the customer's link. The 
 text holds `{link}` and nothing else that is filled in - a name or a product from
 the file has no fixed length - so it is checked once, when its words are saved, to
 fit one text (`SEGMENT_LIMIT`, `core/messages.ts`) for every customer.
+
+Saved (`PUT /api/call-lists/:id/lines`, anyone signed in, any state), the lines are
+checked first (`checkLines`, `core/list-lines.ts`): each 1 to 500 characters, the
+ask naming 1 and 2, no `{...}` but the five, `{link}` in the form text only, and the
+form text with its link inside one text - the link measured at `PUBLIC_URL`, or at
+an address of 60 characters where calling is not set up. A fault is 400
+`invalid_lines`, naming the line and the fault; the caller's name is 1 to 50
+characters, else 400 `invalid_caller_name`. Only what changed is written, and
+`list.lines_changed` keeps the words it replaced (`AUDIT.md`). The defaults and
+`fillLine` - a customer with no first name is "there", with no product "past" - are
+`core/list-lines.ts`'s; `nextCallWords` reads the day in the calling hours' zone, so
+daylight saving moves nothing.
 
 ### Tries
 
@@ -440,6 +452,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C09 built: the lines, their check, and changing them with `list.lines_changed` ("The lines") · C09
 - 2026-12-15 · C06 built: reading the file (`readCustomerCsv`) and a phone (`readPhone`); "The file" says what is read and what is a bad number - toll-free and premium codes, the US territories, blank lines skipped · C06
 - 2026-12-15 · C05 built: the queue, Admin, the Dashboard and Seri's health count leads' calls only; the robot's room, the hold line and who is busy count list calls too · C05
 - 2026-12-15 · C04 built: every record about a list call names its customer, never a lead (`AUDIT.md`, "How a record is written") · C04
