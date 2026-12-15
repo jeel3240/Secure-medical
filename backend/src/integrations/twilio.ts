@@ -254,6 +254,8 @@ export const AUTO_ANSWER_PATH = '/api/webhooks/twilio/auto/answer';
 export const AUTO_STATUS_PATH = '/api/webhooks/twilio/auto/status';
 /** A list customer's call answered: the list's message and its two keys (C12, C15). Its status and verdict are the lead's call's. */
 export const AUTO_LIST_ANSWER_PATH = '/api/webhooks/twilio/auto/list-answer';
+/** A list customer's key, or none after the ask (C15). */
+export const AUTO_LIST_KEY_PATH = '/api/webhooks/twilio/auto/list-key';
 /** Twilio's verdict on who picked up: a person or a machine. */
 export const AUTO_AMD_PATH = '/api/webhooks/twilio/auto/amd';
 /** A person accepted the transfer - run on their leg before they are connected (T15a). */
@@ -284,10 +286,41 @@ function lineVoice(lines: Pick<CallLines, 'voice'>): VoiceResponse.SayAttributes
   return { voice: lines.voice as VoiceResponse.SayAttributes['voice'] };
 }
 
+/** How long a list call waits for a key after the ask (C15). */
+export const LIST_KEY_SECONDS = 8;
+
+/**
+ * A list customer's call answered, or asked again - C15, CALL-LISTS.md "The
+ * call": a second of quiet the first time, then the message and the ask - the
+ * second time the ask alone - inside a keys-only `<Gather>`, one key, waiting
+ * `LIST_KEY_SECONDS` after; a key pressed while it speaks is taken at once.
+ * Twilio posts the key, or nothing, to `/auto/list-key`, told which asking this
+ * was (`ask`).
+ */
+export function listCallTwiml(
+  settings: TwilioSettings,
+  opts: { callId: number; lines: Pick<CallLines, 'voice'>; message: string | null; ask: string; asking: 1 | 2 }
+): string {
+  const voice = lineVoice(opts.lines);
+  const response = new twilio.twiml.VoiceResponse();
+  if (opts.asking === 1) response.pause({ length: 1 });
+  const gather = response.gather({
+    input: ['dtmf'],
+    numDigits: 1,
+    timeout: LIST_KEY_SECONDS,
+    actionOnEmptyResult: true,
+    action: autoCallUrl(settings, AUTO_LIST_KEY_PATH, opts.callId, { ask: opts.asking }),
+    method: 'POST',
+  });
+  if (opts.message) gather.say(voice, opts.message);
+  gather.say(voice, opts.ask);
+  return response.toString();
+}
+
 /**
  * The lines said in the call's voice, then the call ends - a busy line, a
- * transfer nobody took, Seri's goodbye when she failed (B51). Nothing is
- * listened for.
+ * transfer nobody took, Seri's goodbye when she failed (B51), a list call's
+ * goodbye (C15). Nothing is listened for.
  */
 export function endTwiml(lines: Pick<CallLines, 'voice'>, action: EndAction): string {
   const response = new twilio.twiml.VoiceResponse();

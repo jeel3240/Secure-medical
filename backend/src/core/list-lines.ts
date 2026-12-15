@@ -54,6 +54,9 @@ export const DEFAULT_LIST_LINES: ListLines = {
 /** The placeholders a line may hold. */
 export const LINE_PLACEHOLDERS = ['caller_name', 'first_name', 'product', 'next_call', 'link'] as const;
 
+/** Said before a list customer's 1 is put through (C15) - the step's, not a line of the list's. */
+export const LIST_CONNECTING_LINE = 'Connecting you now.';
+
 /** What a customer with none is called, and what their product is said as. */
 export const NO_FIRST_NAME = 'there';
 export const NO_PRODUCT = 'past';

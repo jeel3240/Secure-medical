@@ -11,9 +11,10 @@
  */
 import { check, failureCount, verdict } from './check';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
+import { actOnVerdict, listCallResult } from '../src/db/auto-calls';
 import { closeUnplacedCalls } from '../src/db/auto-dial';
 import { moveList } from '../src/db/call-lists';
-import { startListCall } from '../src/db/list-calls';
+import { listCallSpeech, startListCall } from '../src/db/list-calls';
 import { tidyLists } from '../src/db/list-dial';
 import { pool } from '../src/db/pool';
 
@@ -179,6 +180,31 @@ async function main(): Promise<void> {
       (await pool.query(`SELECT tries, not_placed, next_try_at, result FROM list_customers WHERE id = $1`, [unconfirmed])).rows[0],
       { tries: 0, not_placed: 1, next_try_at: null, result: null }
     );
+  }
+
+  console.log('\nthe key, and its record (C15)');
+  {
+    const pressing = await customer({ firstName: 'Cleo', product: 'Doxy' });
+    const call = await seedListCall(pool, pressing, { callSid: 'LIST-P1', answeredBy: 'human' });
+    check(
+      "the call's words: its list's lines and caller, the customer's own name and product",
+      await listCallSpeech(call).then((sp) => sp && { id: sp.listCustomerId, caller: sp.callerName, firstName: sp.firstName, product: sp.product, ask: sp.lines.ask }),
+      { id: pressing, caller: 'Test caller', firstName: 'Cleo', product: 'Doxy', ask: 'ask line' }
+    );
+    check('a lead\'s call has none', await listCallSpeech(999999), null);
+    check('a 1, kept', await listCallResult(call, { key: '1' }), { saved: false, keySaved: true, takenByVerdict: false });
+    check(
+      'list_call.pressed with it, naming the list customer and no lead, the system\'s',
+      (await pool.query(`SELECT actor_id, lead_id, list_customer_id, detail FROM activity_log WHERE action = 'list_call.pressed' AND (detail->>'callId')::int = $1`, [call])).rows,
+      [{ actor_id: null, lead_id: null, list_customer_id: pressing, detail: { callId: call, key: '1' } }]
+    );
+    check(
+      "Twilio's verdict right after the 1 - a beep: carry on - the key is seen, the voicemail never sent over it",
+      await actOnVerdict(call, 'beep', async () => true),
+      { action: 'carry_on', tookOver: false }
+    );
+    check('the call\'s result untouched by the verdict', (await pool.query(`SELECT script_result FROM calls WHERE id = $1`, [call])).rows[0].script_result, null);
+
   }
 
   console.log(verdict());

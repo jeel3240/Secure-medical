@@ -7,7 +7,9 @@
  * the list customer's, on the same `calls` table (C02). Nothing rings here: the
  * worker asks Twilio after (`placeListCall`, `worker/place-auto-call.ts`).
  */
+import type { ListLines } from '../core/list-lines';
 import { recordActivity } from './activity';
+import { readListWords } from './call-lists';
 import { readListCallTries } from './call-script';
 import { LIST_DUE_PARTS, stopListCustomer } from './list-dial';
 import { pool } from './pool';
@@ -107,4 +109,28 @@ export async function startListCall(listCustomerId: number, mayRing: (phone: str
   } finally {
     client.release();
   }
+}
+
+/** What a list call says to its customer: its list's lines and caller, and the customer's own values to fill them with. */
+export interface ListCallSpeech {
+  listCustomerId: number;
+  lines: ListLines;
+  callerName: string;
+  firstName: string | null;
+  product: string | null;
+}
+
+/** The words the list call `callId` says (C15) - null when it is not a list customer's call. */
+export async function listCallSpeech(callId: number): Promise<ListCallSpeech | null> {
+  const { rows } = await pool.query<{ list_customer_id: number; list_id: number; first_name: string | null; product: string | null }>(
+    `SELECT lc.id AS list_customer_id, lc.list_id, lc.first_name, lc.product
+     FROM calls c JOIN list_customers lc ON lc.id = c.list_customer_id
+     WHERE c.id = $1 AND c.direction = 'automated'`,
+    [callId]
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const words = await readListWords(pool, row.list_id);
+  if (!words) return null;
+  return { listCustomerId: row.list_customer_id, lines: words.lines, callerName: words.callerName, firstName: row.first_name, product: row.product };
 }

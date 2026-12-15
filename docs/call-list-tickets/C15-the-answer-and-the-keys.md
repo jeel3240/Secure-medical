@@ -10,7 +10,7 @@ stop the calls. The robot's speech script went with B54, so the keys-only call i
 new; the old `/auto/gather` (`git show 1a44838^:backend/src/api/twilio-webhooks.ts`)
 is its model for a `<Gather>` asked twice.
 
-**Depends on:** C09, C12, C14 · **Size:** M · **Status:** To do · **Deploy note:** new
+**Depends on:** C09, C12, C14 · **Size:** M · **Status:** Done · **Deploy note:** new
 routes only, behind `AUTO_CALLS` as every `/auto/*` route.
 
 ## Build
@@ -39,15 +39,15 @@ routes only, behind `AUTO_CALLS` as every `/auto/*` route.
 
 ## Done when
 
-- [ ] `backend/src/api/__tests__/list-call-webhooks.test.ts` (C14's): the answer's
+- [x] `backend/src/api/__tests__/list-call-webhooks.test.ts` (C14's): the answer's
       TwiML - the lines filled, `dtmf` only, 8 seconds; 1 hands to the transfer;
       another key asks again; nothing twice says the goodbye and saves
       `no_response`; a key after a machine verdict does nothing; an unknown call
       hangs up quietly.
-- [ ] `backend/scripts/list-calls-live-check.ts`: the key and its record in one
+- [x] `backend/scripts/list-calls-live-check.ts`: the key and its record in one
       transaction, naming the list customer; `actOnVerdict` run right after a "1"
       is written carries on - the key seen.
-- [ ] `backend/scripts/auto-calls-live-check.ts`: Seri's calls' answers unchanged.
+- [x] `backend/scripts/auto-calls-live-check.ts`: Seri's calls' answers unchanged.
 
 ## Tests
 
@@ -64,7 +64,28 @@ A machine and the call's end (C16); press 2 (C17).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **No `listEndTwiml`**: the goodbye goes through `endTwiml`, which already says a
+  line in the call's voice and hangs up. `listCallTwiml` takes the filled message
+  (none the second time) and ask, and `asking` - 1 or 2 - into the key's address.
+- **"Connecting you now."** is `LIST_CONNECTING_LINE` (`core/list-lines.ts`): the
+  step's words, not one of the list's lines.
+- **`listCallSpeech`** (`db/list-calls.ts`) reads the call's customer and its list's
+  words; the route fills them with `fillLine` and `nextCallWords`.
+- **`list_call.pressed` is written by `listCallResult`**, in its transaction with
+  the key - only when the key was kept now.
+- **`actOnVerdict` sees a list call's key** (`calls.key_pressed`) as it sees a key
+  Seri heard: a verdict after a 1 carries on.
+- **A 1 already kept** - Twilio asking again - is not put through twice:
+  `list_call.key_ignored`, a quiet hang-up.
+- **The route tests are in `auto-call-webhooks.test.ts`**, as C14's are.
+- **Proved:** 14 route tests (the answer's TwiML filled, keys only, 8 seconds; 1
+  rung, held, or the busy line kept `transfer_missed`; another key and nothing ask
+  again; nothing twice the goodbye kept `no_response`; nothing after the voicemail
+  took the call; a 1 twice; an unknown call and the database down hang up quietly);
+  `list-calls-live-check` 31 (the call's words, the key with its record, the verdict
+  after a 1 carrying on); `auto-calls-live-check` 193, Seri's calls unchanged.
 
 ---
 
