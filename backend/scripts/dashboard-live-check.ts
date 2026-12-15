@@ -273,6 +273,24 @@ async function main(): Promise<void> {
     check('and on the dashboard', (await getDashboard({ id: maya }, 'today', 'UTC')).queue, buckets);
   }
 
+  console.log('\nlist calls are not leads\' (C05)');
+  {
+    const periods = ['today', '7d', '30d'] as const;
+    const views = async () => Promise.all(periods.flatMap((p) => [getDashboard({ id: maya }, p, 'UTC'), getDashboard({ id: sam }, p, 'UTC')]));
+    const before = await views();
+    // Today, every way a list call ends: Maya took one and talked, one nobody took,
+    // a machine, no answer, one Twilio never placed.
+    await seedListCallBeside(pool, maya, { agentId: maya, outcome: 'answered', scriptResult: 'transferred', startedAt: 'now' });
+    await seedListCallBeside(pool, maya, { outcome: 'answered', scriptResult: 'transfer_missed', startedAt: 'now' });
+    await seedListCallBeside(pool, maya, { outcome: 'voicemail', scriptResult: 'voicemail_left', startedAt: 'now' });
+    await seedListCallBeside(pool, maya, { outcome: 'no_answer', scriptResult: 'unanswered', startedAt: 'now' });
+    await seedListCallBeside(pool, maya, { outcome: 'failed', scriptResult: 'not_placed', startedAt: 'now' });
+    const after = await views();
+    check('the team\'s numbers, each person\'s and the funnel as they were', after.map((d) => [d.team, d.me, d.agents, d.funnel, d.myFunnel]),
+      before.map((d) => [d.team, d.me, d.agents, d.funnel, d.myFunnel]));
+    check('Seri\'s numbers as they were', after.map((d) => d.seri), before.map((d) => d.seri));
+  }
+
   console.log(verdict());
   await pool.end();
 }

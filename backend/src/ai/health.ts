@@ -118,6 +118,7 @@ export async function fallbackStreak(q: Db, pauseMinutes: number, bucketId: numb
             count(*) FILTER (WHERE ai_ended_with = 'fallback')::int AS fallbacks,
             COALESCE(max(ai_started_at) > now() - make_interval(mins => $2), false) AS recent
      FROM (
+       -- Through the conversation: leads' calls only - a list call is never hers (C05).
        SELECT c.ai_ended_with, c.ai_started_at FROM calls c
        JOIN conversations v ON v.id = c.conversation_id
        JOIN flows f ON f.id = v.flow_id

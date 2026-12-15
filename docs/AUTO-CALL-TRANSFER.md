@@ -28,7 +28,8 @@ outcome, started in the last 2 hours (`CALL_UNDER_WAY_HOURS`, the window a misse
 call's "under way" uses): a ring for an incoming call to one agent counts, while a
 call back ringing everyone free and an automated call nobody has taken keep nobody
 busy until someone takes them - the people rung are kept out by their own browsers
-saying busy. A call whose end Twilio never reported stops counting after those 2
+saying busy. A list customer's call is a call like any: a rep who took one is on it,
+and not free (`CALL-LISTS.md`, C05). A call whose end Twilio never reported stops counting after those 2
 hours, and is ended from Twilio's own record 15 minutes on (`api/left-open.ts`,
 `closeFromTwilio` - `TWILIO.md`, "Calls whose end never came"). Nor is anyone free
 whom a lead on hold is ringing now (a live `call_offers` row): a transfer could
@@ -473,6 +474,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-15 · "Who is free": a rep on a list customer's call is not free · C05
 - 2026-12-02 · Every "yes" is Seri's: put through by `/auto/ai-after`, not `/auto/gather`, which is gone; the ring and the end's address name no step, so the card reads "Transfer · said yes"; nothing said before the notice but her own line; `TRANSFER_RINGING_SQL` counts only her transfer. Untrue since: "a yes to a step whose choice ends in `transfer` (Q1)", the choice's reply before the ring and the hold line, a ring "shown as a yes to the script's first step", the e2e's Casey and Riley · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · The hold, place-in-line and busy lines and the voice are the call's bucket's (migration 036); a transfer from Seri in a bucket with no script rings as "said yes" with no step, and the ring after the lead's own agent no longer needs a step in its address · B53
 - 2026-11-27 · Written from `AUTO-CALLS.md`'s "Who is free", "The transfer", "The
