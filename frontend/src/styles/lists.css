@@ -1,0 +1,93 @@
+/* The Lists page and the upload - docs/CALL-LISTS.md, "The Lists page" (C20).
+   Loaded by global.css, in its order: a later file can override an earlier one. */
+
+.lists {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.lists__file,
+.lists__when,
+.lists__statuses {
+  display: block;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.lists__who {
+  display: block;
+  color: var(--color-text);
+}
+
+.lists__progress {
+  display: block;
+  color: var(--color-text);
+}
+
+.lists__actions {
+  width: 48px;
+  text-align: right;
+}
+
+/* ---------- The upload ---------- */
+
+.upload-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* The check and seven lines are taller than a screen: the body scrolls, the
+   buttons stay in view. */
+.upload-list--scroll {
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
+  margin-right: calc(-1 * var(--space-3));
+  padding-right: var(--space-3);
+}
+
+/* The modal's body is muted text; what is typed here is the list's own words. */
+.upload-list .field__input {
+  color: var(--color-text);
+}
+
+.upload-list__file {
+  font-size: var(--text-body);
+}
+
+.upload-list__check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+}
+
+.upload-list__counts strong {
+  font-size: var(--text-title);
+}
+
+.upload-list__aside {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.upload-list__none {
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.upload-list__line {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  font-family: inherit;
+  line-height: 1.4;
+  resize: vertical;
+}

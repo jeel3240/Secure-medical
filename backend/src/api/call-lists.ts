@@ -9,7 +9,9 @@
  * - `GET /`, `GET /:id` - every list, or one, with its numbers (C07);
  * - `POST /:id/start`, `/pause`, `/resume`, `/cancel` - a person moves a list (C08);
  * - `PUT /:id/lines` - a list's seven lines and the name its calls give, in any
- *   state (C09).
+ *   state (C09); `GET /:id/lines` - them, to edit (C20);
+ * - `GET /buckets` - each bucket's key and name, for the upload's picker (C20):
+ *   Admin > Configuration's read is a superadmin's.
  */
 
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
@@ -140,6 +142,31 @@ export function callListsRouter(deps: AppDeps): Router {
       const { pool } = require('../db/pool') as typeof import('../db/pool');
       const [lists, listsOn] = await Promise.all([db.lists(), readCallListsOn(pool)]);
       res.json({ lists, listsOn });
+    })
+  );
+
+  // Before `/:id`, which would take "buckets" for a list's id.
+  router.get(
+    '/buckets',
+    asyncHandler(async (_req, res) => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { listBuckets } = require('../db/buckets') as typeof import('../db/buckets');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { pool } = require('../db/pool') as typeof import('../db/pool');
+      res.json((await listBuckets(pool)).map((b) => ({ key: b.key, name: b.name })));
+    })
+  );
+
+  router.get(
+    '/:id/lines',
+    asyncHandler(async (req, res) => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const db = require('../db/call-lists') as typeof import('../db/call-lists');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { pool } = require('../db/pool') as typeof import('../db/pool');
+      const words = await db.readListWords(pool, listIdOf(req));
+      if (!words) throw new HttpError(404, 'not_found', 'No such list.');
+      res.json({ callerName: words.callerName, lines: words.lines });
     })
   );
 

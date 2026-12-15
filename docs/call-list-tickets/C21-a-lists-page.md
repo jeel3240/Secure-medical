@@ -15,8 +15,10 @@ filtered by result or status and searched by name or Customer ID.
   Customer ID, case ignored.
 - `backend/src/api/call-lists.ts`: `GET /:id/customers`, 400 on an unknown filter.
 - `frontend/src/pages/ListPage.tsx` (new), `/lists/:id`: the summary's numbers;
-  Pause, Resume or Cancel, each through `ConfirmDialog`; the caller's name and the
-  lines, with Edit (`changeLines`); the customers - first name, Customer ID, phone
+  the moves its state allows - Start too, for a draft saved at upload
+  (`MOVES_FROM`, `frontend/src/pages/lists/words.ts`, C20) - each through
+  `ConfirmDialog`; the caller's name and the lines, read with `getListLines` and
+  saved with `changeLines` (`frontend/src/api/call-lists.ts`, C20), with Edit; the customers - first name, Customer ID, phone
   (`formatPhone`, `frontend/src/lib/format.ts`), tries, result, status - each row opening the
   customer's page (C22); polled every 30 seconds.
 
@@ -43,7 +45,7 @@ The customer's page (C22); the download (C25); the speed of the customers' read 
 
 ## As built
 
-*Empty until the ticket is done.*
+*Empty until the ticket is done.* C20 left it: `GET /api/call-lists/:id/lines`; the words for states, moves, results and line faults (`pages/lists/words.ts`); the Lists page's rows, whose names become links to this page.
 
 ---
 

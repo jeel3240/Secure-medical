@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C19 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, and the form - its server side and its page - on `dev`; list calls stay off (`call_lists_on`); C20-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C20 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - and the Lists page with the upload, on `dev`; list calls stay off (`call_lists_on`); C21-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -40,7 +40,9 @@ the number goes on the DNC list ("The customer's page").
    line. One transaction stores the list, its rows and `list.uploaded`, so a
    failure part-way leaves nothing. `GET /api/call-lists` gives every list, newest
    first, with whether list calls are on; `GET /api/call-lists/:id` one - each with
-   who uploaded it, its state and its numbers.
+   who uploaded it, its state and its numbers; `GET /api/call-lists/:id/lines` its
+   lines and caller's name, to edit; `GET /api/call-lists/buckets` every bucket's
+   key and name, for the upload's picker (C20).
 2. **The check.** The list is a **draft**: the page shows how many will be called and
    how many were set aside, and why. Nothing is called.
 3. **Start.** Anyone signed in presses Start. A draft can instead be **cancelled**: it
@@ -394,6 +396,18 @@ In the menu for everyone, beside Queue and Dashboard.
   customers - filtered by result or status, searched by name or Customer ID - and the
   results download.
 
+How it is built (C20): `/lists` (`ListsPage.tsx`), polled every 30 seconds - its
+lists, newest first, each with a badge for its state, its progress in words (to
+call, then each result once it has happened, and how many were set aside), the
+statuses chosen, and the moves its state allows (Start and Cancel list for a draft,
+Pause, Resume), Start and Cancel asking first. With list calls off on the server it
+says so. Upload list opens a window (`UploadListModal.tsx`): the file, its name -
+the file's own to start - the bucket, only with more than one, and the caller's
+name; then the check's numbers, each reason set aside, and the seven lines with
+the caller's name, editable, saved before Start or Save as draft; Cancel list
+cancels the draft. Closing it keeps the draft. Every refusal shows in words
+(`pages/lists/words.ts`).
+
 ### The results
 
 A CSV file, one line per row of the uploaded file, in the file's order:
@@ -557,6 +571,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C20 built: the Lists page and the upload; `GET /:id/lines` and `GET /buckets` ("The Lists page", "A list's life") · C20
 - 2026-12-15 · C19 built: the form's page - the client's name at the top (decided), the fields filled only from the server, a link that opens no form one line ("The form") · C19
 - 2026-12-15 · C18 built: the form's server side - what a link shows, the answers checked, a submission saved with its record, a late or 21st refused ("The form") · C18
 - 2026-12-15 · C17 built: press 2 - the form-sent line, the customer's code and month, and the form's text, with each of EZ Texting's answers ("The form") · C17

@@ -28,6 +28,7 @@ for calling. Plain CSS on design tokens - no UI framework; the components in
 | `/leads/:id/timeline` | The lead timeline, read-only, with its summary sidebar | `TIMELINE.md` |
 | `/callbacks` | My Callbacks | `CALLBACKS.md` |
 | `/dashboard` | The dashboard - the team's numbers, for everyone, agents included | `DASHBOARD.md` |
+| `/lists` | Uploaded call lists - every list, the upload and each list's moves, for everyone | `CALL-LISTS.md`, "The Lists page" |
 | `/admin/overview` | Overview - where `/admin` lands | `ADMIN.md` |
 | `/admin/leads` | Every lead, replied or not | `ADMIN-LEADS.md` |
 | `/admin/agents` | Agent accounts | `AUTH.md` |
@@ -171,7 +172,7 @@ release").
 ### Types mirror the backend
 
 `api/leads.ts`, `api/workspace.ts`, `api/admin.ts`, `api/calls.ts`,
-`api/users.ts`, `api/list-form.ts` and `api/types.ts` hold interfaces that mirror backend ones, each
+`api/users.ts`, `api/list-form.ts`, `api/call-lists.ts` and `api/types.ts` hold interfaces that mirror backend ones, each
 naming the file it mirrors ("Mirrors LeadDetail in
 backend/src/db/lead-detail.ts"). They are written by hand, so they can drift,
 and a drifted one renders blanks rather than errors: **check a new type against
@@ -248,7 +249,7 @@ start over.
 | `frontend/src/auth/store.ts`, `auth/guards.tsx` | The session store; `RequireAuth` and `RequireRole` |
 | `frontend/src/api/client.ts` | axios on `/api`, `toApiError`, the 401 that ends a session, `viewerTimeZone` |
 | `frontend/src/api/usePolling.ts` | The polling hook |
-| `frontend/src/api/leads.ts`, `workspace.ts`, `admin.ts`, `calls.ts`, `users.ts`, `auth.ts`, `list-form.ts`, `types.ts` | One file per area: the requests and the mirrored types |
+| `frontend/src/api/leads.ts`, `workspace.ts`, `admin.ts`, `calls.ts`, `users.ts`, `auth.ts`, `list-form.ts`, `call-lists.ts`, `types.ts` | One file per area: the requests and the mirrored types |
 | `frontend/src/lib/lock.ts` | `rowAction`, `mayRelease` |
 | `frontend/src/lib/format.ts` | Phone, dates, ages, names, and `dayLabel` - one rule for naming a day on every screen |
 | `frontend/src/lib/useSecond.ts` | A clock that re-renders every second, for an age that ticks |
@@ -351,6 +352,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-15 · `/lists`, the Lists page, in the menu for everyone; `api/call-lists.ts` · C20
 - 2026-12-15 · `/f/:code`, a list customer's form, outside sign-in and the shell; `api/list-form.ts` · C19
 - 2026-12-12 · The dashboard: `/dashboard`, in the top menu for everyone between Queue and My Callbacks; polled every 30 seconds · Jeel · `DASHBOARD.md`
 - 2026-12-06 · Configuration's Seri card gone: the bucket's Calls card is hers, two switch cards; `setAiAgent` out of `api/admin.ts` · B58
