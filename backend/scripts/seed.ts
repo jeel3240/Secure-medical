@@ -390,3 +390,106 @@ export function seedBucket(db: Pool | PoolClient, bucket: SeedBucket): Promise<{
     return { bucketId, flowId };
   });
 }
+
+/** A call list's states (`call_lists_state_known`, C01). */
+export type SeedListState = 'draft' | 'calling' | 'paused' | 'done' | 'cancelled';
+
+/** A call list of a check's own (Phase 9, C01). */
+export interface SeedCallList {
+  /** 'Test list' when not given. */
+  name?: string;
+  /** Its key or id; antibiotics when not given. */
+  bucket?: BucketRef;
+  /** `draft` when not given. Calling, paused and done have started; done has finished. */
+  state?: SeedListState;
+  /** Who uploaded it; the seed's own agent, made once, when not given. */
+  createdBy?: number;
+}
+
+/**
+ * The user a seeded list is uploaded by when the check names none - made once
+ * per database, found after.
+ */
+async function listUploader(q: PoolClient): Promise<number> {
+  const found = await q.query(`SELECT id FROM users WHERE email = 'lists-seed@example.com'`);
+  if (found.rows.length > 0) return found.rows[0].id;
+  return (
+    await q.query(
+      `INSERT INTO users (email, password_hash, name, role) VALUES ('lists-seed@example.com', 'x', 'List seed', 'agent') RETURNING id`
+    )
+  ).rows[0].id;
+}
+
+/**
+ * Makes a call list, as an upload would before C07 reads a file: its caller's
+ * name and each line its own column's name, so a check can tell which line was
+ * said - never the client's words, which C09 gives as the defaults. Returns its id.
+ */
+export function seedCallList(db: Pool | PoolClient, list: SeedCallList = {}): Promise<number> {
+  return inTransaction(db, async (q) => {
+    const bucketId = await bucketOf(q, list.bucket);
+    const createdBy = list.createdBy ?? (await listUploader(q));
+    const state = list.state ?? 'draft';
+    const started = state === 'calling' || state === 'paused' || state === 'done';
+    return (
+      await q.query(
+        `INSERT INTO call_lists (name, bucket_id, file_name, caller_name, message, ask_line, form_sent_line, voicemail_line,
+                                 last_voicemail_line, goodbye_line, form_text, state, created_by, started_at, done_at)
+         VALUES ($1, $2, 'test.csv', 'Test caller', 'message {caller_name}', 'ask line', 'form sent line',
+                 'voicemail line {next_call}', 'last voicemail line', 'goodbye line', 'form text {link}',
+                 $3, $4, CASE WHEN $5 THEN now() END, CASE WHEN $3 = 'done' THEN now() END)
+         RETURNING id`,
+        [list.name ?? 'Test list', bucketId, state, createdBy, started]
+      )
+    ).rows[0].id;
+  });
+}
+
+/** A customer of a seeded list: the file's values, and where it stands. */
+export interface SeedListCustomer {
+  /** As read, E.164; `null` for a bad number, which is then set aside as one. */
+  phone: string | null;
+  /** The phone as the file gave it; the read phone, or 'not a phone', when not given. */
+  phoneGiven?: string;
+  firstName?: string;
+  customerId?: string;
+  email?: string;
+  product?: string;
+  /** Its line in the file; the next after the list's last when not given. */
+  rowNumber?: number;
+  /** Why it is never called; `bad_number` by itself for a `null` phone. */
+  setAside?: 'dnc' | 'bad_number' | 'duplicate' | 'already_lead' | 'other_list';
+  tries?: number;
+  notPlaced?: number;
+  result?: 'reached' | 'form_sent' | 'form_filled' | 'not_reached' | 'stopped_dnc' | 'stopped_lead';
+}
+
+/** Makes one customer in a list - a row of its file. Returns its id. */
+export function seedListCustomer(db: Pool | PoolClient, listId: number, customer: SeedListCustomer): Promise<number> {
+  return inTransaction(db, async (q) => {
+    const setAside = customer.setAside ?? (customer.phone === null ? 'bad_number' : null);
+    return (
+      await q.query(
+        `INSERT INTO list_customers (list_id, row_number, customer_id, first_name, email, phone_given, phone, product,
+                                     set_aside, tries, not_placed, result)
+         VALUES ($1, COALESCE($2, (SELECT COALESCE(max(row_number), 0) + 1 FROM list_customers WHERE list_id = $1)),
+                 $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         RETURNING id`,
+        [
+          listId,
+          customer.rowNumber ?? null,
+          customer.customerId ?? null,
+          customer.firstName ?? null,
+          customer.email ?? null,
+          customer.phoneGiven ?? customer.phone ?? 'not a phone',
+          customer.phone,
+          customer.product ?? null,
+          setAside,
+          customer.tries ?? 0,
+          customer.notPlaced ?? 0,
+          customer.result ?? null,
+        ]
+      )
+    ).rows[0].id;
+  });
+}

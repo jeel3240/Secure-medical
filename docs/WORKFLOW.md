@@ -162,7 +162,8 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 calls switch); then the one after it, 045 (B13, what moved removed - the lead's
 source, createdAt and group, the old index, the robot-call bridge, the two old
 settings rows, the script's copy of the call lines) and 046 (B55, the old poller's
-checkpoint and overlap rows). The next migration is 047.
+checkpoint and overlap rows). `dev` adds 047 (C01, the call lists' tables), for
+Phase 9's one deploy (C29). The next migration is 048.
 
 **A rule the old code would break gets a bridge.** 030 required a conversation on
 every automated call, which the code before it never wrote; a trigger filled one in
@@ -182,6 +183,7 @@ checked equal to its new home first, so nothing is lost (045).
 
 ## History
 
+- 2026-12-15 · Where the files stand: 047 on `dev`, the call lists' tables; the next is 048 · C01
 - 2026-12-12 · Where the files stand: `main` and production hold 001 to 046 - the deploy after Phase 8's done · release
 - 2026-12-12 · Where the files stand: `main` holds 001 to 046, production 001 to 044 until the deploy after Phase 8's · release
 - 2026-12-12 · Where the files stand: 046 (B55) built beside 045; the next is 047 · B55
