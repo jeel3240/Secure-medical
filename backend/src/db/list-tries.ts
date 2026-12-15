@@ -11,7 +11,7 @@ import { readCallHours, readListCallTries } from './call-script';
 
 /**
  * Settles the list call `callId`'s try - in the caller's transaction, the call and
- * its customer locked; only once the call has an outcome, and only once:
+ * its customer locked, as `failFormText` (`db/list-texts.ts`) locks them; only once the call has an outcome, and only once:
  * `try_settled_at` empty. Writes `afterTry`'s tries, calls not placed, next due
  * time and result - a final result written while the call was open kept - sets
  * `try_settled_at`, and records `list_customer.settled`. Null when there is
@@ -23,13 +23,19 @@ export async function settleListTry(q: PoolClient, callId: number): Promise<TryO
     list_id: number;
     script_result: string | null;
     key_pressed: '1' | '2' | null;
+    text_failed: boolean;
     tried_at: Date;
     tries: number;
     not_placed: number;
     result: ListResult | null;
   }>(
     `SELECT c.list_customer_id, lc.list_id, c.script_result, c.key_pressed, COALESCE(c.started_at, c.created_at) AS tried_at,
-            lc.tries, lc.not_placed, lc.result
+            lc.tries, lc.not_placed, lc.result,
+            -- This call's 2's text, refused (C17): the newest text since the press - an
+            -- older call's refused text is not this one's.
+            COALESCE((SELECT t.state = 'failed' FROM list_texts t
+                      WHERE t.list_customer_id = lc.id AND t.created_at >= c.pressed_at
+                      ORDER BY t.id DESC LIMIT 1), false) AS text_failed
      FROM calls c JOIN list_customers lc ON lc.id = c.list_customer_id
      WHERE c.id = $1 AND c.outcome IS NOT NULL AND c.try_settled_at IS NULL
      FOR UPDATE OF c, lc`,
@@ -45,6 +51,7 @@ export async function settleListTry(q: PoolClient, callId: number): Promise<TryO
     result: call.result,
     scriptResult: call.script_result,
     keyPressed: call.key_pressed,
+    textFailed: call.text_failed,
     triedAt: call.tried_at,
     hours,
   });

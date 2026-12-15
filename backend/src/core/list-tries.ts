@@ -42,6 +42,11 @@ export interface TryIn {
   /** How the call ended (`calls.script_result`); none yet reads as `unanswered`. */
   scriptResult: string | null;
   keyPressed: '1' | '2' | null;
+  /**
+   * A 2's text refused by EZ Texting (C17): no form went, so the 2 is a try like
+   * any other - due the next calling day, `not_reached` after the last.
+   */
+  textFailed: boolean;
   /** When the call was placed: the day it was tried. */
   triedAt: Date;
   hours: Pick<CallHours, 'startMinute' | 'days' | 'timeZone'>;
@@ -57,7 +62,7 @@ export interface TryOut {
 
 /**
  * What one ended call does to its customer: `transferred` is `reached`; a 2 is
- * `form_sent`; `not_placed` adds to the calls not placed and is due again at once,
+ * `form_sent`, unless its text was refused (C17); `not_placed` adds to the calls not placed and is due again at once,
  * until the `NOT_PLACED_LIMIT`th in a row, which counts as a try; any other
  * result counts, and sets the calls not placed back to none; the last try's is
  * `not_reached`. A result already final (`FINAL_RESULTS`) is kept, the try
@@ -74,7 +79,18 @@ export function afterTry(t: TryIn): TryOut {
   const tries = t.tries + 1;
   if (final) return { tries, notPlaced: 0, nextTryAt: null, result: t.result };
   if (scriptResult === 'transferred') return { tries, notPlaced: 0, nextTryAt: null, result: 'reached' };
-  if (t.keyPressed === '2') return { tries, notPlaced: 0, nextTryAt: null, result: 'form_sent' };
+  if (t.keyPressed === '2' && !t.textFailed) return { tries, notPlaced: 0, nextTryAt: null, result: 'form_sent' };
   if (tries >= t.max) return { tries, notPlaced: 0, nextTryAt: null, result: 'not_reached' };
   return { tries, notPlaced: 0, nextTryAt: nextTryAt(t.triedAt, t.hours), result: null };
+}
+
+/**
+ * A 2's text refused after its call's try was settled as `form_sent` (C17): the
+ * try stays counted, and the customer is due again as after any try - the next
+ * calling day, or `not_reached` after the last. `tries` is the count with that
+ * try in it. The same as `afterTry` would have given had the refusal come first.
+ */
+export function afterFailedText(t: Pick<TryIn, 'tries' | 'max' | 'triedAt' | 'hours'>): { result: ListResult | null; nextTryAt: Date | null } {
+  if (t.tries >= t.max) return { result: 'not_reached', nextTryAt: null };
+  return { result: null, nextTryAt: nextTryAt(t.triedAt, t.hours) };
 }

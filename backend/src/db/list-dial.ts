@@ -128,7 +128,7 @@ export async function stopUnreachableListCustomers(q: PoolClient): Promise<Recor
 }
 
 /** Runs `fn` in one transaction on its own connection: committed, or rolled back and thrown. */
-async function inTransaction<T>(fn: (q: PoolClient) => Promise<T>): Promise<T> {
+export async function inTransaction<T>(fn: (q: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -195,19 +195,27 @@ export async function tidyLists(): Promise<ListTidy> {
 /**
  * Stops one waiting customer - found on the DNC list or a lead's just before
  * their call (C12) - with `stopped_dnc` or `stopped_lead` and its record, in the
- * caller's transaction. False when they were not waiting.
+ * caller's transaction. False when they were not waiting. `formSent`: a customer
+ * whose 2 wrote Form sent is stopped too - their text found the number blocked
+ * (C17).
  */
-export async function stopListCustomer(q: PoolClient, listCustomerId: number, why: 'dnc' | 'lead'): Promise<boolean> {
+export async function stopListCustomer(
+  q: PoolClient,
+  listCustomerId: number,
+  why: 'dnc' | 'lead',
+  opts: { formSent?: boolean } = {}
+): Promise<boolean> {
   const { rows } = await q.query(
     `WITH stopped AS (
-       UPDATE list_customers SET result = $2 WHERE id = $1 AND set_aside IS NULL AND result IS NULL
+       UPDATE list_customers SET result = $2
+       WHERE id = $1 AND set_aside IS NULL AND (result IS NULL OR (result = 'form_sent' AND $4::boolean))
        RETURNING id, list_id
      )
      ${activityInsertWithCustomerSql}
      SELECT NULL::int, 'list_customer.stopped', NULL::int, NULL::int, jsonb_build_object('listId', list_id, 'why', $3::text), id
      FROM stopped
      RETURNING id`,
-    [listCustomerId, why === 'dnc' ? 'stopped_dnc' : 'stopped_lead', why]
+    [listCustomerId, why === 'dnc' ? 'stopped_dnc' : 'stopped_lead', why, opts.formSent === true]
   );
   return rows.length > 0;
 }

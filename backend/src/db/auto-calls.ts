@@ -14,6 +14,7 @@
 import type { PoolClient } from 'pg';
 import { NOT_PLACED_LIMIT } from '../core/auto-dial';
 import { onVerdict, type CallResult, type MachineVerdict, type VerdictAction } from '../core/call-script';
+import { FORM_LINK_LIFETIME, newFormCode } from '../core/list-form';
 import type { ListVerdict } from '../core/list-lines';
 import type { TryOut } from '../core/list-tries';
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
@@ -266,8 +267,8 @@ export async function keepCallResult(opts: {
  * locked (`inCallLock`): nothing if Twilio's verdict has taken it over - so a
  * voicemail landing at the same moment as a "1" sees the key, or the key sees the
  * voicemail, never both - else the key and when, written once with its
- * `list_call.pressed` (C15), and the result, written once. Nothing for a lead's
- * call, whose results are `keepCallResult`'s.
+ * `list_call.pressed` (C15), a 2's link made ready (C17), and the result, written
+ * once. Nothing for a lead's call, whose results are `keepCallResult`'s.
  */
 export async function listCallResult(
   callId: number,
@@ -281,6 +282,18 @@ export async function listCallResult(
       : false;
     if (keySaved) {
       await recordActivity(client, { action: 'list_call.pressed', actorId: null, listCustomerId: call.listCustomerId, detail: { callId, key: keep.key } });
+    }
+    // A 2 (C17): the customer's link made ready for its text - their code, given
+    // once and kept, and a month from now - and Form sent, a stop or a filled form
+    // kept. Only when a text is to go: none yet, or every one refused. A 2 while a
+    // text stands - sending, sent or blocked - changes nothing; nothing is sent.
+    if (keySaved && keep.key === '2') {
+      await client.query(
+        `UPDATE list_customers
+         SET form_code = COALESCE(form_code, $2), form_expires_at = now() + $3::interval, result = COALESCE(result, 'form_sent')
+         WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM list_texts t WHERE t.list_customer_id = $1 AND t.state <> 'failed')`,
+        [call.listCustomerId, newFormCode(), FORM_LINK_LIFETIME]
+      );
     }
     const saved = keep.result
       ? (await client.query(`UPDATE calls SET script_result = $2 WHERE id = $1 AND script_result IS NULL`, [callId, keep.result])).rowCount === 1

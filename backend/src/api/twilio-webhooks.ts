@@ -79,6 +79,7 @@ import {
   type RingParty,
 } from '../integrations/twilio';
 import { errText, log } from '../lib/log';
+import { formAddress } from '../twilio-settings';
 import type { AppDeps } from './deps';
 import { asyncHandler } from './http';
 
@@ -132,6 +133,8 @@ function autoCalls() {
   const relayStore = require('../ai/relay-store') as typeof import('../ai/relay-store');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const listCalls = require('../db/list-calls') as typeof import('../db/list-calls');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const listTexts = require('../db/list-texts') as typeof import('../db/list-texts');
   return {
     seriGreeting: (callId: number, apiKey: string) => seri.seriGreeting(pool, callId, apiKey),
     recordedHandoff: (callId: number) => relayStore.recordedHandoff(pool, callId),
@@ -140,6 +143,7 @@ function autoCalls() {
     keepCallResult: rows.keepCallResult,
     listCallResult: rows.listCallResult,
     listCallSpeech: listCalls.listCallSpeech,
+    sendFormText: (callId: number, formBase: string) => listTexts.sendFormText(callId, { formBase }),
     actOnVerdict: rows.actOnVerdict,
     takenByVerdict: rows.takenByVerdict,
     listCallVerdict: rows.listCallVerdict,
@@ -593,6 +597,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       message: fill(speech.lines.message),
       ask: fill(speech.lines.ask),
       goodbye: fill(speech.lines.goodbye),
+      formSent: fill(speech.lines.formSent),
       // Left on a machine (C16): on the customer's last try, the one that promises no other call.
       voicemail: fill(speech.lastTry ? speech.lines.lastVoicemail : speech.lines.voicemail),
     };
@@ -1206,6 +1211,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   );
 
   // A list customer's key, or none after the ask (C15). 1: kept, and put through.
+  // 2 (C17): kept with their link made ready, the form-sent line said - the call
+  // ends `link_sent` - and the link texted once Twilio has its answer, never
+  // keeping the call waiting on EZ Texting (`sendFormText`).
   // Anything else, or nothing: the ask again; after the second time, the goodbye,
   // kept `no_response` - unless Twilio's verdict is still to come, or a machine's
   // voicemail is about to take the call: then a silent wait, a key still heard
@@ -1217,6 +1225,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     asyncHandler(async (req, res) => {
       res.type('text/xml');
       let reply = hangupTwiml();
+      /** The call whose 2 is texted its link, once Twilio has its answer. */
+      // Set in a branch the compiler cannot follow past the catch: typed, not narrowed to null.
+      let textFor = null as number | null;
       try {
         const call = await automatedCall(req);
         const said = call ? await listSaid(call.callId) : null;
@@ -1240,6 +1251,14 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           } else {
             reply = await planListYes(call, said.lines);
           }
+        } else if (key === '2') {
+          const kept = await ac.listCallResult(call.callId, { key: '2', result: 'link_sent' });
+          if (kept.takenByVerdict || !kept.keySaved) {
+            log.info('list_call.key_ignored', { callId: call.callId, takenByVerdict: kept.takenByVerdict });
+          } else {
+            reply = endTwiml(said.lines, { kind: 'end', say: [said.formSent], result: 'link_sent' });
+            textFor = call.callId;
+          }
         } else {
           const verdict = await ac.listCallVerdict(call.callId);
           const step = afterSilence(asking, waits, verdict);
@@ -1260,6 +1279,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         reply = hangupTwiml();
       }
       res.send(reply);
+      // Never throws: what became of the text is kept on its row and logged.
+      if (textFor !== null) await autoCalls().sendFormText(textFor, formAddress(deps.twilio!));
     })
   );
 

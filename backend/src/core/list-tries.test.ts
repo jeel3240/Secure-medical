@@ -1,5 +1,5 @@
 import { DEFAULT_CALL_HOURS, NOT_PLACED_LIMIT } from './auto-dial';
-import { afterTry, nextTryAt, type TryIn } from './list-tries';
+import { afterFailedText, afterTry, nextTryAt, type TryIn } from './list-tries';
 
 // 2026-12-14 is a Monday. Arizona is UTC-7 all year: 11am there is 18:00 UTC.
 const phoenix = DEFAULT_CALL_HOURS;
@@ -35,7 +35,7 @@ describe('nextTryAt: the start of the hours on the next calling day', () => {
 describe('afterTry', () => {
   const triedAt = new Date('2026-12-14T20:00:00Z');
   const tomorrow = new Date('2026-12-15T18:00:00Z');
-  const base: TryIn = { tries: 0, notPlaced: 0, max: 5, result: null, scriptResult: 'unanswered', keyPressed: null, triedAt, hours: phoenix };
+  const base: TryIn = { tries: 0, notPlaced: 0, max: 5, result: null, scriptResult: 'unanswered', keyPressed: null, textFailed: false, triedAt, hours: phoenix };
 
   it.each(['unanswered', 'voicemail_left', 'hung_up', 'no_response', 'transfer_missed', 'link_sent', 'callback_booked', 'not_interested', 'opted_out'])(
     '%s: a try, due again the next calling day',
@@ -112,5 +112,42 @@ describe('afterTry', () => {
     it('even over a transfer: the stop stands', () => {
       expect(afterTry({ ...base, result: 'stopped_dnc', scriptResult: 'transferred' }).result).toBe('stopped_dnc');
     });
+  });
+});
+
+describe("a 2 whose text was refused (C17)", () => {
+  const triedAt = new Date('2026-12-14T20:00:00Z');
+  const tomorrow = new Date('2026-12-15T18:00:00Z');
+  const base: TryIn = { tries: 0, notPlaced: 0, max: 5, result: null, scriptResult: 'link_sent', keyPressed: '2', textFailed: false, triedAt, hours: phoenix };
+
+  it('the text sent - or not yet known: form_sent, the tries over', () => {
+    expect(afterTry(base)).toEqual({ tries: 1, notPlaced: 0, nextTryAt: null, result: 'form_sent' });
+    // The press writes form_sent itself; the settle keeps it.
+    expect(afterTry({ ...base, result: 'form_sent' })).toEqual({ tries: 1, notPlaced: 0, nextTryAt: null, result: 'form_sent' });
+  });
+
+  it('refused before the call settled: a try like any - due the next calling day, the press\'s form_sent not kept', () => {
+    expect(afterTry({ ...base, textFailed: true })).toEqual({ tries: 1, notPlaced: 0, nextTryAt: tomorrow, result: null });
+    expect(afterTry({ ...base, result: 'form_sent', textFailed: true })).toEqual({ tries: 1, notPlaced: 0, nextTryAt: tomorrow, result: null });
+  });
+
+  it('refused on the last try: not_reached', () => {
+    expect(afterTry({ ...base, tries: 4, textFailed: true })).toEqual({ tries: 5, notPlaced: 0, nextTryAt: null, result: 'not_reached' });
+  });
+
+  it('a blocked text stopped them first - stopped_dnc - kept, the try counted', () => {
+    expect(afterTry({ ...base, result: 'stopped_dnc' })).toEqual({ tries: 1, notPlaced: 0, nextTryAt: null, result: 'stopped_dnc' });
+  });
+
+  it('refused after the call settled (afterFailedText): the next calling day from the try, or not_reached after the last', () => {
+    expect(afterFailedText({ tries: 1, max: 5, triedAt, hours: phoenix })).toEqual({ result: null, nextTryAt: tomorrow });
+    expect(afterFailedText({ tries: 5, max: 5, triedAt, hours: phoenix })).toEqual({ result: 'not_reached', nextTryAt: null });
+  });
+
+  it('either order ends the same', () => {
+    const settledFirst = afterTry(base);
+    const thenRefused = afterFailedText({ tries: settledFirst.tries, max: 5, triedAt, hours: phoenix });
+    const refusedFirst = afterTry({ ...base, textFailed: true });
+    expect({ tries: settledFirst.tries, ...thenRefused }).toEqual({ tries: refusedFirst.tries, result: refusedFirst.result, nextTryAt: refusedFirst.nextTryAt });
   });
 });

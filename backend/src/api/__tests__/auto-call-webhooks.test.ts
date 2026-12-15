@@ -31,6 +31,8 @@ const listCallResult = jest.fn<Promise<ListKept>, unknown[]>();
 type Speech = Awaited<ReturnType<typeof import('../../db/list-calls').listCallSpeech>>;
 const listCallSpeech = jest.fn<Promise<Speech>, unknown[]>();
 jest.mock('../../db/list-calls', () => ({ listCallSpeech: (...a: unknown[]) => listCallSpeech(...a) }));
+const sendFormText = jest.fn<Promise<unknown>, unknown[]>();
+jest.mock('../../db/list-texts', () => ({ sendFormText: (...a: unknown[]) => sendFormText(...a) }));
 type ListVerdict = import('../../core/list-lines').ListVerdict;
 const listCallVerdict = jest.fn<Promise<ListVerdict>, [number]>();
 /** A list customer's call's words (C15): set by the list calls' tests - every other call is a lead's. */
@@ -43,7 +45,7 @@ const LIST_SPEECH: NonNullable<Speech> = {
   lines: {
     message: 'Hi {first_name}, this is {caller_name} about your {product} order.',
     ask: 'Press 1 to talk to someone now. Press 2 for an SMS link.',
-    formSent: 'Thank you. Goodbye.',
+    formSent: 'Thank you, {first_name}. We have sent you a text with the link. Goodbye.',
     voicemail: '{caller_name} calling back {next_call}.',
     lastVoicemail: '{caller_name} here. Have a good day.',
     goodbye: 'Thank you for your time. Goodbye.',
@@ -200,6 +202,7 @@ beforeEach(() => {
   holdCall.mockReset().mockResolvedValue(true);
   listCallResult.mockReset().mockResolvedValue({ saved: true, keySaved: true, takenByVerdict: false });
   listCallSpeech.mockReset().mockResolvedValue(null);
+  sendFormText.mockReset().mockResolvedValue('sent');
   // A person, or Twilio not sure: the goodbye at the second silence, as before C16.
   listCallVerdict.mockReset().mockResolvedValue('person');
   holdState.mockReset().mockResolvedValue(null);
@@ -1695,7 +1698,7 @@ describe("a list customer's call answered, and their key (C15)", () => {
     expect(res.text).toContain('auto/hold?call=42');
   });
 
-  it.each(['5', '2', '#'])('%s - another key (2 until C17): the ask again, the message not', async (key) => {
+  it.each(['5', '9', '#'])('%s - another key: the ask again, the message not', async (key) => {
     const { app } = await on();
     const res = await fromTwilio(app, KEY(1), { ...live, Digits: key });
     expect(res.text).toContain('auto/list-key?call=42&amp;ask=2');
@@ -1850,5 +1853,74 @@ describe("a list customer's call: a machine, and the wait before the goodbye (C1
     await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
     await afterResponse();
     expect(replaceCall.mock.calls[0][2]).toContain('Hi, this is Seri calling from eDrugstore');
+  });
+});
+
+describe("a list customer's 2: the form's text (C17)", () => {
+  const KEY = (ask: 1 | 2 | 'wait') => `/api/webhooks/twilio/auto/list-key?call=42&ask=${ask}${ask === 'wait' ? '&wait=1' : ''}`;
+  const live = { CallSid: 'CA900', CallStatus: 'in-progress' };
+
+  beforeEach(() => {
+    listCallSpeech.mockResolvedValue(LIST_SPEECH);
+  });
+
+  it('2: the key kept with its result, link_sent; the form-sent line, filled, then the call ends', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    expect(listCallResult).toHaveBeenCalledWith(42, { key: '2', result: 'link_sent' });
+    expect(res.text).toContain('>Thank you, Cleo. We have sent you a text with the link. Goodbye.</Say><Hangup/></Response>');
+    expect(res.text).not.toContain('<Gather');
+  });
+
+  it('then the text, at PUBLIC_URL - after Twilio has its answer, never before', async () => {
+    // A send that never finishes: the answer comes all the same.
+    sendFormText.mockReturnValue(new Promise(() => undefined));
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(2), { ...live, Digits: '2' });
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Goodbye.</Say><Hangup/>');
+    expect(sendFormText).toHaveBeenCalledWith(42, { formBase: SETTINGS.publicUrl });
+  });
+
+  it('at FORM_PUBLIC_URL when the form has its own address', async () => {
+    const { app } = await buildApp({ twilio: { ...SETTINGS, formPublicUrl: 'https://form.example.com' }, autoCalls: true });
+    await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(sendFormText).toHaveBeenCalledWith(42, { formBase: 'https://form.example.com' });
+  });
+
+  it('2 after the voicemail took the call: nothing said, nothing texted', async () => {
+    listCallResult.mockResolvedValue({ saved: false, keySaved: false, takenByVerdict: true });
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+    expect(sendFormText).not.toHaveBeenCalled();
+  });
+
+  it('a key kept already - Twilio asking again: no second text', async () => {
+    listCallResult.mockResolvedValue({ saved: false, keySaved: false, takenByVerdict: false });
+    const { app } = await on();
+    await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(sendFormText).not.toHaveBeenCalled();
+  });
+
+  it('2 during the wait before the goodbye: the form, as any 2', async () => {
+    listCallVerdict.mockResolvedValue('none');
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY('wait'), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(res.text).toContain('We have sent you a text with the link.');
+    expect(sendFormText).toHaveBeenCalledWith(42, { formBase: SETTINGS.publicUrl });
+  });
+
+  it('the key failing to be kept: a quiet hang-up, no text', async () => {
+    listCallResult.mockRejectedValue(new Error('database down'));
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+    expect(sendFormText).not.toHaveBeenCalled();
   });
 });

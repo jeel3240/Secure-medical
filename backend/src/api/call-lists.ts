@@ -17,6 +17,7 @@ import { readCustomerCsv } from '../core/call-list-file';
 import { LIST_ACTIONS } from '../core/call-lists';
 import { checkLines, LINE_NAMES, linkLength, type ListLines } from '../core/list-lines';
 import { log } from '../lib/log';
+import { formAddress } from '../twilio-settings';
 import { requireAuth, requirePasswordChanged } from './auth/middleware';
 import type { AppDeps } from './deps';
 import { asyncHandler, HttpError } from './http';
@@ -35,12 +36,12 @@ const MAX_FILE_NAME_LENGTH = 255;
 
 /**
  * The address a form link starts with, for the length the form text is checked
- * at: `PUBLIC_URL`. Without it - calling not set up here - a long one stands in,
- * so a text saved now still fits one with the real address (C17 gives the form
- * its own).
+ * at: `FORM_PUBLIC_URL`, else `PUBLIC_URL` (`formAddress`, C17) - the address the
+ * text holds. Without either - calling not set up here - a long one stands in,
+ * so a text saved now still fits one with the real address.
  */
 export function formLinkBase(deps: AppDeps): string {
-  return deps.twilio?.publicUrl ?? `https://${'x'.repeat(52)}`;
+  return deps.twilio ? formAddress(deps.twilio) : `https://${'x'.repeat(52)}`;
 }
 
 /** What a refused move says. */
