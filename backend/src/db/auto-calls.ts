@@ -12,6 +12,7 @@
  */
 
 import type { PoolClient } from 'pg';
+import { NOT_PLACED_LIMIT } from '../core/auto-dial';
 import { onVerdict, type CallResult, type MachineVerdict, type VerdictAction } from '../core/call-script';
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
@@ -45,15 +46,6 @@ import { pool } from './pool';
 export type AutoCallRefusal = 'not_found' | 'blocked' | 'already_called' | 'bucket_off' | 'no_caller' | 'not_test_number';
 
 export type StartAutoCallResult = { ok: true; callId: number; phone: string } | { ok: false; reason: AutoCallRefusal };
-
-/**
- * How many times Twilio may refuse a conversation's call for our account's
- * reasons, or never confirm it (`not_placed`), before its call counts as used
- * all the same - so a refusal of the lead's own that we take for ours cannot
- * hold the robot on that lead for ever. Counted per conversation (B17): a
- * person back for a new bucket starts again from none.
- */
-export const NOT_PLACED_LIMIT = 3;
 
 /**
  * Whether the conversation `conversation` (an SQL expression for its id) has had

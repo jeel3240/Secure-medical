@@ -91,7 +91,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | C08 | [Start, pause, resume, cancel](C08-start-pause-resume-cancel.md) | C07 | S | Done |
 | C09 | [The lines](C09-the-lines.md) | C01 | S | Done |
 | | **C. The calls** | | | |
-| C10 | [Who is due](C10-who-is-due.md) | C02, C04, C08 | M | To do |
+| C10 | [Who is due](C10-who-is-due.md) | C02, C04, C08 | M | Done |
 | C11 | [The room and the worker](C11-room-and-worker.md) | C05, C10 | M | To do |
 | C12 | [Starting and placing a list call](C12-starting-and-placing-a-list-call.md) | C04, C10, C11 | M | To do |
 | C13 | [The transfer's data for a list customer](C13-the-transfers-data.md) | C02, C04, C05 | M | To do |

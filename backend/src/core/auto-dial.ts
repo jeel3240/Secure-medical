@@ -28,6 +28,18 @@ export function indexOfWeekday(day: Weekday): number {
  */
 export const UNDER_WAY_MINUTES = 10;
 
+/**
+ * How many times Twilio may refuse a call for our account's reasons, or never
+ * confirm it (`not_placed`), before it counts as used all the same - so a refusal
+ * of the number's own that we take for ours cannot hold the robot on one person
+ * for ever. A lead's counts per conversation (B17): a person back for a new bucket
+ * starts again from none (`automatedCallUsedSql`, `db/auto-calls.ts`); a list
+ * customer's, in a row, the third counting as a try (`afterTry`,
+ * `core/list-tries.ts`, C10). Here, not in `db/`, so `core/` never imports the
+ * pool (C10).
+ */
+export const NOT_PLACED_LIMIT = 3;
+
 /** The `auto_call_*` settings a call's timing reads, parsed. */
 export interface CallHours {
   /** Minutes after midnight, local: from (inclusive), to (exclusive). */
