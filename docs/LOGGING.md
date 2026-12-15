@@ -40,7 +40,7 @@ log.error('sms.failed', { leadId, key, err: errText(err) });
 | Allowed despite the suffix rule | `key` - which text an `sms.*` event is about, the field those events group by - and `eventKey`, `settingKey` |
 | A number inside a text | Any E.164 number (`+16025550123`) in any string logged - an error's message above all - becomes `[redacted phone]`: a field's name cannot see into a sentence. Our own ids have no `+` and are kept |
 | An `Error` | Reduced to its message, with numbers redacted |
-| The EZ Texting webhook's path | `http.unhandled` logs it as `/api/webhooks/eztexting/:token`, never its secret token (`loggablePath`, `api/http.ts`) |
+| The EZ Texting webhook's path, and a list customer's form's | `http.unhandled` logs them as `/api/webhooks/eztexting/:token` and `/api/form/:code`, never the secret token nor the form's code, which opens a customer's form (`loggablePath`, `api/http.ts`, C18) |
 
 ## Events in use
 
@@ -250,6 +250,8 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `list_text.failed` | warn | EZ Texting refused the text: the customer due again - `callId`, `listCustomerId`, `textId`, `err`. At error with `sent: false`: its row could not be written, so nothing was sent | `db/list-texts.ts` |
 | `list_text.not_sent` | info | No text asked for: `reason` - `already`, one stands for the customer (a second 2); `no_link`, the call holds no 2 or the customer no code or phone; `no_list` - with `callId`, `listCustomerId` | `db/list-texts.ts` |
 | `list_text.record_failed` | error | EZ Texting's answer could not be kept: the row stays `sending`, never sent again - `listCustomerId`, `textId`, `err` | `db/list-texts.ts` |
+| `list_form.saved` | info | A list customer's form submitted (C18): `listCustomerId`, `detailsId` - never an answer, nor the link's code | `api/list-form.ts` |
+| `list_form.refused` | info | A submission refused: `reason` - `invalid`, with `fields`, the names of those at fault; `unknown`, a code no one holds; `expired`; `too_many` - and `listCustomerId` when the code is someone's | `api/list-form.ts` |
 | `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
 | `call_list.moved` | info | A person moved a list: `listId`, `action` (`start`, `pause`, `resume`, `cancel`), `from`, `to`, `setAside`, `userId` | `api/call-lists.ts` |
 | `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, `callerName` among them, never their words - and `userId` | `api/call-lists.ts` |
@@ -262,7 +264,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `transcript.tick_failed` | error | The pass failed | `worker/index.ts` |
 | `transcript.request_failed` | warn | Twilio would not take a transcript request: `transcriptId`, `callId`, `gaveUp` | `worker/transcripts.ts` |
 | `transcript.read_failed` | warn | A finished transcript could not be read | `worker/transcripts.ts` |
-| `http.unhandled` | error | An error no route handled: `method`, `path` (the EZ Texting webhook as `/api/webhooks/eztexting/:token`), `err` | `api/http.ts` |
+| `http.unhandled` | error | An error no route handled: `method`, `path` (the EZ Texting webhook as `/api/webhooks/eztexting/:token`, a list customer's form as `/api/form/:code`), `err` | `api/http.ts` |
 
 ### Not logged, or not as JSON
 
@@ -350,6 +352,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-15 · `list_form.saved`, `list_form.refused`; the form's path as `/api/form/:code` · C18
 - 2026-12-15 · `list_text.*`; `formCode` and `formLink` redacted · C17
 - 2026-12-15 · `list_call.wait`; `list_call.key`'s `asking: 'wait'` and `waits` · C16
 - 2026-12-15 · `list_call.key`, `key_ignored`, `key_failed`; `auto_call.answered`'s `to: 'list'` · C15
