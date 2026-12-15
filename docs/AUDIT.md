@@ -58,6 +58,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `ai_agent.started` | Seri took an automated call: Twilio's relay connected and named the call. In the transaction that writes `calls.ai_started_at`, once per call. What was said is in `call_ai_turns`, never here | None | `callId`, `knowledgeKey` (the pack, B36), `knowledgeVersion` |
 | `ai_agent.reconnected` | The line to our server dropped on a call of Seri's - the api restarting, or the network - and Twilio opened the relay again: the call was picked back up where it was (`AI-AGENT.md`, "When the line drops"). In the transaction that reads the call's turns. Up to five per call | None | `callId`, `attempt` (Twilio's count, or null), `ended` - she had already chosen her action, which was carried out |
 | `ai_agent.ended` | How Seri's part ended - one of her five actions, or `fallback` - in the transaction that writes `calls.ai_ended_with`, once per call. Also when the relay ends her part itself: `end_call` for silence or the time limit, `fallback` when she failed - what the robot counts before pausing. A call back's time and reason are in the `action` turn of `call_ai_turns` | None | `callId`, `action`; `reason` for `end_call` (`no_response`, `time_limit`, or hers); `why` for `fallback` - `model_failed`, `model_slow`, `socket_error`, `relay_failed`, `twilio_failed` (Twilio's side failed before the relay recorded anything, written by `/auto/ai-after`), or, for an end Twilio hands back that cannot be read, `no_handoff`, `unreadable_handoff`, `unknown_action` (`fromHandoff`, `ai/actions.ts`) |
+| `list.lines_changed` | A list's lines or the name its calls give changed (`CALL-LISTS.md`, "The lines"), in any state; only when something differs | The person | `listId`; each line that changed under `lines`, and `callerName`, each `from` and `to` - the words overwritten on the list |
 | `dev.test_reset` | A local test script changed a test lead's rows: `ask_again` (`dev-ask-again`: the open conversation expired, a new one started), `number_moved` (`dev-auto-call --again`: this lead's number given to a fresh test lead), `conversation_given` (`dev-auto-call`: a lead with none given one, nothing texted). The scripts refuse production, so this is only ever on a laptop | None | `what`; for `ask_again` the `expired` ids; for `number_moved` `phone` (the number it had), `now` (the one it has) and `freshLeadId` |
 | `auth.signed_in`, `auth.signed_out`, `auth.password_changed` | Sign-in, sign-out, a password changed | The person | - |
 | `auth.sign_in_failed` | A refused sign-in | None | The `email` tried and `why`. Never the password |
@@ -199,6 +200,7 @@ reset possible. It needs the table owner's rights. Never run it on production.
 | The archive: kept for an ignored request, not for a wrong token | `src/api/__tests__/webhooks.test.ts`, `calls.test.ts` |
 | The timeline shows a log entry once, not twice | `scripts/timeline-live-check.ts` |
 | The wording on screen | `frontend/src/components/Timeline.test.tsx` |
+| `list.lines_changed` | `scripts/call-lists-live-check.ts` |
 | `dev.test_reset` | No test: the scripts that write it run only on a laptop |
 
 ## Reading the log
@@ -240,6 +242,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-15 · `list.lines_changed`: a list's lines and caller's name, from and to · C09
 - 2026-12-15 · A record can name a list customer (`list_customer_id`): `recordActivity`'s `listCustomerId`, `activityInsertWithCustomerSql` for every record copied from a call, `blockNumber`'s caller · C04
 - 2026-12-15 · `list_customer_details` add-only; `list_texts` written once from `sending`, never deleted · C03
 - 2026-12-15 · `call_lists` and `list_customers` never deleted, the file's values and a form's code kept; `list_customer_notes` add-only; `activity_log.list_customer_id`, written by nothing until C04 · C01

@@ -14,6 +14,8 @@
  */
 import { check, failureCount, refusedBy, verdict } from './check';
 import { seedCallList, seedListCustomer } from './seed';
+import { DEFAULT_LIST_LINES } from '../src/core/list-lines';
+import { changeLines, readListWords } from '../src/db/call-lists';
 import { pool } from '../src/db/pool';
 
 type Values = Record<string, unknown>;
@@ -400,6 +402,41 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT state FROM list_texts WHERE list_customer_id = $1 ORDER BY id`, [second])).rows.map((r) => r.state),
     ['failed', 'sent']
   );
+
+  console.log("\na list's lines changed (C09)");
+  {
+    const words = await seedCallList(pool, { createdBy: agent });
+    const records = async () =>
+      (await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'list.lines_changed' AND (detail->>'listId')::int = $1 ORDER BY id`, [words]))
+        .rows;
+    const before = (await readListWords(pool, words))!;
+    check('nothing different: nothing written, nothing recorded', await changeLines(words, before.lines, before.callerName, agent), { changed: [] });
+    check('no record', await records(), []);
+
+    const lines = { ...before.lines, ask: DEFAULT_LIST_LINES.ask, goodbye: 'Bye now.' };
+    check(
+      'two lines and the caller changed: each named',
+      await changeLines(words, lines, 'Other caller', agent),
+      { changed: ['ask', 'goodbye', 'callerName'] }
+    );
+    check('written', await readListWords(pool, words), { lines, callerName: 'Other caller' });
+    check('the record keeps the words each replaced, with who did it - and nothing that did not change', await records(), [
+      {
+        actor_id: agent,
+        detail: {
+          listId: words,
+          lines: { ask: { from: before.lines.ask, to: DEFAULT_LIST_LINES.ask }, goodbye: { from: before.lines.goodbye, to: 'Bye now.' } },
+          callerName: { from: before.callerName, to: 'Other caller' },
+        },
+      },
+    ]);
+    check('the same again: nothing recorded', [await changeLines(words, lines, 'Other caller', agent), (await records()).length], [{ changed: [] }, 1]);
+    check('the caller alone', await changeLines(words, lines, 'Third caller', agent), { changed: ['callerName'] });
+    check('its record holds the caller alone', (await records())[1].detail, { listId: words, callerName: { from: 'Other caller', to: 'Third caller' } });
+    check('no such list', await changeLines(999999, lines, 'x', agent), null);
+    await pool.query(`UPDATE call_lists SET state = 'done' WHERE id = $1`, [words]);
+    check('in any state: done too', await changeLines(words, { ...lines, goodbye: 'Goodbye.' }, 'Third caller', agent), { changed: ['goodbye'] });
+  }
 
   console.log(verdict());
   await pool.end();

@@ -10,7 +10,7 @@ Jeel the voicemail in the same words, "I'll call you back tomorrow". The caller'
 name is a person's, so it is typed at upload and kept in the database, never in the
 defaults (CLAUDE.md, rule 8).
 
-**Depends on:** C01 · **Size:** S · **Status:** To do · **Deploy note:** none.
+**Depends on:** C01 · **Size:** S · **Status:** Done · **Deploy note:** none.
 
 ## Build
 
@@ -40,14 +40,14 @@ defaults (CLAUDE.md, rule 8).
 
 ## Done when
 
-- [ ] `backend/src/core/list-lines.test.ts` (new): the defaults pass `checkLines`;
+- [x] `backend/src/core/list-lines.test.ts` (new): the defaults pass `checkLines`;
       each placeholder filled and missing; `nextCallWords` on a Thursday, a Friday
       and a Saturday in America/Phoenix and in a zone with daylight saving;
       `checkLines` on each fault, the form text one character over included, a
       form text holding `{first_name}`.
-- [ ] `backend/scripts/call-lists-live-check.ts`: `changeLines` keeps the old words
+- [x] `backend/scripts/call-lists-live-check.ts`: `changeLines` keeps the old words
       in its record; unchanged lines record nothing.
-- [ ] `backend/src/api/__tests__/call-lists.test.ts`: `PUT /:id/lines`, good and bad.
+- [x] `backend/src/api/__tests__/call-lists.test.ts`: `PUT /:id/lines`, good and bad.
 
 ## Tests
 
@@ -65,7 +65,28 @@ screen (C20, C21).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, and:
+
+- **The router is made here**, not in C07: `callListsRouter` in
+  `backend/src/api/call-lists.ts`, mounted at `/api/call-lists` behind
+  `requireAuth` and `requirePasswordChanged`, holds `PUT /:id/lines` alone; C07
+  adds the upload and the reads to it.
+- **The body** is `{ lines, callerName }`; each line trimmed, one left out read as
+  empty. The caller's name is 1 to 50 characters, else 400 `invalid_caller_name`
+  (`callerNameOf`, which C07 reuses).
+- **Where the link is measured:** `PUBLIC_URL` from the Twilio settings; with
+  calling not set up, an address of 60 characters (`formLinkBase`) so a text saved
+  there still fits. C17 measures with the form's own address.
+- **Faults** are `empty`, `too_long`, `ask_keys`, `unknown_placeholder`,
+  `link_elsewhere`, `form_text_no_link`, `form_text_placeholder` and
+  `form_text_too_long`; the first in the lines' order is the one given. The ask's
+  keys are 1 and 2 as numbers on their own, so "12" names neither.
+- **`readListWords`** reads a list's words, locked inside a transaction when asked.
+- **A log event**, `call_list.lines_changed`, names what changed, never the words
+  (`LOGGING.md`).
+- **Proved:** 33 unit tests (`list-lines.test.ts`), 9 route tests, and
+  `call-lists-live-check` 113 - the old words kept in the record, nothing recorded
+  for nothing changed, the caller alone, any state.
 
 ---
 

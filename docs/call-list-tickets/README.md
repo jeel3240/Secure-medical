@@ -89,7 +89,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | C06 | [Reading the file](C06-reading-the-file.md) | - | S | Done |
 | C07 | [Upload and the check](C07-upload-and-the-check.md) | C01, C06, C09 | M | To do |
 | C08 | [Start, pause, resume, cancel](C08-start-pause-resume-cancel.md) | C07 | S | To do |
-| C09 | [The lines](C09-the-lines.md) | C01 | S | To do |
+| C09 | [The lines](C09-the-lines.md) | C01 | S | Done |
 | | **C. The calls** | | | |
 | C10 | [Who is due](C10-who-is-due.md) | C02, C04, C08 | M | To do |
 | C11 | [The room and the worker](C11-room-and-worker.md) | C05, C10 | M | To do |

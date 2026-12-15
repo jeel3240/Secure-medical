@@ -186,6 +186,13 @@ export const ACTIVITY_ACTIONS = [
    * number a lead had.
    */
   'dev.test_reset',
+  // Call lists (Phase 9, CALL-LISTS.md). A list is named in `detail.listId`.
+  /**
+   * A list's lines or caller's name changed - `detail.listId`, and each that
+   * changed, `from` and `to`, under `lines` and `callerName` (C09). Words that
+   * are overwritten, so the record keeps both.
+   */
+  'list.lines_changed',
   // Sign-in.
   'auth.signed_in',
   'auth.sign_in_failed',
