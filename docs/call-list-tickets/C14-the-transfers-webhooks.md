@@ -8,7 +8,7 @@ nobody is free, the busy line when nobody is there at all.
 carry Seri's transfer - `/auto/claim`, `/auto/after`, `/auto/hold`, `/auto/offer` -
 and `transferTwiml` build a lead's ring today.
 
-**Depends on:** C13 · **Size:** M · **Status:** To do · **Deploy note:** shared with
+**Depends on:** C13 · **Size:** M · **Status:** Done · **Deploy note:** shared with
 Seri's transfer: its route tests and the e2e prove hers unchanged.
 
 ## Build
@@ -25,14 +25,14 @@ Seri's transfer: its route tests and the e2e prove hers unchanged.
 
 ## Done when
 
-- [ ] `backend/src/api/__tests__/list-call-webhooks.test.ts` (new): a list "yes"
+- [x] `backend/src/api/__tests__/list-call-webhooks.test.ts` (new): a list "yes"
       rings everyone free with the list's parameters; nobody free and someone on a
       call - the hold line; nobody at all - the busy line and `transfer_missed`; the
       claim takes the call and touches no lead; a request after a machine verdict
       does nothing.
-- [ ] `backend/src/api/__tests__/auto-call-webhooks.test.ts`: Seri's transfer
+- [x] `backend/src/api/__tests__/auto-call-webhooks.test.ts`: Seri's transfer
       unchanged.
-- [ ] `backend/src/api/hold-watch.test.ts`: a held list customer offered.
+- [x] `backend/src/api/hold-watch.test.ts`: a held list customer offered.
 
 ## Tests
 
@@ -50,7 +50,25 @@ The key that starts it (C15); the ring card (C23).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15. As the ticket, but:
+
+- **`planListYes` moves to C15**, with the key route that calls it: the compiler
+  refuses an unused function, and nothing presses 1 before C15. C15's ticket says
+  so.
+- **The ring takes a party** - `transferTwiml`'s `party: RingParty` (a lead, or a
+  list customer: id, first name, list) in place of `lead`; `ringTwiml`,
+  `offerTwiml` and `planYes` pass `transferContext`'s party through. `/auto/after`,
+  `/auto/hold` and `/auto/claim` needed no other change: none reads a lead beside
+  the ring, and a list call is never rung to a holder first. `/auto/claim`'s log
+  adds `listCustomerId`.
+- **The hold watcher** deals in call ids only, so needed no change; its test
+  proves a list customer's offer goes out in the database's order.
+- **The route tests are in `auto-call-webhooks.test.ts`**, beside Seri's, sharing
+  its mocks - a new file would have copied 140 lines of them.
+- **Proved:** 6 new route tests (a held list customer's ring and its parameters,
+  from the offer and from the hold music, the claim, back on hold, the busy line,
+  nothing after the voicemail took the call), 2 ring tests (`twilio.test.ts`), the
+  hold watcher's, and Seri's 136 route tests unchanged.
 
 ---
 

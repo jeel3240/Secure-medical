@@ -190,7 +190,7 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
     notice: true,
     agentIds: [16, 21],
     holderFirst: false,
-    lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' },
+    party: { kind: 'lead' as const, lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' } },
     ringSeconds: 25,
   };
 
@@ -223,6 +223,27 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
     }
     expect(xml).not.toContain('<Parameter name="step"');
     expect(xml).not.toMatch(/[?&;]step=/);
+  });
+
+  it('a list customer\'s 1 (C14): their first name and their list, reason list - nothing of a lead, never their number', () => {
+    const xml = transferTwiml(SETTINGS, { ...base, party: { kind: 'list', customer: { id: 9, firstName: 'Cleo', listName: 'December' } } });
+    for (const [name, value] of [
+      ['listCustomerId', '9'],
+      ['customerName', 'Cleo'],
+      ['listName', 'December'],
+      ['ring', 'group'],
+      ['reason', 'list'],
+    ]) {
+      expect(xml.split(`<Parameter name="${name}" value="${value}"/>`)).toHaveLength(3);
+    }
+    expect(xml).not.toMatch(/<Parameter name="lead/);
+    expect(xml).not.toContain('+1555');
+    expect(xml).toContain('/auto/claim?call=42');
+  });
+
+  it('a list customer with no first name: an empty name, not "null"', () => {
+    const xml = transferTwiml(SETTINGS, { ...base, party: { kind: 'list', customer: { id: 9, firstName: null, listName: 'December' } } });
+    expect(xml).toContain('<Parameter name="customerName" value=""/>');
   });
 
   it('on a recorded call: the notice before the ringing, and the recording from the answer, both sides apart', () => {

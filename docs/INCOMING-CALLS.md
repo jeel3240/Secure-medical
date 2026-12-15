@@ -264,6 +264,7 @@ server adds `<Parameter>`s to each `<Client>`, beside `leadId`, `leadName` and
 |---|---|
 | `ring=group` | The ring goes on without this person if they do not take it: several people rung at once, the first to accept taking it - or the lead's own agent rung alone first, the others next - or a lead waiting on hold rung to one person who came free - or a lead calling back whom nobody owns, everyone free rung |
 | `reason=transfer` | A lead who said yes on the automated call, being put through |
+| `reason=list` | A list customer who pressed 1 (`CALL-LISTS.md`, C14), being put through: the ring carries `listCustomerId`, `customerName` - their first name, or empty - and `listName`, in place of the lead's three, and never their number. `ring=group` as for a lead's transfer |
 
 `ringKind` (`lib/calling.ts`) reads them; nothing attached is a ring to one
 person. On the screen:
@@ -436,6 +437,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-15 · "A ring that goes to several people": a list customer's ring, `reason=list`, with its own three parameters · C14
 - 2026-12-02 · A transfer's ring carries no `step`, so its card reads "Transfer · said yes" - it read "Transfer · said yes to the offer", from the heading of the robot script's question the lead said yes to, which no call asks now; "the server's scripted call" is its automated call · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · A missed call's line and text are the lead's bucket's (migration 033); a number we hold no lead for hears a neutral line with no brand and no promise to call back, where it heard antibiotics' · B33
 - 2026-11-27 · Written from `TWILIO.md`'s "Incoming calls" and `FRONTEND.md`'s incoming-call table, to the area template; the lead says a lead nobody owns rings everyone free; a ring neither of Twilio's reports reaches is closed from Twilio's record, not left open · the docs standard · D38

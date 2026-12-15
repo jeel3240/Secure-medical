@@ -29,7 +29,8 @@ routes only, behind `AUTO_CALLS` as every `/auto/*` route.
     which checks `takenByVerdict` in the same transaction, and does nothing once a
     machine verdict has the call:
     - `Digits` 1: `listCallResult(callId, { key: '1' })` - `key_pressed` and
-      `pressed_at` - `list_call.pressed`, then the transfer (`planListYes`, C14);
+      `pressed_at` - `list_call.pressed`, then the transfer (`planListYes` - made here,
+      not in C14, which had no caller for it);
     - 2: until C17, as another key;
     - anything else or nothing: the ask again; after the second time the goodbye
       line, and `listCallResult(callId, { result: 'no_response' })`.
