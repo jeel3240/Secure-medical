@@ -26,7 +26,7 @@ import {
 import { startListCall } from '../db/list-calls';
 import { refusedForTheNumber } from '../core/auto-dial';
 import { AUTO_LIST_ANSWER_PATH } from '../integrations/twilio';
-import { placeAutomatedCall, type PlaceResult } from '../integrations/twilio-calls';
+import { LIST_AMD_TIMEOUT_SECONDS, placeAutomatedCall, type PlaceResult } from '../integrations/twilio-calls';
 import { errText, log } from '../lib/log';
 import type { TwilioSettings } from '../twilio-settings';
 
@@ -118,7 +118,12 @@ export async function placeListCall(opts: {
     return { kind: 'skipped' };
   }
   const { callId } = started;
-  const placed: PlaceResult = await placeAutomatedCall(opts.settings, { to: started.phone, callId, answerPath: AUTO_LIST_ANSWER_PATH });
+  const placed: PlaceResult = await placeAutomatedCall(opts.settings, {
+    to: started.phone,
+    callId,
+    answerPath: AUTO_LIST_ANSWER_PATH,
+    machineDetectionTimeout: LIST_AMD_TIMEOUT_SECONDS,
+  });
   switch (placed.kind) {
     case 'placed':
       try {

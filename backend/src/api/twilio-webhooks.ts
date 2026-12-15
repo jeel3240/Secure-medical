@@ -56,7 +56,7 @@ import {
   REFUSAL_SPEECH,
   talkSeconds,
 } from '../core/calls';
-import { fillLine, LIST_CONNECTING_LINE, nextCallWords } from '../core/list-lines';
+import { afterSilence, fillLine, LIST_CONNECTING_LINE, nextCallWords, type ListAsking } from '../core/list-lines';
 import {
   dialTwiml,
   emptyTwiml,
@@ -67,6 +67,7 @@ import {
   holdTwiml,
   isFromTwilio,
   listCallTwiml,
+  listWaitTwiml,
   missedCallTwiml,
   recordingNoticeTwiml,
   refusalTwiml,
@@ -141,6 +142,7 @@ function autoCalls() {
     listCallSpeech: listCalls.listCallSpeech,
     actOnVerdict: rows.actOnVerdict,
     takenByVerdict: rows.takenByVerdict,
+    listCallVerdict: rows.listCallVerdict,
     replaceCall: twilioCalls.replaceCall,
     settleAutomatedCall: rows.settleAutomatedCall,
     transferContext: rows.transferContext,
@@ -575,16 +577,25 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   /**
    * A list customer's call's words, filled for them (C15): its list's lines - the
    * caller's name, their first name and product, the next call's day - and its
-   * bucket's voice. Null when it is not a list call, or has no lines.
+   * bucket's voice; the voicemail is the last one on their last try (C16). Null
+   * when it is not a list call, or has no lines. `known`: the call's lines, when
+   * read already.
    */
-  const listSaid = async (callId: number) => {
+  const listSaid = async (callId: number, known?: CallLines) => {
     const ac = autoCalls();
-    const [speech, lines, hours] = await Promise.all([ac.listCallSpeech(callId), ac.loadLines(callId), ac.readCallHours()]);
+    const [speech, lines, hours] = await Promise.all([ac.listCallSpeech(callId), known ?? ac.loadLines(callId), ac.readCallHours()]);
     if (!speech || !lines) return null;
     const nextCall = nextCallWords(new Date(), hours);
     const fill = (line: string) =>
       fillLine(line, { callerName: speech.callerName, firstName: speech.firstName, product: speech.product, nextCall, link: '' });
-    return { lines, message: fill(speech.lines.message), ask: fill(speech.lines.ask), goodbye: fill(speech.lines.goodbye) };
+    return {
+      lines,
+      message: fill(speech.lines.message),
+      ask: fill(speech.lines.ask),
+      goodbye: fill(speech.lines.goodbye),
+      // Left on a machine (C16): on the customer's last try, the one that promises no other call.
+      voicemail: fill(speech.lastTry ? speech.lines.lastVoicemail : speech.lines.voicemail),
+    };
   };
 
   /**
@@ -855,7 +866,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   // (T18, `onVerdict`): a machine gets the voicemail message, a fax is hung up
   // on, and a person - or a "machine" Twilio got wrong - carries on. Twilio
   // waits for nothing here, so it has its answer first. Only the first verdict
-  // is acted on: a repeated request changes nothing.
+  // is acted on: a repeated request changes nothing. A list customer's call
+  // leaves its list's voicemail, filled for them (C16); its 1 is a key pressed,
+  // so a verdict after it carries on.
   router.post(
     '/auto/amd',
     asyncHandler(async (req, res) => {
@@ -870,14 +883,16 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         const verdict = machineVerdict(raw);
         if (!recorded || !verdict || verdict === 'person') return;
         const ac = autoCalls();
-        // The bucket's message, in its voice (B50, B53).
+        // The bucket's message, in its voice (B50, B53) - or the list's, for a list call (C16).
         const lines = await ac.loadLines(call.callId);
         if (!lines) {
           log.error('auto_call.no_lines', { callId: call.callId });
           return;
         }
+        const said = await listSaid(call.callId, lines);
+        const message = said ? { voice: lines.voice, voicemailBody: said.voicemail } : lines;
         const acted = await ac.actOnVerdict(call.callId, verdict, (action, callSid) =>
-          ac.replaceCall(deps.twilio!, callSid, action === 'voicemail' ? voicemailTwiml(deps.twilio!, lines) : hangupTwiml())
+          ac.replaceCall(deps.twilio!, callSid, action === 'voicemail' ? voicemailTwiml(deps.twilio!, message) : hangupTwiml())
         );
         if (acted) log.info('auto_call.verdict', { callId: call.callId, verdict, action: acted.action, tookOver: acted.tookOver });
       } catch (err) {
@@ -1192,8 +1207,11 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
 
   // A list customer's key, or none after the ask (C15). 1: kept, and put through.
   // Anything else, or nothing: the ask again; after the second time, the goodbye,
-  // kept `no_response`. Each write checks Twilio's verdict in its transaction
-  // (`listCallResult`), and nothing is done once the voicemail has the call.
+  // kept `no_response` - unless Twilio's verdict is still to come, or a machine's
+  // voicemail is about to take the call: then a silent wait, a key still heard
+  // (`ask=wait`, C16, `afterSilence`). Each write checks Twilio's verdict in its
+  // transaction (`listCallResult`), and nothing is done once the voicemail has
+  // the call.
   router.post(
     '/auto/list-key',
     asyncHandler(async (req, res) => {
@@ -1209,8 +1227,10 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         }
         const ac = autoCalls();
         const key = field((req.body ?? {}) as Record<string, unknown>, 'Digits');
-        const asking = req.query.ask === '2' ? 2 : 1;
-        log.info('list_call.key', { callId: call.callId, key: key || null, asking });
+        const asking: ListAsking = req.query.ask === '2' ? 2 : req.query.ask === 'wait' ? 'wait' : 1;
+        // The waits done so far - Twilio's own request, signed, so a number we wrote.
+        const waits = asking === 'wait' ? Math.max(0, Number.parseInt(String(req.query.wait), 10) || 0) : 0;
+        log.info('list_call.key', { callId: call.callId, key: key || null, asking, ...(asking === 'wait' ? { waits } : {}) });
         if (key === '1') {
           const kept = await ac.listCallResult(call.callId, { key: '1' });
           if (kept.takenByVerdict || !kept.keySaved) {
@@ -1220,13 +1240,20 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           } else {
             reply = await planListYes(call, said.lines);
           }
-        } else if (await ac.takenByVerdict(call.callId)) {
-          log.info('auto_call.after_takeover', { callId: call.callId, path: req.path });
-        } else if (asking === 1) {
-          reply = listCallTwiml(deps.twilio!, { callId: call.callId, lines: said.lines, message: null, ask: said.ask, asking: 2 });
         } else {
-          const kept = await ac.listCallResult(call.callId, { result: 'no_response' });
-          if (!kept.takenByVerdict) reply = endTwiml(said.lines, { kind: 'end', say: [said.goodbye], result: 'no_response' });
+          const verdict = await ac.listCallVerdict(call.callId);
+          const step = afterSilence(asking, waits, verdict);
+          if (step === 'taken') {
+            log.info('auto_call.after_takeover', { callId: call.callId, path: req.path });
+          } else if (step === 'ask_again') {
+            reply = listCallTwiml(deps.twilio!, { callId: call.callId, lines: said.lines, message: null, ask: said.ask, asking: 2 });
+          } else if (step === 'wait') {
+            log.info('list_call.wait', { callId: call.callId, wait: waits + 1, verdict });
+            reply = listWaitTwiml(deps.twilio!, { callId: call.callId, wait: waits + 1 });
+          } else {
+            const kept = await ac.listCallResult(call.callId, { result: 'no_response' });
+            if (!kept.takenByVerdict) reply = endTwiml(said.lines, { kind: 'end', say: [said.goodbye], result: 'no_response' });
+          }
         }
       } catch (err) {
         log.error('list_call.key_failed', { callId: req.query.call, err: errText(err) });

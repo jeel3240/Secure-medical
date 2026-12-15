@@ -20,7 +20,10 @@ type ListStartArgs = Parameters<typeof import('../db/list-calls').startListCall>
 const startListCall = jest.fn<ReturnType<typeof import('../db/list-calls').startListCall>, ListStartArgs>();
 jest.mock('../db/list-calls', () => ({ startListCall: (...a: ListStartArgs) => startListCall(...a) }));
 const placeAutomatedCall = jest.fn<Promise<PlaceResult>, unknown[]>();
-jest.mock('../integrations/twilio-calls', () => ({ placeAutomatedCall: (...a: unknown[]) => placeAutomatedCall(...a) }));
+jest.mock('../integrations/twilio-calls', () => ({
+  placeAutomatedCall: (...a: unknown[]) => placeAutomatedCall(...a),
+  LIST_AMD_TIMEOUT_SECONDS: jest.requireActual<typeof import('../integrations/twilio-calls')>('../integrations/twilio-calls').LIST_AMD_TIMEOUT_SECONDS,
+}));
 
 import { placeAutoCall, placeListCall } from './place-auto-call';
 
@@ -106,7 +109,13 @@ describe('a list customer\'s call (C12)', () => {
     expect(await placeList()).toEqual({ kind: 'placed', callId: 43 });
     expect(startListCall.mock.calls[0][0]).toBe(9);
     expect(startListCall.mock.invocationCallOrder[0]).toBeLessThan(placeAutomatedCall.mock.invocationCallOrder[0]);
-    expect(placeAutomatedCall).toHaveBeenCalledWith(SETTINGS, { to: '+16025550123', callId: 43, answerPath: '/api/webhooks/twilio/auto/list-answer' });
+    // Its machine detection ends sooner (C16): the verdict comes before the goodbye could.
+    expect(placeAutomatedCall).toHaveBeenCalledWith(SETTINGS, {
+      to: '+16025550123',
+      callId: 43,
+      answerPath: '/api/webhooks/twilio/auto/list-answer',
+      machineDetectionTimeout: 25,
+    });
     expect(linkAutomatedCall).toHaveBeenCalledWith(43, 'CA900');
   });
 

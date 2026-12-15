@@ -3,7 +3,9 @@
  * - against a real Postgres: each refusal recorded and the stops written; the call
  * row and `call.started` together, naming the list customer; two starts at once,
  * one call; a pause and a start at once, never a call after the pause; a call
- * Twilio never confirmed closed `not_placed` and its try settled.
+ * Twilio never confirmed closed `not_placed` and its try settled. The key and its
+ * record (C15). Every end of a list call settling its customer's try with its
+ * result, once, whichever path ends it (C16).
  *
  * It writes rows, so it refuses to run against a database that holds any list:
  *
@@ -11,8 +13,10 @@
  */
 import { check, failureCount, verdict } from './check';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
-import { actOnVerdict, listCallResult } from '../src/db/auto-calls';
+import { closeFromTwilio } from '../src/api/left-open';
+import { actOnVerdict, failAutomatedCall, listCallResult, settleAutomatedCall } from '../src/db/auto-calls';
 import { closeUnplacedCalls } from '../src/db/auto-dial';
+import { finishCall } from '../src/db/calls';
 import { moveList } from '../src/db/call-lists';
 import { listCallSpeech, startListCall } from '../src/db/list-calls';
 import { tidyLists } from '../src/db/list-dial';
@@ -205,6 +209,106 @@ async function main(): Promise<void> {
     );
     check('the call\'s result untouched by the verdict', (await pool.query(`SELECT script_result FROM calls WHERE id = $1`, [call])).rows[0].script_result, null);
 
+  }
+
+  console.log("\nthe call's end settles its customer's try, once, whichever path ends it (C16)");
+  {
+    const tryOf = async (id: number) =>
+      (await pool.query(`SELECT tries, not_placed, result, next_try_at IS NOT NULL AS due_later FROM list_customers WHERE id = $1`, [id])).rows[0];
+    const settledRecords = async (id: number) =>
+      (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list_customer.settled' AND list_customer_id = $1`, [id])).rows[0].n;
+    const resultOfCall = async (id: number) => (await pool.query(`SELECT script_result FROM calls WHERE id = $1`, [id])).rows[0].script_result;
+    const ended = async (callSid: string, outcome: 'answered' | 'no_answer') => {
+      await finishCall({ callSid, outcome, durationSec: outcome === 'answered' ? 30 : 0 });
+    };
+
+    const ringing = await customer();
+    const unanswered = await seedListCall(pool, ringing, { callSid: 'LIST-C16-U' });
+    check('a first try: not the last - the voicemail promises another call', (await listCallSpeech(unanswered))?.lastTry, false);
+    await ended('LIST-C16-U', 'no_answer');
+    const out = await settleAutomatedCall(unanswered);
+    check('/auto/status\'s settle: unanswered, and the try returned', [await resultOfCall(unanswered), out?.tries, out?.result], ['unanswered', 1, null]);
+    check('its customer: one try, due again later', await tryOf(ringing), { tries: 1, not_placed: 0, result: null, due_later: true });
+    const close = closeFromTwilio({ callEnd: async () => ({ status: 'no-answer', durationSec: 0 }), finishCall, settleAutomatedCall });
+    check('then the left-open sweep reaching the same call: ended already, settled again - nothing', await close('LIST-C16-U', unanswered), true);
+    check('still one try, one record', [(await tryOf(ringing)).tries, await settledRecords(ringing)], [1, 1]);
+
+    const bothAtOnce = await customer();
+    const racing = await seedListCall(pool, bothAtOnce, { callSid: 'LIST-C16-R' });
+    await ended('LIST-C16-R', 'no_answer');
+    const both = await Promise.all([settleAutomatedCall(racing), close('LIST-C16-R', racing)]);
+    check('/auto/status and closeFromTwilio at once: one settles it', [both[0] === null ? 'none' : 'settled', both[1]], ['settled', true]);
+    check('one try, one record', [(await tryOf(bothAtOnce)).tries, await settledRecords(bothAtOnce)], [1, 1]);
+
+    const fifth = await customer({ tries: 4 });
+    const last = await seedListCall(pool, fifth, { callSid: 'LIST-C16-5' });
+    check('the fifth try is the last: the last voicemail', (await listCallSpeech(last))?.lastTry, true);
+    await ended('LIST-C16-5', 'no_answer');
+    await settleAutomatedCall(last);
+    check('the fifth unanswered: not_reached, never due again', await tryOf(fifth), { tries: 5, not_placed: 0, result: 'not_reached', due_later: false });
+
+    const taken = await customer();
+    const transfer = await seedListCall(pool, taken, { callSid: 'LIST-C16-T', answeredBy: 'human', keyPressed: '1', scriptResult: 'transferred', agentId: agent });
+    await ended('LIST-C16-T', 'answered');
+    await settleAutomatedCall(transfer);
+    check('transferred, kept as it was: reached', [await resultOfCall(transfer), await tryOf(taken)], [
+      'transferred',
+      { tries: 1, not_placed: 0, result: 'reached', due_later: false },
+    ]);
+
+    const machine = await customer();
+    const left = await seedListCall(pool, machine, { callSid: 'LIST-C16-M', answeredBy: 'machine' });
+    check('a machine, no key: the voicemail', (await actOnVerdict(left, 'machine', async () => true))?.action, 'voicemail');
+    await ended('LIST-C16-M', 'answered');
+    await settleAutomatedCall(left);
+    check('voicemail_left, kept: a try, due again later', [await resultOfCall(left), await tryOf(machine)], [
+      'voicemail_left',
+      { tries: 1, not_placed: 0, result: null, due_later: true },
+    ]);
+
+    const silent = await customer();
+    const goodbye = await seedListCall(pool, silent, { callSid: 'LIST-C16-N', answeredBy: 'human' });
+    await listCallResult(goodbye, { result: 'no_response' });
+    await ended('LIST-C16-N', 'answered');
+    await settleAutomatedCall(goodbye);
+    check('no_response, kept: a try, due again later', [await resultOfCall(goodbye), await tryOf(silent)], [
+      'no_response',
+      { tries: 1, not_placed: 0, result: null, due_later: true },
+    ]);
+
+    const hungUp = await customer();
+    const gone = await seedListCall(pool, hungUp, { callSid: 'LIST-C16-H', answeredBy: 'human' });
+    await ended('LIST-C16-H', 'answered');
+    await settleAutomatedCall(gone);
+    check('answered, nothing kept: hung_up, a try', [await resultOfCall(gone), (await tryOf(hungUp)).tries], ['hung_up', 1]);
+
+    const neverRang = await customer();
+    const refused = await startListCall(neverRang, anyone);
+    const refusedId = refused.ok ? refused.callId : 0;
+    await failAutomatedCall(refusedId, { status: 429, code: 20429, forTheNumber: false });
+    check('Twilio refusing the call, not for the number: not_placed - no try, due again at once', [await resultOfCall(refusedId), await tryOf(neverRang)], [
+      'not_placed',
+      { tries: 0, not_placed: 1, result: null, due_later: false },
+    ]);
+    check('settled with the failure, its record once', await settledRecords(neverRang), 1);
+
+    const badNumber = await customer();
+    const refusedForIt = await startListCall(badNumber, anyone);
+    const forItId = refusedForIt.ok ? refusedForIt.callId : 0;
+    await failAutomatedCall(forItId, { status: 400, code: 21211, forTheNumber: true });
+    check('refused for the number: unanswered, a try', [await resultOfCall(forItId), (await tryOf(badNumber)).tries], ['unanswered', 1]);
+
+    check("a lead's call settles no try: null", await (async () => {
+      const lead = await seedLead(pool, { phone: phone(), firstName: 'Lead', conversation: { start: 'open' } });
+      const leadCall = (
+        await pool.query(
+          `INSERT INTO calls (lead_id, conversation_id, direction, twilio_call_sid, outcome, started_at, ended_at)
+           VALUES ($1, $2, 'automated', 'LEAD-C16', 'no_answer', now(), now()) RETURNING id`,
+          [lead.leadId, lead.conversationId]
+        )
+      ).rows[0].id;
+      return [await settleAutomatedCall(leadCall), await resultOfCall(leadCall)];
+    })(), [null, 'unanswered']);
   }
 
   console.log(verdict());

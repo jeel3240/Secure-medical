@@ -240,7 +240,8 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
 | `list_call.stuck` | warn | List calls open past the left-open sweep's wait, each holding its customer until the sweep closes it from Twilio's record: `count`. Logged when the number changes, read only when the lists' pick runs (C11) | `worker/index.ts` |
-| `list_call.key` | info | A list customer's key, or none: `callId`, `key` (a digit, or null), `asking` (1 or 2) | `api/twilio-webhooks.ts` |
+| `list_call.key` | info | A list customer's key, or none: `callId`, `key` (a digit, or null), `asking` (1, 2, or `wait`), and on a wait `waits`, the waits done (C16) | `api/twilio-webhooks.ts` |
+| `list_call.wait` | info | The goodbye waiting for Twilio's verdict (C16, `AUTO-CALLS.md`, "Voicemail"): `callId`, `wait` (its number), `verdict` (`none` or `machine`) | `api/twilio-webhooks.ts` |
 | `list_call.key_ignored` | info | A 1 not acted on: the voicemail had the call (`takenByVerdict`), or a key was kept already - Twilio asking again | `api/twilio-webhooks.ts` |
 | `list_call.key_failed` | error | The key route failed - the call hung up quietly: `callId`, `err` | `api/twilio-webhooks.ts` |
 | `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
@@ -343,6 +344,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-15 · `list_call.wait`; `list_call.key`'s `asking: 'wait'` and `waits` · C16
 - 2026-12-15 · `list_call.key`, `key_ignored`, `key_failed`; `auto_call.answered`'s `to: 'list'` · C15
 - 2026-12-15 · `auto_call.placed`, `refused`, `failed`, `not_placed`, `unconfirmed` and `link_failed` carry `listCustomerId` for a list customer's call · C12
 - 2026-12-15 · `auto_call.dial` counts the lists' work; `list_call.stuck` · C11

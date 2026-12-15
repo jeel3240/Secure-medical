@@ -18,6 +18,7 @@ import {
   automatedCallRequest,
   callEnd,
   LEAD_RING_SECONDS,
+  LIST_AMD_TIMEOUT_SECONDS,
   placeAutomatedCall,
   recheckHold,
   replaceCall,
@@ -69,6 +70,17 @@ describe('what Twilio is asked for', () => {
     const listCall = automatedCallRequest(SETTINGS, { to: '+16025550123', callId: 42, answerPath: AUTO_LIST_ANSWER_PATH });
     expect(listCall.url).toBe(`${BASE}/list-answer?call=42`);
     expect({ ...listCall, url: lead.url }).toEqual(lead);
+  });
+
+  it("a list call's machine detection ends sooner (C16), below the keys' length; Seri's keeps Twilio's own", () => {
+    const listCall = automatedCallRequest(SETTINGS, {
+      to: '+16025550123',
+      callId: 42,
+      answerPath: AUTO_LIST_ANSWER_PATH,
+      machineDetectionTimeout: LIST_AMD_TIMEOUT_SECONDS,
+    });
+    expect(listCall.machineDetectionTimeout).toBe(25);
+    expect(automatedCallRequest(SETTINGS, { to: '+16025550123', callId: 42 })).not.toHaveProperty('machineDetectionTimeout');
   });
 });
 

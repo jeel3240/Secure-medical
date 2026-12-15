@@ -317,6 +317,27 @@ export function listCallTwiml(
   return response.toString();
 }
 
+/** How long each wait before a list call's goodbye listens (C16). */
+export const LIST_WAIT_SECONDS = 3;
+
+/**
+ * A list call waiting, in silence, for Twilio's verdict before its goodbye (C16):
+ * a keys-only `<Gather>` of `LIST_WAIT_SECONDS`, nothing said, so a late 1 still
+ * counts; back to `/auto/list-key` as the `wait`th wait (`ask=wait`).
+ */
+export function listWaitTwiml(settings: TwilioSettings, opts: { callId: number; wait: number }): string {
+  const response = new twilio.twiml.VoiceResponse();
+  response.gather({
+    input: ['dtmf'],
+    numDigits: 1,
+    timeout: LIST_WAIT_SECONDS,
+    actionOnEmptyResult: true,
+    action: autoCallUrl(settings, AUTO_LIST_KEY_PATH, opts.callId, { ask: 'wait', wait: opts.wait }),
+    method: 'POST',
+  });
+  return response.toString();
+}
+
 /**
  * The lines said in the call's voice, then the call ends - a busy line, a
  * transfer nobody took, Seri's goodbye when she failed (B51), a list call's

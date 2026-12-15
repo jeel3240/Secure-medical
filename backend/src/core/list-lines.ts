@@ -168,3 +168,40 @@ export function checkLines(lines: ListLines, linkLength: number): { line: LineNa
   }
   return null;
 }
+
+/**
+ * Where Twilio's verdict on a list call stands (C16, `listCallVerdict`): `taken` -
+ * the voicemail has the call, or a fax was hung up on; `machine` - a machine or a
+ * fax heard, the takeover not yet done; `person` - a person, or Twilio not sure;
+ * `none` - no verdict yet.
+ */
+export type ListVerdict = 'taken' | 'machine' | 'person' | 'none';
+
+/**
+ * How many waits before the goodbye (C16), each `LIST_WAIT_SECONDS`
+ * (`integrations/twilio.ts`): with no verdict yet - a margin over
+ * `LIST_AMD_TIMEOUT_SECONDS`, which the keys outlast already; and with a machine's
+ * verdict written but its voicemail not yet begun - `/auto/amd` writes
+ * `answered_by` before it replaces the call.
+ */
+export const LIST_WAITS_FOR_VERDICT = 3;
+export const LIST_WAITS_FOR_TAKEOVER = 10;
+
+/** Which asking a list call's key answers: the first, the second, or a wait before the goodbye. */
+export type ListAsking = 1 | 2 | 'wait';
+
+/**
+ * What a list call does after a silence, or a key that is not 1 (C15, C16) - the
+ * steps of `CALL-LISTS.md`, "The call". Once the voicemail has the call, nothing.
+ * After the first ask, the ask again. After the second, the goodbye - but a
+ * machine must hear its voicemail, never the goodbye, so while no verdict has
+ * come, or a machine's voicemail is about to take the call, it waits in silence,
+ * a key still heard, up to `waits` waits.
+ */
+export function afterSilence(asking: ListAsking, waits: number, verdict: ListVerdict): 'taken' | 'ask_again' | 'wait' | 'goodbye' {
+  if (verdict === 'taken') return 'taken';
+  if (asking === 1) return 'ask_again';
+  if (verdict === 'none' && waits < LIST_WAITS_FOR_VERDICT) return 'wait';
+  if (verdict === 'machine' && waits < LIST_WAITS_FOR_TAKEOVER) return 'wait';
+  return 'goodbye';
+}
