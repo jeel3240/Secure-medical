@@ -155,7 +155,7 @@ The robot's calls and voicemail are `AUTO-CALLS.md`'s; Seri's part `AI-AGENT.md`
 | `auto_call.not_placed` | error | Twilio refused for any other reason - our account, a limit - and the lead's call was not used (`AUTO-CALLS.md`, "When Twilio refuses"): `twilioStatus`, `twilioCode` | `worker/place-auto-call.ts` |
 | `auto_call.unconfirmed` | warn | Twilio did not answer - the call may have gone out: `error` | `worker/place-auto-call.ts` |
 | `auto_call.link_failed` | error | The call went out but could not be linked to its row | `worker/place-auto-call.ts` |
-| `auto_call.dial` | info | One look of the worker placing calls, logged only when something happened - calls closed that never reached Twilio (`closed`), leads due (`due`), or another worker dialling (`locked`): `inside` (the calling hours), `room`, `stopped` (`on_hold`, `silent`, `refused`, `calls_off`, `no_caller`, or null), `seriAsked` and `held` - the buckets held back for Seri, each its `bucketId` and `why`, `openai_down` or `ai_fallbacks` (B41) - `aiError` (OpenAI's status and code when it was down), `silent`, `skipped` (no longer due when their turn came), and how each call went - `placed`, `refused`, `failed`, `notPlaced`, `unconfirmed`; a `notPlaced` or `unconfirmed` ends the look | `worker/index.ts` |
+| `auto_call.dial` | info | One look of the worker placing calls, logged only when something happened - calls closed that never reached Twilio (`closed`), leads due (`due`), another worker dialling (`locked`), or the lists' work (C11): `inside` (the calling hours), `room` (Seri's leads' - none when she cannot call), `stopped` (`on_hold`, `silent`, `refused`, `calls_off`, `no_caller`, or null), `seriAsked` and `held` - the buckets held back for Seri, each its `bucketId` and `why`, `openai_down` or `ai_fallbacks` (B41) - `aiError` (OpenAI's status and code when it was down), `silent`, `skipped` (no longer due when their turn came), and how each call went - `placed`, `refused`, `failed`, `notPlaced`, `unconfirmed`; a `notPlaced` or `unconfirmed` ends the look. The lists (C11): `listSettled`, `listStopped`, `listsDone` - the look's tidying - `listRoom`, `listDue`, `listPlaced`, `listStuck` | `worker/index.ts` |
 | `auto_call.dial_failed` | error | A look failed; the next tick tries again | `worker/index.ts` |
 | `auto_call.webhooks_silent` | error | Twilio's reports are not reaching us, so nothing is placed: `calls`, how many unheard of. Once when it starts | `worker/index.ts` |
 | `auto_call.twilio_refusing` | error | Twilio refused a call for our account's reasons, or never confirmed one, in the last 15 minutes, so nothing is placed until then. Once when it starts | `worker/index.ts` |
@@ -239,6 +239,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
+| `list_call.stuck` | warn | List calls open past the left-open sweep's wait, each holding its customer until the sweep closes it from Twilio's record: `count`. Logged when the number changes, read only when the lists' pick runs (C11) | `worker/index.ts` |
 | `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
 | `call_list.moved` | info | A person moved a list: `listId`, `action` (`start`, `pause`, `resume`, `cancel`), `from`, `to`, `setAside`, `userId` | `api/call-lists.ts` |
 | `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, `callerName` among them, never their words - and `userId` | `api/call-lists.ts` |
@@ -339,6 +340,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-15 · `auto_call.dial` counts the lists' work; `list_call.stuck` · C11
 - 2026-12-15 · `call_list.moved` · C08
 - 2026-12-15 · `call_list.uploaded`; `customerId` redacted · C07
 - 2026-12-15 · "Call lists": `call_list.lines_changed` · C09

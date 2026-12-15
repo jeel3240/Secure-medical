@@ -9,7 +9,7 @@ import { UNDER_WAY_MINUTES, type DialRoom, type DueCall } from '../core/auto-dia
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { automatedCallUsedSql, ON_HOLD_SQL } from './auto-calls';
 import { SERI_CALLS_BUCKET_SQL } from './buckets';
-import { readCallsPerPerson, readHoldMaxSeconds } from './call-script';
+import { readCallListsOn, readCallsPerPerson, readHoldMaxSeconds } from './call-script';
 import { isNewestConversationSql, sinceConversationSql, workedSinceSql } from './lead-state';
 import { withTryLock } from './locks';
 import { pool } from './pool';
@@ -146,7 +146,7 @@ const BUCKET_CALLS_SINCE_SQL = `(SELECT b.calls_since FROM flows f JOIN buckets 
  *   (`failAutomatedCall`), or never confirmed it (`closeUnplacedCalls`).
  */
 export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): Promise<DialRoom> {
-  const [holdMaxSeconds, perPerson] = await Promise.all([readHoldMaxSeconds(pool), readCallsPerPerson(pool)]);
+  const [holdMaxSeconds, perPerson, listsOn] = await Promise.all([readHoldMaxSeconds(pool), readCallsPerPerson(pool), readCallListsOn(pool)]);
   const { rows } = await pool.query<{
     free: number;
     underway: number;
@@ -155,6 +155,8 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
     calls_on: boolean;
     callable: boolean;
     refused: boolean;
+    list_refused: boolean;
+    a_list_calling: boolean;
   }>(
     // Under way, on hold and silent count every automated call, list calls included
     // (C05): a list call takes a place in the room and holds it as a lead's does, or
@@ -175,7 +177,11 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
             EXISTS (SELECT 1 FROM buckets b WHERE ${callableBucketSql('$2::boolean')}) AS callable,
             EXISTS (SELECT 1 FROM calls c
                     WHERE c.direction = 'automated' AND c.script_result = 'not_placed' AND c.lead_id IS NOT NULL
-                      AND c.ended_at > now() - interval '${REFUSED_PAUSE_MINUTES} minutes') AS refused`,
+                      AND c.ended_at > now() - interval '${REFUSED_PAUSE_MINUTES} minutes') AS refused,
+            EXISTS (SELECT 1 FROM calls c
+                    WHERE c.direction = 'automated' AND c.script_result = 'not_placed' AND c.list_customer_id IS NOT NULL
+                      AND c.ended_at > now() - interval '${REFUSED_PAUSE_MINUTES} minutes') AS list_refused,
+            EXISTS (SELECT 1 FROM call_lists l WHERE l.state = 'calling') AS a_list_calling`,
     [holdMaxSeconds + 120, opts.seriOn]
   );
   const r = rows[0];
@@ -188,6 +194,8 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
     callsOn: r.calls_on,
     callable: r.callable,
     refused: r.refused,
+    listsCalling: listsOn && r.a_list_calling,
+    listRefused: r.list_refused,
   };
 }
 

@@ -201,6 +201,12 @@ export const ACTIVITY_ACTIONS = [
   'list.resumed',
   'list.cancelled',
   /**
+   * A list calling or paused with nobody left to call - every customer set aside
+   * or with a result - became done by itself (C11): `detail.listId`, `from`. The
+   * system's doing.
+   */
+  'list.done',
+  /**
    * A list call's end turned into its customer's try (C10), once a call -
    * `detail.callId`, `tries`, `notPlaced`, `result` and `nextTryAt` after it,
    * naming the list customer. The system's doing.

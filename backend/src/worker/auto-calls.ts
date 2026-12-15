@@ -25,11 +25,40 @@
  *
  * Steps 3 and 4 hold the dial lock (`withDialLock`): a second worker looks
  * nothing up while one is dialling.
+ *
+ * **Call lists** (C11, CALL-LISTS.md "When list calls go"):
+ *
+ * - Beside step 1, every look whatever the hour or the room, the lists are
+ *   tidied (`tidyLists`): list calls left unsettled settled, customers no longer
+ *   due stopped, lists with nobody left done - so a list never waits for ever.
+ * - The room of step 3 no longer depends on Seri: her stops - every bucket's
+ *   calls off, nobody to answer - keep her leads out, and the room goes to the
+ *   lists. Her leads come first (Jeel, 2026-12-14).
+ * - After step 4, unless it ended on a call not placed or unconfirmed, while a
+ *   list is calling, list calls are on on this server, and Twilio has not just
+ *   refused a list call (`listRefused`): the room left (`listRoom`), at most
+ *   `auto_call_calls_per_person` a look, goes to the list customers due
+ *   (`listCustomersToCall`), each placed in turn (`placeList`, C12), the loop
+ *   ending as step 4's does. The cap keeps a look short, and a free person's
+ *   room from filling with list calls at once.
  */
 
 import type { SeriHold, SeriReadiness } from '../ai/health';
-import { callsToPlace, insideCallHours, type CallHours, type DialRoom, type DueCall } from '../core/auto-dial';
+import { callsToPlace, insideCallHours, listRoom, type CallHours, type DialRoom, type DueCall } from '../core/auto-dial';
+import type { DueListCustomer, ListTidy } from '../db/list-dial';
 import type { PlaceAutoCallResult } from './place-auto-call';
+
+/** A list customer's call, placed or not (C12). */
+export type ListPlaceResult =
+  | { kind: 'placed'; callId: number }
+  /** No longer due when asked again under the customer's lock - stopped, or a call to the phone meanwhile. */
+  | { kind: 'skipped' }
+  /** Twilio refused the customer's number: a try, used. */
+  | { kind: 'failed'; callId: number }
+  /** Twilio refused it for our account's reasons: not the customer's try (`listRefused`). */
+  | { kind: 'notPlaced'; callId: number }
+  /** Twilio did not answer: the call may have gone out. */
+  | { kind: 'unconfirmed'; callId: number };
 
 /** What one look reads and does - the database and Twilio, replaced in tests. */
 export interface DialDeps {
@@ -58,6 +87,12 @@ export interface DialDeps {
    * is never asked about - no bucket is held back.
    */
   seriReady?: () => Promise<SeriReadiness>;
+  /** The lists' tidying, every look whatever the hour (`tidyLists`, C11). Absent: nothing of the lists here. */
+  tidyLists?: () => Promise<ListTidy>;
+  /** The list customers due, up to `limit`, with the look's test numbers (C10) - and the list calls stuck open. */
+  listCustomersToCall?: (limit: number) => Promise<{ due: DueListCustomer[]; stuck: number }>;
+  /** A list customer's call placed, asked again under their lock first (C12). Absent: no list call is placed. */
+  placeList?: (customer: DueListCustomer) => Promise<ListPlaceResult>;
 }
 
 /** What a look did - logged when anything happened. */
@@ -95,6 +130,20 @@ export interface DialLook {
   unconfirmed: number;
   /** Another worker was dialling. */
   locked: boolean;
+  /** List calls left unsettled, settled this look (C11). */
+  listSettled: number;
+  /** List customers stopped: the number now DNC or a lead's, or out of tries. */
+  listStopped: number;
+  /** Lists done this look - nobody left to call. */
+  listsDone: number;
+  /** The room left for list calls, after the leads, capped. */
+  listRoom: number;
+  /** List customers due, up to that room. */
+  listDue: number;
+  /** List calls placed. */
+  listPlaced: number;
+  /** List calls open past the left-open sweep's wait, each holding its customer (C10). */
+  listStuck: number;
 }
 
 export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<DialLook> {
@@ -115,8 +164,23 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
     seriAsked: false,
     held: [],
     aiError: null,
+    listSettled: 0,
+    listStopped: 0,
+    listsDone: 0,
+    listRoom: 0,
+    listDue: 0,
+    listPlaced: 0,
+    listStuck: 0,
   };
   look.closed = await deps.closeUnplacedCalls();
+  // The lists tidied every look, whatever the hour or the room (C11): a list must
+  // never wait for ever on a customer nobody will call.
+  if (deps.tidyLists) {
+    const tidy = await deps.tidyLists();
+    look.listSettled = tidy.settled;
+    look.listStopped = tidy.stopped;
+    look.listsDone = tidy.done;
+  }
   // When automated calls were last switched on - written by the worker at
   // each switch-on (`recordAutoCallsSwitch`), and here if it is missing - so
   // leads that arrived after it are called before those already waiting then.
@@ -141,28 +205,50 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
             : !room.callable
               ? 'no_caller'
               : null;
-    look.room = callsToPlace(room);
-    if (look.room === 0) return;
-    // Asked only with room to place calls: OpenAI is not checked to place none.
-    if (deps.seriReady) {
-      const seri = await deps.seriReady();
-      look.seriAsked = true;
-      look.held = seri.held;
-      look.aiError = seri.err;
-    }
-    // The buckets held back for her are left out; every other bucket's calls go on (B41).
-    const held = look.held.map((h) => h.bucketId);
-    const leads = await deps.leadsToCall({ now, since, waitMinutes: hours.waitMinutes, limit: look.room, seriOn, held });
-    look.due = leads.length;
-    for (const { leadId } of leads) {
-      // Placed for the conversation it is due for now, should that have changed.
-      const due = await deps.stillDue({ leadId, now, since, waitMinutes: hours.waitMinutes, seriOn, held });
-      if (!due) {
-        look.skipped += 1;
-        continue;
+    // The robot's room, whoever's calls (C11); Seri's leads take it only when she can call.
+    const total = callsToPlace(room);
+    look.room = room.callable ? total : 0;
+    if (total === 0) return;
+    let ended = false;
+    if (look.room > 0) {
+      // Asked only with room to place her calls: OpenAI is not checked to place none.
+      if (deps.seriReady) {
+        const seri = await deps.seriReady();
+        look.seriAsked = true;
+        look.held = seri.held;
+        look.aiError = seri.err;
       }
-      const result = await deps.placeAutoCall({ ...due, seriOn });
-      look[result.kind] += 1;
+      // The buckets held back for her are left out; every other bucket's calls go on (B41).
+      const held = look.held.map((h) => h.bucketId);
+      const leads = await deps.leadsToCall({ now, since, waitMinutes: hours.waitMinutes, limit: look.room, seriOn, held });
+      look.due = leads.length;
+      for (const { leadId } of leads) {
+        // Placed for the conversation it is due for now, should that have changed.
+        const due = await deps.stillDue({ leadId, now, since, waitMinutes: hours.waitMinutes, seriOn, held });
+        if (!due) {
+          look.skipped += 1;
+          continue;
+        }
+        const result = await deps.placeAutoCall({ ...due, seriOn });
+        look[result.kind] += 1;
+        if (result.kind === 'notPlaced' || result.kind === 'unconfirmed') {
+          ended = true;
+          break;
+        }
+      }
+    }
+
+    // The list customers, with the room the leads left (C11). Not after a call
+    // not placed or unconfirmed - the next would go the same way.
+    if (ended || !deps.listCustomersToCall || !deps.placeList || !room.listsCalling || room.listRefused) return;
+    look.listRoom = Math.min(listRoom(total, look.placed), room.perPerson);
+    if (look.listRoom === 0) return;
+    const { due: customers, stuck } = await deps.listCustomersToCall(look.listRoom);
+    look.listDue = customers.length;
+    look.listStuck = stuck;
+    for (const customer of customers) {
+      const result = await deps.placeList(customer);
+      if (result.kind === 'placed') look.listPlaced += 1;
       if (result.kind === 'notPlaced' || result.kind === 'unconfirmed') break;
     }
   });
@@ -202,7 +288,15 @@ export function holdChanges(
   return started.length > 0 || ended.length > 0 ? { started, ended } : null;
 }
 
-/** Whether a look is worth a log line: something was closed, due, or another worker held the lock. */
+/** Whether a look is worth a log line: something was closed, due, settled, stopped or done, or another worker held the lock. */
 export function worthLogging(look: DialLook): boolean {
-  return look.closed > 0 || look.due > 0 || look.locked;
+  return (
+    look.closed > 0 ||
+    look.due > 0 ||
+    look.locked ||
+    look.listSettled > 0 ||
+    look.listStopped > 0 ||
+    look.listsDone > 0 ||
+    look.listDue > 0
+  );
 }

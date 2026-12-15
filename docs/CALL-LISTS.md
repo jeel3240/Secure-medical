@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C10 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, and who is due, on `dev`; C11-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C11 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, and the dialler's room for lists, on `dev` - no list call is placed until C12; C12-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -278,6 +278,20 @@ list calls take what is left, to the same cap. On the hold line a held lead is
 offered the next person free before any list customer. A bucket's Calls switch is
 Seri's and does not stop a list; a list stops with Pause.
 
+**How a look does it** (`dialDueLeads`, `worker/auto-calls.ts`, C11). Every look,
+whatever the hour or the room, beside closing the calls Twilio never confirmed, the
+lists are tidied (`tidyLists`, `db/list-dial.ts`): list calls whose try was never
+settled - ended over a minute ago - are given their result and settled
+(`settleOpenListTries`), the customers no longer due stopped, and every list with
+nobody left done (`finishDoneLists`, `list.done`) - so a list never waits for ever.
+Inside the hours, the room (`callsToPlace`) is the traffic's alone, Seri or not;
+her leads take it when she can call, and the list customers what they leave
+(`listRoom`), at most `auto_call_calls_per_person` a look, each placed in turn - not
+after a call of the look's was not placed or unconfirmed, and not while a list call
+Twilio refused for our reasons pauses the lists (`listRefused`). A list call open
+past 15 minutes holds its customer until the left-open sweep closes it, and the
+worker logs `list_call.stuck` when their number changes.
+
 What this does not promise: a list call takes its place in the room while it lasts -
 about a minute when nobody presses 1, as long as the talk when someone does. A rep
 talking to a list customer is not free, so a lead who falls due while every rep is
@@ -500,6 +514,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C11 built: each look tidies the lists and gives the room Seri's leads leave to list customers - placed from C12 ("When list calls go") · C11
 - 2026-12-15 · C10 built: who is due, the customers no longer due stopped, each call's try settled once ("Tries", "Set aside") · C10
 - 2026-12-15 · C08 built: start, pause, resume, cancel - the switch, the start lock, the rows set aside at start ("A list's life") · C08
 - 2026-12-15 · C07 built: the upload and the check, and the lists read back ("A list's life", "Set aside") · C07
