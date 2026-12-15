@@ -63,6 +63,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `list.done` | A list calling or paused with nobody left to call - every customer set aside or with a result - finished by itself, in the look's tidying | None: the system | `listId`, `from`, `to` |
 | `list_customer.settled` | A list call's end turned into its customer's try - once a call, whichever path ends it | None: the system | `listId`, `callId`, and after it `tries`, `notPlaced`, `result`, `nextTryAt`; names the list customer |
 | `list_customer.stopped` | A waiting list customer no longer called: the number now on the DNC list, now a lead's, or the tries setting used up | None: the system | `listId`, `why` - `dnc`, `lead`, `tries`; names the list customer |
+| `list_call.pressed` | A list customer pressed a key on their call, kept once a call, in the same transaction as the key (`listCallResult`) | None: the customer's doing | `callId`, `key`; names the list customer |
 | `list.lines_changed` | A list's lines or the name its calls give changed (`CALL-LISTS.md`, "The lines"), in any state; only when something differs | The person | `listId`; each line that changed under `lines`, and `callerName`, each `from` and `to` - the words overwritten on the list |
 | `dev.test_reset` | A local test script changed a test lead's rows: `ask_again` (`dev-ask-again`: the open conversation expired, a new one started), `number_moved` (`dev-auto-call --again`: this lead's number given to a fresh test lead), `conversation_given` (`dev-auto-call`: a lead with none given one, nothing texted). The scripts refuse production, so this is only ever on a laptop | None | `what`; for `ask_again` the `expired` ids; for `number_moved` `phone` (the number it had), `now` (the one it has) and `freshLeadId` |
 | `auth.signed_in`, `auth.signed_out`, `auth.password_changed` | Sign-in, sign-out, a password changed | The person | - |
@@ -209,6 +210,7 @@ reset possible. It needs the table owner's rights. Never run it on production.
 | `list.started`, `list.paused`, `list.resumed`, `list.cancelled` - and nothing for a refused move | `scripts/call-lists-live-check.ts` |
 | `list.done` - only once nobody is left | `scripts/list-dial-live-check.ts` |
 | `list_customer.settled` once a call, `list_customer.stopped` - each in its write's transaction | `scripts/list-dial-live-check.ts` |
+| `list_call.pressed` | `scripts/list-calls-live-check.ts` |
 | `list.lines_changed` | `scripts/call-lists-live-check.ts` |
 | `dev.test_reset` | No test: the scripts that write it run only on a laptop |
 
@@ -251,6 +253,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-15 · `list_call.pressed` · C15
 - 2026-12-15 · `call.transferred` for a list customer's call · C13
 - 2026-12-15 · `call.started` and `call.refused` for a list customer's call · C12
 - 2026-12-15 · `list.done` · C11

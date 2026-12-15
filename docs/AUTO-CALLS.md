@@ -387,7 +387,7 @@ its notice, start only with a transfer (`AUTO-CALL-TRANSFER.md`, "The transfer")
 Each names the call's row, `?call=<id>`, in the address Twilio signs, so the row
 cannot be swapped: a request for row 43 signed as row 42 is refused. A webhook whose
 row is not an automated call, or is linked to another Twilio call, is not acted on.
-All eight answer 404 while automated calls are off, and 403 unsigned (`TWILIO.md`,
+All ten answer 404 while automated calls are off, and 403 unsigned (`TWILIO.md`,
 "Why the webhooks can be trusted"). The paths are constants in
 `integrations/twilio.ts` (`AUTO_ANSWER_PATH` and the rest).
 
@@ -400,6 +400,8 @@ All eight answer 404 while automated calls are off, and 403 unsigned (`TWILIO.md
 | `POST /api/webhooks/twilio/auto/after` | The transfer's ringing is over: taken, nothing more; the lead's own agent did not take it, everyone else free rung; not taken, the hold line or the busy line; whoever let it ring out switched off. A ring from hold not taken: back on hold. The address names who was rung - `holder`, `rung` or `offer` (`AUTO-CALL-TRANSFER.md`) |
 | `POST /api/webhooks/twilio/auto/hold` | A lead waiting on hold: their place, a track of hold music, then back here; nobody coming any more, or the safety stop, the busy line. Asked when a track ends, and by the hold watcher (`via=watcher`) (`AUTO-CALL-TRANSFER.md`, "The hold line") |
 | `POST /api/webhooks/twilio/auto/offer` | A lead on hold ringing the one person who came free, for `auto_call_offer_ring_seconds` (`AUTO-CALL-TRANSFER.md`, "The next person who comes free gets the waiting lead") |
+| `POST /api/webhooks/twilio/auto/list-answer` | A list customer picked up (`CALL-LISTS.md`, C15): a second of quiet, then the list's message and ask, filled for them - caller's name, first name, product - in its bucket's voice, inside a keys-only `<Gather>`: one key, 8 seconds after the ask (`listCallTwiml`). Nothing found, or the database down, a quiet hang-up |
+| `POST /api/webhooks/twilio/auto/list-key` | Their key, or none, with which asking it was (`ask`). 1: kept with `list_call.pressed` (`listCallResult`), then "Connecting you now" and put through as Seri's "yes" (`planListYes`) - rung, on hold, or the busy line kept `transfer_missed`. Any other key, or nothing: the ask again; after the second, the goodbye line, kept `no_response`. Each write reads Twilio's verdict in its transaction: once the voicemail has the call, nothing is done, and a 1 written first makes the verdict carry on |
 | `POST /api/webhooks/twilio/auto/ai-after` | Only on a call Seri took: her part is over, and her action is carried out with this phase's code - the transfer, the link, a stop's block, a goodbye's result - or, when she failed, the same goodbye and call back as `/auto/answer`'s (`AI-AGENT.md`, section 3) |
 
 `/incoming/claim`, a person taking a lead's call back that rang everyone free, is
@@ -658,6 +660,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-15 · "The call's webhooks": `/auto/list-answer` and `/auto/list-key`, a list customer's answer and key; a list call's 1 makes the machine verdict carry on · C15
 - 2026-12-15 · "How a call is placed": a list customer's call, through `placeListCall` and `startListCall` · C12
 - 2026-12-15 · "Traffic": the room no longer depends on Seri - her stops keep her leads out and leave it to the call lists, after her leads; a refused list call pauses the lists only · C11
 - 2026-12-15 · "Traffic": a list call takes a place in the room and holds it on hold; a list call refused does not pause Seri · C05

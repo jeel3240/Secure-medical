@@ -56,6 +56,7 @@ import {
   REFUSAL_SPEECH,
   talkSeconds,
 } from '../core/calls';
+import { fillLine, LIST_CONNECTING_LINE, nextCallWords } from '../core/list-lines';
 import {
   dialTwiml,
   emptyTwiml,
@@ -65,6 +66,7 @@ import {
   holdTrackIndex,
   holdTwiml,
   isFromTwilio,
+  listCallTwiml,
   missedCallTwiml,
   recordingNoticeTwiml,
   refusalTwiml,
@@ -127,12 +129,16 @@ function autoCalls() {
   const seri = require('../ai/answer') as typeof import('../ai/answer');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const relayStore = require('../ai/relay-store') as typeof import('../ai/relay-store');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const listCalls = require('../db/list-calls') as typeof import('../db/list-calls');
   return {
     seriGreeting: (callId: number, apiKey: string) => seri.seriGreeting(pool, callId, apiKey),
     recordedHandoff: (callId: number) => relayStore.recordedHandoff(pool, callId),
     endAiCall: (callId: number, handoff: Handoff) => relayStore.endAiCall(pool, callId, handoff),
     linkAutomatedCall: rows.linkAutomatedCall,
     keepCallResult: rows.keepCallResult,
+    listCallResult: rows.listCallResult,
+    listCallSpeech: listCalls.listCallSpeech,
     actOnVerdict: rows.actOnVerdict,
     takenByVerdict: rows.takenByVerdict,
     replaceCall: twilioCalls.replaceCall,
@@ -564,6 +570,39 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     if (plan.kind === 'hold') return holdNowTwiml(call.callId, lines, plan, true);
     log.info('auto_call.transfer_missed', { callId: call.callId, reason: 'nobody_free' });
     return endTwiml(lines, plan);
+  };
+
+  /**
+   * A list customer's call's words, filled for them (C15): its list's lines - the
+   * caller's name, their first name and product, the next call's day - and its
+   * bucket's voice. Null when it is not a list call, or has no lines.
+   */
+  const listSaid = async (callId: number) => {
+    const ac = autoCalls();
+    const [speech, lines, hours] = await Promise.all([ac.listCallSpeech(callId), ac.loadLines(callId), ac.readCallHours()]);
+    if (!speech || !lines) return null;
+    const nextCall = nextCallWords(new Date(), hours);
+    const fill = (line: string) =>
+      fillLine(line, { callerName: speech.callerName, firstName: speech.firstName, product: speech.product, nextCall, link: '' });
+    return { lines, message: fill(speech.lines.message), ask: fill(speech.lines.ask), goodbye: fill(speech.lines.goodbye) };
+  };
+
+  /**
+   * A list customer's 1 put through (C15, made for C14's transfer): "Connecting
+   * you now", then as Seri's "yes" - everyone free rung, nobody holding them; on
+   * hold for someone on a call; or the busy line, kept `transfer_missed`.
+   */
+  const planListYes = async (call: { callId: number; callSid: string }, lines: CallLines): Promise<string> => {
+    const ac = autoCalls();
+    const [context, free, onCall] = await Promise.all([
+      ac.transferContext(call.callId),
+      ac.freePeople(),
+      ac.someoneOnOrJustOffCall(call.callId),
+    ]);
+    if (!context) return hangupTwiml();
+    const plan = planTransfer(lines, { kind: 'transfer', say: [LIST_CONNECTING_LINE] }, { free, holder: null, onCall });
+    if (plan.kind === 'end') await ac.listCallResult(call.callId, { result: 'transfer_missed' });
+    return yesTwiml(call, lines, { plan, party: context });
   };
 
   /**
@@ -1120,6 +1159,77 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         }
       } catch (err) {
         log.error('auto_call.offer_failed', { callId: req.query.call, err: errText(err) });
+        reply = hangupTwiml();
+      }
+      res.send(reply);
+    })
+  );
+
+  // A list customer's call answered (C15, CALL-LISTS.md "The call"): a second
+  // of quiet, then the list's message and ask, keys only. Nothing found, or the
+  // database down - a quiet hang-up, never Twilio's "application error".
+  router.post(
+    '/auto/list-answer',
+    asyncHandler(async (req, res) => {
+      res.type('text/xml');
+      let reply = hangupTwiml();
+      try {
+        const call = await automatedCall(req);
+        const said = call ? await listSaid(call.callId) : null;
+        if (!call || !said) {
+          log.warn('auto_call.unknown_call', { path: req.path, callId: req.query.call });
+        } else {
+          log.info('auto_call.answered', { callId: call.callId, callSid: call.callSid, to: 'list' });
+          reply = listCallTwiml(deps.twilio!, { callId: call.callId, lines: said.lines, message: said.message, ask: said.ask, asking: 1 });
+        }
+      } catch (err) {
+        log.error('auto_call.answer_failed', { callId: req.query.call, err: errText(err) });
+        reply = hangupTwiml();
+      }
+      res.send(reply);
+    })
+  );
+
+  // A list customer's key, or none after the ask (C15). 1: kept, and put through.
+  // Anything else, or nothing: the ask again; after the second time, the goodbye,
+  // kept `no_response`. Each write checks Twilio's verdict in its transaction
+  // (`listCallResult`), and nothing is done once the voicemail has the call.
+  router.post(
+    '/auto/list-key',
+    asyncHandler(async (req, res) => {
+      res.type('text/xml');
+      let reply = hangupTwiml();
+      try {
+        const call = await automatedCall(req);
+        const said = call ? await listSaid(call.callId) : null;
+        if (!call || !said) {
+          log.warn('auto_call.unknown_call', { path: req.path, callId: req.query.call });
+          res.send(reply);
+          return;
+        }
+        const ac = autoCalls();
+        const key = field((req.body ?? {}) as Record<string, unknown>, 'Digits');
+        const asking = req.query.ask === '2' ? 2 : 1;
+        log.info('list_call.key', { callId: call.callId, key: key || null, asking });
+        if (key === '1') {
+          const kept = await ac.listCallResult(call.callId, { key: '1' });
+          if (kept.takenByVerdict || !kept.keySaved) {
+            // The voicemail has the call, or a key was kept already - Twilio
+            // asking again: nothing more is done for it.
+            log.info('list_call.key_ignored', { callId: call.callId, takenByVerdict: kept.takenByVerdict });
+          } else {
+            reply = await planListYes(call, said.lines);
+          }
+        } else if (await ac.takenByVerdict(call.callId)) {
+          log.info('auto_call.after_takeover', { callId: call.callId, path: req.path });
+        } else if (asking === 1) {
+          reply = listCallTwiml(deps.twilio!, { callId: call.callId, lines: said.lines, message: null, ask: said.ask, asking: 2 });
+        } else {
+          const kept = await ac.listCallResult(call.callId, { result: 'no_response' });
+          if (!kept.takenByVerdict) reply = endTwiml(said.lines, { kind: 'end', say: [said.goodbye], result: 'no_response' });
+        }
+      } catch (err) {
+        log.error('list_call.key_failed', { callId: req.query.call, err: errText(err) });
         reply = hangupTwiml();
       }
       res.send(reply);

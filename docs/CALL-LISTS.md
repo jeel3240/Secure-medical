@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C14 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, and the transfer for a list customer - its data and its webhooks - on `dev`; the answer and the keys come with C15, and list calls stay off (`call_lists_on`); C15-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C15 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, and the answer and the keys, on `dev`; a machine and the call's end come with C16, press 2 with C17, and list calls stay off (`call_lists_on`); C16-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -514,6 +514,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C15 built: the answer and the keys - the message and ask, 1 put through, the ask again, the goodbye (`AUTO-CALLS.md`, "The call's webhooks") · C15
 - 2026-12-15 · C14 built: the transfer's webhooks and ring for a list customer (`AUTO-CALL-TRANSFER.md`, `INCOMING-CALLS.md`) · C14
 - 2026-12-15 · C13 built: the transfer's data for a list customer, and the hold line's leads first (`AUTO-CALL-TRANSFER.md`) · C13
 - 2026-12-15 · C12 built: a list call started under the customer's lock and placed, answering at `/auto/list-answer` (`AUTO-CALLS.md`, "How a call is placed") · C12

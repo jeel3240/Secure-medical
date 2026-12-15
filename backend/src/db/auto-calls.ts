@@ -258,8 +258,9 @@ export async function keepCallResult(opts: {
  * machine (C16) and the form's text (C17). In one transaction with the call
  * locked (`inCallLock`): nothing if Twilio's verdict has taken it over - so a
  * voicemail landing at the same moment as a "1" sees the key, or the key sees the
- * voicemail, never both - else the key and when, written once, and the result,
- * written once. Nothing for a lead's call, whose results are `keepCallResult`'s.
+ * voicemail, never both - else the key and when, written once with its
+ * `list_call.pressed` (C15), and the result, written once. Nothing for a lead's
+ * call, whose results are `keepCallResult`'s.
  */
 export async function listCallResult(
   callId: number,
@@ -271,6 +272,9 @@ export async function listCallResult(
       ? (await client.query(`UPDATE calls SET key_pressed = $2, pressed_at = now() WHERE id = $1 AND key_pressed IS NULL`, [callId, keep.key]))
           .rowCount === 1
       : false;
+    if (keySaved) {
+      await recordActivity(client, { action: 'list_call.pressed', actorId: null, listCustomerId: call.listCustomerId, detail: { callId, key: keep.key } });
+    }
     const saved = keep.result
       ? (await client.query(`UPDATE calls SET script_result = $2 WHERE id = $1 AND script_result IS NULL`, [callId, keep.result])).rowCount === 1
       : false;
@@ -421,9 +425,9 @@ export async function actOnVerdict(
       `SELECT c.twilio_call_sid,
               c.script_result IS NOT NULL OR c.ended_at IS NOT NULL AS ended,
               c.agent_id IS NOT NULL AS agent_took,
-              -- A key pressed while Seri talked (A18).
-              EXISTS (SELECT 1 FROM call_ai_turns k WHERE k.call_id = c.id AND k.who = 'lead' AND k.text LIKE ($2 || '%'))
-                AS key_pressed,
+              -- A key pressed while Seri talked (A18), or a list customer's key (C15).
+              (EXISTS (SELECT 1 FROM call_ai_turns k WHERE k.call_id = c.id AND k.who = 'lead' AND k.text LIKE ($2 || '%'))
+                OR c.key_pressed IS NOT NULL) AS key_pressed,
               -- Anything the lead said to Seri counts as an answer (A18): the beep decides.
               EXISTS (SELECT 1 FROM call_ai_turns t WHERE t.call_id = c.id AND t.who = 'lead') AS answered
        FROM calls c

@@ -206,6 +206,8 @@ export const ACTIVITY_ACTIONS = [
    * system's doing.
    */
   'list.done',
+  /** A list customer pressed a key on their call - `detail.callId`, `key` (C15). The customer's doing; no actor. */
+  'list_call.pressed',
   /**
    * A list call's end turned into its customer's try (C10), once a call -
    * `detail.callId`, `tries`, `notPlaced`, `result` and `nextTryAt` after it,

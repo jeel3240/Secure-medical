@@ -163,7 +163,7 @@ The robot's calls and voicemail are `AUTO-CALLS.md`'s; Seri's part `AI-AGENT.md`
 | `auto_call.no_caller` | error | The robot stopped placing calls: nobody to answer in any bucket whose calls are on - no knowledge pack for each, or her key not set (B53, B54, B58). Once when it starts. `auto_call.no_script` until B53 | `worker/index.ts` |
 | `auto_call.no_lines` | error | A webhook found no lines for its call - only a row that is not the robot's call has none (B50, B53); the call ends quietly | `api/twilio-webhooks.ts` |
 | `auto_call.dialling_again` | info | Placing calls again: `after`, what had stopped it. With a `bucketId`, that bucket of Seri's held back no more - `after` `openai_down` or `ai_fallbacks` (B41); the others' calls had gone on | `worker/index.ts` |
-| `auto_call.answered` | info | The call was answered and connected to Seri: `callSid`, `to: 'seri'` | `api/twilio-webhooks.ts` |
+| `auto_call.answered` | info | The call was answered: `callSid`, and `to: 'seri'` - connected to Seri - or `to: 'list'`, a list customer's call given its message and ask (C15) | `api/twilio-webhooks.ts` |
 | `auto_call.seri_unavailable` | warn | The call was answered but Seri cannot take it - its bucket's calls switched off since it was placed, her key gone, the bucket's pack unknown: `callSid`. The goodbye follows, with a call back due now (`auto_call.callback_booked`, `because: 'seri_unavailable'`; `AI-AGENT.md` section 2) | `api/twilio-webhooks.ts` |
 | `auto_call.unknown_call` | warn | A webhook naming no row of ours, or another call's - or, accepting a transfer, no browser of ours: `path`, `callId` | `api/twilio-webhooks.ts` |
 | `auto_call.answer_failed` | error | `/auto/answer` failed; the call ends quietly | `api/twilio-webhooks.ts` |
@@ -240,6 +240,9 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
 | `list_call.stuck` | warn | List calls open past the left-open sweep's wait, each holding its customer until the sweep closes it from Twilio's record: `count`. Logged when the number changes, read only when the lists' pick runs (C11) | `worker/index.ts` |
+| `list_call.key` | info | A list customer's key, or none: `callId`, `key` (a digit, or null), `asking` (1 or 2) | `api/twilio-webhooks.ts` |
+| `list_call.key_ignored` | info | A 1 not acted on: the voicemail had the call (`takenByVerdict`), or a key was kept already - Twilio asking again | `api/twilio-webhooks.ts` |
+| `list_call.key_failed` | error | The key route failed - the call hung up quietly: `callId`, `err` | `api/twilio-webhooks.ts` |
 | `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
 | `call_list.moved` | info | A person moved a list: `listId`, `action` (`start`, `pause`, `resume`, `cancel`), `from`, `to`, `setAside`, `userId` | `api/call-lists.ts` |
 | `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, `callerName` among them, never their words - and `userId` | `api/call-lists.ts` |
@@ -340,6 +343,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-15 · `list_call.key`, `key_ignored`, `key_failed`; `auto_call.answered`'s `to: 'list'` · C15
 - 2026-12-15 · `auto_call.placed`, `refused`, `failed`, `not_placed`, `unconfirmed` and `link_failed` carry `listCustomerId` for a list customer's call · C12
 - 2026-12-15 · `auto_call.dial` counts the lists' work; `list_call.stuck` · C11
 - 2026-12-15 · `call_list.moved` · C08
