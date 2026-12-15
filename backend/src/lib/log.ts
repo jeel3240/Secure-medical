@@ -64,6 +64,8 @@ const FORBIDDEN = new Set([
   'firstname',
   'lastname',
   'email',
+  // A list customer's id in the client's own system (C07): the client's data, as a name is.
+  'customerid',
   'password',
   'passwordhash',
   'token',

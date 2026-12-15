@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C06 and C09 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, and the lines, on `dev`; C07, C08 and C10-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C07 and C09 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the lines, and the upload, on `dev`; C08 and C10-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -32,7 +32,15 @@ the number goes on the DNC list ("The customer's page").
    picks its bucket ("What a list call shares with Seri's"), types the name the calls
    give, and writes its lines
    ("The lines"). The server reads the file, keeps every row - set aside or not - and
-   checks each one ("Set aside").
+   checks each one ("Set aside"). The file is the body of `POST /api/call-lists`
+   (`text/csv`, `text/plain` or Excel's `application/vnd.ms-excel`, at most 20 MB -
+   else 413), with `name` (1 to 100 characters), `bucket` (its key), `callerName`
+   (1 to 50) and `fileName` in the address; a fault is 400 - `invalid_name`,
+   `invalid_caller_name`, `unknown_bucket`, or the file's own ("The file") with its
+   line. One transaction stores the list, its rows and `list.uploaded`, so a
+   failure part-way leaves nothing. `GET /api/call-lists` gives every list, newest
+   first, with whether list calls are on; `GET /api/call-lists/:id` one - each with
+   who uploaded it, its state and its numbers.
 2. **The check.** The list is a **draft**: the page shows how many will be called and
    how many were set aside, and why. Nothing is called.
 3. **Start.** Anyone signed in presses Start. A draft can instead be **cancelled**: it
@@ -84,6 +92,12 @@ At upload, before anything is called, each row is checked in this order:
 | The same number earlier in the file | The first row is called; this one never | Duplicate |
 | The number is a lead | Never called: the lead's agent has them | Already a lead |
 | The number is waiting in another list that is calling or paused | Never called twice | In another list |
+
+Each check names the list's rows by a join, and the upload refreshes the table's
+statistics once its rows are in: the rows are new to Postgres, and a check per row
+was planned as every row against every other - minutes for a full list. A file of
+100,000 rows is stored in one to two seconds on a laptop, checked against a calling
+list of as many (C26 measures it properly).
 
 A list runs over days, and someone may text STOP, be marked DNC or become a lead in
 the meantime. So **every look of the dialler** stops the waiting customers whose
@@ -452,6 +466,7 @@ tickets.
 
 ## History
 
+- 2026-12-15 · C07 built: the upload and the check, and the lists read back ("A list's life", "Set aside") · C07
 - 2026-12-15 · C09 built: the lines, their check, and changing them with `list.lines_changed` ("The lines") · C09
 - 2026-12-15 · C06 built: reading the file (`readCustomerCsv`) and a phone (`readPhone`); "The file" says what is read and what is a bad number - toll-free and premium codes, the US territories, blank lines skipped · C06
 - 2026-12-15 · C05 built: the queue, Admin, the Dashboard and Seri's health count leads' calls only; the robot's room, the hold line and who is busy count list calls too · C05

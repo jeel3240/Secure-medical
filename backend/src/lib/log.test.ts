@@ -81,6 +81,8 @@ describe('redaction', () => {
     'email',
     'password',
     'token',
+    // A list customer's id in the client's system (C07); a list and a customer are named by `listId` and `listCustomerId`.
+    'customerId',
   ])('hides %s', (field) => {
     expect(redact({ [field]: 'sensitive' })[field]).toBe('[redacted]');
   });
