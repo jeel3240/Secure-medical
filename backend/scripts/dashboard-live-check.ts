@@ -11,7 +11,7 @@
  * `scripts/live-checks.sh dashboard`, which makes a scratch database for it.
  */
 import { check, verdict } from './check';
-import { seedBucket, seedLead, type ConversationRow } from './seed';
+import { seedBucket, seedLead, seedListCallBeside, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { getDashboard } from '../src/db/dashboard';
 import { listQueue, queueByBucket } from '../src/db/queue';
@@ -119,6 +119,9 @@ async function main(): Promise<void> {
   const sam = await user('Sam');
   const boss = await user('Boss', 'superadmin');
   const gone = await user('Gone', 'agent', false);
+  // C02: a list customer's call Maya took and talked on today, with no lead and no result yet - talked to counts
+  // leads, so it changes no number below. Whether Seri's numbers leave list calls out is C05's.
+  await seedListCallBeside(pool, maya, { agentId: maya, outcome: 'answered', scriptResult: undefined, startedAt: 'now' });
 
   // Today's leads.
   const l1 = await lead({ daysAgo: 0, status: 'completed', score: 80, tier: 'HOT' });

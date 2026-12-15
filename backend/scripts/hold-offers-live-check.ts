@@ -17,7 +17,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationOf, callsOnFor, startRobotCall } from './robot-call';
-import { seedLead } from './seed';
+import { seedLead, seedListCallBeside } from './seed';
 import { holdCall, linkAutomatedCall, missTransfer, takeTransfer } from '../src/db/auto-calls';
 import {
   endOffer,
@@ -89,6 +89,8 @@ async function main(): Promise<void> {
 
   const maya = await freePerson('maya@example.com');
   const sam = await freePerson('sam@example.com');
+  // C02: a list customer's call beside the leads', taken by Sam an hour ago, with no lead - every read below gives the leads the same answer.
+  await seedListCallBeside(pool, sam, { agentId: sam, outcome: 'answered', scriptResult: 'transferred' });
   const first = await onHold('+15550000701', 'CA-OFFER-1', 3);
   const second = await onHold('+15550000702', 'CA-OFFER-2', 1);
 

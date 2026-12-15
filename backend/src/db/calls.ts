@@ -143,8 +143,9 @@ export async function finishCall(opts: {
   durationSec: number;
 }): Promise<FinishedCall> {
   // Twilio reported it, so there is no actor; the agent on the call is the
-  // subject.
-  const { rows } = await pool.query<{ lead_id: number; missed: boolean }>(
+  // subject. A list customer's call (C02) has no lead - and, never inbound, is
+  // never `missed`, so it books no callback and sends no text.
+  const { rows } = await pool.query<{ lead_id: number | null; missed: boolean }>(
     `WITH ended AS (
        UPDATE calls
        SET outcome = CASE

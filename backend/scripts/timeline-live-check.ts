@@ -16,7 +16,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { callsOnFor, startRobotCall } from './robot-call';
-import { seedArrival, seedBucket, seedConversation, seedLead } from './seed';
+import { seedArrival, seedBucket, seedConversation, seedLead, seedListCallBeside } from './seed';
 import { pool } from '../src/db/pool';
 import { createCallback, updateCallback } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
@@ -62,6 +62,8 @@ async function main(): Promise<void> {
   // Every robot call is Seri's since B54: her switch on for antibiotics, which a fresh database has off (039).
   await callsOnFor(pool);
   const maya = await makeUser('Maya');
+  // C02: a list customer's call beside the leads', with no lead - every read below gives the leads the same answer.
+  await seedListCallBeside(pool, maya);
 
   console.log('\na full conversation');
   {

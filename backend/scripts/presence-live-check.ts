@@ -19,7 +19,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationOf } from './robot-call';
-import { seedLead } from './seed';
+import { seedLead, seedListCallBeside } from './seed';
 import { pool } from '../src/db/pool';
 import {
   freePeople,
@@ -70,6 +70,8 @@ async function main(): Promise<void> {
   await refuseIfNotEmpty();
   const maya = await makeUser('maya@example.com');
   const sam = await makeUser('sam@example.com');
+  // C02: a list customer's call beside the leads', taken by Maya an hour ago, with no lead - every read below gives the leads the same answer.
+  await seedListCallBeside(pool, maya, { agentId: maya, outcome: 'answered', scriptResult: 'transferred' });
 
   console.log('\nsaying so');
   {

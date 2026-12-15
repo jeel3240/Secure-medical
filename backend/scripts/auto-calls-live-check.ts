@@ -28,7 +28,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationId, newestConversationOf, callsOnFor, startRobotCall } from './robot-call';
-import { seedArrival, seedBucket, seedLead, type ConversationSpec } from './seed';
+import { seedArrival, seedBucket, seedCallList, seedLead, seedListCall, seedListCustomer, type ConversationSpec } from './seed';
 import { keyTurn } from '../src/ai/relay-messages';
 import { pgRelayStore, saveTurn } from '../src/ai/relay-store';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
@@ -763,8 +763,8 @@ async function main(): Promise<void> {
       { calls: 0, started: 0 });
 
     const { leadId: none } = await seedLead(pool, { phone: '+15550000634', firstName: 'Pat', conversation: null });
-    check('an automated call with no conversation: refused (calls_automated_has_conversation)',
-      /calls_automated_has_conversation/.test(await refusal(pool, `INSERT INTO calls (lead_id, direction, started_at) VALUES ($1, 'automated', now())`, [none])), true);
+    check('an automated call with no conversation - nor a list customer: refused (calls_automated_has_source, 048)',
+      /calls_automated_has_source/.test(await refusal(pool, `INSERT INTO calls (lead_id, direction, started_at) VALUES ($1, 'automated', now())`, [none])), true);
     const nora = (await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('nora-b15@example.com', 'x', 'Nora', 'agent') RETURNING id`)).rows[0].id;
     check('an agent\'s call to the same lead needs none',
       await refusal(pool, `INSERT INTO calls (lead_id, agent_id, direction, started_at) VALUES ($1, $2, 'outbound', now())`, [none, nora]), '');
@@ -877,6 +877,53 @@ async function main(): Promise<void> {
     const { leadId: blockedOff } = await seedLead(pool, { phone: '+15550000663', firstName: 'Pat', bucket: bare.bucketId, conversation: open });
     await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15550000663', 'sms_stop')`);
     check('blocked, and off: refused as blocked', await startRobotCall(blockedOff), { ok: false, reason: 'blocked' });
+  }
+
+  // C02: a list customer's call is in the same table, with no lead. Every path a
+  // robot call goes through runs over one, throws nothing and writes no lead -
+  // the proof the hand-written row types cannot give. What each path *does*
+  // for a list call is C13 to C16's.
+  console.log('\na list customer\'s call through the robot\'s paths (C02)');
+  {
+    const rep = (await pool.query(`INSERT INTO users (email, name, role, password_hash) VALUES ('list-rep@example.com', 'list-rep', 'agent', 'x') RETURNING id`))
+      .rows[0].id as number;
+    const listId = await seedCallList(pool, { state: 'calling' });
+    const customer = (phone: string) => seedListCustomer(pool, listId, { phone });
+    const leadsBefore = (await pool.query(`SELECT count(*)::int AS n, count(assigned_to)::int AS held FROM leads`)).rows[0];
+    const row = async (id: number) =>
+      (await pool.query(`SELECT lead_id, agent_id, script_result, held_at IS NOT NULL AS held FROM calls WHERE id = $1`, [id])).rows[0];
+
+    const beep = await seedListCall(pool, await customer('+15555550811'), { callSid: 'LIST-V1', answeredBy: 'machine' });
+    check(
+      'the verdict: a beep, nothing pressed - the voicemail message',
+      await actOnVerdict(beep, 'beep', async () => true),
+      { action: 'voicemail', tookOver: true }
+    );
+    check('its result kept, no lead', await row(beep), { lead_id: null, agent_id: null, script_result: 'voicemail_left', held: false });
+
+    const ended = await seedListCall(pool, await customer('+15555550812'), { callSid: 'LIST-S1', outcome: 'no_answer' });
+    await settleAutomatedCall(ended);
+    check('settled at its end: unanswered', await row(ended), { lead_id: null, agent_id: null, script_result: 'unanswered', held: false });
+
+    const ringing = await seedListCall(pool, await customer('+15555550813'), { callSid: 'LIST-T1', answeredBy: 'human' });
+    check('no transfer context: it has no lead, until C13', await transferContext(ringing), null);
+    check('its transfer not taken: refused, nothing written', await takeTransfer(ringing, rep), { ok: false, reason: 'not_found' });
+    check(
+      'no result kept by the lead\'s path: the call is not locked there',
+      await keepCallResult({ callId: ringing, result: 'transferred', blockNumber: false }),
+      { saved: false, leadId: null, takenByVerdict: false, callbackId: null }
+    );
+    check('the call as it was', await row(ringing), { lead_id: null, agent_id: null, script_result: null, held: false });
+
+    check('on hold', await holdCall(ringing), true);
+    check('its place in line', (await holdState(ringing))?.place, 1);
+    check('waiting with the rest', (await callsOnHold()).map((c) => c.callId), [ringing]);
+    check(
+      'held, recorded with no lead',
+      (await pool.query(`SELECT lead_id FROM activity_log WHERE action = 'call.held' AND (detail->>'callId')::int = $1`, [ringing])).rows,
+      [{ lead_id: null }]
+    );
+    check('no lead made or held by any of it', (await pool.query(`SELECT count(*)::int AS n, count(assigned_to)::int AS held FROM leads`)).rows[0], leadsBefore);
   }
 
   console.log(verdict());

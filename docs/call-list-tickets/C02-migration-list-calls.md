@@ -10,7 +10,7 @@ a second table every one of them would have to read. Today `calls.lead_id` is
 `NOT NULL` (001) and an automated call must have a conversation
 (`calls_automated_has_conversation`, 030).
 
-**Depends on:** C01 · **Size:** M · **Status:** To do · **Deploy note:** relaxes a
+**Depends on:** C01 · **Size:** M · **Status:** Done · **Deploy note:** relaxes a
 `NOT NULL` and adds columns and checks every existing row already meets; the code
 before it always writes a lead, so it runs unchanged.
 
@@ -53,15 +53,15 @@ before it always writes a lead, so it runs unchanged.
 
 ## Done when
 
-- [ ] `backend/scripts/calls-live-check.ts`: a list call goes in; each new check
+- [x] `backend/scripts/calls-live-check.ts`: a list call goes in; each new check
       refuses its bad row, named - both parties, neither, a list call not
       automated, with a conversation, with Seri, a key or a settled try on a lead's
       call, a key not 1 or 2, a second list call under way for the same customer.
-- [ ] `backend/scripts/list-calls-upgrade-check.ts` (new): 048 over 047's shape with
+- [x] `backend/scripts/list-calls-upgrade-check.ts` (new): 048 over 047's shape with
       calls of every direction - every row as it was; an automated call with a lead
       and a conversation still goes in, one with a lead and no conversation still
       refused.
-- [ ] Each path that reads a call - `finishCall`, the verdict (`actOnVerdict`), the
+- [x] Each path that reads a call - `finishCall`, the verdict (`actOnVerdict`), the
       hold check, `takeTransfer`, `settleAutomatedCall` - run once against a seeded
       list call in its live check, and none throws or writes a lead: the proof `tsc`
       cannot give. Every live check passes with a list call seeded beside the
@@ -86,7 +86,55 @@ Which counts include list calls (C05); the activity rows that name a call's part
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-15, migration `048_list_calls.sql`. As the ticket, but `calls_key_only_list`
+also holds the key and its time together, and both new indexes are partial on
+`list_customer_id IS NOT NULL`.
+
+**The readers of `calls`, one by one.** Nothing throws on a call with no lead:
+
+- **Left out by a join with `leads`** - a list call never reaches them:
+  `seriGreeting` (`ai/answer.ts`); the relay's start and resume
+  (`ai/relay-store.ts`); `inCallLock` behind `keepCallResult`, `transferContext`
+  and `takeTransfer` (`db/auto-calls.ts`) - so a list call's result, context and
+  transfer are refused until C13 gives it its own path; `takeIncomingCall`
+  (`db/calls.ts`). Their row types hold a `lead_id` that the join keeps non-null;
+  a comment says so at `inCallLock`, `transferContext` and `takeTransfer`.
+- **Keyed by a lead** - `lead_id = l.id`, so a list call is never one of the
+  lead's: `db/lead-state.ts`, `db/lead-texts.ts`, `db/callbacks.ts`,
+  `db/timeline.ts`, `worker/send-waiting-openers.ts`, `startIncomingCall` and
+  `missedCallSpeech` (`db/calls.ts`), the dashboard's per-lead counts.
+- **Left out by a join with the conversation**: `fallbackStreak`
+  (`ai/health.ts`), `callCallsOnSql` and `callPackKeySql` (`db/buckets.ts`),
+  `loadCallLines` (`db/call-script.ts`), the timeline's bucket.
+- **Taking a list call in, with no lead read** - which of these *should* count it
+  is C05's: `dialRoom`'s calls under way, silent and refused
+  (`db/auto-dial.ts`); the hold line - `callsOnHold`, `holdState`, `waitingLeads`
+  (`db/hold-offers.ts`); who is busy - `ON_A_CALL_SQL`, `JUST_OFF_A_CALL_SQL`,
+  `TRANSFER_RINGING_SQL` (`db/presence.ts`); the Dashboard's Seri numbers - its
+  "talked to" counts distinct leads, so a list call is not one
+  (`db/dashboard.ts`); Admin's last-active (`db/admin-overview.ts`).
+- **Writing an activity row with no lead** - C04 names the list customer:
+  `finishCall`, `recordAnsweredBy` (`db/calls.ts`); `failAutomatedCall`,
+  `holdCall` (`db/auto-calls.ts`); `closeUnplacedCalls` (`db/auto-dial.ts`); a
+  recording and its transcript (`db/transcripts.ts`).
+
+**Widened:** `finishCall`'s row type, `lead_id: number | null` - its `UPDATE ...
+RETURNING` has no join; a list call is never inbound, so never `missed`, and books
+no callback.
+
+**Checks changed:** `auto-calls-live-check` names `calls_automated_has_source`;
+`calls-upgrade-check` keeps the old name, read while its database is at 030.
+`one-calls-switch-upgrade-check` no longer counts the migrations after 044 - each
+new one changed the number.
+
+**Proved:** `calls-live-check` 163 (23 new: each check refused, named, and
+`recordAnsweredBy` and `finishCall` over a list call - no lead, no callback);
+`auto-calls-live-check` 175 (the verdict, the settle, the transfer refused, the
+hold line); `list-calls-upgrade-check` 10; `presence`, `hold-offers`, `timeline`,
+`dashboard` and `auto-dial` with an ended list call beside the leads' calls
+(`seedListCallBeside`), every answer as before. The dashboard's is seeded with no
+result yet: a result would count in Seri's numbers, C05's. Every live and upgrade
+check passes.
 
 ---
 

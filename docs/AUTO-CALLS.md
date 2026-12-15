@@ -545,7 +545,7 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 
 | What | Where |
 |---|---|
-| The call | `calls`, with `direction = 'automated'`; `conversation_id`, the conversation it was placed for (B15); `agent_id` empty until someone takes a transfer; `held_at`, when it went on hold; `outcome` is `voicemail` only when Twilio's verdict took the call over ("Voicemail") |
+| The call | `calls`, with `direction = 'automated'` - a lead's, or a list customer's (`CALL-LISTS.md`), never both (`calls_one_party`, 048); `conversation_id`, the conversation a lead's call was placed for (B15) - a list call has none; `agent_id` empty until someone takes a transfer; `held_at`, when it went on hold; `outcome` is `voicemail` only when Twilio's verdict took the call over ("Voicemail") |
 | How it ended | `calls.script_result`: `transferred`, `transfer_missed`, `link_sent`, `not_interested`, `opted_out`, `no_response`, `voicemail_left`, `hung_up`, `unanswered`; `not_placed`, a call Twilio never placed for our account's reasons - not the lead's call ("When Twilio refuses"); and `callback_booked` - a call back she booked, or one booked because she could not take the call or failed (`AI-AGENT.md`) |
 | What the lead said | `call_ai_turns`, her conversation (`AI-AGENT.md`, "Data"). A past robot call's answers stay in `call_answers`, which nothing writes since B54 |
 | What a call says outside her words | Its bucket's call lines: `buckets`' voice, stop words and line, voicemail, link text, hold, place-in-line and busy lines (B50, B53) |
@@ -636,6 +636,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-15 · "Data": a robot call is a lead's or a list customer's (048); a list call has no conversation · C02
 - 2026-12-06 · One switch for a bucket's calls, Seri's too: her own joined into it by migration 044, on only where both were; the dialler and `startAutomatedCall` read it with the bucket's pack (`SERI_CALLS_BUCKET_SQL`); on refused without her key or a pack by the command as by the website · B58
 - 2026-12-04 · A bucket's calls switch also on Admin > Configuration's Calls card, refused on for a bucket with no knowledge pack · B32
 - 2026-12-02 · Every call Seri's, the robot's script removed: a bucket is called only with Seri on for it (`callableBucketSql`, `no_caller`); `/auto/answer` connects every call to her, and one she cannot take gets the goodbye and a call back due now (`auto_call.seri_unavailable`); her failing, the same, never the script; `/auto/gather` gone, so eight webhooks; the ring says only "said yes"; Admin > Configuration shows the call lines and no confidence; "Voicemail" back here from `AUTO-CALL-SCRIPT.md`, its middle column what the lead said to Seri; OpenAI down holds every bucket called, all hers, so nothing is placed. Untrue since: the call said "a short script", the script her backup, "the script needs no OpenAI", a bucket with a script callable with her off, and `CALLABLE_BUCKET_SQL`, `CALLABLE_FLOWS_SQL` - `callableBucketSql`, `callableFlowsSql` in the code · Jeel: no bucket keeps a robot script · B54

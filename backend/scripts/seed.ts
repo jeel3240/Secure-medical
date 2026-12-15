@@ -493,3 +493,69 @@ export function seedListCustomer(db: Pool | PoolClient, listId: number, customer
     ).rows[0].id;
   });
 }
+
+/** A list customer's call, as a check wants it (C02). */
+export interface SeedListCall {
+  /** Twilio's id for it; none, as before Twilio confirms placing it, when not given. */
+  callSid?: string;
+  /** How it ended; none - under way - when not given. */
+  outcome?: 'answered' | 'voicemail' | 'no_answer' | 'busy' | 'failed' | 'canceled';
+  /** Its result (`calls.script_result`); none when not given. */
+  scriptResult?: string;
+  /** Who took its transfer. */
+  agentId?: number;
+  answeredBy?: 'human' | 'machine' | 'fax' | 'unknown';
+  /** When it started; now when not given. Ended a minute after, when it has an outcome. */
+  startedAt?: When;
+  /** On hold since then. */
+  heldAt?: When;
+  /** The key pressed, now. */
+  keyPressed?: '1' | '2';
+}
+
+/**
+ * Makes a call for a list customer: automated, with no lead and no
+ * conversation, never Seri's - written directly, as nothing places one before
+ * C12. Returns its id.
+ */
+export function seedListCall(db: Pool | PoolClient, listCustomerId: number, call: SeedListCall = {}): Promise<number> {
+  return inTransaction(db, async (q) => {
+    const values: unknown[] = [listCustomerId, call.callSid ?? null, call.outcome ?? null, call.scriptResult ?? null,
+      call.agentId ?? null, call.answeredBy ?? null, call.keyPressed ?? null];
+    const started = at(call.startedAt ?? 'now', values);
+    const held = call.heldAt ? at(call.heldAt, values) : 'NULL';
+    return (
+      await q.query(
+        `INSERT INTO calls (list_customer_id, direction, twilio_call_sid, outcome, script_result, agent_id, answered_by,
+                            key_pressed, pressed_at, started_at, ended_at, duration_sec, held_at)
+         VALUES ($1, 'automated', $2, $3, $4, $5, $6, $7, CASE WHEN $7::text IS NOT NULL THEN now() END,
+                 ${started}, CASE WHEN $3::text IS NOT NULL THEN ${started} + interval '1 minute' END,
+                 CASE WHEN $3::text IS NOT NULL THEN CASE WHEN $3 = 'answered' THEN 60 ELSE 0 END END, ${held})
+         RETURNING id`,
+        values
+      )
+    ).rows[0].id;
+  });
+}
+
+let besidePhone = 900;
+
+/**
+ * A list customer's call that has ended, in a list of its own, seeded beside a
+ * check's leads' calls (C02): every read the check proves then runs with a call
+ * that has no lead in the table, and must give the leads the same answer.
+ * `uploadedBy` is one of the check's own users, so no other user is added. By
+ * default nobody took it and nobody answered, an hour ago; `call` says otherwise.
+ * Returns its id.
+ */
+export async function seedListCallBeside(db: Pool, uploadedBy: number, call: SeedListCall = {}): Promise<number> {
+  const listId = await seedCallList(db, { state: 'calling', createdBy: uploadedBy });
+  const customer = await seedListCustomer(db, listId, { phone: `+1555555${String(besidePhone++).padStart(4, '0')}` });
+  return seedListCall(db, customer, {
+    callSid: `LIST-BESIDE-${customer}`,
+    outcome: 'no_answer',
+    scriptResult: 'unanswered',
+    startedAt: { ago: '1 hour' },
+    ...call,
+  });
+}
