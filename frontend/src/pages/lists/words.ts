@@ -285,6 +285,17 @@ export function historyText(entry: { action: string; detail: Record<string, unkn
       return d.why === 'dnc' ? 'Stopped · on the DNC list' : d.why === 'lead' ? 'Stopped · became a lead' : 'Stopped · no tries left';
     case 'list_customer.note_added':
       return 'Note added';
+    case 'list_customer.status_set': {
+      const to = typeof d.to === 'string' && d.to in STATUS_LABEL ? STATUS_LABEL[d.to as CustomerStatus] : String(d.to);
+      const from = typeof d.from === 'string' && d.from in STATUS_LABEL ? ` · was ${STATUS_LABEL[d.from as CustomerStatus]}` : '';
+      return `Status set · ${to}${from}`;
+    }
+    case 'list_customer.email_checked':
+      return `Email confirmed · ${String(d.email)}`;
+    case 'list_customer.details_saved': {
+      const fields = d.changed && typeof d.changed === 'object' ? Object.keys(d.changed as object) : [];
+      return fields.length > 0 ? `Details saved · ${fields.join(', ')}` : 'Details saved';
+    }
     case 'dnc.blocked':
       return 'Number put on the DNC list';
     default:

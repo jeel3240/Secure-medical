@@ -251,6 +251,9 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `list_text.not_sent` | info | No text asked for: `reason` - `already`, one stands for the customer (a second 2); `no_link`, the call holds no 2 or the customer no code or phone; `no_list` - with `callId`, `listCustomerId` | `db/list-texts.ts` |
 | `list_text.record_failed` | error | EZ Texting's answer could not be kept: the row stays `sending`, never sent again - `listCustomerId`, `textId`, `err` | `db/list-texts.ts` |
 | `list_form.saved` | info | A list customer's form submitted (C18): `listCustomerId`, `detailsId` - never an answer, nor the link's code | `api/list-form.ts` |
+| `list_customer.status_set` | info | A rep set a list customer's status (C24): `listCustomerId`, `status`, `blocked`, `userId` | `api/list-customers.ts` |
+| `list_customer.email_checked` | info | A rep confirmed a list customer's email: `listCustomerId`, `userId` - never the email | `api/list-customers.ts` |
+| `list_customer.details_saved` | info | A rep saved a version of a list customer's details: `listCustomerId`, `detailsId`, `fields` - the names of those changed, never a value - `userId` | `api/list-customers.ts` |
 | `list_form.refused` | info | A submission refused: `reason` - `invalid`, with `fields`, the names of those at fault; `unknown`, a code no one holds; `expired`; `too_many` - and `listCustomerId` when the code is someone's | `api/list-form.ts` |
 | `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
 | `call_list.moved` | info | A person moved a list: `listId`, `action` (`start`, `pause`, `resume`, `cancel`), `from`, `to`, `setAside`, `userId` | `api/call-lists.ts` |
@@ -352,6 +355,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-16 · `list_customer.status_set`, `list_customer.email_checked`, `list_customer.details_saved` · C24
 - 2026-12-15 · `list_form.saved`, `list_form.refused`; the form's path as `/api/form/:code` · C18
 - 2026-12-15 · `list_text.*`; `formCode` and `formLink` redacted · C17
 - 2026-12-15 · `list_call.wait`; `list_call.key`'s `asking: 'wait'` and `waits` · C16

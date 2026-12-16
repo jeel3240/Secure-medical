@@ -7,10 +7,13 @@
  * their link as `••••`, so no one signed in can open the customer's form.
  */
 import type { CustomerStatus, ListState, SetAsideReason } from '../core/call-lists';
-import type { ContactBy } from '../core/list-form';
+import { DETAILS_FIELDS, type ContactBy, type DetailsField, type RepDetails } from '../core/list-form';
 import type { ListResult } from '../core/list-tries';
-import { activityInsertWithCustomerSql } from './activity';
+import { activityInsertWithCustomerSql, recordActivity } from './activity';
+import { blockNumber, DNC_REASONS, isBlockedNow } from './dnc';
 import { pool } from './pool';
+import { inTransaction } from './list-dial';
+import type { PoolClient } from 'pg';
 
 /** What stands in a form text's link for its code. */
 export const HIDDEN_CODE = '••••';
@@ -242,4 +245,158 @@ export async function addListCustomerNote(listCustomerId: number, authorId: numb
   );
   const n = rows[0];
   return n ? { id: n.id, at: iso(n.created_at)!, author: n.author, body } : null;
+}
+
+/**
+ * Locks a list customer's row for the caller's transaction and reads it - the
+ * lock first, the read in a second statement, so the read sees whatever the
+ * holder of the lock wrote (C12's lesson). Null for no such customer.
+ */
+async function lockCustomer(
+  q: PoolClient,
+  id: number
+): Promise<{ listId: number; phone: string | null; status: CustomerStatus | null; statusFrom: 'rep' | 'form' | null; statusBy: number | null; emailChecked: string | null; emailCheckedBy: number | null; emailCheckedAt: Date | null; fileEmail: string | null } | null> {
+  const locked = await q.query(`SELECT id FROM list_customers WHERE id = $1 FOR UPDATE`, [id]);
+  if (locked.rows.length === 0) return null;
+  const { rows } = await q.query(
+    `SELECT list_id, phone, status, status_from, status_by, email_checked, email_checked_by, email_checked_at, email
+     FROM list_customers WHERE id = $1`,
+    [id]
+  );
+  const r = rows[0];
+  return {
+    listId: r.list_id,
+    phone: r.phone,
+    status: r.status,
+    statusFrom: r.status_from,
+    statusBy: r.status_by,
+    emailChecked: r.email_checked,
+    emailCheckedBy: r.email_checked_by,
+    emailCheckedAt: r.email_checked_at,
+    fileEmail: r.email,
+  };
+}
+
+/**
+ * A rep sets a list customer's status - SMS, Email or Remove from list (C24,
+ * `CALL-LISTS.md`, "The customer's page"). One transaction, the row locked: the
+ * status, from a rep, by whom and when; `list_customer.status_set` with what it
+ * replaced and who or what set that. Remove puts the number on the DNC list in
+ * the same transaction (`list_removed`, naming the customer) - unless it is on it
+ * already, which keeps its own reason - so nothing in the app calls or texts it
+ * again; a customer with no number has nothing to block. Setting the status a rep
+ * already set changes and records nothing. Changing it later never takes a number
+ * off the list. Null for no such customer.
+ */
+export async function setListStatus(id: number, status: CustomerStatus, by: number): Promise<{ changed: boolean; blocked: boolean } | null> {
+  return inTransaction(async (q) => {
+    const c = await lockCustomer(q, id);
+    if (!c) return null;
+    if (c.status === status && c.statusFrom === 'rep') return { changed: false, blocked: false };
+
+    await q.query(`UPDATE list_customers SET status = $2, status_from = 'rep', status_by = $3, status_at = now() WHERE id = $1`, [id, status, by]);
+    let blocked = false;
+    if (status === 'remove' && c.phone !== null && !(await isBlockedNow(q, c.phone))) {
+      await blockNumber(q, c.phone, DNC_REASONS.listRemoved, by, id);
+      blocked = true;
+    }
+    await recordActivity(q, {
+      action: 'list_customer.status_set',
+      actorId: by,
+      listCustomerId: id,
+      detail: {
+        listId: c.listId,
+        from: c.status,
+        ...(c.statusFrom ? { fromWho: c.statusFrom } : {}),
+        ...(c.statusBy !== null ? { fromBy: c.statusBy } : {}),
+        to: status,
+        ...(status === 'remove' ? { blocked } : {}),
+      },
+    });
+    return { changed: true, blocked };
+  });
+}
+
+/** The newest email a list customer has given: their newest version with one, else the file's. */
+const NEWEST_EMAIL_SQL = `SELECT d.email FROM list_customer_details d
+  WHERE d.list_customer_id = $1 AND d.email IS NOT NULL ORDER BY d.created_at DESC, d.id DESC LIMIT 1`;
+
+/**
+ * A rep confirms a list customer's newest email (C24): `email_checked` names the
+ * email confirmed, with who and when, so a newer one shows as not confirmed;
+ * `list_customer.email_checked` keeps the confirmation it replaced. The file's
+ * email is never written. `no_email` when there is none to confirm; the same
+ * email confirmed again changes and records nothing. Null for no such customer.
+ */
+export async function confirmEmail(id: number, by: number): Promise<{ email: string; changed: boolean } | { refused: 'no_email' } | null> {
+  return inTransaction(async (q) => {
+    const c = await lockCustomer(q, id);
+    if (!c) return null;
+    const newest: string | null = (await q.query(NEWEST_EMAIL_SQL, [id])).rows[0]?.email ?? c.fileEmail;
+    if (!newest) return { refused: 'no_email' as const };
+    if (c.emailChecked === newest) return { email: newest, changed: false };
+
+    await q.query(`UPDATE list_customers SET email_checked = $2, email_checked_by = $3, email_checked_at = now() WHERE id = $1`, [id, newest, by]);
+    await recordActivity(q, {
+      action: 'list_customer.email_checked',
+      actorId: by,
+      listCustomerId: id,
+      detail: {
+        listId: c.listId,
+        email: newest,
+        ...(c.emailChecked
+          ? { previous: { email: c.emailChecked, by: c.emailCheckedBy, at: c.emailCheckedAt ? new Date(c.emailCheckedAt).toISOString() : null } }
+          : {}),
+      },
+    });
+    return { email: newest, changed: true };
+  });
+}
+
+/**
+ * A rep saves a version of a list customer's details (C24) - checked already
+ * (`checkRepDetails`). Every version is kept: a new row, `source` `rep`, beside
+ * the form's; `list_customer.details_saved` names it and each field that differs
+ * from the newest version before - from the file's phone and email when there is
+ * none yet. Nothing different, nothing written or recorded. Null for no such
+ * customer.
+ */
+export async function saveDetails(
+  id: number,
+  details: RepDetails,
+  by: number
+): Promise<{ detailsId: number | null; changed: DetailsField[] } | null> {
+  return inTransaction(async (q) => {
+    const c = await lockCustomer(q, id);
+    if (!c) return null;
+    const { rows } = await q.query(
+      `SELECT phone, email, street, apt, city, state, zip FROM list_customer_details
+       WHERE list_customer_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [id]
+    );
+    const before: RepDetails = rows[0] ?? { phone: null, email: null, street: null, apt: null, city: null, state: null, zip: null };
+    const changed = DETAILS_FIELDS.filter((field) => before[field] !== details[field]);
+    // With no version yet, a rep confirming the file's own phone and email is
+    // still a version: the first one a person has checked.
+    if (changed.length === 0 && rows.length > 0) return { detailsId: null, changed: [] };
+
+    const detailsId: number = (
+      await q.query(
+        `INSERT INTO list_customer_details (list_customer_id, source, user_id, phone, email, street, apt, city, state, zip)
+         VALUES ($1, 'rep', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        [id, by, details.phone, details.email, details.street, details.apt, details.city, details.state, details.zip]
+      )
+    ).rows[0].id;
+    await recordActivity(q, {
+      action: 'list_customer.details_saved',
+      actorId: by,
+      listCustomerId: id,
+      detail: {
+        listId: c.listId,
+        detailsId,
+        changed: Object.fromEntries(changed.map((field) => [field, { from: before[field], to: details[field] }])),
+      },
+    });
+    return { detailsId, changed };
+  });
 }

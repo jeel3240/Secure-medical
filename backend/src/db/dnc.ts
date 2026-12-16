@@ -11,6 +11,8 @@
  *     its own insert, which wrote no record)
  *   - an agent setting the `DNC` disposition - `db/dispositions.ts`
  *   - a lead saying stop on the automated call - `db/auto-calls.ts`
+ *   - a rep setting a list customer's status to Remove from list -
+ *     `db/list-customers.ts` (C24)
  *
  * These functions were `webhooks.ts` locals until task 8 needed the second
  * caller. Moved rather than copied: a compliance table with two insert
@@ -37,6 +39,8 @@ export const DNC_REASONS = {
   agentDisposition: 'agent_disposition',
   /** On the automated call, the lead said stop, or pressed 9 (T13, AUTO-CALLS.md). */
   callOptOut: 'call_opt_out',
+  /** A rep set a list customer's status to Remove from list (C24, CALL-LISTS.md). */
+  listRemoved: 'list_removed',
 } as const;
 
 /** Why a block was lifted. Stored as `dnc_list.released_reason`. */

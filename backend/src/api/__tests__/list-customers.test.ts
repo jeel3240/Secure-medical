@@ -8,9 +8,15 @@ import { buildApp, seedUser, signIn } from './helpers';
 
 const listCustomerPage = jest.fn();
 const addListCustomerNote = jest.fn();
+const setListStatus = jest.fn();
+const confirmEmail = jest.fn();
+const saveDetails = jest.fn();
 jest.mock('../../db/list-customers', () => ({
   listCustomerPage: (...args: unknown[]) => listCustomerPage(...args),
   addListCustomerNote: (...args: unknown[]) => addListCustomerNote(...args),
+  setListStatus: (...args: unknown[]) => setListStatus(...args),
+  confirmEmail: (...args: unknown[]) => confirmEmail(...args),
+  saveDetails: (...args: unknown[]) => saveDetails(...args),
 }));
 
 const PASSWORD = 'correct-horse-battery';
@@ -29,6 +35,9 @@ const NOTE = { id: 5, at: '2026-12-16T09:00:00.000Z', author: 'Maya', body: 'Cal
 beforeEach(() => {
   listCustomerPage.mockReset().mockResolvedValue(PAGE);
   addListCustomerNote.mockReset().mockResolvedValue(NOTE);
+  setListStatus.mockReset().mockResolvedValue({ changed: true, blocked: false });
+  confirmEmail.mockReset().mockResolvedValue({ email: 'test@example.com', changed: true });
+  saveDetails.mockReset().mockResolvedValue({ detailsId: 12, changed: ['phone'] });
 });
 
 async function setup() {
@@ -102,5 +111,124 @@ describe('POST /api/list-customers/:id/notes', () => {
     expect((await agent.post('/api/list-customers/40/notes').send({ body: 'Hi' })).status).toBe(404);
     expect((await agent.post('/api/list-customers/x/notes').send({ body: 'Hi' })).status).toBe(404);
     expect(addListCustomerNote).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('POST /api/list-customers/:id/status (C24)', () => {
+  it('turns away anyone not signed in', async () => {
+    const { app } = await setup();
+    expect((await request(app).post('/api/list-customers/40/status').send({ status: 'sms' })).status).toBe(401);
+    expect(setListStatus).not.toHaveBeenCalled();
+  });
+
+  it('SMS or Email by an agent: set, with who', async () => {
+    const { agent, mayaId } = await setup();
+    const res = await agent.post('/api/list-customers/40/status').send({ status: 'email' });
+    expect([res.status, res.body]).toEqual([200, { changed: true, blocked: false }]);
+    expect(setListStatus).toHaveBeenCalledWith(40, 'email', mayaId);
+  });
+
+  it('Remove without confirmRemove: 400 confirm_required, nothing set - with it: set, the number blocked', async () => {
+    const { agent, mayaId } = await setup();
+    for (const body of [{ status: 'remove' }, { status: 'remove', confirmRemove: 'true' }, { status: 'remove', confirmRemove: 1 }]) {
+      const res = await agent.post('/api/list-customers/40/status').send(body);
+      expect([res.status, res.body.error]).toEqual([400, 'confirm_required']);
+    }
+    expect(setListStatus).not.toHaveBeenCalled();
+    setListStatus.mockResolvedValueOnce({ changed: true, blocked: true });
+    const res = await agent.post('/api/list-customers/40/status').send({ status: 'remove', confirmRemove: true });
+    expect([res.status, res.body]).toEqual([200, { changed: true, blocked: true }]);
+    expect(setListStatus).toHaveBeenCalledWith(40, 'remove', mayaId);
+  });
+
+  it('no status, or one that is not SMS, Email or Remove: 400 invalid_status, nothing set', async () => {
+    const { agent } = await setup();
+    for (const body of [{}, { status: 'phone' }, { status: 'SMS' }, { status: ['sms'] }]) {
+      const res = await agent.post('/api/list-customers/40/status').send(body);
+      expect([res.status, res.body.error]).toEqual([400, 'invalid_status']);
+    }
+    expect(setListStatus).not.toHaveBeenCalled();
+  });
+
+  it('no such customer: 404', async () => {
+    const { agent } = await setup();
+    setListStatus.mockResolvedValueOnce(null);
+    expect((await agent.post('/api/list-customers/40/status').send({ status: 'sms' })).status).toBe(404);
+    expect((await agent.post('/api/list-customers/x/status').send({ status: 'sms' })).status).toBe(404);
+  });
+});
+
+describe('POST /api/list-customers/:id/email/confirm (C24)', () => {
+  it('turns away anyone not signed in', async () => {
+    const { app } = await setup();
+    expect((await request(app).post('/api/list-customers/40/email/confirm')).status).toBe(401);
+  });
+
+  it('the newest email confirmed, with who', async () => {
+    const { agent, mayaId } = await setup();
+    const res = await agent.post('/api/list-customers/40/email/confirm');
+    expect([res.status, res.body]).toEqual([200, { email: 'test@example.com', changed: true }]);
+    expect(confirmEmail).toHaveBeenCalledWith(40, mayaId);
+  });
+
+  it('no email to confirm: 409 no_email; no such customer: 404', async () => {
+    const { agent } = await setup();
+    confirmEmail.mockResolvedValueOnce({ refused: 'no_email' });
+    const res = await agent.post('/api/list-customers/40/email/confirm');
+    expect([res.status, res.body.error]).toEqual([409, 'no_email']);
+    confirmEmail.mockResolvedValueOnce(null);
+    expect((await agent.post('/api/list-customers/40/email/confirm')).status).toBe(404);
+  });
+});
+
+describe('POST /api/list-customers/:id/details (C24)', () => {
+  it('turns away anyone not signed in', async () => {
+    const { app } = await setup();
+    expect((await request(app).post('/api/list-customers/40/details').send({ phone: '5555550101' })).status).toBe(401);
+    expect(saveDetails).not.toHaveBeenCalled();
+  });
+
+  it("a rep's details, read as the form's: the phone as E.164, the state in capitals, the ZIP+4 with no dash, blanks none", async () => {
+    const { agent, mayaId } = await setup();
+    const res = await agent.post('/api/list-customers/40/details').send({
+      phone: '(555) 555-0101',
+      email: ' new@example.com ',
+      street: '1 Test St',
+      apt: '',
+      city: 'Testville',
+      state: 'az',
+      zip: '85001-1234',
+      contactBy: 'sms',
+    });
+    expect([res.status, res.body]).toEqual([200, { detailsId: 12, changed: ['phone'] }]);
+    expect(saveDetails).toHaveBeenCalledWith(
+      40,
+      { phone: '+15555550101', email: 'new@example.com', street: '1 Test St', apt: null, city: 'Testville', state: 'AZ', zip: '850011234' },
+      mayaId
+    );
+  });
+
+  it('each bad field named: 400 invalid_details, nothing saved', async () => {
+    const { agent } = await setup();
+    const res = await agent.post('/api/list-customers/40/details').send({ phone: 'not a phone', email: 'nope', state: 'ZZ', zip: '123', city: 'x'.repeat(201) });
+    expect([res.status, res.body.error, res.body.faults]).toEqual([
+      400,
+      'invalid_details',
+      { phone: 'invalid', email: 'invalid', state: 'invalid', zip: 'invalid', city: 'too_long' },
+    ]);
+    expect(saveDetails).not.toHaveBeenCalled();
+  });
+
+  it('nothing given: 400 invalid_details, a version needs something in it', async () => {
+    const { agent } = await setup();
+    const res = await agent.post('/api/list-customers/40/details').send({ phone: ' ', email: '' });
+    expect([res.status, res.body.faults]).toEqual([400, { phone: 'required' }]);
+    expect(saveDetails).not.toHaveBeenCalled();
+  });
+
+  it('no such customer: 404', async () => {
+    const { agent } = await setup();
+    saveDetails.mockResolvedValueOnce(null);
+    expect((await agent.post('/api/list-customers/40/details').send({ phone: '5555550101' })).status).toBe(404);
   });
 });

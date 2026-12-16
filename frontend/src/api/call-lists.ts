@@ -3,7 +3,9 @@
  * and one list customer's page, `/api/list-customers` (C22).
  * Every signed-in person's: anyone uploads, starts and pauses a list.
  */
+import axios from 'axios';
 import { api } from './client';
+import type { FormFault, FormField } from './list-form';
 
 /** Mirrors `ListState` in backend/src/core/call-lists.ts. */
 export type ListState = 'draft' | 'calling' | 'paused' | 'done' | 'cancelled';
@@ -230,4 +232,33 @@ export async function getListCustomer(id: number): Promise<ListCustomerPage> {
 
 export async function addListCustomerNote(id: number, body: string): Promise<ListCustomerNote> {
   return (await api.post<{ note: ListCustomerNote }>(`/list-customers/${id}/notes`, { body })).data.note;
+}
+
+/** Sets a list customer's status (C24). Remove puts the number on the DNC list: it needs `confirmRemove`. */
+export async function setListCustomerStatus(id: number, status: CustomerStatus, confirmRemove = false): Promise<{ changed: boolean; blocked: boolean }> {
+  return (await api.post<{ changed: boolean; blocked: boolean }>(`/list-customers/${id}/status`, { status, ...(confirmRemove ? { confirmRemove: true } : {}) })).data;
+}
+
+/** Confirms a list customer's newest email (C24); 409 `no_email` when there is none. */
+export async function confirmListCustomerEmail(id: number): Promise<{ email: string; changed: boolean }> {
+  return (await api.post<{ email: string; changed: boolean }>(`/list-customers/${id}/email/confirm`)).data;
+}
+
+/** A rep's details: the form's fields but how they want to hear, which is the status. */
+export type DetailsField = Exclude<FormField, 'contactBy'>;
+export type DetailsFaults = Partial<Record<DetailsField, FormFault>>;
+
+/** Saves a rep's version of a list customer's details (C24) - none saved when nothing differs from the newest. */
+export async function saveListCustomerDetails(
+  id: number,
+  details: Record<DetailsField, string>
+): Promise<{ detailsId: number | null; changed: DetailsField[] }> {
+  return (await api.post<{ detailsId: number | null; changed: DetailsField[] }>(`/list-customers/${id}/details`, details)).data;
+}
+
+/** Each field's fault from a 400 `invalid_details`, or none for any other failure. */
+export function detailsFaults(err: unknown): DetailsFaults | null {
+  if (!axios.isAxiosError(err) || err.response?.status !== 400) return null;
+  const body = err.response.data as { error?: string; faults?: DetailsFaults } | undefined;
+  return body?.error === 'invalid_details' && body.faults ? body.faults : null;
 }

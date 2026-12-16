@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C23 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page and their ring, on `dev`; list calls stay off (`call_lists_on`); C24-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C24 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - and their ring, on `dev`; list calls stay off (`call_lists_on`); C25-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -411,8 +411,35 @@ record naming them (`activity_log.list_customer_id`), oldest first, in words.
 `POST /api/list-customers/:id/notes` takes a note, checked as a lead's is
 (`parseBody`, `api/filters.ts`), and writes it and `list_customer.note_added` in one
 statement. Anyone signed in; read every 30 seconds and after a note. The notes read
-as a lead's (`NotesList`, `pages/workspace/LeadNotes.tsx`). Setting the status,
-confirming the email and saving details are C24's; the ring that opens it, C23's.
+as a lead's (`NotesList`, `pages/workspace/LeadNotes.tsx`). The ring that opens
+it is C23's.
+
+How a rep sets the status, the email and the details (C24), each in one
+transaction with the customer's row locked and recorded with what it replaced:
+
+- **Status:** three buttons, the one set pressed, with who or what set it and when
+  beside them. `POST /api/list-customers/:id/status` (`setListStatus`):
+  `list_customer.status_set` with `from` and `to` and who set the one replaced. The
+  status a rep already set, set again, changes nothing. **Remove from list** asks
+  first and needs `confirmRemove: true` (else 400 `confirm_required`, as a lead's
+  DNC does); it puts the number on the DNC list as `list_removed` in the same
+  transaction, naming the customer (`blockNumber`, `db/dnc.ts`) - a number already
+  blocked keeps its own reason, and a customer with no number has nothing to block.
+- **Email:** the newest - their newest version with one, else the file's - with
+  **Correct** and **Change**, or "Confirmed by <rep>" once confirmed.
+  `POST /:id/email/confirm` (`confirmEmail`) writes `email_checked` - the email
+  itself - with who and when, so a newer email shows as not confirmed;
+  `list_customer.email_checked` keeps the confirmation it replaced. 409 `no_email`
+  with none. Change opens the details at the email.
+- **Details:** Edit opens the boxes - phone, email, street, apt, city, state, ZIP -
+  filled with the newest version, else the file's phone and email. Opened from the
+  ring (`?call=`, C23) they are open from the start, the cursor in the first box.
+  `POST /:id/details` (`saveDetails`) checks each field as the form does
+  (`checkRepDetails`, `core/list-form.ts`) - 400 `invalid_details` naming each
+  fault, every box empty being one - and keeps a new version, `source` `rep`, beside
+  the form's; `list_customer.details_saved` names it and each field changed from the
+  newest before. Nothing different, nothing saved. The file's values are never
+  written.
 
 ### The Lists page
 
@@ -511,8 +538,9 @@ download it. Each download is recorded.
 Each table and column, with its constraints and the migration that adds it, is
 `SCHEMA.md`'s. Built: `call_lists`, `list_customers`, `list_customer_notes`,
 `activity_log.list_customer_id` and the two settings rows (047, C01); `calls` for a
-list customer (048, C02); `list_customer_details` and `list_texts` (049, C03). Still
-planned: `dnc_list`'s reason (C24).
+list customer (048, C02); `list_customer_details` and `list_texts` (049, C03).
+`dnc_list`'s reason `list_removed` needed no migration: the column has no check
+(C24).
 
 - **A list:** its name, bucket, file name, the name its calls give, lines, state,
   who uploaded it and when.
@@ -615,6 +643,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · C24 built: the status, the email confirmed and a rep's details on the customer's page; Remove's block as `list_removed` ("The customer's page", "Data") · C24
 - 2026-12-16 · C23 built: the ring for a list customer ("What a list call shares with Seri's") · C23
 - 2026-12-16 · C22 built: a list customer's page; `GET /api/list-customers/:id`, `POST /:id/notes` ("The customer's page") · C22
 - 2026-12-16 · C21 built: a list's page; `GET /:id/customers` ("The Lists page", "A list's life") · C21

@@ -11,7 +11,7 @@ mailing address (`CALL-LISTS.md`, "The customer's page"). A number that is not a
 can go on the DNC list today - `blockNumber` (`backend/src/db/dnc.ts`) needs no lead
 (survey, 2026-12-14).
 
-**Depends on:** C03, C22 · **Size:** M · **Status:** To do · **Deploy note:** none.
+**Depends on:** C03, C22 · **Size:** M · **Status:** Done · **Deploy note:** none.
 
 ## Build
 
@@ -46,14 +46,14 @@ can go on the DNC list today - `blockNumber` (`backend/src/db/dnc.ts`) needs no 
 
 ## Done when
 
-- [ ] `backend/scripts/call-lists-live-check.ts`: each status change recorded with
+- [x] `backend/scripts/call-lists-live-check.ts`: each status change recorded with
       `from`, a form's status replaced by a rep's; Remove's block and its record in
       one transaction, naming the list customer; an already blocked number not
       blocked again; a rep's details beside the form's, both kept; the file's email
       unchanged; a confirmed email no longer confirmed once a newer one is saved.
-- [ ] `backend/src/api/__tests__/list-customers.test.ts`: `confirm_required`,
+- [x] `backend/src/api/__tests__/list-customers.test.ts`: `confirm_required`,
       `invalid_details`, each good call.
-- [ ] Frontend tests: the buttons, Remove's confirm, Correct and Change, the details
+- [x] Frontend tests: the buttons, Remove's confirm, Correct and Change, the details
       saved; the details open from the start with `?call=` and closed without it;
       the DNC page's new label.
 
@@ -74,7 +74,46 @@ The results file (C25).
 
 ## As built
 
-*Empty until the ticket is done.* C22 left it: the customer's page - its Customer card shows the status with who or what set it and the email confirmed, its Details card every version, newest first (`ListCustomerPage.tsx`); `listCustomerPage` already reads `status_by`, `email_checked*`. C23 left it: Accept opens `/lists/customers/:id?call=<callId>`, the list call's own id - the page reads `?call=` to open the details.
+2026-12-16. As the ticket, and:
+
+- **No migration**: `dnc_list.reason` has no check, so `list_removed` is a new value
+  in `DNC_REASONS` alone - CALL-LISTS.md's "still planned" line is gone.
+- **`checkRepDetails`** (`core/list-form.ts`): `checkFormAnswers` split so a rep's
+  details are checked field by field exactly as the form's, with no way to hear
+  asked - a `contactBy` sent is not read - and every box empty a fault (`phone`
+  `required`, shown as "Fill in at least one detail."). The form's own tests pass
+  unchanged.
+- **Each write locks the customer's row first, then reads it** in a second
+  statement (C12's lesson), in one transaction with its record; the live check
+  makes the record fail and finds no status and no block kept.
+- **Nothing different, nothing written**: the status a rep already set, the email
+  confirmed already, details equal to the newest version - no row, no record, as a
+  list's lines (C09). A rep's first version is kept even when it equals the file's
+  phone and email: the first a person has checked.
+- **The email is the newest** - their newest version with one, else the file's -
+  and shows confirmed only while `email_checked` is that email. Change opens the
+  details at the email; with no email at all the button is Add.
+- **The boxes start from the newest version, else the file's phone and email**;
+  opened from the ring the form is open, the cursor in Phone.
+- **The history says the three new records in words** ("Status set · SMS · was
+  Email", "Email confirmed · ...", "Details saved · phone, apt").
+- **Three log events** (`LOGGING.md`): ids and field names, never a value.
+- **The DNC page's note** names a list customer's Remove among the ways in; its
+  reason reads "Removed from a list". `DncPage.test.tsx` is new.
+- **Seen in Chrome**, in the real app against a scratch database with a fake
+  customer, calling off: opened as from the ring - the details open, the cursor in
+  Phone - an apt typed and saved, SMS set, the email confirmed, Remove asked and
+  confirmed: the number on the DNC list as `list_removed`, each step in the
+  history.
+
+  | Opened from the ring | Remove asks first |
+  |---|---|
+  | ![The page opened from the ring](C24-screens/from-the-ring.png) | ![Remove from list asks](C24-screens/remove-asks.png) |
+
+- **Proved:** `call-lists-live-check` 22 more (239); `list-customers.test.ts` 13
+  more (21); `list-form.test.ts` 4 more (25); `ListCustomerPage.test.tsx` 13 more
+  (28); `DncPage.test.tsx` 1, new; every backend and frontend test, both lints, the
+  build, every live check (51).
 
 ---
 

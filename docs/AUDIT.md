@@ -69,6 +69,9 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `list_customer.form_refused` | A submission through a list customer's link refused: past its month, or its 20 taken. Nothing saved, so a late answer leaves its trace; a code no one holds names no one, and is only logged | None: the system | `listId`, `why` - `expired`, `too_many`; names the list customer |
 | `list_call.pressed` | A list customer pressed a key on their call, kept once a call, in the same transaction as the key (`listCallResult`) | None: the customer's doing | `callId`, `key`; names the list customer |
 | `list_customer.note_added` | A note on a list customer's page, by anyone signed in - in the same statement as the note, so neither is kept without the other | The person | `noteId`, `listId`; names the list customer. The note is its own add-only row |
+| `list_customer.status_set` | A rep set a list customer's status - SMS, Email or Remove from list - in the transaction that writes it, the row locked; only when it changes. Remove's block is the same transaction's `dnc.blocked`, naming the customer | The rep | `listId`, `from`, `to`, and who set the one replaced, `fromWho` (`rep` or `form`) and `fromBy`; for Remove, `blocked` - false when the number was on the list already or there is none |
+| `list_customer.email_checked` | A rep confirmed a list customer's newest email - in its write's transaction; not when it was confirmed already | The rep | `listId`, `email`, and the confirmation it replaced under `previous` (`email`, `by`, `at`) |
+| `list_customer.details_saved` | A rep saved a version of a list customer's details - in the transaction that adds the version; none when nothing differs | The rep | `listId`, `detailsId`, and each field `changed`, `from` and `to` - from the newest version before |
 | `list.lines_changed` | A list's lines or the name its calls give changed (`CALL-LISTS.md`, "The lines"), in any state; only when something differs | The person | `listId`; each line that changed under `lines`, and `callerName`, each `from` and `to` - the words overwritten on the list |
 | `dev.test_reset` | A local test script changed a test lead's rows: `ask_again` (`dev-ask-again`: the open conversation expired, a new one started), `number_moved` (`dev-auto-call --again`: this lead's number given to a fresh test lead), `conversation_given` (`dev-auto-call`: a lead with none given one, nothing texted). The scripts refuse production, so this is only ever on a laptop | None | `what`; for `ask_again` the `expired` ids; for `number_moved` `phone` (the number it had), `now` (the one it has) and `freshLeadId` |
 | `auth.signed_in`, `auth.signed_out`, `auth.password_changed` | Sign-in, sign-out, a password changed | The person | - |
@@ -219,6 +222,7 @@ reset possible. It needs the table owner's rights. Never run it on production.
 | `list_customer.form_filled`, `list_customer.form_refused` - and nothing kept of a submission whose record fails | `scripts/call-lists-live-check.ts` |
 | `list_call.pressed` | `scripts/list-calls-live-check.ts` |
 | `list_customer.note_added` - and no note kept when its record fails | `scripts/call-lists-live-check.ts` |
+| `list_customer.status_set` with what it replaced - and no status or block kept when its record fails; Remove's `dnc.blocked` naming the customer; `list_customer.email_checked`, `list_customer.details_saved` | `scripts/call-lists-live-check.ts` |
 | `list.lines_changed` | `scripts/call-lists-live-check.ts` |
 | `dev.test_reset` | No test: the scripts that write it run only on a laptop |
 
@@ -261,6 +265,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-16 · `list_customer.status_set`, `list_customer.email_checked`, `list_customer.details_saved`; Remove's `dnc.blocked` names the list customer · C24
 - 2026-12-16 · `list_customer.note_added`, in the note's own statement · C22
 - 2026-12-15 · `list_customer.form_filled`, `list_customer.form_refused` · C18
 - 2026-12-15 · `list_customer.form_sent`, `list_customer.form_failed` · C17

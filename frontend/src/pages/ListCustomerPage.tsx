@@ -1,7 +1,7 @@
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toApiError } from '../api/client';
-import { addListCustomerNote, getListCustomer, type ListCustomerDetails, type ListCustomerPage as Page } from '../api/call-lists';
+import { addListCustomerNote, getListCustomer, type DetailsField, type ListCustomerDetails, type ListCustomerPage as Page } from '../api/call-lists';
 import { usePolling } from '../api/usePolling';
 import { Badge } from '../components/Badge';
 import { Banner } from '../components/Banner';
@@ -11,6 +11,7 @@ import { LiveStatus } from '../components/LiveStatus';
 import { Spinner } from '../components/Spinner';
 import { formatDateTime, formatPhone } from '../lib/format';
 import { LISTS_POLL_MS } from './ListsPage';
+import { DetailsForm, EmailLine, StatusButtons } from './lists/CustomerAnswer';
 import { FORM_STATE_LABEL, historyText, listCallText, resultText, STATUS_LABEL, TEXT_STATE_LABEL } from './lists/words';
 import { NotesList } from './workspace/LeadNotes';
 
@@ -30,24 +31,22 @@ export function addressText(d: Pick<ListCustomerDetails, 'street' | 'apt' | 'cit
   return parts.length > 0 ? parts.join(', ') : null;
 }
 
-/** Who a status came from, and when: "· from the form, Dec 16" or "· set by Rep, Dec 16". */
-function statusSource(c: Page['customer']): string {
-  if (!c.statusAt) return '';
-  return c.statusFrom === 'form' ? ` · from the form, ${when(c.statusAt)}` : ` · set by ${c.statusBy ?? 'a rep'}, ${when(c.statusAt)}`;
-}
-
 /**
  * A list customer's page - `/lists/customers/:id`, docs/CALL-LISTS.md, "The
  * customer's page" (C22). Who they are and where they stand; every call, with
  * its transcript once recorded; the form - its link's state and every text, the
  * code in each link hidden by the server; every version of their details; the
  * notes, with a new one; and every record naming them. Anyone signed in. Read
- * every 30 seconds, and again after a note.
+ * every 30 seconds, and again after a note. A rep sets the status, confirms or
+ * changes the email and saves new details (C24); opened from the ring
+ * (`?call=`, C23), the details are open from the start, the cursor in the first
+ * box, so the rep types while the customer talks.
  */
 export function ListCustomerPage() {
   const { id: rawId } = useParams();
   const id = Number(rawId);
   const known = Number.isInteger(id) && id > 0;
+  const fromCall = useSearchParams()[0].has('call');
 
   const fetcher = useCallback(() => getListCustomer(id), [id]);
   const { data, loading, error, refresh, updatedAt } = usePolling(fetcher, { intervalMs: LISTS_POLL_MS, enabled: known });
@@ -67,7 +66,7 @@ export function ListCustomerPage() {
       {error && !data ? <Banner tone="error">Could not load the customer. {error}</Banner> : null}
       {error && data ? <Banner tone="warning">{error} Showing the last update.</Banner> : null}
       {loading ? <Spinner label="Loading the customer" /> : null}
-      {data ? <Customer page={data} updatedAt={updatedAt} paused={Boolean(error)} refresh={refresh} /> : null}
+      {data ? <Customer page={data} updatedAt={updatedAt} paused={Boolean(error)} refresh={refresh} fromCall={fromCall} /> : null}
     </div>
   );
 }
@@ -87,9 +86,25 @@ function BackTo({ listId }: { listId: number | null }) {
   );
 }
 
-function Customer({ page, updatedAt, paused, refresh }: { page: Page; updatedAt: number | null; paused: boolean; refresh: () => Promise<void> }) {
+function Customer({
+  page,
+  updatedAt,
+  paused,
+  refresh,
+  fromCall,
+}: {
+  page: Page;
+  updatedAt: number | null;
+  paused: boolean;
+  refresh: () => Promise<void>;
+  /** Opened by accepting the ring: the details open from the start. */
+  fromCall: boolean;
+}) {
   const c = page.customer;
   const name = c.firstName || 'No name';
+  // The box the details form opens at, or none while it is closed.
+  const [editing, setEditing] = useState<DetailsField | null>(fromCall ? 'phone' : null);
+  const [saved, setSaved] = useState<string | null>(null);
 
   return (
     <>
@@ -119,23 +134,66 @@ function Customer({ page, updatedAt, paused, refresh }: { page: Page; updatedAt:
             <dl className="kv list-customer__kv">
               <Row label="Phone">{c.phone ? formatPhone(c.phone) : <span className="cell-muted">{c.phoneGiven || 'No phone'}</span>}</Row>
               <Row label="Product">{c.product}</Row>
-              <Row label="Email">{c.email}</Row>
+              <Row label="Email in the file">{c.email}</Row>
               <Row label="Customer ID">{c.customerId}</Row>
               <Row label="Tries">{String(c.tries)}</Row>
               {c.nextTryAt ? <Row label="Next try">{when(c.nextTryAt)}</Row> : null}
               <Row label="Result">{resultText(c)}</Row>
-              <Row label="Status">{c.status ? `${STATUS_LABEL[c.status]}${statusSource(c)}` : null}</Row>
-              {c.emailChecked ? (
-                <Row label="Email confirmed">{`${c.emailChecked.email} · by ${c.emailChecked.by}, ${when(c.emailChecked.at)}`}</Row>
-              ) : null}
             </dl>
+            <div className="list-customer__answer">
+              <div className="list-customer__answer-row">
+                <span className="list-customer__answer-label">Status</span>
+                <StatusButtons page={page} refresh={refresh} />
+              </div>
+              <div className="list-customer__answer-row">
+                <span className="list-customer__answer-label">Email</span>
+                <EmailLine
+                  page={page}
+                  refresh={refresh}
+                  onChange={() => {
+                    setSaved(null);
+                    setEditing('email');
+                  }}
+                />
+              </div>
+            </div>
           </section>
 
           <section className="card table-card" aria-label="Details">
             <div className="card-head">
               <h2 className="card-head__title">Details</h2>
-              <span className="card-head__meta">Every version, newest first</span>
+              {editing ? (
+                <span className="card-head__meta">Every version is kept</span>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setSaved(null);
+                    setEditing('phone');
+                  }}
+                >
+                  Edit
+                </Button>
+              )}
             </div>
+            {saved ? (
+              <div className="list-lines__note">
+                <Banner tone="success">{saved}</Banner>
+              </div>
+            ) : null}
+            {editing ? (
+              <DetailsForm
+                page={page}
+                focus={editing}
+                onCancel={() => setEditing(null)}
+                onDone={(message) => {
+                  setEditing(null);
+                  setSaved(message);
+                  void refresh();
+                }}
+              />
+            ) : null}
             {page.details.length === 0 ? (
               <p className="table-card__empty">No details given yet.</p>
             ) : (

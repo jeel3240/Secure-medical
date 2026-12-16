@@ -73,6 +73,14 @@ export interface FormAnswers {
 export const FORM_FIELDS = ['contactBy', 'phone', 'email', 'street', 'apt', 'city', 'state', 'zip'] as const;
 export type FormField = (typeof FORM_FIELDS)[number];
 
+/**
+ * A rep's version of a customer's details (C24): the form's fields but the way
+ * they want to hear - a rep sets that as the customer's status instead.
+ */
+export type RepDetails = Omit<FormAnswers, 'contactBy'>;
+export const DETAILS_FIELDS = ['phone', 'email', 'street', 'apt', 'city', 'state', 'zip'] as const;
+export type DetailsField = (typeof DETAILS_FIELDS)[number];
+
 /** What is wrong with a field: `required` - empty but needed; `invalid`; `too_long` - over `FORM_FIELD_MAX`. */
 export type FormFault = 'required' | 'invalid' | 'too_long';
 
@@ -102,20 +110,56 @@ const characters = (s: string) => Array.from(s).length;
  * character, is `invalid`. A body that is not an object has no answers.
  */
 export function checkFormAnswers(raw: unknown): { ok: true; answers: FormAnswers } | { ok: false; faults: Partial<Record<FormField, FormFault>> } {
-  const body = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const body = bodyOf(raw);
   const faults: Partial<Record<FormField, FormFault>> = {};
-  /** The field trimmed, `null` for none, `undefined` once it has a fault. */
-  const text = (field: FormField): string | null | undefined => {
-    const value = body[field];
-    if (value === undefined || value === null) return null;
-    if (typeof value !== 'string' || CONTROL.test(value)) {
-      faults[field] = 'invalid';
-      return undefined;
-    }
-    return value.trim() || null;
-  };
+
+  const way = textField(body, faults, 'contactBy');
+  let contactBy: ContactBy | undefined;
+  if (way === null) faults.contactBy = 'required';
+  else if (way === 'sms' || way === 'email') contactBy = way;
+  else if (way !== undefined) faults.contactBy = 'invalid';
+
+  const d = readDetails(body, faults);
+  if (d.phone === null && contactBy === 'sms') faults.phone = 'required';
+  if (d.email === null && contactBy === 'email') faults.email = 'required';
+
+  if (Object.keys(faults).length > 0 || contactBy === undefined) return { ok: false, faults };
+  return { ok: true, answers: { contactBy, ...settled(d) } };
+}
+
+/**
+ * A rep's details checked (C24) - each field as the form's (`checkFormAnswers`),
+ * none of them needed, and no way to hear asked: a rep sets that as the status.
+ * Every field empty is a version with nothing in it: `phone` `required`.
+ */
+export function checkRepDetails(raw: unknown): { ok: true; details: RepDetails } | { ok: false; faults: Partial<Record<DetailsField, FormFault>> } {
+  const faults: Partial<Record<FormField, FormFault>> = {};
+  const d = readDetails(bodyOf(raw), faults);
+  if (Object.keys(faults).length === 0 && DETAILS_FIELDS.every((field) => d[field] === null)) faults.phone = 'required';
+  if (Object.keys(faults).length > 0) return { ok: false, faults: faults as Partial<Record<DetailsField, FormFault>> };
+  return { ok: true, details: settled(d) };
+}
+
+/** A body as fields, or none: a body that is not an object has no answers. */
+function bodyOf(raw: unknown): Record<string, unknown> {
+  return raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+}
+
+/** A field trimmed, `null` for none, `undefined` once it has a fault: not text, or holding a control character. */
+function textField(body: Record<string, unknown>, faults: Partial<Record<FormField, FormFault>>, field: FormField): string | null | undefined {
+  const value = body[field];
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || CONTROL.test(value)) {
+    faults[field] = 'invalid';
+    return undefined;
+  }
+  return value.trim() || null;
+}
+
+/** Each detail read and checked, a fault named in `faults`; `undefined` for one with a fault. */
+function readDetails(body: Record<string, unknown>, faults: Partial<Record<FormField, FormFault>>): Record<DetailsField, string | null | undefined> {
   const upTo200 = (field: FormField): string | null | undefined => {
-    const value = text(field);
+    const value = textField(body, faults, field);
     if (value && characters(value) > FORM_FIELD_MAX) {
       faults[field] = 'too_long';
       return undefined;
@@ -123,57 +167,51 @@ export function checkFormAnswers(raw: unknown): { ok: true; answers: FormAnswers
     return value;
   };
 
-  const way = text('contactBy');
-  let contactBy: ContactBy | undefined;
-  if (way === null) faults.contactBy = 'required';
-  else if (way === 'sms' || way === 'email') contactBy = way;
-  else if (way !== undefined) faults.contactBy = 'invalid';
-
-  let phone = text('phone');
+  let phone = textField(body, faults, 'phone');
   if (phone) {
     phone = readPhone(phone);
     if (phone === null) {
       faults.phone = 'invalid';
       phone = undefined;
     }
-  } else if (phone === null && contactBy === 'sms') faults.phone = 'required';
+  }
 
   const email = upTo200('email');
   if (email && !EMAIL_SHAPE.test(email)) faults.email = 'invalid';
-  else if (email === null && contactBy === 'email') faults.email = 'required';
 
   const street = upTo200('street');
   const apt = upTo200('apt');
   const city = upTo200('city');
 
-  let state = text('state');
+  let state = textField(body, faults, 'state');
   if (state) {
     state = state.toUpperCase();
     if (!STATES.has(state)) faults.state = 'invalid';
   }
 
-  let zip = text('zip');
+  let zip = textField(body, faults, 'zip');
   if (zip) {
     const parts = ZIP_SHAPE.exec(zip);
     if (parts) zip = parts[1] + (parts[2] ?? '');
     else faults.zip = 'invalid';
   }
 
-  if (Object.keys(faults).length > 0 || contactBy === undefined) return { ok: false, faults };
+  return { phone, email, street, apt, city, state, zip };
+}
+
+/** The details read, with no fault among them: each a value or none. */
+function settled(d: Record<DetailsField, string | null | undefined>): RepDetails {
   return {
-    ok: true,
-    answers: {
-      contactBy,
-      phone: phone ?? null,
-      email: email ?? null,
-      street: street ?? null,
-      apt: apt ?? null,
-      city: city ?? null,
-      state: state ?? null,
-      zip: zip ?? null,
-    },
+    phone: d.phone ?? null,
+    email: d.email ?? null,
+    street: d.street ?? null,
+    apt: d.apt ?? null,
+    city: d.city ?? null,
+    state: d.state ?? null,
+    zip: d.zip ?? null,
   };
 }
+
 
 /**
  * An email shown partly hidden: its first character, `•••`, then the `@` and the
