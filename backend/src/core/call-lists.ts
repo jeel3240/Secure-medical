@@ -5,7 +5,13 @@
  * A list is uploaded a draft; started, it is calling; paused and resumed; a draft
  * can instead be cancelled. It becomes done by itself, once nobody is left to
  * call (C11) - never by a person.
+ *
+ * Also the names a list's customers are read by - why a row was set aside, the
+ * statuses, the Result filter (C21) - here so a route can check a filter without
+ * loading the database module.
  */
+
+import { LIST_RESULTS } from './list-tries';
 
 /** A list's states (`call_lists_state_known`). */
 export const LIST_STATES = ['draft', 'calling', 'paused', 'done', 'cancelled'] as const;
@@ -33,3 +39,27 @@ export function nextListState(state: ListState, action: ListAction): ListState |
 export function needsListsOn(action: ListAction): boolean {
   return action === 'start' || action === 'resume';
 }
+
+/** Why a row is never called, in the order the upload checks (`CALL-LISTS.md`, "Set aside"). */
+export const SET_ASIDE_REASONS = ['dnc', 'bad_number', 'duplicate', 'already_lead', 'other_list'] as const;
+export type SetAsideReason = (typeof SET_ASIDE_REASONS)[number];
+
+/** How a customer wants to hear from the client (`list_customers_status_known`). */
+export const CUSTOMER_STATUSES = ['sms', 'email', 'remove'] as const;
+export type CustomerStatus = (typeof CUSTOMER_STATUSES)[number];
+
+/**
+ * What a list's customers can be filtered by as their Result (C21): still to call
+ * - not set aside, no result yet - a result, or a reason set aside. The names
+ * never clash: a reason set aside is `dnc`, the result `stopped_dnc`.
+ */
+export const RESULT_FILTERS = ['to_call', ...LIST_RESULTS, ...SET_ASIDE_REASONS] as const;
+export type ResultFilter = (typeof RESULT_FILTERS)[number];
+
+/** Whether a Result filter names a reason set aside, rather than a result or to call. */
+export function isSetAside(filter: ResultFilter): filter is SetAsideReason {
+  return (SET_ASIDE_REASONS as readonly string[]).includes(filter);
+}
+
+/** A list's customers, a page at a time (C21). */
+export const CUSTOMERS_PAGE_SIZE = 50;

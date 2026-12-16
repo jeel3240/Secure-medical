@@ -56,7 +56,7 @@ The ring that opens it (C23); the status, the email and a rep's details (C24).
 
 ## As built
 
-*Empty until the ticket is done.*
+*Empty until the ticket is done.* C21 left it: a list's page whose customers' rows already open `/lists/customers/:id`; the words for a result and a status (`resultText`, `STATUS_LABEL`, `pages/lists/words.ts`).
 
 ---
 

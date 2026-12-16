@@ -9,7 +9,8 @@
  * bad row, details are never changed, a text's state only once from `sending`
  * (C03). The form (C18): what a link shows - never the first name, an email or an
  * address in full but what came through it - and what a submission writes, in one
- * transaction, with its record; a late or a 21st refused and recorded.
+ * transaction, with its record; a late or a 21st refused and recorded. A list's
+ * customers (C21): each Result filter, each status, the search, the pages.
  *
  * It writes rows, so it refuses to run against a database that holds any list:
  * `scripts/live-checks.sh call-lists` gives it a scratch database.
@@ -17,8 +18,9 @@
 import { check, failureCount, refusedBy, verdict } from './check';
 import { seedCallList, seedLead, seedListCustomer } from './seed';
 import type { FileRow } from '../src/core/call-list-file';
+import type { ResultFilter } from '../src/core/call-lists';
 import { DEFAULT_LIST_LINES } from '../src/core/list-lines';
-import { changeLines, createList, LIST_START_LOCK, lists, listSummary, moveList, readListWords } from '../src/db/call-lists';
+import { changeLines, createList, LIST_START_LOCK, listCustomers, lists, listSummary, moveList, readListWords } from '../src/db/call-lists';
 import { FORM_MAX_SUBMISSIONS, newFormCode, type FormAnswers } from '../src/core/list-form';
 import { formFor, saveFormAnswers } from '../src/db/list-form';
 import { pool } from '../src/db/pool';
@@ -892,6 +894,141 @@ async function main(): Promise<void> {
       [],
       { status: null, status_from: null, status_by: null, status_at: false, result: 'form_sent' },
     ]);
+  }
+
+  console.log("\na list's customers: each filter, the search, the pages (C21)");
+  {
+    const listId = await seedCallList(pool, { state: 'calling', createdBy: agent });
+    let phone = 700;
+    const add = (customer: Omit<Parameters<typeof seedListCustomer>[2], 'phone'> & { phone?: string | null }) =>
+      seedListCustomer(pool, listId, { phone: `+1555555${String(phone++).padStart(4, '0')}`, ...customer });
+    // Where each stands, one of each; rows written out of the file's order.
+    const toCall = await add({ rowNumber: 3, firstName: 'Test', customerId: 'C-003', tries: 2 });
+    const reached = await add({ rowNumber: 1, firstName: 'Sample', customerId: 'C-001', tries: 1, result: 'reached' });
+    const formSent = await add({ rowNumber: 2, firstName: 'test', customerId: 'C-002', tries: 1, result: 'form_sent' });
+    const formFilled = await add({ rowNumber: 4, firstName: 'Demo', customerId: 'C-004', tries: 1, result: 'form_filled' });
+    const notReached = await add({ rowNumber: 5, firstName: 'Trial', customerId: 'C-005', tries: 5, result: 'not_reached' });
+    const stoppedDnc = await add({ rowNumber: 6, firstName: 'Pilot', customerId: 'C-006', tries: 1, result: 'stopped_dnc' });
+    const stoppedLead = await add({ rowNumber: 7, firstName: 'Probe', customerId: 'C-007', result: 'stopped_lead' });
+    const badNumber = await add({ rowNumber: 8, firstName: 'Bad', customerId: 'C-008', phone: null, phoneGiven: 'not a phone' });
+    const dnc = await add({ rowNumber: 9, firstName: 'Aside', customerId: 'C-009', setAside: 'dnc' });
+    const duplicate = await add({ rowNumber: 10, firstName: 'Twice', customerId: 'C-010', setAside: 'duplicate' });
+    const alreadyLead = await add({ rowNumber: 11, firstName: 'Known', customerId: 'C-011', setAside: 'already_lead' });
+    const otherList = await add({ rowNumber: 12, firstName: 'Elsewhere', customerId: 'C-012', setAside: 'other_list' });
+    // What is typed is taken as itself: a % or _ is that character, not a wildcard.
+    const percent = await add({ rowNumber: 13, firstName: '100% Sure', customerId: 'X_1' });
+    const noName = await add({ rowNumber: 14, customerId: 'XA1' });
+    // Statuses: the form set two, a rep one.
+    const status = (id: number, value: 'sms' | 'email' | 'remove', by: number | null) =>
+      pool.query(`UPDATE list_customers SET status = $2, status_from = $3, status_by = $4, status_at = now() WHERE id = $1`, [
+        id,
+        value,
+        by === null ? 'form' : 'rep',
+        by,
+      ]);
+    await status(reached, 'sms', agent);
+    await status(formFilled, 'email', null);
+    await status(stoppedDnc, 'remove', agent);
+    await status(formSent, 'email', null);
+    // Another list's customer with the same name and Customer ID: never this list's.
+    await seedListCustomer(pool, await seedCallList(pool, { state: 'calling', createdBy: agent }), {
+      phone: '+15555550799',
+      firstName: 'Test',
+      customerId: 'C-003',
+    });
+
+    const ids = async (query: Parameters<typeof listCustomers>[1]) => (await listCustomers(listId, query))?.customers.map((c) => c.id);
+    const every = await listCustomers(listId);
+    check("every customer, in the file's order, whatever order they were written in", every?.customers.map((c) => c.row), [
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+    ]);
+    check('the total, the page and its size', [every?.total, every?.page, every?.pageSize], [14, 1, 50]);
+    check("a row as the page shows it: the file's values, its tries, result and status", every?.customers[0], {
+      id: reached,
+      row: 1,
+      customerId: 'C-001',
+      firstName: 'Sample',
+      phone: '+15555550701',
+      phoneGiven: '+15555550701',
+      tries: 1,
+      result: 'reached',
+      setAside: null,
+      status: 'sms',
+    });
+    check('a bad number: no phone read, the one the file gave, set aside', every?.customers.find((c) => c.id === badNumber), {
+      id: badNumber,
+      row: 8,
+      customerId: 'C-008',
+      firstName: 'Bad',
+      phone: null,
+      phoneGiven: 'not a phone',
+      tries: 0,
+      result: null,
+      setAside: 'bad_number',
+      status: null,
+    });
+
+    check('to call: not set aside and no result - tried or not', await ids({ result: 'to_call' }), [toCall, percent, noName]);
+    const byResult: [ResultFilter, number][] = [
+      ['reached', reached],
+      ['form_sent', formSent],
+      ['form_filled', formFilled],
+      ['not_reached', notReached],
+      ['stopped_dnc', stoppedDnc],
+      ['stopped_lead', stoppedLead],
+      ['dnc', dnc],
+      ['bad_number', badNumber],
+      ['duplicate', duplicate],
+      ['already_lead', alreadyLead],
+      ['other_list', otherList],
+    ];
+    for (const [result, id] of byResult) {
+      check(`result ${result}: that customer alone`, await ids({ result }), [id]);
+    }
+    check('status Email: the two the form set', await ids({ status: 'email' }), [formSent, formFilled]);
+    check('status SMS and Remove: the ones a rep set', [await ids({ status: 'sms' }), await ids({ status: 'remove' })], [[reached], [stoppedDnc]]);
+    check('a result and a status together: both must hold', await ids({ result: 'form_filled', status: 'email' }), [formFilled]);
+    check('a result and a status no one has together: none, total 0', await listCustomers(listId, { result: 'reached', status: 'remove' }), {
+      customers: [],
+      total: 0,
+      page: 1,
+      pageSize: 50,
+    });
+
+    check('search: the first name, case ignored, in this list only', await ids({ q: 'TEST' }), [formSent, toCall]);
+    check('search: part of a Customer ID', await ids({ q: 'c-01' }), [duplicate, alreadyLead, otherList]);
+    check('search: part of a first name', await ids({ q: 'else' }), [otherList]);
+    check('search: a % is a %, not anything', await ids({ q: '%' }), [percent]);
+    check('search: an _ is an _, not any one character', await ids({ q: 'X_' }), [percent]);
+    check('search with a filter: both must hold', await ids({ q: 'test', result: 'to_call' }), [toCall]);
+    check('search matching nothing: none, total 0', (await listCustomers(listId, { q: 'nobody' }))?.total, 0);
+
+    // The pages: 120 customers, 50 a page.
+    const paged = await seedCallList(pool, { state: 'draft', createdBy: agent });
+    await pool.query(
+      `INSERT INTO list_customers (list_id, row_number, first_name, phone_given, phone)
+       SELECT $1, n, 'Row ' || n, '+1555555' || lpad((1000 + n)::text, 4, '0'), '+1555555' || lpad((1000 + n)::text, 4, '0')
+       FROM generate_series(120, 1, -1) n`,
+      [paged]
+    );
+    const rowsOn = async (page: number) => {
+      const found = await listCustomers(paged, { page });
+      return { rows: found?.customers.map((c) => c.row), total: found?.total, page: found?.page };
+    };
+    const first = await rowsOn(1);
+    check('page 1: rows 1 to 50 of 120', [first.rows?.[0], first.rows?.at(-1), first.rows?.length, first.total], [1, 50, 50, 120]);
+    const third = await rowsOn(3);
+    check('page 3: rows 101 to 120, the rest', [third.rows?.[0], third.rows?.at(-1), third.rows?.length, third.total, third.page], [101, 120, 20, 120, 3]);
+    check('a page past the last: none, the total still counted', await rowsOn(4), { rows: [], total: 120, page: 4 });
+    check('a filter counts across every page', (await listCustomers(paged, { q: 'row 1', page: 2 }))?.total, 32);
+
+    check('no such list: none', await listCustomers(999999), null);
+    check('a list with no customers: none, total 0', await listCustomers(await seedCallList(pool, { createdBy: agent })), {
+      customers: [],
+      total: 0,
+      page: 1,
+      pageSize: 50,
+    });
   }
 
   console.log(verdict());

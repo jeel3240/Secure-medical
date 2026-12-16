@@ -11,17 +11,19 @@
  * - `PUT /:id/lines` - a list's seven lines and the name its calls give, in any
  *   state (C09); `GET /:id/lines` - them, to edit (C20);
  * - `GET /buckets` - each bucket's key and name, for the upload's picker (C20):
- *   Admin > Configuration's read is a superadmin's.
+ *   Admin > Configuration's read is a superadmin's;
+ * - `GET /:id/customers` - a list's customers, 50 a page, filtered and searched (C21).
  */
 
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { readCustomerCsv } from '../core/call-list-file';
-import { LIST_ACTIONS } from '../core/call-lists';
+import { CUSTOMER_STATUSES, LIST_ACTIONS, RESULT_FILTERS, type CustomerStatus, type ResultFilter } from '../core/call-lists';
 import { checkLines, LINE_NAMES, linkLength, type ListLines } from '../core/list-lines';
 import { log } from '../lib/log';
 import { formAddress } from '../twilio-settings';
 import { requireAuth, requirePasswordChanged } from './auth/middleware';
 import type { AppDeps } from './deps';
+import { parsePage, parseSearch } from './filters';
 import { asyncHandler, HttpError } from './http';
 
 /** The longest name a list's calls give (`call_lists_caller_name_length`). */
@@ -66,6 +68,28 @@ export function callerNameOf(raw: unknown): string {
     throw new HttpError(400, 'invalid_caller_name', `The caller's name must be 1 to ${MAX_CALLER_NAME_LENGTH} characters.`);
   }
   return name;
+}
+
+/**
+ * `?result=` on a list's customers: `to_call`, a result, or a reason set aside -
+ * absent or empty for every customer. Anything else, or given twice, is refused
+ * as every bad filter is (`filters.ts`).
+ */
+export function resultFilterOf(raw: unknown): ResultFilter | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  if (typeof raw !== 'string' || !(RESULT_FILTERS as readonly string[]).includes(raw)) {
+    throw new HttpError(400, 'invalid_result', `Result must be one of: ${RESULT_FILTERS.join(', ')}.`);
+  }
+  return raw as ResultFilter;
+}
+
+/** `?status=` on a list's customers: `sms`, `email` or `remove` - absent or empty for every customer; else 400. */
+export function statusFilterOf(raw: unknown): CustomerStatus | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  if (typeof raw !== 'string' || !(CUSTOMER_STATUSES as readonly string[]).includes(raw)) {
+    throw new HttpError(400, 'invalid_status', `Status must be one of: ${CUSTOMER_STATUSES.join(', ')}.`);
+  }
+  return raw as CustomerStatus;
 }
 
 /** The list's name as sent: trimmed, 1 to 100 characters - else 400. */
@@ -167,6 +191,25 @@ export function callListsRouter(deps: AppDeps): Router {
       const words = await db.readListWords(pool, listIdOf(req));
       if (!words) throw new HttpError(404, 'not_found', 'No such list.');
       res.json({ callerName: words.callerName, lines: words.lines });
+    })
+  );
+
+  router.get(
+    '/:id/customers',
+    asyncHandler(async (req, res) => {
+      // Every filter the request alone can check, before anything is read.
+      const listId = listIdOf(req);
+      const query = {
+        page: parsePage(req.query.page),
+        result: resultFilterOf(req.query.result),
+        status: statusFilterOf(req.query.status),
+        q: parseSearch(req.query.q),
+      };
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const db = require('../db/call-lists') as typeof import('../db/call-lists');
+      const found = await db.listCustomers(listId, query);
+      if (!found) throw new HttpError(404, 'not_found', 'No such list.');
+      res.json(found);
     })
   );
 

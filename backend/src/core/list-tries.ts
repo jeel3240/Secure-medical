@@ -10,8 +10,9 @@
 import { NOT_PLACED_LIMIT, type CallHours } from './auto-dial';
 import { addDays, instantAt, localTime, weekday } from './wall-clock';
 
-/** A list customer's result (`list_customers_result_known`). */
-export type ListResult = 'reached' | 'form_sent' | 'form_filled' | 'not_reached' | 'stopped_dnc' | 'stopped_lead';
+/** A list customer's results (`list_customers_result_known`). */
+export const LIST_RESULTS = ['reached', 'form_sent', 'form_filled', 'not_reached', 'stopped_dnc', 'stopped_lead'] as const;
+export type ListResult = (typeof LIST_RESULTS)[number];
 
 /** Results a later settling never writes over: the form filled in, or a stop - each written while a call may be open. */
 export const FINAL_RESULTS: readonly ListResult[] = ['form_filled', 'stopped_dnc', 'stopped_lead'];

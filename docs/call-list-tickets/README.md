@@ -104,7 +104,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | C19 | [The form page](C19-the-form-page.md) | C18 | M | Built - the phone look in C28 |
 | | **E. The screens** | | | |
 | C20 | [The Lists page and the upload](C20-lists-page-and-upload.md) | C07, C08, C09 | M | Done |
-| C21 | [A list's page](C21-a-lists-page.md) | C20 | M | To do |
+| C21 | [A list's page](C21-a-lists-page.md) | C20 | M | Done |
 | C22 | [The customer's page](C22-the-customers-page.md) | C03, C04, C21 | M | To do |
 | C23 | [The ring for a list customer](C23-the-ring-for-a-list-customer.md) | C14, C22 | M | To do |
 | C24 | [Status, email and details](C24-status-email-and-details.md) | C03, C22 | M | To do |
