@@ -253,6 +253,36 @@ be loaded it still rings and can still be accepted. The tab's title reads
   an error before it was answered - and a ring no event ever ends is cleared
   after 90 seconds (`RING_SAFETY_MS`), longer than any ring we place.
 
+**A list customer who pressed 1** (`reason=list`, C23; `CALL-LISTS.md`, "What a
+list call shares with Seri's") rings with its own card:
+
+```
+● INCOMING CALL                         0:07
+[T]  Test
+     December customers
+📞 List · pressed 1
+List                 Product      Tries
+December customers   Amoxicillin  2 · Form sent
+[ Decline ]                     [ Accept ]
+Accepting opens Test's page.
+```
+
+The name and the list come with the ring (`customerName`, `listName`) - never
+their number; the product, the tries and the result are the customer's page's
+(`GET /api/list-customers/:id`), fetched as it rings. With no first name it reads
+"List customer" and "their page". The desktop notification says "List · <list>"
+under the name.
+
+- **Accept:** the call connects and the customer's page opens -
+  `/lists/customers/:id?call=<callId>`, the call's id telling the page it was
+  opened from a live call (C24 opens the details for it). **Nothing is claimed**: a
+  list customer is no lead and has no owner.
+- **The note box after the call** saves to the customer's notes
+  (`addListCustomerNote`), never a lead's: `CallBar`'s `who` carries
+  `listCustomerId`.
+- It is a group ring, so over without this person answering it clears quietly,
+  as every shared ring does.
+
 ### A ring that goes to several people
 
 The automated call's transfer, a lead on hold rung to the person who came
@@ -264,7 +294,7 @@ server adds `<Parameter>`s to each `<Client>`, beside `leadId`, `leadName` and
 |---|---|
 | `ring=group` | The ring goes on without this person if they do not take it: several people rung at once, the first to accept taking it - or the lead's own agent rung alone first, the others next - or a lead waiting on hold rung to one person who came free - or a lead calling back whom nobody owns, everyone free rung |
 | `reason=transfer` | A lead who said yes on the automated call, being put through |
-| `reason=list` | A list customer who pressed 1 (`CALL-LISTS.md`, C14), being put through: the ring carries `listCustomerId`, `customerName` - their first name, or empty - and `listName`, in place of the lead's three, and never their number. `ring=group` as for a lead's transfer |
+| `reason=list` | A list customer who pressed 1 (`CALL-LISTS.md`, C14), being put through: the ring carries `listCustomerId`, `customerName` - their first name, or empty - `listName` and the call's own id, `callId` (C23), in place of the lead's three, and never their number. `ring=group` as for a lead's transfer. `incomingLead` reads it as a caller with `list` - no lead, no phone - and the card is a list customer's ("On the screen") |
 
 `ringKind` (`lib/calling.ts`) reads them; nothing attached is a ring to one
 person. On the screen:
@@ -379,9 +409,9 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 | `frontend/src/layout/IncomingCall.tsx`, `frontend/src/styles/incoming-call.css` | The card, the missed-call notice, "Call sound off", the tab title; mounted once in the app shell |
 | `frontend/src/lib/incoming-state.ts` | A lead calling in - none, ringing, call, missed - one call at a time, and each ring's `RingKind` (alone or shared, a transfer or not), pure |
 | `frontend/src/lib/incoming-call.ts` | The store (zustand) joining those states to Twilio: a store, not page state, because a call arrives on any screen and the lead's Call button must know one is under way. It declines a shared ring while the browser is busy |
-| `frontend/src/lib/calling.ts` | `listenForCalls`, `keepRegistered`; `ringKind` and `incomingLead` - how and for whom it rings, from the call's parameters; `RING_SAFETY_MS` |
-| `frontend/src/pages/workspace/CallBar.tsx` | Once accepted, the same call bar as a call we place - which is why it takes `who: { leadId, name, phone }` rather than a lead. The incoming call's bar lives in the shell, so it survives moving between pages (`TWILIO.md`, "The screen") |
-| `frontend/src/lib/caller-context.ts` | `callerContext`, `transferContext` - the card's "Calling back" line, pure |
+| `frontend/src/lib/calling.ts` | `listenForCalls`, `keepRegistered`; `ringKind` and `incomingLead` - how and for whom it rings, from the call's parameters, a lead or a list customer (`Caller.list`, C23); `RING_SAFETY_MS` |
+| `frontend/src/pages/workspace/CallBar.tsx` | Once accepted, the same call bar as a call we place - which is why it takes `who: { leadId, name, phone }` rather than a lead; `listCustomerId` too for a list customer's call, whose note is theirs (C23). The incoming call's bar lives in the shell, so it survives moving between pages (`TWILIO.md`, "The screen") |
+| `frontend/src/lib/caller-context.ts` | `callerContext`, `transferContext`, `listContext` - the card's "Calling back" line, a transfer's, a list customer's, pure |
 | `frontend/src/lib/ringtone.ts` | The ringtone: `armRingtone`, `startRinging`, `canRing` |
 | `frontend/src/lib/call-notification.ts` | The desktop notification |
 | `frontend/src/main.tsx` | Arms the ringtone on the first click |
@@ -397,8 +427,9 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 | The routes: who is rung and how it is marked, the missed-call text sent once, taking a ring to everyone, refusals, the whole ring's end | `backend/src/api/__tests__/calls.test.ts` |
 | The TwiML of a ring to one and to everyone | `backend/src/integrations/twilio.test.ts` |
 | Being rung through the SDK, against a stand-in for it: accept, decline, sign-out. Added after Accept failed on the first real incoming call - the function joining a call's events to the screen called itself, and no test ran it | `frontend/src/lib/calling.device.test.ts` |
-| Ringing, answered, missed, declined, one call at a time; what the card shows; Call back; busy until the note box closes; a ring several people got - cleared quietly, declined while busy with the note kept as typed - and a transfer's card | `frontend/src/lib/incoming-state.test.ts`, `frontend/src/layout/IncomingCall.test.tsx` |
-| The "Calling back" line and a transfer's line | `frontend/src/lib/caller-context.test.ts` |
+| Ringing, answered, missed, declined, one call at a time; what the card shows; Call back; busy until the note box closes; a ring several people got - cleared quietly, declined while busy with the note kept as typed - a transfer's card, and a list customer's: its line, facts and hint, Accept opening their page and claiming nothing, the note after the call theirs | `frontend/src/lib/incoming-state.test.ts`, `frontend/src/layout/IncomingCall.test.tsx` |
+| A list customer's ring read from its parameters; a lead's unchanged | `frontend/src/lib/calling.test.ts` |
+| The "Calling back" line, a transfer's line, and a list customer's | `frontend/src/lib/caller-context.test.ts` |
 | The ring: starts, repeats, stops, stays silent while the browser blocks sound; the desktop notification | `frontend/src/lib/ringtone.test.ts`, `frontend/src/lib/call-notification.test.ts` |
 
 ## Not done
@@ -437,6 +468,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-16 · "On the screen": a list customer's ring - "List · pressed 1", their list, product and tries; Accept opens their page and claims nothing; the note after the call theirs; the ring carries `callId` · C23
 - 2026-12-15 · "A ring that goes to several people": a list customer's ring, `reason=list`, with its own three parameters · C14
 - 2026-12-02 · A transfer's ring carries no `step`, so its card reads "Transfer · said yes" - it read "Transfer · said yes to the offer", from the heading of the robot script's question the lead said yes to, which no call asks now; "the server's scripted call" is its automated call · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · A missed call's line and text are the lead's bucket's (migration 033); a number we hold no lead for hears a neutral line with no brand and no promise to call back, where it heard antibiotics' · B33

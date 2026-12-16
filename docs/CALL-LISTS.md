@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C22 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page and a list customer's page, on `dev`; list calls stay off (`call_lists_on`); C23-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C23 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page and their ring, on `dev`; list calls stay off (`call_lists_on`); C24-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -366,6 +366,14 @@ Accepting opens the customer's page; there is no claim - a list customer has no
 owner. A transfer nobody takes, or a customer who hangs up on hold, counts as a try:
 the next one is the next calling day.
 
+How the ring is built (C23): the ring carries the call's own id beside the
+customer's (`callId`, `transferTwiml`); the browser reads it as a caller with no
+lead and no number (`incomingLead`). The card reads **List · pressed 1** with the
+customer's first name and their list, then their product, tries and result, fetched
+from their page as it rings; Accept opens `/lists/customers/:id?call=<callId>` and
+claims nothing, and the note box after the call saves to the customer. The card is
+`INCOMING-CALLS.md`'s, "On the screen".
+
 ### The customer's page
 
 Opened by accepting the ring, or from the list's page. Anyone signed in can open it.
@@ -607,6 +615,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · C23 built: the ring for a list customer ("What a list call shares with Seri's") · C23
 - 2026-12-16 · C22 built: a list customer's page; `GET /api/list-customers/:id`, `POST /:id/notes` ("The customer's page") · C22
 - 2026-12-16 · C21 built: a list's page; `GET /:id/customers` ("The Lists page", "A list's life") · C21
 - 2026-12-15 · C20 built: the Lists page and the upload; `GET /:id/lines` and `GET /buckets` ("The Lists page", "A list's life") · C20
