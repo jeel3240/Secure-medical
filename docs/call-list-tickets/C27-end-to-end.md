@@ -7,7 +7,7 @@ with Seri.
 text, the form and the screens' routes; only the end-to-end script runs them
 together (`TESTING.md`, "The end-to-end script").
 
-**Depends on:** C16, C17, C18, C24, C25 · **Size:** M · **Status:** To do ·
+**Depends on:** C16, C17, C18, C24, C25 · **Size:** M · **Status:** Done ·
 **Deploy note:** none.
 
 ## Build
@@ -34,7 +34,7 @@ together (`TESTING.md`, "The end-to-end script").
 
 ## Done when
 
-- [ ] `npm run e2e` passes with the new steps; the check count under As built.
+- [x] `npm run e2e` passes with the new steps; the check count under As built.
 
 ## Tests
 
@@ -51,7 +51,30 @@ A real phone (C28).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-16. **254 checks, all passing** - 219 before, 35 new, step 28 of 30, while
+OpenAI's stand-in and Seri's relay still run. As the ticket, and:
+
+- **List calls switched on** in the script's database, as C29's migration will;
+  **ten calls a person** for the step, so one look places Ray's call with Seri -
+  checked first in Twilio's requests - and all six customers, then back to one.
+- **The file holds each reason set aside**: a bad number, a duplicate of Ana, a
+  lead's number (Casey's), one on the DNC list, one waiting in another list calling
+  - seeded with `seedCallList`, `seedListCustomer`. Uploaded and started through
+  the Lists page's routes.
+- **No change to `fake-ezt.ts`**: the form's text goes out through `sendMessage`, at
+  the script's `axios.post` stand-in, which keeps every text already. **Twilio's
+  stand-in answers a call's update** (`POST .../Calls/CA....json`): a machine's
+  voicemail replaces the live call's TwiML (C16), and the stand-in refused anything
+  but placing a call. A key is the `Digits` the script posts to the `<Gather>`'s
+  action, as Twilio would.
+- **The next calling days are brought forward in the database** (`next_try_at` a
+  minute ago) for Cal, Dee and Eve, a look each: the pick waits on `next_try_at`
+  alone, so five tries run in one script - each day's look places the three, once.
+- **Fay becomes a lead by `seedLead`**, before her next try: the next look's tidy
+  stops her, `stopped_lead`, and places nothing.
+- **The results are read back as the CSV** - its byte-order mark taken off - and
+  checked by column name.
+- **Not here, C28's**: a real phone, a real text, the form on a phone.
 
 ---
 

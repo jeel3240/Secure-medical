@@ -111,7 +111,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | C25 | [The results download](C25-results-download.md) | C18, C21, C24 | S | Built - the spreadsheet in C28 |
 | | **F. Proving it and shipping** | | | |
 | C26 | [The speed check at 100,000](C26-speed-check.md) | C10, C21, C25 | S | Done |
-| C27 | [The end-to-end script across a list](C27-end-to-end.md) | C16, C17, C18, C24, C25 | M | To do |
+| C27 | [The end-to-end script across a list](C27-end-to-end.md) | C16, C17, C18, C24, C25 | M | Done |
 | C28 | [Every path with a real phone](C28-real-phone.md) | C19, C23, C27 | M | To do |
 | C29 | [Deploy](C29-deploy.md) | C28 | S | To do |
 
