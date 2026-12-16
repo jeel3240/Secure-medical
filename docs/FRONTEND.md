@@ -29,6 +29,7 @@ for calling. Plain CSS on design tokens - no UI framework; the components in
 | `/callbacks` | My Callbacks | `CALLBACKS.md` |
 | `/dashboard` | The dashboard - the team's numbers, for everyone, agents included | `DASHBOARD.md` |
 | `/lists` | Uploaded call lists - every list, the upload and each list's moves, for everyone | `CALL-LISTS.md`, "The Lists page" |
+| `/lists/:id` | A list's page - its numbers, its moves, its lines with Edit, and its customers by Result and status, searched; the view in the address (`lib/list-view.ts`) | `CALL-LISTS.md`, "The Lists page" |
 | `/admin/overview` | Overview - where `/admin` lands | `ADMIN.md` |
 | `/admin/leads` | Every lead, replied or not | `ADMIN-LEADS.md` |
 | `/admin/agents` | Agent accounts | `AUTH.md` |
@@ -352,6 +353,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-16 · `/lists/:id`, a list's page; a list's row on `/lists` opens it · C21
 - 2026-12-15 · `/lists`, the Lists page, in the menu for everyone; `api/call-lists.ts` · C20
 - 2026-12-15 · `/f/:code`, a list customer's form, outside sign-in and the shell; `api/list-form.ts` · C19
 - 2026-12-12 · The dashboard: `/dashboard`, in the top menu for everyone between Queue and My Callbacks; polled every 30 seconds · Jeel · `DASHBOARD.md`

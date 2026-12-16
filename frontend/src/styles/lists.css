@@ -1,4 +1,5 @@
-/* The Lists page and the upload - docs/CALL-LISTS.md, "The Lists page" (C20).
+/* The Lists page and the upload - docs/CALL-LISTS.md, "The Lists page" (C20) -
+   and a list's own page (C21).
    Loaded by global.css, in its order: a later file can override an earlier one. */
 
 .lists {
@@ -28,6 +29,77 @@
 .lists__actions {
   width: 48px;
   text-align: right;
+}
+
+/* ---------- A list's page (C21) ---------- */
+
+.list-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.list-page__back {
+  align-self: flex-start;
+}
+
+.list-page__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.list-page__row-number {
+  width: 56px;
+}
+
+/* The numbers: Overview's totals, but as many to a row as fit - they wrap on a
+   narrow screen. Each cell's rule is a shadow on its right and below; the
+   card's edge cuts the last column's and the last row's. */
+.list-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  overflow: hidden;
+}
+
+.list-numbers .stats__item {
+  box-shadow:
+    1px 0 0 var(--color-border),
+    0 1px 0 var(--color-border);
+}
+
+.list-numbers .stats__item + .stats__item {
+  border-left: none;
+}
+
+.list-numbers .stats__value {
+  font-size: var(--text-title);
+}
+
+.list-lines__note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.list-lines__form {
+  padding: var(--space-4) var(--space-5);
+}
+
+.list-lines__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* On a phone a line's name sits above its words. */
+@media (max-width: 640px) {
+  .list-lines .config-msg {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
 }
 
 /* ---------- The upload ---------- */

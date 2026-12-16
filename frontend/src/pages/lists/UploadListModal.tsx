@@ -1,32 +1,22 @@
 import axios from 'axios';
 import { useEffect, useState, type FormEvent } from 'react';
 import { toApiError } from '../../api/client';
-import {
-  changeLines,
-  getListBuckets,
-  getListLines,
-  LINE_NAMES,
-  moveList,
-  uploadList,
-  type LineFault,
-  type LineName,
-  type ListSummary,
-  type ListWords,
-} from '../../api/call-lists';
+import { changeLines, getListBuckets, getListLines, moveList, uploadList, type ListSummary, type ListWords } from '../../api/call-lists';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Modal } from '../../components/Modal';
 import { TextField } from '../../components/TextField';
-import { LINES, lineFaultText, setAsideParts, uploadFaultText } from './words';
+import { LinesFields, linesRefusalText } from './LinesFields';
+import { setAsideParts, uploadFaultText } from './words';
 
 /** The longest list name (`MAX_LIST_NAME_LENGTH`, backend/src/api/call-lists.ts). */
 const MAX_NAME = 100;
 
-/** A refusal as the server gave it: its code, and a file's line or a line's fault when it names one. */
-function refusal(err: unknown): { status: number | null; code: string; message: string; line?: number | string; fault?: LineFault } {
+/** A refusal as the server gave it: its code, and a file's line when it names one. */
+function refusal(err: unknown): { status: number | null; code: string; message: string; line?: number } {
   const { status, code, message } = toApiError(err);
-  const body = axios.isAxiosError(err) ? (err.response?.data as { line?: number | string; fault?: LineFault } | undefined) : undefined;
-  return { status, code, message, line: body?.line, fault: body?.fault };
+  const body = axios.isAxiosError(err) ? (err.response?.data as { line?: unknown } | undefined) : undefined;
+  return { status, code, message, line: typeof body?.line === 'number' ? body.line : undefined };
 }
 
 /** A file's name without its extension, as the list's name to start with. */
@@ -88,7 +78,7 @@ export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDo
       setWords(await getListLines(stored.id));
     } catch (err) {
       const r = refusal(err);
-      setError(r.status === 400 || r.status === 413 ? uploadFaultText(r.code, typeof r.line === 'number' ? r.line : undefined) : r.message);
+      setError(r.status === 400 || r.status === 413 ? uploadFaultText(r.code, r.line) : r.message);
     } finally {
       setBusy(null);
     }
@@ -101,10 +91,7 @@ export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDo
       await changeLines(list.id, words);
       return true;
     } catch (err) {
-      const r = refusal(err);
-      if (r.code === 'invalid_lines' && typeof r.line === 'string' && r.fault) {
-        setError(`${LINES[r.line as LineName]?.label ?? r.line} ${lineFaultText(r.fault)}`);
-      } else setError(r.code === 'invalid_caller_name' ? uploadFaultText(r.code) : r.message);
+      setError(linesRefusalText(err));
       return false;
     }
   }
@@ -234,27 +221,7 @@ export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDo
             <p className="upload-list__none">None set aside.</p>
           )}
         </div>
-        <TextField
-          label="Caller's name"
-          value={words.callerName}
-          maxLength={50}
-          onChange={(e) => setWords({ ...words, callerName: e.target.value })}
-        />
-        {LINE_NAMES.map((line) => (
-          <div className="field" key={line}>
-            <label className="field__label" htmlFor={`upload-list-${line}`}>
-              {LINES[line].label}
-            </label>
-            <span className="field__hint">{LINES[line].when}</span>
-            <textarea
-              id={`upload-list-${line}`}
-              className="field__input upload-list__line"
-              rows={line === 'message' || line.endsWith('oicemail') ? 4 : 2}
-              value={words.lines[line]}
-              onChange={(e) => setWords({ ...words, lines: { ...words.lines, [line]: e.target.value } })}
-            />
-          </div>
-        ))}
+        <LinesFields words={words} onChange={setWords} idPrefix="upload-list" />
       </div>
     </Modal>
   );

@@ -277,6 +277,7 @@ tag"; `ADMIN-LEADS.md`, "Status". Bold is
 
 ## History
 
+- 2026-12-16 · `lists.css` holds a list's page too: its numbers wrap, Overview's totals otherwise · C21
 - 2026-12-15 · `lists.css` in the import order · C20
 - 2026-12-15 · `form-page.css` in the import order; `dashboard` there too, missing since its file came · C19
 - 2026-12-06 · `Switch.tsx`, the on/off toggle, and the green of a live call for it when on · B57

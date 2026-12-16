@@ -5,7 +5,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, type AxiosResponse } from 'axios';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ListState, ListSummary } from '../api/call-lists';
 import { ListsPage } from './ListsPage';
@@ -119,6 +119,29 @@ describe('every list', () => {
     expect(within(rows[1]).getByText('List 1')).toBeTruthy();
     expect(within(rows[1]).getByText('list-1.csv')).toBeTruthy();
     expect(within(rows[1]).getByText('Rep')).toBeTruthy();
+  });
+
+  it("a list's name, or its row, opens the list's page (C21); its menu does not", async () => {
+    getLists.mockResolvedValue({ listsOn: true, lists: [list(1, 'calling'), list(2, 'draft')] });
+    const Where = () => <output data-testid="where">{useLocation().pathname}</output>;
+    render(
+      <MemoryRouter initialEntries={['/lists']}>
+        <Routes>
+          <Route path="/lists" element={<ListsPage />} />
+          <Route path="/lists/:id" element={<p>A list's page</p>} />
+        </Routes>
+        <Where />
+      </MemoryRouter>
+    );
+    const name = await screen.findByRole('link', { name: 'List 1' });
+    expect(name.getAttribute('href')).toBe('/lists/1');
+    const rows = screen.getAllByRole('row').slice(1);
+    fireEvent.click(within(rows[1]).getByRole('button', { name: /Actions for/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Start' }));
+    expect(screen.getByTestId('where').textContent).toBe('/lists');
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(rows[1]).getByText('list-2.csv'));
+    expect(screen.getByTestId('where').textContent).toBe('/lists/2');
   });
 
   it('list calls off on the server: says so', async () => {

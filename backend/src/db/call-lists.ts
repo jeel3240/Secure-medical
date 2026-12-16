@@ -8,11 +8,24 @@
  */
 import type { Pool, PoolClient } from 'pg';
 import type { FileRow } from '../core/call-list-file';
-import { needsListsOn, nextListState, type ListAction, type ListState } from '../core/call-lists';
+import {
+  CUSTOMERS_PAGE_SIZE,
+  isSetAside,
+  needsListsOn,
+  nextListState,
+  SET_ASIDE_REASONS,
+  type CustomerStatus,
+  type ListAction,
+  type ListState,
+  type ResultFilter,
+  type SetAsideReason,
+} from '../core/call-lists';
 import { DEFAULT_LIST_LINES, LINE_NAMES, type LineName, type ListLines } from '../core/list-lines';
+import type { ListResult } from '../core/list-tries';
 import { activityInsertSql, recordActivity } from './activity';
 import { readCallListsOn } from './call-script';
 import { pool } from './pool';
+import { likeLiteral } from './sql';
 
 /** Each line's column on `call_lists`. Names written here, never input. */
 const LINE_COLUMNS: Record<LineName, string> = {
@@ -99,9 +112,8 @@ export async function changeLines(
   }
 }
 
-/** Why a row is never called, in the order the upload checks (`CALL-LISTS.md`, "Set aside"). */
-export const SET_ASIDE_REASONS = ['dnc', 'bad_number', 'duplicate', 'already_lead', 'other_list'] as const;
-export type SetAsideReason = (typeof SET_ASIDE_REASONS)[number];
+/** The reasons a row is never called - `core/call-lists.ts`, where the routes read them too. */
+export { SET_ASIDE_REASONS, type SetAsideReason };
 
 /** Rows written per statement: a 100,000-row file is twenty inserts. */
 const INSERT_CHUNK = 5000;
@@ -442,4 +454,100 @@ export async function finishDoneLists(q: PoolClient): Promise<number> {
 export async function lists(): Promise<ListSummary[]> {
   const { rows } = await pool.query<SummaryRow>(`${SUMMARY_SQL} ORDER BY l.created_at DESC, l.id DESC`);
   return rows.map(summaryOf);
+}
+
+/** A customer as a list's page shows it (C21): the file's values, and where it stands. */
+export interface ListCustomerRow {
+  id: number;
+  /** Its line in the file. */
+  row: number;
+  customerId: string | null;
+  firstName: string | null;
+  /** As read, E.164; none for a bad number - `phoneGiven` is what the file said. */
+  phone: string | null;
+  phoneGiven: string | null;
+  tries: number;
+  result: ListResult | null;
+  setAside: SetAsideReason | null;
+  status: CustomerStatus | null;
+}
+
+/** What a list's customers are read by: a page from 1, a Result filter, a status, a search. */
+export interface ListCustomersQuery {
+  page?: number;
+  result?: ResultFilter;
+  status?: CustomerStatus;
+  /** Matched in the first name or the Customer ID, case ignored. */
+  q?: string;
+}
+
+export interface ListCustomersPage {
+  customers: ListCustomerRow[];
+  /** Every customer the filters let through, on any page. */
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/**
+ * A list's customers, 50 a page in the file's order - C21, `CALL-LISTS.md`, "The
+ * Lists page". Filtered by Result - to call, a result, or a reason set aside - and
+ * by status, and searched in the first name or the Customer ID, case ignored, what
+ * is typed taken as itself (`likeLiteral`). One statement: the count of every
+ * customer the filters let through, and the page, read in the file's order from
+ * `list_customers_one_per_row`. Null for no such list.
+ */
+export async function listCustomers(listId: number, query: ListCustomersQuery = {}): Promise<ListCustomersPage | null> {
+  const page = query.page ?? 1;
+  const values: unknown[] = [listId];
+  const where = ['c.list_id = l.id'];
+  if (query.result === 'to_call') where.push('c.set_aside IS NULL AND c.result IS NULL');
+  else if (query.result) {
+    values.push(query.result);
+    where.push(`${isSetAside(query.result) ? 'c.set_aside' : 'c.result'} = $${values.length}`);
+  }
+  if (query.status) {
+    values.push(query.status);
+    where.push(`c.status = $${values.length}`);
+  }
+  if (query.q) {
+    values.push(`%${likeLiteral(query.q)}%`);
+    where.push(`(c.first_name ILIKE $${values.length} OR c.customer_id ILIKE $${values.length})`);
+  }
+  const filter = where.join(' AND ');
+
+  const { rows } = await pool.query(
+    `SELECT t.total, p.*
+     FROM call_lists l
+     CROSS JOIN LATERAL (SELECT count(*)::int AS total FROM list_customers c WHERE ${filter}) t
+     LEFT JOIN LATERAL (
+       SELECT c.id, c.row_number, c.customer_id, c.first_name, c.phone, c.phone_given, c.tries, c.result, c.set_aside, c.status
+       FROM list_customers c WHERE ${filter}
+       ORDER BY c.row_number
+       LIMIT ${CUSTOMERS_PAGE_SIZE} OFFSET ${(page - 1) * CUSTOMERS_PAGE_SIZE}
+     ) p ON true
+     WHERE l.id = $1
+     ORDER BY p.row_number`,
+    values
+  );
+  if (!rows[0]) return null;
+  return {
+    customers: rows
+      .filter((r) => r.id !== null)
+      .map((r) => ({
+        id: r.id,
+        row: r.row_number,
+        customerId: r.customer_id,
+        firstName: r.first_name,
+        phone: r.phone,
+        phoneGiven: r.phone_given,
+        tries: r.tries,
+        result: r.result,
+        setAside: r.set_aside,
+        status: r.status,
+      })),
+    total: rows[0].total,
+    page,
+    pageSize: CUSTOMERS_PAGE_SIZE,
+  };
 }

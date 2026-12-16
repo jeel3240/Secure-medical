@@ -1,5 +1,5 @@
 /**
- * Uploaded call lists - `/api/call-lists`, docs/CALL-LISTS.md (C07-C09, C20).
+ * Uploaded call lists - `/api/call-lists`, docs/CALL-LISTS.md (C07-C09, C20, C21).
  * Every signed-in person's: anyone uploads, starts and pauses a list.
  */
 import { api } from './client';
@@ -10,8 +10,21 @@ export type ListState = 'draft' | 'calling' | 'paused' | 'done' | 'cancelled';
 /** Mirrors `ListAction` in backend/src/core/call-lists.ts. */
 export type ListAction = 'start' | 'pause' | 'resume' | 'cancel';
 
-/** Mirrors `SetAsideReason` in backend/src/db/call-lists.ts. */
-export type SetAsideReason = 'dnc' | 'bad_number' | 'duplicate' | 'already_lead' | 'other_list';
+/** Mirrors `SET_ASIDE_REASONS` in backend/src/core/call-lists.ts, in its order. */
+export const SET_ASIDE_REASONS = ['dnc', 'bad_number', 'duplicate', 'already_lead', 'other_list'] as const;
+export type SetAsideReason = (typeof SET_ASIDE_REASONS)[number];
+
+/** Mirrors `LIST_RESULTS` in backend/src/core/list-tries.ts, in its order. */
+export const LIST_RESULTS = ['reached', 'form_sent', 'form_filled', 'not_reached', 'stopped_dnc', 'stopped_lead'] as const;
+export type ListResult = (typeof LIST_RESULTS)[number];
+
+/** Mirrors `CUSTOMER_STATUSES` in backend/src/core/call-lists.ts. */
+export const CUSTOMER_STATUSES = ['sms', 'email', 'remove'] as const;
+export type CustomerStatus = (typeof CUSTOMER_STATUSES)[number];
+
+/** Mirrors `RESULT_FILTERS` in backend/src/core/call-lists.ts: to call, a result, or a reason set aside. */
+export const RESULT_FILTERS = ['to_call', ...LIST_RESULTS, ...SET_ASIDE_REASONS] as const;
+export type ResultFilter = (typeof RESULT_FILTERS)[number];
 
 /** Mirrors `ListSummary` in backend/src/db/call-lists.ts. */
 export interface ListSummary {
@@ -97,4 +110,38 @@ export async function getListLines(id: number): Promise<ListWords> {
 
 export async function changeLines(id: number, words: ListWords): Promise<{ changed: string[] }> {
   return (await api.put<{ changed: string[] }>(`/call-lists/${id}/lines`, words)).data;
+}
+
+/** Mirrors `ListCustomerRow` in backend/src/db/call-lists.ts. */
+export interface ListCustomerRow {
+  id: number;
+  /** Its line in the file. */
+  row: number;
+  customerId: string | null;
+  firstName: string | null;
+  /** As read, E.164; none for a bad number - `phoneGiven` is what the file said. */
+  phone: string | null;
+  phoneGiven: string | null;
+  tries: number;
+  result: ListResult | null;
+  setAside: SetAsideReason | null;
+  status: CustomerStatus | null;
+}
+
+/** Mirrors `ListCustomersPage` in backend/src/db/call-lists.ts. */
+export interface ListCustomersPage {
+  customers: ListCustomerRow[];
+  /** Every customer the filters let through, on any page. */
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** A list's customers, 50 a page, by Result, status and a search in the first name or Customer ID (C21). */
+export async function getListCustomers(
+  id: number,
+  query: { page?: number; result?: ResultFilter; status?: CustomerStatus; q?: string } = {}
+): Promise<ListCustomersPage> {
+  const params = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== ''));
+  return (await api.get<ListCustomersPage>(`/call-lists/${id}/customers`, { params })).data;
 }

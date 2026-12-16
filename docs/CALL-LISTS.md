@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C20 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - and the Lists page with the upload, on `dev`; list calls stay off (`call_lists_on`); C21-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C21 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, and a list's page, on `dev`; list calls stay off (`call_lists_on`); C22-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -42,7 +42,11 @@ the number goes on the DNC list ("The customer's page").
    first, with whether list calls are on; `GET /api/call-lists/:id` one - each with
    who uploaded it, its state and its numbers; `GET /api/call-lists/:id/lines` its
    lines and caller's name, to edit; `GET /api/call-lists/buckets` every bucket's
-   key and name, for the upload's picker (C20).
+   key and name, for the upload's picker (C20); `GET /api/call-lists/:id/customers`
+   its customers, 50 a page in the file's order (`listCustomers`), by `?result=` -
+   `to_call`, a result, or a reason set aside - `?status=`, `?q=` - in the first
+   name or the Customer ID, case ignored - and `?page=`; an unknown filter is 400,
+   `invalid_result` or `invalid_status` (C21).
 2. **The check.** The list is a **draft**: the page shows how many will be called and
    how many were set aside, and why. Nothing is called.
 3. **Start.** Anyone signed in presses Start. A draft can instead be **cancelled**: it
@@ -408,6 +412,21 @@ the caller's name, editable, saved before Start or Save as draft; Cancel list
 cancels the draft. Closing it keeps the draft. Every refusal shows in words
 (`pages/lists/words.ts`).
 
+How a list's page is built (C21): `/lists/:id` (`ListPage.tsx`), opened by a
+list's row on the Lists page. Its name, state, bucket, who uploaded it and when;
+its numbers - rows, to call, each result, stopped, set aside with each reason, the
+statuses chosen; the moves its state allows, as on the Lists page - Start and Cancel
+list ask first, Pause and Resume go at once, so a list stops when asked
+(`useListMoves`, one copy for both pages). Its caller's name and lines, with Edit -
+the upload's own fields (`LinesFields`) - saved through the same check, in any
+state. Its customers, 50 a page in the file's order: row, first name, Customer ID,
+phone - a bad number as the file gave it - tries, result and status; filtered by
+Result (to call, a result, or a reason set aside) and by status, and searched by
+first name or Customer ID. The view is in the address (`lib/list-view.ts`), so Back
+from a customer returns to it, and each row opens the customer's page (C22). The
+numbers and the customers are read every 30 seconds; the lines once, so an edit is
+never written over.
+
 ### The results
 
 A CSV file, one line per row of the uploaded file, in the file's order:
@@ -571,6 +590,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · C21 built: a list's page; `GET /:id/customers` ("The Lists page", "A list's life") · C21
 - 2026-12-15 · C20 built: the Lists page and the upload; `GET /:id/lines` and `GET /buckets` ("The Lists page", "A list's life") · C20
 - 2026-12-15 · C19 built: the form's page - the client's name at the top (decided), the fields filled only from the server, a link that opens no form one line ("The form") · C19
 - 2026-12-15 · C18 built: the form's server side - what a link shows, the answers checked, a submission saved with its record, a late or 21st refused ("The form") · C18

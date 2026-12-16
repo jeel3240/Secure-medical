@@ -15,8 +15,10 @@ const listSummary = jest.fn();
 const lists = jest.fn();
 const moveList = jest.fn();
 const readListWords = jest.fn();
+const listCustomers = jest.fn();
 jest.mock('../../db/call-lists', () => ({
   readListWords: (...args: unknown[]) => readListWords(...args),
+  listCustomers: (...args: unknown[]) => listCustomers(...args),
   moveList: (...args: unknown[]) => moveList(...args),
   changeLines: (...args: unknown[]) => changeLines(...args),
   createList: (...args: unknown[]) => createList(...args),
@@ -35,6 +37,25 @@ jest.mock('../../db/pool', () => ({ pool: { name: 'the pool' } }));
 
 const PASSWORD = 'correct-horse-battery';
 const SUMMARY = { id: 12, name: 'December', rows: 2, toCall: 2 };
+const PAGE = {
+  customers: [
+    {
+      id: 40,
+      row: 1,
+      customerId: 'C-1',
+      firstName: 'Test',
+      phone: '+15555550101',
+      phoneGiven: '555-555-0101',
+      tries: 2,
+      result: null,
+      setAside: null,
+      status: null,
+    },
+  ],
+  total: 1,
+  page: 1,
+  pageSize: 50,
+};
 
 beforeEach(() => {
   changeLines.mockReset().mockResolvedValue({ changed: ['message'] });
@@ -45,6 +66,7 @@ beforeEach(() => {
   bucketByKey.mockReset().mockImplementation(async (_q: unknown, key: string) => (key === 'antibiotics' ? 1 : null));
   readCallListsOn.mockReset().mockResolvedValue(false);
   readListWords.mockReset().mockResolvedValue({ lines: DEFAULT_LIST_LINES, callerName: 'Test caller' });
+  listCustomers.mockReset().mockResolvedValue(PAGE);
   listBuckets.mockReset().mockResolvedValue([
     { id: 1, key: 'antibiotics', name: 'Antibiotics', textsOn: true, callsOn: true, packed: true },
     { id: 2, key: 'weightloss', name: 'Weight loss', textsOn: false, callsOn: false, packed: false },
@@ -312,5 +334,66 @@ describe('GET /api/call-lists/:id/lines (C20)', () => {
     readListWords.mockResolvedValueOnce(null);
     expect((await agent.get('/api/call-lists/7/lines')).status).toBe(404);
     expect((await agent.get('/api/call-lists/x/lines')).status).toBe(404);
+  });
+});
+
+describe('GET /api/call-lists/:id/customers (C21)', () => {
+  it('turns away anyone not signed in', async () => {
+    const { app } = await setup();
+    expect((await request(app).get('/api/call-lists/7/customers')).status).toBe(401);
+    expect(listCustomers).not.toHaveBeenCalled();
+  });
+
+  it("a list's first page of customers, to an agent: every customer, nothing filtered", async () => {
+    const { agent } = await setup();
+    const res = await agent.get('/api/call-lists/7/customers');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(PAGE);
+    expect(listCustomers).toHaveBeenCalledWith(7, { page: 1, result: undefined, status: undefined, q: undefined });
+  });
+
+  it('a page, a result, a status and a search, handed over as asked - the search trimmed', async () => {
+    const { agent } = await setup();
+    await agent.get('/api/call-lists/7/customers').query({ page: '3', result: 'form_sent', status: 'email', q: '  C-10 ' });
+    expect(listCustomers).toHaveBeenLastCalledWith(7, { page: 3, result: 'form_sent', status: 'email', q: 'C-10' });
+  });
+
+  it('to call, and each reason set aside, are results to filter by too', async () => {
+    const { agent } = await setup();
+    for (const result of ['to_call', 'dnc', 'bad_number', 'duplicate', 'already_lead', 'other_list', 'stopped_lead']) {
+      expect((await agent.get('/api/call-lists/7/customers').query({ result })).status).toBe(200);
+      expect(listCustomers).toHaveBeenLastCalledWith(7, expect.objectContaining({ result }));
+    }
+  });
+
+  it('an empty filter is no filter', async () => {
+    const { agent } = await setup();
+    await agent.get('/api/call-lists/7/customers?result=&status=&q=&page=');
+    expect(listCustomers).toHaveBeenLastCalledWith(7, { page: 1, result: undefined, status: undefined, q: undefined });
+  });
+
+  it('an unknown result or status, one given twice, or a page that is not one: 400, nothing read', async () => {
+    const { agent } = await setup();
+    const refused = async (query: string, error: string) => {
+      const res = await agent.get(`/api/call-lists/7/customers?${query}`);
+      expect([res.status, res.body.error]).toEqual([400, error]);
+    };
+    await refused('result=answered', 'invalid_result');
+    await refused('result=Reached', 'invalid_result');
+    await refused('result=reached&result=dnc', 'invalid_result');
+    await refused('status=phone', 'invalid_status');
+    await refused('status=sms&status=email', 'invalid_status');
+    await refused('q=a&q=b', 'invalid_q');
+    await refused('page=0', 'invalid_page');
+    await refused('page=2.5', 'invalid_page');
+    expect(listCustomers).not.toHaveBeenCalled();
+  });
+
+  it('no such list: 404; an id that is not one: 404, nothing read', async () => {
+    const { agent } = await setup();
+    listCustomers.mockResolvedValueOnce(null);
+    expect((await agent.get('/api/call-lists/7/customers')).status).toBe(404);
+    expect((await agent.get('/api/call-lists/x/customers')).status).toBe(404);
+    expect(listCustomers).toHaveBeenCalledTimes(1);
   });
 });
