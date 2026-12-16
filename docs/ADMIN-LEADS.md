@@ -357,6 +357,19 @@ lead whose conversation began with its row brought every reading to within 3%.
   B16): the robot's calls with that result whose conversation is their lead's
   newest - a few thousand rows - and the leads among them. Not called has no call
   to look through, so it is one look-up per lead.
+- **a list customer's robot calls are skipped before the join**
+  (`conversation_id IS NOT NULL` in `CALL_COLUMN_CALLS`): the index the filter
+  reads holds every robot call placed, a list's too, and the join that drops them
+  cannot tell the planner so. With a list of 100,000 customers' 84,000 calls
+  beside 50,000 leads, Seri's call backs took 16 ms and one call result 25 where
+  they had taken 10 and 21; said in the query, 11 and 20 (C26).
+
+**Not called with a DNC list** (found timing C26, not changed). With a few hundred
+numbers on the DNC list, Not called reads in about 290 ms at 50,000 leads: the
+planner expects few leads to have no call, and joins the DNC list by reading all of
+it for each of the 35,000 that do not. The speed check's database had held none,
+which is why "about 100" stood. Under any page's budget; a later ticket if it
+grows.
 
 **What held people and the bucket cost** (B29). Nothing measurable. Whether a
 person is held is worked out once per statement - the held arrivals and their
@@ -557,6 +570,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-16 · A call result's filter skips list customers' robot calls before its join: with 100,000 list customers beside 50,000 leads, Seri's call backs 16.2 ms and one call result 25.1 before, 10.8 and 20.0 after (two rounds each, the same database) - 10.2 and 20.8 with no list. Not called found at about 290 ms once the DNC list holds a few hundred numbers - the plan, not the lists; written down, not changed · C26
 - 2026-12-12 · "Synced" reads `ezt_last_read_at` alone - the old checkpoint's time no longer its fallback · B55
 - 2026-12-02 · The Call column's words for Seri's calls: Link sent, Not interested, No response and Hung up said what the robot's script did - "said no, then yes to the link", "said no twice", "not understood twice, or silence", "hung up before the script ended" - and Callback booked is booked for now in every bucket · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Callback booked also when Seri's call dropped in a bucket with no script and a call back was booked for now · B51

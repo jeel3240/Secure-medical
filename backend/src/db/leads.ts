@@ -185,11 +185,16 @@ const STATUS_SQL = `
  * placed (`not_placed` - our account's problem) is not the conversation's: with
  * only those, the lead reads Not called. One per conversation
  * (`calls_one_automated_per_conversation`). Through the conversation, so a list
- * customer's call - which has none - is never a lead's Call column (C05).
+ * customer's call - which has none - is never a lead's Call column (C05). Said
+ * again as `conversation_id IS NOT NULL`, which the join cannot tell the
+ * planner: that index holds every robot call placed, a list's too, and with
+ * 100,000 list customers' calls beside 50,000 leads a call result's filter read
+ * them all before the join dropped them - Seri's call backs from 10 ms to 16 (C26).
  */
 const CALL_COLUMN_CALLS = `calls ac
     JOIN conversations cc ON cc.id = ac.conversation_id
     WHERE ac.direction = 'automated' AND ac.script_result IS DISTINCT FROM 'not_placed'
+      AND ac.conversation_id IS NOT NULL
       AND ${isNewestConversationSql('cc')}`;
 
 /**
