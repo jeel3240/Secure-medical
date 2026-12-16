@@ -10,19 +10,22 @@
  * (C03). The form (C18): what a link shows - never the first name, an email or an
  * address in full but what came through it - and what a submission writes, in one
  * transaction, with its record; a late or a 21st refused and recorded. A list's
- * customers (C21): each Result filter, each status, the search, the pages.
+ * customers (C21): each Result filter, each status, the search, the pages. A
+ * customer's page (C22): every part read back in its order, the form's code
+ * hidden in its text; a note and its record in one statement.
  *
  * It writes rows, so it refuses to run against a database that holds any list:
  * `scripts/live-checks.sh call-lists` gives it a scratch database.
  */
 import { check, failureCount, refusedBy, verdict } from './check';
-import { seedCallList, seedLead, seedListCustomer } from './seed';
+import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import type { FileRow } from '../src/core/call-list-file';
 import type { ResultFilter } from '../src/core/call-lists';
 import { DEFAULT_LIST_LINES } from '../src/core/list-lines';
 import { changeLines, createList, LIST_START_LOCK, listCustomers, lists, listSummary, moveList, readListWords } from '../src/db/call-lists';
 import { FORM_MAX_SUBMISSIONS, newFormCode, type FormAnswers } from '../src/core/list-form';
 import { formFor, saveFormAnswers } from '../src/db/list-form';
+import { addListCustomerNote, HIDDEN_CODE, listCustomerPage } from '../src/db/list-customers';
 import { pool } from '../src/db/pool';
 
 type Values = Record<string, unknown>;
@@ -1029,6 +1032,175 @@ async function main(): Promise<void> {
       page: 1,
       pageSize: 50,
     });
+  }
+
+  console.log("\na customer's page: each part in its order, the code hidden; a note and its record together (C22)");
+  {
+    const rep = (await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('c22@example.com', 'x', 'Page Rep', 'agent') RETURNING id`)).rows[0]
+      .id as number;
+    const listId = await seedCallList(pool, { name: 'Page list', state: 'calling', createdBy: rep });
+    const id = await seedListCustomer(pool, listId, {
+      phone: '+15555550801',
+      phoneGiven: '555-555-0801',
+      firstName: 'Test',
+      customerId: 'C-801',
+      email: 'test@example.com',
+      product: 'Amoxicillin',
+      tries: 2,
+      result: 'form_sent',
+    });
+    const code = newFormCode();
+    await pool.query(`UPDATE list_customers SET form_code = $2, form_expires_at = now() + interval '30 days' WHERE id = $1`, [id, code]);
+
+    // Three calls: one Twilio never placed - no try, not shown - one machine, one
+    // a 2 the rep's side recorded.
+    await seedListCall(pool, id, { callSid: 'C22-NP', outcome: 'failed', scriptResult: 'not_placed', startedAt: { ago: '3 days' } });
+    const machine = await seedListCall(pool, id, {
+      callSid: 'C22-VM',
+      outcome: 'voicemail',
+      scriptResult: 'voicemail_left',
+      answeredBy: 'machine',
+      startedAt: { ago: '2 days' },
+    });
+    const pressed = await seedListCall(pool, id, {
+      callSid: 'C22-2',
+      outcome: 'answered',
+      scriptResult: 'link_sent',
+      answeredBy: 'human',
+      keyPressed: '2',
+      startedAt: { ago: '1 day' },
+    });
+    const recording = (await pool.query(`INSERT INTO call_recordings (call_id, recording_sid) VALUES ($1, 'RE-C22') RETURNING id`, [pressed])).rows[0].id;
+    await pool.query(
+      `INSERT INTO call_transcripts (call_id, recording_id, status, sentences) VALUES ($1, $2, 'completed', $3::jsonb)`,
+      [pressed, recording, JSON.stringify([{ speaker: 'lead', text: 'Two.', startSec: 1 }])]
+    );
+    // The form's text twice: refused, then sent - each holding the link.
+    const link = `https://forms.example.com/f/${code}`;
+    await pool.query(`INSERT INTO list_texts (list_customer_id, body, state, created_at) VALUES ($1, $2, 'failed', now() - interval '20 hours')`, [
+      id,
+      `eDrugstore: ${link}`,
+    ]);
+    await pool.query(`INSERT INTO list_texts (list_customer_id, body, state, created_at) VALUES ($1, $2, 'sent', now() - interval '19 hours')`, [
+      id,
+      `eDrugstore: ${link} Reply STOP to opt out.`,
+    ]);
+    // Details: the form's, then a rep's.
+    await pool.query(
+      `INSERT INTO list_customer_details (list_customer_id, source, phone, email, street, city, state, zip, contact_by, created_at)
+       VALUES ($1, 'form', '+15555550802', 'new@example.com', '1 Test St', 'Testville', 'AZ', '85001', 'email', now() - interval '18 hours')`,
+      [id]
+    );
+    await pool.query(
+      `INSERT INTO list_customer_details (list_customer_id, source, user_id, phone, email, created_at)
+       VALUES ($1, 'rep', $2, '+15555550803', 'rep@example.com', now() - interval '1 hour')`,
+      [id, rep]
+    );
+    await pool.query(`INSERT INTO activity_log (action, list_customer_id, detail, at) VALUES ('list_call.pressed', $1, '{"key":"2"}', now() - interval '1 day')`, [id]);
+
+    const first = await addListCustomerNote(id, rep, 'Wants email only.');
+    const second = await addListCustomerNote(id, rep, 'Asked to call after 5.');
+    const page = await listCustomerPage(id);
+
+    check("the customer: the file's values and where they stand", page?.customer, {
+      id,
+      row: 1,
+      customerId: 'C-801',
+      firstName: 'Test',
+      email: 'test@example.com',
+      phone: '+15555550801',
+      phoneGiven: '555-555-0801',
+      product: 'Amoxicillin',
+      setAside: null,
+      tries: 2,
+      nextTryAt: null,
+      result: 'form_sent',
+      status: null,
+      statusFrom: null,
+      statusBy: null,
+      statusAt: null,
+      emailChecked: null,
+    });
+    await pool.query(
+      `UPDATE list_customers SET status = 'sms', status_from = 'rep', status_by = $2, status_at = now(),
+              email_checked = 'test@example.com', email_checked_by = $2, email_checked_at = now() WHERE id = $1`,
+      [id, rep]
+    );
+    const set = (await listCustomerPage(id))?.customer;
+    check('a status a rep set, and the email a rep confirmed: each with the rep\'s name', [set?.status, set?.statusFrom, set?.statusBy, set?.emailChecked?.email, set?.emailChecked?.by], [
+      'sms',
+      'rep',
+      'Page Rep',
+      'test@example.com',
+      'Page Rep',
+    ]);
+    check('the list it is in', page?.list, { id: listId, name: 'Page list', state: 'calling', bucket: { key: 'antibiotics', name: 'Antibiotics' } });
+    check('the form: filled, with when its link expires', page?.form?.state, 'filled');
+    check("the form's texts, oldest first: the code nowhere, hidden in each link", page?.texts.map((t) => [t.state, t.body]), [
+      ['failed', `eDrugstore: https://forms.example.com/f/${HIDDEN_CODE}`],
+      ['sent', `eDrugstore: https://forms.example.com/f/${HIDDEN_CODE} Reply STOP to opt out.`],
+    ]);
+    check('the code is nowhere on the page', JSON.stringify(page).includes(code), false);
+    check('the calls, oldest first - the one never placed left out', page?.calls.map((c) => [c.id, c.scriptResult, c.keyPressed, c.answeredBy]), [
+      [machine, 'voicemail_left', null, 'machine'],
+      [pressed, 'link_sent', '2', 'human'],
+    ]);
+    check('a recorded call carries its transcript; the other none', page?.calls.map((c) => c.transcript), [
+      null,
+      { status: 'completed', lines: [{ speaker: 'lead', text: 'Two.', startSec: 1 }] },
+    ]);
+    check("the details' versions, newest first, with who saved each", page?.details.map((d) => [d.source, d.by, d.phone, d.email, d.contactBy]), [
+      ['rep', 'Page Rep', '+15555550803', 'rep@example.com', null],
+      ['form', null, '+15555550802', 'new@example.com', 'email'],
+    ]);
+    check('the notes, newest first, with who wrote them', page?.notes.map((n) => [n.id, n.author, n.body]), [
+      [second?.id, 'Page Rep', 'Asked to call after 5.'],
+      [first?.id, 'Page Rep', 'Wants email only.'],
+    ]);
+    check('the history, oldest first: every record naming them, with who', page?.history.map((h) => [h.action, h.actor]), [
+      ['list_call.pressed', null],
+      ['list_customer.note_added', 'Page Rep'],
+      ['list_customer.note_added', 'Page Rep'],
+    ]);
+
+    // The note and its record: one statement.
+    const record = (await pool.query(`SELECT actor_id, lead_id, list_customer_id, detail FROM activity_log WHERE action = 'list_customer.note_added' AND (detail->>'noteId')::int = $1`, [first?.id])).rows;
+    check('a note: its record names the customer, the note and the list, by who wrote it', record, [
+      { actor_id: rep, lead_id: null, list_customer_id: id, detail: { noteId: first?.id, listId } },
+    ]);
+    await pool.query(`CREATE FUNCTION c22_refuse_record() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'c22: record refused'; END; $$ LANGUAGE plpgsql`);
+    await pool.query(
+      `CREATE TRIGGER c22_refuse_record BEFORE INSERT ON activity_log FOR EACH ROW WHEN (NEW.action = 'list_customer.note_added') EXECUTE FUNCTION c22_refuse_record()`
+    );
+    const failed = await addListCustomerNote(id, rep, 'Never kept.').then(() => 'saved', (e: Error) => e.message);
+    await pool.query(`DROP TRIGGER c22_refuse_record ON activity_log`);
+    await pool.query(`DROP FUNCTION c22_refuse_record()`);
+    const kept = (await pool.query(`SELECT count(*)::int AS n FROM list_customer_notes WHERE list_customer_id = $1`, [id])).rows[0].n;
+    check('the record refused: the note is not kept either', [failed, kept], ['c22: record refused', 2]);
+
+    const notes = async () => (await pool.query(`SELECT count(*)::int AS n FROM list_customer_notes`)).rows[0].n;
+    const before = await notes();
+    check('no such customer: no page, no note, no record', [await listCustomerPage(999999), await addListCustomerNote(999999, rep, 'x'), await notes()], [
+      null,
+      null,
+      before,
+    ]);
+
+    // The link's state: sent, then expired, unfilled; and no link before a 2.
+    const waiting = await seedListCustomer(pool, listId, { phone: '+15555550804', result: 'form_sent', tries: 1 });
+    await pool.query(`UPDATE list_customers SET form_code = $2, form_expires_at = now() + interval '30 days' WHERE id = $1`, [waiting, newFormCode()]);
+    check('a link sent and not filled: sent', (await listCustomerPage(waiting))?.form?.state, 'sent');
+    await pool.query(`UPDATE list_customers SET form_expires_at = now() - interval '1 minute' WHERE id = $1`, [waiting]);
+    check('past its month, unfilled: expired', (await listCustomerPage(waiting))?.form?.state, 'expired');
+    const none = await listCustomerPage(await seedListCustomer(pool, listId, { phone: '+15555550805' }));
+    check('no 2 pressed: no form, no texts, no calls, no details, no notes, no history', [none?.form, none?.texts, none?.calls, none?.details, none?.notes, none?.history], [
+      null,
+      [],
+      [],
+      [],
+      [],
+      [],
+    ]);
   }
 
   console.log(verdict());

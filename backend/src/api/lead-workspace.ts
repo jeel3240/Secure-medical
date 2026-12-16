@@ -9,24 +9,8 @@
 
 import type { Router } from 'express';
 import { asyncHandler, HttpError } from './http';
-import { parseLeadId } from './filters';
+import { parseBody, parseLeadId } from './filters';
 import { CLOSE_REASONS, DISPOSITIONS, DNC_DISPOSITION, isCloseReason, isDisposition, type CloseReason } from '../core/dispositions';
-
-/**
- * Free text from an agent. Trimmed, required, and capped well above anything
- * anyone types on purpose - the limit is there so a runaway client cannot fill
- * a column, not to ration what an agent can say.
- */
-function parseBody(raw: unknown, field = 'body', max = 5000): string {
-  if (typeof raw !== 'string' || !raw.trim()) {
-    throw new HttpError(400, 'invalid_body', `${field} is required.`);
-  }
-  const text = raw.trim();
-  if (text.length > max) {
-    throw new HttpError(400, 'body_too_long', `${field} must be ${max} characters or fewer.`);
-  }
-  return text;
-}
 
 /**
  * Refuses a write on a lead the caller has not picked - Jeel, 2026-09-28.

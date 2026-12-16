@@ -1,5 +1,5 @@
 /* The Lists page and the upload - docs/CALL-LISTS.md, "The Lists page" (C20) -
-   and a list's own page (C21).
+   a list's own page (C21) and a list customer's (C22).
    Loaded by global.css, in its order: a later file can override an earlier one. */
 
 .lists {
@@ -100,6 +100,133 @@
     grid-template-columns: 1fr;
     gap: var(--space-1);
   }
+}
+
+/* ---------- A list customer's page (C22) ---------- */
+
+/* Who they are, their details and notes on the left; their calls, the form and
+   the history on the right - one column under 900px. */
+.list-customer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.list-customer__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .list-customer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.list-customer__kv dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.list-customer__list,
+.list-customer__history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list-customer__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.list-customer__item:last-child {
+  border-bottom: none;
+}
+
+.list-customer__line {
+  margin: 0;
+}
+
+.list-customer__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.list-customer__fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-1) 0 0;
+}
+
+.list-customer__field {
+  display: contents;
+}
+
+.list-customer__field dt {
+  color: var(--color-text-muted);
+}
+
+.list-customer__field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.list-customer__note {
+  margin: 0;
+  padding: var(--space-3) var(--space-5) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* A form text as sent, its code hidden. */
+.list-customer__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.list-customer__history li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.list-customer__history li:last-child {
+  border-bottom: none;
+}
+
+.list-customer__when {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.list-customer__notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.list-customer__note-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 /* ---------- The upload ---------- */

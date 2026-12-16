@@ -427,7 +427,8 @@ message box; right, Wrap up.
 #### Notes on the workspace
 
 Newest first, each with who wrote it and when; the three newest show, and "Show all
-N" opens the rest (`LeadNotes.tsx`). It reads the timeline the page already polls,
+N" opens the rest (`LeadNotes.tsx`; the list itself, `NotesList`, is a list
+customer's notes too - `CALL-LISTS.md`, "The customer's page"). It reads the timeline the page already polls,
 refreshed after every save, so a new note shows at once - for the agent about to call,
 who most needs "wants a call after 5 PM".
 
@@ -543,7 +544,7 @@ action recorded.
 | File | What it does |
 |---|---|
 | `backend/src/api/leads.ts` | `POST /api/leads/:id/claim`, `/release` |
-| `backend/src/api/lead-workspace.ts` | Every route on one lead; `requireHolding`, `parseBody` |
+| `backend/src/api/lead-workspace.ts` | Every route on one lead; `requireHolding`. A note's or a text's body is checked by `parseBody`, `api/filters.ts`, shared with a list customer's notes (C22) |
 | `backend/src/db/claims.ts` | `claimLead`, `releaseLead`, `takeCallWithLead` |
 | `backend/src/db/holder.ts` | `holding`: mine, free, someone else's |
 | `backend/src/db/lead-detail.ts` | `getLeadDetail`, the lead card |
@@ -621,6 +622,7 @@ action recorded.
 
 ## History
 
+- 2026-12-16 · `parseBody` moved to `api/filters.ts` and `NotesList` split out of `LeadNotes.tsx`, both shared with a list customer's page; nothing changes on a lead's · C22
 - 2026-12-12 · A Closed needs its reason: none is 400 `reason_required`, nothing saved; `setDisposition` takes a Closed only with one. In the deploy after Phase 8's, so every page has reloaded onto the popup that always sends one · B52
 - 2026-12-02 · A stop on the automated call is Seri's: the robot's script, whose stop it also was, removed · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · The person's buckets on the lead card (`buckets`, `bucketCount`), as badges under the header's phone line and as the timeline page's Buckets row, a held one marked; the message box's warning names the bucket whose questions a text would stop. Only with more than one bucket - with one, the page as it was · B30

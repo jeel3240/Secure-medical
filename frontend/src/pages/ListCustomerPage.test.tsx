@@ -1,0 +1,330 @@
+/**
+ * A list customer's page (C22), docs/CALL-LISTS.md, "The customer's page". The
+ * requests are replaced: each part shown, a note saved, the form's link sent,
+ * filled and expired, and the words for a call and a record.
+ */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { AxiosError, type AxiosResponse } from 'axios';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ListCustomerPage as Page } from '../api/call-lists';
+import { addressText, ListCustomerPage } from './ListCustomerPage';
+import { historyText, listCallText } from './lists/words';
+
+const getListCustomer = vi.fn();
+const addListCustomerNote = vi.fn();
+vi.mock('../api/call-lists', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/call-lists')>()),
+  getListCustomer: (...a: unknown[]) => getListCustomer(...a),
+  addListCustomerNote: (...a: unknown[]) => addListCustomerNote(...a),
+}));
+
+const failed = (status: number, data: unknown = {}) =>
+  new AxiosError('failed', 'ERR_BAD_REQUEST', undefined, undefined, { status, data } as AxiosResponse);
+
+function page(values: Partial<Page> = {}, customer: Partial<Page['customer']> = {}): Page {
+  return {
+    customer: {
+      id: 40,
+      row: 12,
+      customerId: 'C-1012',
+      firstName: 'Test',
+      email: 'test@example.com',
+      phone: '+15555550112',
+      phoneGiven: '555-555-0112',
+      product: 'Amoxicillin',
+      setAside: null,
+      tries: 2,
+      nextTryAt: null,
+      result: 'form_filled',
+      status: 'email',
+      statusFrom: 'form',
+      statusBy: null,
+      statusAt: '2026-12-15T18:00:00.000Z',
+      emailChecked: null,
+      ...customer,
+    },
+    list: { id: 7, name: 'December customers', state: 'calling', bucket: { key: 'antibiotics', name: 'Antibiotics' } },
+    form: { state: 'filled', expiresAt: '2027-01-14T17:00:00.000Z' },
+    texts: [{ id: 1, at: '2026-12-15T17:00:00.000Z', state: 'sent', body: 'eDrugstore: https://forms.example.com/f/••••' }],
+    calls: [
+      {
+        id: 3,
+        at: '2026-12-14T17:00:00.000Z',
+        outcome: 'voicemail',
+        durationSec: 0,
+        scriptResult: 'voicemail_left',
+        keyPressed: null,
+        answeredBy: 'machine',
+        agent: null,
+        transcript: null,
+      },
+      {
+        id: 4,
+        at: '2026-12-15T17:00:00.000Z',
+        outcome: 'answered',
+        durationSec: 74,
+        scriptResult: 'link_sent',
+        keyPressed: '2',
+        answeredBy: 'human',
+        agent: null,
+        transcript: { status: 'completed', lines: [{ speaker: 'lead', text: 'Two.' }] },
+      },
+    ],
+    details: [
+      {
+        id: 9,
+        at: '2026-12-15T18:00:00.000Z',
+        source: 'form',
+        by: null,
+        phone: '+15555550113',
+        email: 'new@example.com',
+        street: '1 Test St',
+        apt: 'Apt 2',
+        city: 'Testville',
+        state: 'AZ',
+        zip: '850011234',
+        contactBy: 'email',
+      },
+      {
+        id: 8,
+        at: '2026-12-15T10:00:00.000Z',
+        source: 'rep',
+        by: 'Rep',
+        phone: '+15555550114',
+        email: null,
+        street: null,
+        apt: null,
+        city: null,
+        state: null,
+        zip: null,
+        contactBy: null,
+      },
+    ],
+    notes: [{ id: 2, at: '2026-12-15T19:00:00.000Z', author: 'Rep', body: 'Wants email only.' }],
+    history: [
+      { id: 10, at: '2026-12-15T17:00:10.000Z', action: 'list_call.pressed', actor: null, detail: { key: '2' } },
+      { id: 11, at: '2026-12-15T17:01:00.000Z', action: 'list_customer.form_sent', actor: null, detail: { confirmed: true } },
+      { id: 12, at: '2026-12-15T19:00:00.000Z', action: 'list_customer.note_added', actor: 'Rep', detail: { noteId: 2 } },
+    ],
+    ...values,
+  };
+}
+
+beforeEach(() => {
+  getListCustomer.mockReset().mockResolvedValue(page());
+  addListCustomerNote.mockReset().mockResolvedValue({ id: 5, at: '2026-12-16T09:00:00.000Z', author: 'Rep', body: 'Call after 5' });
+});
+afterEach(cleanup);
+
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>;
+}
+
+function open(at = '/lists/customers/40') {
+  return render(
+    <MemoryRouter initialEntries={[at]}>
+      <Routes>
+        <Route path="/lists/customers/:id" element={<ListCustomerPage />} />
+        <Route path="/lists/:id" element={<p>A list's page</p>} />
+      </Routes>
+      <Where />
+    </MemoryRouter>
+  );
+}
+
+const region = (name: string) => within(screen.getByRole('region', { name }));
+
+describe("a list customer's page", () => {
+  it('who they are: name, result, Customer ID, their list, row, and every value of the file and where they stand', async () => {
+    open();
+    expect(await screen.findByRole('heading', { name: 'Test' })).toBeTruthy();
+    expect(getListCustomer).toHaveBeenCalledWith(40);
+    expect(screen.getByRole('link', { name: 'December customers' }).getAttribute('href')).toBe('/lists/7');
+    const rows = region('The customer')
+      .getAllByRole('term')
+      .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    expect(rows).toEqual([
+      ['Phone', '(555) 555-0112'],
+      ['Product', 'Amoxicillin'],
+      ['Email', 'test@example.com'],
+      ['Customer ID', 'C-1012'],
+      ['Tries', '2'],
+      ['Result', 'Form filled'],
+      ['Status', expect.stringMatching(/^Email · from the form, /)],
+    ]);
+  });
+
+  it('a bad number as the file gave it; a status a rep set, with their name; an email confirmed', async () => {
+    getListCustomer.mockResolvedValue(
+      page(
+        {},
+        {
+          phone: null,
+          phoneGiven: 'not a phone',
+          setAside: 'bad_number',
+          result: null,
+          status: 'remove',
+          statusFrom: 'rep',
+          statusBy: 'Rep',
+          emailChecked: { email: 'test@example.com', by: 'Rep', at: '2026-12-15T18:00:00.000Z' },
+        }
+      )
+    );
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const card = region('The customer');
+    expect(card.getByText('not a phone')).toBeTruthy();
+    expect(card.getAllByText('Set aside · Bad number').length).toBeGreaterThan(0);
+    expect(card.getByText(/^Remove from list · set by Rep, /)).toBeTruthy();
+    expect(card.getByText(/^test@example.com · by Rep, /)).toBeTruthy();
+  });
+
+  it('every call, oldest first, in words - a recorded one with its transcript', async () => {
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const calls = region('Calls');
+    expect(calls.getByText('2 calls')).toBeTruthy();
+    const lines = Array.from(screen.getByRole('region', { name: 'Calls' }).querySelectorAll('.list-customer__line')).map((l) => l.textContent);
+    expect(lines).toEqual(['Voicemail left', 'Pressed 2 · form text · 1:14']);
+    expect(calls.getByText('Two.')).toBeTruthy();
+  });
+
+  it('not called yet: says so', async () => {
+    getListCustomer.mockResolvedValue(page({ calls: [] }));
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    expect(region('Calls').getByText('Not called yet.')).toBeTruthy();
+  });
+
+  it('the form: filled, and its text with the code hidden as the server sent it', async () => {
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const form = region('Form');
+    expect(form.getByText('Filled')).toBeTruthy();
+    expect(form.getByText('eDrugstore: https://forms.example.com/f/••••')).toBeTruthy();
+    expect(form.getByText(/^Sent · /)).toBeTruthy();
+    expect(form.getByText(/^The link works until /)).toBeTruthy();
+  });
+
+  it('a link expired unfilled; a text refused; and no form before a 2', async () => {
+    getListCustomer.mockResolvedValue(
+      page({
+        form: { state: 'expired', expiresAt: '2026-11-14T17:00:00.000Z' },
+        texts: [{ id: 1, at: '2026-10-15T17:00:00.000Z', state: 'failed', body: 'eDrugstore: https://forms.example.com/f/••••' }],
+      })
+    );
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    expect(region('Form').getByText('Expired')).toBeTruthy();
+    expect(region('Form').getByText(/^The link expired /)).toBeTruthy();
+    expect(region('Form').getByText(/^Refused by EZ Texting · /)).toBeTruthy();
+    cleanup();
+
+    getListCustomer.mockResolvedValue(page({ form: null, texts: [] }));
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    expect(region('Form').getByText('No form - they have not pressed 2.')).toBeTruthy();
+  });
+
+  it("every version of their details, newest first, marked so, with who saved each - the ZIP+4's dash put back", async () => {
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const items = region('Details').getAllByRole('listitem');
+    expect(within(items[0]).getByText('Newest')).toBeTruthy();
+    expect(within(items[0]).getByText(/From the form/)).toBeTruthy();
+    expect(within(items[0]).getByText('1 Test St, Apt 2, Testville, AZ 85001-1234')).toBeTruthy();
+    expect(within(items[0]).getByText('(555) 555-0113')).toBeTruthy();
+    expect(within(items[1]).getByText(/Saved by Rep/)).toBeTruthy();
+    expect(within(items[1]).queryByText('Address')).toBeNull();
+  });
+
+  it('the history, oldest first, in words, with who did each', async () => {
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const rows = region('History')
+      .getAllByRole('listitem')
+      .map((li) => li.lastElementChild?.textContent);
+    expect(rows).toEqual(['Pressed 2', "Form's text sent", 'Note added · Rep']);
+  });
+
+  it('a note: saved trimmed, the page read again, the box emptied', async () => {
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const notes = region('Notes');
+    expect(notes.getByText('Wants email only.')).toBeTruthy();
+    const box = notes.getByLabelText('New note') as HTMLTextAreaElement;
+    expect((notes.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(box, { target: { value: '  Call after 5 ' } });
+    const reads = getListCustomer.mock.calls.length;
+    fireEvent.click(notes.getByRole('button', { name: 'Add note' }));
+    await waitFor(() => expect(addListCustomerNote).toHaveBeenCalledWith(40, 'Call after 5'));
+    await waitFor(() => expect(box.value).toBe(''));
+    expect(getListCustomer.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it('a note refused: in words, the box kept', async () => {
+    addListCustomerNote.mockRejectedValue(failed(400, { error: 'body_too_long', message: 'body must be 5000 characters or fewer.' }));
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const notes = region('Notes');
+    fireEvent.change(notes.getByLabelText('New note'), { target: { value: 'Too long' } });
+    fireEvent.click(notes.getByRole('button', { name: 'Add note' }));
+    expect(await notes.findByText('body must be 5000 characters or fewer.')).toBeTruthy();
+    expect((notes.getByLabelText('New note') as HTMLTextAreaElement).value).toBe('Too long');
+  });
+
+  it('no such customer: says so; an id that is none: nothing asked', async () => {
+    getListCustomer.mockRejectedValue(failed(404, { error: 'not_found', message: 'No such customer.' }));
+    open();
+    expect(await screen.findByText('Could not load the customer. No such customer.')).toBeTruthy();
+    cleanup();
+    getListCustomer.mockClear();
+    open('/lists/customers/x');
+    expect(await screen.findByText('No such customer.')).toBeTruthy();
+    expect(getListCustomer).not.toHaveBeenCalled();
+  });
+
+  it('Back, opened directly: to their list', async () => {
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    fireEvent.click(screen.getByRole('button', { name: '← Back' }));
+    expect(screen.getByTestId('where').textContent).toBe('/lists/7');
+  });
+});
+
+describe('the words', () => {
+  it('a list call: the key and what came of it, else how it ended', () => {
+    const call = (values: Partial<Parameters<typeof listCallText>[0]>) =>
+      listCallText({ keyPressed: null, scriptResult: null, outcome: null, agent: null, ...values });
+    expect(call({ keyPressed: '1', scriptResult: 'transferred', agent: 'Rep' })).toBe('Pressed 1 · taken by Rep');
+    expect(call({ keyPressed: '1', scriptResult: 'transfer_missed' })).toBe('Pressed 1 · nobody took it');
+    expect(call({ keyPressed: '1' })).toBe('Pressed 1');
+    expect(call({ keyPressed: '2', scriptResult: 'link_sent' })).toBe('Pressed 2 · form text');
+    expect(call({ scriptResult: 'no_response', outcome: 'answered' })).toBe('Answered · no key pressed');
+    expect(call({ scriptResult: 'unanswered', outcome: 'no_answer' })).toBe('No answer');
+    expect(call({ outcome: 'busy' })).toBe('Busy');
+    expect(call({})).toBe('Calling now');
+  });
+
+  it('a record: its words, from what it holds', () => {
+    const say = (action: string, detail: Record<string, unknown> = {}) => historyText({ action, detail });
+    expect(say('call.ended', { reason: 'not_placed' })).toBe('Call not placed');
+    expect(say('call.ended', { outcome: 'no_answer' })).toBe('Call ended · no answer');
+    expect(say('call.answered_by', { answeredBy: 'machine' })).toBe('A machine answered');
+    expect(say('list_customer.form_sent', { confirmed: false })).toBe("Form's text sent · not confirmed");
+    expect(say('list_customer.form_refused', { why: 'expired' })).toBe('Form refused · link expired');
+    expect(say('list_customer.form_refused', { why: 'too_many' })).toBe('Form refused · too many submissions');
+    expect(say('list_customer.settled', { tries: 3, result: 'not_reached' })).toBe('Try 3 counted · Not reached');
+    expect(say('list_customer.settled', { tries: 1, result: null })).toBe('Try 1 counted');
+    expect(say('list_customer.stopped', { why: 'lead' })).toBe('Stopped · became a lead');
+    expect(say('list_customer.stopped', { why: 'tries' })).toBe('Stopped · no tries left');
+    expect(say('dnc.blocked')).toBe('Number put on the DNC list');
+    expect(say('something.new_here')).toBe('something new here');
+  });
+
+  it('an address: only what it holds, on one line', () => {
+    expect(addressText({ street: '1 Test St', apt: null, city: 'Testville', state: 'AZ', zip: '85001' })).toBe('1 Test St, Testville, AZ 85001');
+    expect(addressText({ street: null, apt: null, city: null, state: null, zip: null })).toBeNull();
+  });
+});
