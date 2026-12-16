@@ -277,6 +277,28 @@ records the arrival and nothing more. Each is added to the test bucket's group o
 the stand-in account and read by the real poll, then moved - one person in both
 buckets' in-app groups.
 
+Then a call list (C27, `CALL-LISTS.md`), list calls switched on in its database as
+C29's migration will. A file is uploaded through the route the Lists page uses,
+holding a row for each reason set aside - a bad number, a duplicate, a lead's
+number, one on the DNC list, one waiting in another list calling - and started.
+One look, wired as the worker's, places a lead's call with Seri first, then the six
+customers to call. Every list call's Twilio side is posted to the real webhooks, as
+before: Ana presses 1 and Maya's browser rings with a list ring; she accepts, claims
+no lead, and after the call sets Ana's status to Email, saves new details and
+confirms the newest email - through the customer's page's routes. Ben presses 2:
+the form-sent line, one text to the stand-in EZ Texting with his link; the form,
+opened through it signed in as no one, shows no email in full; filled in - Form
+filled, SMS by the form - and again, a second version. Cal reaches a machine: the
+call is turned to the list's voicemail (Twilio's call update, answered by the
+stand-in) and due again the next calling day. Dee says nothing twice: the ask
+again, then the goodbye. Eve and Fay go unanswered; Fay becomes a lead and is
+stopped at the next look. The next calling days are brought forward in the
+database, one look each: Cal, Dee and Eve called once a day until their fifth try,
+not reached. The next look finds nobody left to call - the list done - and the
+results file holds every row in the file's order, Ana's details by Maya with her
+email confirmed, Ben's newest form answers beside his file's email, each reason set
+aside in words and the number on the DNC list now. 254 checks.
+
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
 production.
@@ -400,6 +422,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 - 2026-12-15 · `seedListCall` and `seedListCallBeside`; `list-calls-upgrade-check`, new; `calls-live-check` holds a list call's checks and its end, `auto-calls-live-check` runs the robot's paths over one, and five checks run with one beside the leads' calls; `one-calls-switch-upgrade-check` no longer counts the migrations after 044 · C02
 - 2026-12-15 · `seedCallList` and `seedListCustomer`; `call-lists-live-check` and `call-lists-upgrade-check`, new; `one-calls-switch-upgrade-check` counts 045 to 047 after it · C01
 - 2026-12-12 · Two lines that spoke of B24 and B31 as still to come · audit
+- 2026-12-16 · The end-to-end script walks a call list beside a lead's call with Seri, upload to results; Twilio's stand-in answers a call's update - 254 checks · C27
 - 2026-12-12 · `retire-checkpoint-upgrade-check`, new; the switch-over's part of `poller-live-check`, its unit tests and core/switch-over.test.ts gone with its code; the health and "Synced" checks read `ezt_last_read_at` alone; the e2e sets antibiotics' group by the command - 219 checks; `harness` and `packs` stop at 045 · B55
 - 2026-12-12 · `remove-moved-upgrade-check`, new; the seed writes a lead's source and createdAt on its arrival only, holding a source for a lead seeded with no conversation; the upgrade checks whose rows hold what production never had stop at 044; every check that closed a lead without a reason gives one (B52) · B13
 - 2026-12-12 · `dashboard-live-check`, new; the speed check times the dashboard, its three periods and its queue part · `DASHBOARD.md`

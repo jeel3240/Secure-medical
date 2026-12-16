@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C26 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers, on `dev`; list calls stay off (`call_lists_on`); C27-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C27 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`; list calls stay off (`call_lists_on`); C28-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -675,6 +675,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · C27: the end-to-end script walks a list from upload to results, beside a lead's call with Seri (`TESTING.md`, "The end-to-end script") · C27
 - 2026-12-16 · C26: timed at 100,000 customers beside 50,000 leads ("How fast it is") · C26
 - 2026-12-16 · C25 built: the results download ("The results", "A list's life") · C25
 - 2026-12-16 · C24 built: the status, the email confirmed and a rep's details on the customer's page; Remove's block as `list_removed` ("The customer's page", "Data") · C24
