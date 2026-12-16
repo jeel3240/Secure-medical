@@ -10,6 +10,7 @@ import { callbacksRouter } from './callbacks';
 import { callListsRouter } from './call-lists';
 import { callsRouter } from './calls';
 import { dashboardRouter } from './dashboard';
+import { listCustomersRouter } from './list-customers';
 import { listFormRouter } from './list-form';
 import { queueRouter } from './leads';
 import type { AppDeps } from './deps';
@@ -48,6 +49,7 @@ export function createApp(deps: AppDeps): express.Express {
   app.use('/api/calls', callsRouter(deps));
   app.use('/api/dashboard', dashboardRouter(deps));
   app.use('/api/call-lists', callListsRouter(deps));
+  app.use('/api/list-customers', listCustomersRouter(deps));
   app.use('/api/admin/leads', adminLeadsRouter(deps));
   app.use('/api/admin/config', adminConfigRouter(deps));
   app.use('/api/admin/overview', adminOverviewRouter(deps));

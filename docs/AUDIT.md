@@ -68,6 +68,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `list_customer.form_filled` | A list customer's form submitted through their link: the version of their details, the status set by the form - a rep's Remove kept - and Form sent become Form filled, in the same transaction (`saveFormAnswers`) | None: the customer's doing | `listId`, `detailsId`, `contactBy`, and `status` and `result`, each `from` and `to`; names the list customer |
 | `list_customer.form_refused` | A submission through a list customer's link refused: past its month, or its 20 taken. Nothing saved, so a late answer leaves its trace; a code no one holds names no one, and is only logged | None: the system | `listId`, `why` - `expired`, `too_many`; names the list customer |
 | `list_call.pressed` | A list customer pressed a key on their call, kept once a call, in the same transaction as the key (`listCallResult`) | None: the customer's doing | `callId`, `key`; names the list customer |
+| `list_customer.note_added` | A note on a list customer's page, by anyone signed in - in the same statement as the note, so neither is kept without the other | The person | `noteId`, `listId`; names the list customer. The note is its own add-only row |
 | `list.lines_changed` | A list's lines or the name its calls give changed (`CALL-LISTS.md`, "The lines"), in any state; only when something differs | The person | `listId`; each line that changed under `lines`, and `callerName`, each `from` and `to` - the words overwritten on the list |
 | `dev.test_reset` | A local test script changed a test lead's rows: `ask_again` (`dev-ask-again`: the open conversation expired, a new one started), `number_moved` (`dev-auto-call --again`: this lead's number given to a fresh test lead), `conversation_given` (`dev-auto-call`: a lead with none given one, nothing texted). The scripts refuse production, so this is only ever on a laptop | None | `what`; for `ask_again` the `expired` ids; for `number_moved` `phone` (the number it had), `now` (the one it has) and `freshLeadId` |
 | `auth.signed_in`, `auth.signed_out`, `auth.password_changed` | Sign-in, sign-out, a password changed | The person | - |
@@ -217,6 +218,7 @@ reset possible. It needs the table owner's rights. Never run it on production.
 | `list_customer.form_sent`, `list_customer.form_failed`; a blocked form text's `list_customer.stopped` | `scripts/list-calls-live-check.ts` |
 | `list_customer.form_filled`, `list_customer.form_refused` - and nothing kept of a submission whose record fails | `scripts/call-lists-live-check.ts` |
 | `list_call.pressed` | `scripts/list-calls-live-check.ts` |
+| `list_customer.note_added` - and no note kept when its record fails | `scripts/call-lists-live-check.ts` |
 | `list.lines_changed` | `scripts/call-lists-live-check.ts` |
 | `dev.test_reset` | No test: the scripts that write it run only on a laptop |
 
@@ -259,6 +261,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-16 · `list_customer.note_added`, in the note's own statement · C22
 - 2026-12-15 · `list_customer.form_filled`, `list_customer.form_refused` · C18
 - 2026-12-15 · `list_customer.form_sent`, `list_customer.form_failed` · C17
 - 2026-12-15 · `list_customer.settled` written in the call's own transaction, from every path that ends it · C16

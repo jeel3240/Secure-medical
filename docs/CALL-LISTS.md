@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C21 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, and a list's page, on `dev`; list calls stay off (`call_lists_on`); C22-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C22 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page and a list customer's page, on `dev`; list calls stay off (`call_lists_on`); C23-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -389,6 +389,23 @@ Opened by accepting the ring, or from the list's page. Anyone signed in can open
     status later does not take the number off the DNC list.
 - **Notes,** as on a lead's page; the note box after the call saves here.
 
+How it is built (C22): `/lists/customers/:id` (`ListCustomerPage.tsx`), opened by a
+customer's row on the list's page; Back returns to that page as it was. `GET
+/api/list-customers/:id` (`listCustomerPage`, `db/list-customers.ts`) gives the
+customer - the file's values, tries, the next try, the result, the status with who
+or what set it and when, the email a rep confirmed - their list; every call, oldest
+first, but those Twilio never placed - no try - each with the key pressed, how it
+ended, the rep who took a 1, and its transcript once recorded; the form's link -
+sent, filled or expired - and every text, the code in each link replaced by `••••`
+in the statement itself, so the code never leaves the database; every version of
+the details, newest first, with who saved each; the notes, newest first; and every
+record naming them (`activity_log.list_customer_id`), oldest first, in words.
+`POST /api/list-customers/:id/notes` takes a note, checked as a lead's is
+(`parseBody`, `api/filters.ts`), and writes it and `list_customer.note_added` in one
+statement. Anyone signed in; read every 30 seconds and after a note. The notes read
+as a lead's (`NotesList`, `pages/workspace/LeadNotes.tsx`). Setting the status,
+confirming the email and saving details are C24's; the ring that opens it, C23's.
+
 ### The Lists page
 
 In the menu for everyone, beside Queue and Dashboard.
@@ -590,6 +607,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · C22 built: a list customer's page; `GET /api/list-customers/:id`, `POST /:id/notes` ("The customer's page") · C22
 - 2026-12-16 · C21 built: a list's page; `GET /:id/customers` ("The Lists page", "A list's life") · C21
 - 2026-12-15 · C20 built: the Lists page and the upload; `GET /:id/lines` and `GET /buckets` ("The Lists page", "A list's life") · C20
 - 2026-12-15 · C19 built: the form's page - the client's name at the top (decided), the fields filled only from the server, a link that opens no form one line ("The form") · C19

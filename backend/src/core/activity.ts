@@ -235,6 +235,11 @@ export const ACTIVITY_ACTIONS = [
    */
   'list_customer.stopped',
   /**
+   * A note on a list customer's page (C22) - `detail.noteId`, `listId`; the note
+   * is its own row, add-only, so the record points at it. Who wrote it is the actor.
+   */
+  'list_customer.note_added',
+  /**
    * A list's lines or caller's name changed - `detail.listId`, and each that
    * changed, `from` and `to`, under `lines` and `callerName` (C09). Words that
    * are overwritten, so the record keeps both.

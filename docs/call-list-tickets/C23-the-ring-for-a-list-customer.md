@@ -52,7 +52,7 @@ The status (C24).
 
 ## As built
 
-*Empty until the ticket is done.*
+*Empty until the ticket is done.* C22 left it: the page the ring opens, `/lists/customers/:id` (`ListCustomerPage.tsx`), and `addListCustomerNote` for the note box after the call.
 
 ---
 

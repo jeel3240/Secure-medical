@@ -124,3 +124,21 @@ export function parsePage(raw: unknown): number {
   }
   return page;
 }
+
+/**
+ * Free text from someone signed in - a note on a lead or a list customer (C22),
+ * an agent's text. Trimmed, required, and capped well above anything anyone types
+ * on purpose - the limit is there so a runaway client cannot fill a column, not to
+ * ration what anyone can say. Moved here from the lead's routes for a list
+ * customer's notes, so a note is checked the same on both.
+ */
+export function parseBody(raw: unknown, field = 'body', max = 5000): string {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new HttpError(400, 'invalid_body', `${field} is required.`);
+  }
+  const text = raw.trim();
+  if (text.length > max) {
+    throw new HttpError(400, 'body_too_long', `${field} must be ${max} characters or fewer.`);
+  }
+  return text;
+}

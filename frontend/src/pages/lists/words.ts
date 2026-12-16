@@ -6,6 +6,9 @@ import {
   LIST_RESULTS,
   SET_ASIDE_REASONS,
   type CustomerStatus,
+  type FormLinkState,
+  type ListCustomerCall,
+  type ListCustomerPage,
   type LineFault,
   type LineName,
   type ListAction,
@@ -194,4 +197,97 @@ export function setAsideParts(list: ListSummary): { reason: SetAsideReason; labe
   return (Object.keys(SET_ASIDE_LABEL) as SetAsideReason[])
     .map((reason) => ({ reason, label: SET_ASIDE_LABEL[reason], count: list.setAside[reason] ?? 0 }))
     .filter((p) => p.count > 0);
+}
+
+/** The form's link, as the customer's page shows it (C22). */
+export const FORM_STATE_LABEL: Record<FormLinkState, string> = { sent: 'Sent', filled: 'Filled', expired: 'Expired' };
+
+/** A form text's state. */
+export const TEXT_STATE_LABEL: Record<ListCustomerPage['texts'][number]['state'], string> = {
+  sending: 'Sending',
+  sent: 'Sent',
+  failed: 'Refused by EZ Texting',
+  blocked: 'Not sent · on the DNC list',
+};
+
+/** How a call ended when no key or result says more - Twilio's outcome. */
+const CALL_OUTCOME: Record<string, string> = {
+  answered: 'Answered',
+  voicemail: 'A machine answered',
+  no_answer: 'No answer',
+  busy: 'Busy',
+  failed: 'Failed',
+  canceled: 'Cancelled',
+};
+
+/** A list call in words: the key pressed and what came of it, else how it ended (C22). */
+export function listCallText(call: Pick<ListCustomerCall, 'keyPressed' | 'scriptResult' | 'outcome' | 'agent'>): string {
+  if (call.keyPressed === '2') return 'Pressed 2 · form text';
+  if (call.keyPressed === '1') {
+    if (call.scriptResult === 'transferred') return `Pressed 1 · taken by ${call.agent ?? 'a rep'}`;
+    if (call.scriptResult === 'transfer_missed') return 'Pressed 1 · nobody took it';
+    if (call.scriptResult === 'hung_up') return 'Pressed 1 · hung up';
+    return 'Pressed 1';
+  }
+  switch (call.scriptResult) {
+    case 'voicemail_left':
+      return 'Voicemail left';
+    case 'no_response':
+      return 'Answered · no key pressed';
+    case 'hung_up':
+      return 'Hung up';
+    case 'unanswered':
+      return 'No answer';
+  }
+  if (call.outcome === null) return 'Calling now';
+  return CALL_OUTCOME[call.outcome] ?? call.outcome;
+}
+
+/** What one record naming a list customer says, in their history (C22). Who did it is shown beside it. */
+export function historyText(entry: { action: string; detail: Record<string, unknown> }): string {
+  const d = entry.detail;
+  switch (entry.action) {
+    case 'call.started':
+      return 'Call placed';
+    case 'call.ended':
+      if (d.reason === 'not_placed' || d.reason === 'no_webhook') return 'Call not placed';
+      if (d.reason === 'twilio_refused') return 'Call refused by Twilio';
+      return `Call ended · ${(CALL_OUTCOME[String(d.outcome)] ?? String(d.outcome ?? '')).toLowerCase()}`;
+    case 'call.refused':
+      return 'Call refused';
+    case 'call.answered_by':
+      return d.answeredBy === 'machine' ? 'A machine answered' : d.answeredBy === 'human' ? 'A person answered' : 'Answered';
+    case 'list_call.pressed':
+      return `Pressed ${String(d.key)}`;
+    case 'call.held':
+      return 'On hold, waiting for a rep';
+    case 'call.transferred':
+      return 'Taken by a rep';
+    case 'call.recorded':
+      return 'Call recorded';
+    case 'call.transcribed':
+      return 'Transcript ready';
+    case 'call.transcript_failed':
+      return 'Transcript failed';
+    case 'list_customer.form_sent':
+      return d.confirmed === false ? "Form's text sent · not confirmed" : "Form's text sent";
+    case 'list_customer.form_failed':
+      return "Form's text refused by EZ Texting";
+    case 'list_customer.form_filled':
+      return 'Form filled in';
+    case 'list_customer.form_refused':
+      return d.why === 'expired' ? 'Form refused · link expired' : 'Form refused · too many submissions';
+    case 'list_customer.settled': {
+      const result = typeof d.result === 'string' && d.result in RESULT_LABEL ? ` · ${RESULT_LABEL[d.result as ListResult]}` : '';
+      return `Try ${String(d.tries)} counted${result}`;
+    }
+    case 'list_customer.stopped':
+      return d.why === 'dnc' ? 'Stopped · on the DNC list' : d.why === 'lead' ? 'Stopped · became a lead' : 'Stopped · no tries left';
+    case 'list_customer.note_added':
+      return 'Note added';
+    case 'dnc.blocked':
+      return 'Number put on the DNC list';
+    default:
+      return entry.action.replace(/[._]/g, ' ');
+  }
 }

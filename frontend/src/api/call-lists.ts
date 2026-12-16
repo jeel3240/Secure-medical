@@ -1,5 +1,6 @@
 /**
- * Uploaded call lists - `/api/call-lists`, docs/CALL-LISTS.md (C07-C09, C20, C21).
+ * Uploaded call lists - `/api/call-lists`, docs/CALL-LISTS.md (C07-C09, C20, C21) -
+ * and one list customer's page, `/api/list-customers` (C22).
  * Every signed-in person's: anyone uploads, starts and pauses a list.
  */
 import { api } from './client';
@@ -144,4 +145,89 @@ export async function getListCustomers(
 ): Promise<ListCustomersPage> {
   const params = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== ''));
   return (await api.get<ListCustomersPage>(`/call-lists/${id}/customers`, { params })).data;
+}
+
+/** Mirrors `FormLinkState` in backend/src/db/list-customers.ts. */
+export type FormLinkState = 'sent' | 'filled' | 'expired';
+
+/** Mirrors `ListCustomerNote` in backend/src/db/list-customers.ts. */
+export interface ListCustomerNote {
+  id: number;
+  at: string;
+  author: string;
+  body: string;
+}
+
+/** A call to a list customer, as their page shows it. */
+export interface ListCustomerCall {
+  id: number;
+  at: string;
+  outcome: string | null;
+  durationSec: number | null;
+  scriptResult: string | null;
+  keyPressed: '1' | '2' | null;
+  answeredBy: string | null;
+  /** The rep who took a 1. */
+  agent: string | null;
+  transcript: { status: 'pending' | 'queued' | 'completed' | 'failed'; lines: { speaker: 'agent' | 'lead'; text: string }[] } | null;
+}
+
+/** A version of a list customer's details - the form's, or a rep's. */
+export interface ListCustomerDetails {
+  id: number;
+  at: string;
+  source: 'form' | 'rep';
+  by: string | null;
+  phone: string | null;
+  email: string | null;
+  street: string | null;
+  apt: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  contactBy: 'sms' | 'email' | null;
+}
+
+/** Mirrors `ListCustomerPage` in backend/src/db/list-customers.ts. */
+export interface ListCustomerPage {
+  customer: {
+    id: number;
+    row: number;
+    customerId: string | null;
+    firstName: string | null;
+    /** The file's email, never overwritten. */
+    email: string | null;
+    phone: string | null;
+    phoneGiven: string | null;
+    product: string | null;
+    setAside: SetAsideReason | null;
+    tries: number;
+    nextTryAt: string | null;
+    result: ListResult | null;
+    status: CustomerStatus | null;
+    statusFrom: 'rep' | 'form' | null;
+    statusBy: string | null;
+    statusAt: string | null;
+    emailChecked: { email: string; by: string; at: string } | null;
+  };
+  list: { id: number; name: string; state: ListState; bucket: { key: string; name: string } };
+  form: { state: FormLinkState; expiresAt: string } | null;
+  /** Oldest first; the code in each link hidden. */
+  texts: { id: number; at: string; state: 'sending' | 'sent' | 'failed' | 'blocked'; body: string }[];
+  /** Oldest first. */
+  calls: ListCustomerCall[];
+  /** Newest first. */
+  details: ListCustomerDetails[];
+  /** Newest first. */
+  notes: ListCustomerNote[];
+  /** Oldest first. */
+  history: { id: number; at: string; action: string; actor: string | null; detail: Record<string, unknown> }[];
+}
+
+export async function getListCustomer(id: number): Promise<ListCustomerPage> {
+  return (await api.get<ListCustomerPage>(`/list-customers/${id}`)).data;
+}
+
+export async function addListCustomerNote(id: number, body: string): Promise<ListCustomerNote> {
+  return (await api.post<{ note: ListCustomerNote }>(`/list-customers/${id}/notes`, { body })).data.note;
 }

@@ -74,7 +74,7 @@ The results file (C25).
 
 ## As built
 
-*Empty until the ticket is done.*
+*Empty until the ticket is done.* C22 left it: the customer's page - its Customer card shows the status with who or what set it and the email confirmed, its Details card every version, newest first (`ListCustomerPage.tsx`); `listCustomerPage` already reads `status_by`, `email_checked*`.
 
 ---
 
