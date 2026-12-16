@@ -398,7 +398,8 @@ export type RingParty =
  * rest. Each ring carries the lead and marks itself a transfer - `ring=group`,
  * `reason=transfer` - so the browsers show it as one (T11); a list customer's 1
  * carries `listCustomerId`, `customerName` and `listName`, `reason=list`, and
- * nothing of a lead (C14). `ring=group` goes on the lead's own agent rung alone first (T15b) as
+ * nothing of a lead (C14) - and the call's own id, `callId`, so the page the ring
+ * opens knows it was opened from a live call (C23). `ring=group` goes on the lead's own agent rung alone first (T15b) as
  * well: the ring goes on without them if they do not take it, so their browser
  * treats it as it does any shared ring - it clears quietly, and is declined
  * while they are busy.
@@ -459,6 +460,7 @@ export function transferTwiml(
       client.parameter({ name: 'listCustomerId', value: String(opts.party.customer.id) });
       client.parameter({ name: 'customerName', value: opts.party.customer.firstName ?? '' });
       client.parameter({ name: 'listName', value: opts.party.customer.listName });
+      client.parameter({ name: 'callId', value: String(opts.callId) });
     }
     client.parameter({ name: 'ring', value: 'group' });
     client.parameter({ name: 'reason', value: opts.party.kind === 'lead' ? 'transfer' : 'list' });

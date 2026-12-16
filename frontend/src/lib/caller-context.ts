@@ -45,3 +45,12 @@ export function transferContext(step: string): string {
   const what = step.trim().toLowerCase();
   return what ? `Transfer · said yes to the ${what}` : 'Transfer · said yes';
 }
+
+/**
+ * The line in place of "Calling back" for a list customer put through - C23,
+ * CALL-LISTS.md, "What a list call shares with Seri's": they pressed 1 on a list
+ * call. Their name and their list's are on the card beside it.
+ */
+export function listContext(): string {
+  return 'List · pressed 1';
+}

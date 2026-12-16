@@ -1,16 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { getListCustomer, type ListCustomerPage } from '../api/call-lists';
 import { claimLead } from '../api/leads';
 import { getLead, getTimeline, type LeadDetail, type TimelineEntry } from '../api/workspace';
 import { useAuth } from '../auth/store';
 import { callClock } from '../lib/call-state';
 import { askToNotify, notifyIncomingCall } from '../lib/call-notification';
-import { callerContext, transferContext } from '../lib/caller-context';
+import { callerContext, listContext, transferContext } from '../lib/caller-context';
 import { formatPhone, shortName } from '../lib/format';
 import { useIncomingCall } from '../lib/incoming-call';
 import { canRing, startRinging } from '../lib/ringtone';
 import type { Caller, RingKind } from '../lib/incoming-state';
 import { useSecond } from '../lib/useSecond';
+import { resultText } from '../pages/lists/words';
 import { CallBar, initials } from '../pages/workspace/CallBar';
 import { questionsLabel } from '../pages/workspace/LeadHeader';
 
@@ -40,7 +42,9 @@ import { questionsLabel } from '../pages/workspace/LeadHeader';
  *             quietly, since someone else took it or it went on elsewhere
  *
  * A transfer from the automated call (T11) says so in place of "Calling
- * back": "Transfer · said yes to the offer".
+ * back": "Transfer · said yes to the offer". A list customer who pressed 1
+ * (C23) reads "List · pressed 1", with their list, product and tries; accepting
+ * claims nothing and opens their page, and the note after the call is theirs.
  *
  * Mounted once, in the app shell, and it is also what makes this browser
  * ringable: it starts listening when someone is signed in and stops when they
@@ -67,7 +71,8 @@ export function IncomingCall() {
   const ringingCaller = state.phase === 'ringing' ? state.caller : null;
   useEffect(() => {
     if (!ringingCaller) return;
-    return notifyIncomingCall(shownName(ringingCaller), ringingCaller.name ? formatPhone(ringingCaller.phone) : '');
+    const second = ringingCaller.list ? `List · ${ringingCaller.list.listName}` : ringingCaller.name ? formatPhone(ringingCaller.phone) : '';
+    return notifyIncomingCall(shownName(ringingCaller), second);
   }, [ringingCaller]);
 
   // The tab says so too, for an agent looking at another one.
@@ -117,8 +122,14 @@ export function IncomingCall() {
         kind={state.kind}
         onDecline={decline}
         // Opened once the lead is theirs, so the page arrives with its actions
-        // on rather than asking them to pick it up mid-call.
-        onAccept={() => void answer().then(() => caller.id > 0 && navigate(`/leads/${caller.id}`))}
+        // on rather than asking them to pick it up mid-call. A list customer's
+        // page, with the call's id: opened from a live call (C23, C24).
+        onAccept={() =>
+          void answer().then(() => {
+            if (caller.list) navigate(`/lists/customers/${caller.list.customerId}?call=${caller.list.callId ?? ''}`);
+            else if (caller.id > 0) navigate(`/leads/${caller.id}`);
+          })
+        }
       />
     );
   }
@@ -155,9 +166,25 @@ export function IncomingCall() {
   );
 }
 
-/** `Leo M.`, or the number when we hold no name. */
+/** `Leo M.`, or the number when we hold no name - a list customer with none, "List customer". */
 function shownName(caller: Caller): string {
-  return shortName(caller.name) || formatPhone(caller.phone);
+  return shortName(caller.name) || (caller.list ? 'List customer' : formatPhone(caller.phone));
+}
+
+/** A list customer's facts for the card - their product and tries - fetched as the phone starts to ring (C23). */
+function useListCustomerFacts(customerId: number | null): ListCustomerPage | null {
+  const [page, setPage] = useState<ListCustomerPage | null>(null);
+  useEffect(() => {
+    if (customerId === null) return;
+    let alive = true;
+    getListCustomer(customerId)
+      .then((loaded) => alive && setPage(loaded))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [customerId]);
+  return page;
 }
 
 /** What the card shows beyond the name: fetched as the phone starts to ring. */
@@ -199,16 +226,20 @@ function RingingCard({
   const now = useSecond();
   const me = useAuth((s) => s.user);
   const { lead, entries } = useCallerFacts(caller.id);
+  const customer = useListCustomerFacts(caller.list?.customerId ?? null);
 
   const name = shownName(caller);
   const firstName = caller.name.trim().split(/\s+/)[0] || 'the lead';
   const tier = lead?.conversation?.tier ?? null;
-  // A transfer is a lead who just said yes, not one returning a call.
-  const context = kind.transfer
-    ? transferContext(kind.transfer.step)
-    : entries && me
-      ? callerContext(entries, me, now)
-      : null;
+  // A transfer is a lead who just said yes, not one returning a call; a list
+  // customer pressed 1 on a list call.
+  const context = caller.list
+    ? listContext()
+    : kind.transfer
+      ? transferContext(kind.transfer.step)
+      : entries && me
+        ? callerContext(entries, me, now)
+        : null;
   const lastAnswer = lead?.chips[lead.chips.length - 1];
   const mine = Boolean(lead?.claimedBy && me && lead.claimedBy.id === me.id);
 
@@ -231,7 +262,11 @@ function RingingCard({
           </span>
           <div className="incoming__id">
             <p className="incoming__name">{name}</p>
-            {caller.name && <p className="incoming__phone tabular">{formatPhone(caller.phone)}</p>}
+            {caller.list ? (
+              <p className="incoming__phone">{caller.list.listName}</p>
+            ) : (
+              caller.name && <p className="incoming__phone tabular">{formatPhone(caller.phone)}</p>
+            )}
           </div>
           {tier && <span className={`incoming__tier incoming__tier--${tier.toLowerCase()}`}>{tier}</span>}
         </div>
@@ -242,6 +277,14 @@ function RingingCard({
             {context}
           </p>
         )}
+
+        {caller.list ? (
+          <dl className="incoming__facts">
+            <Fact label="List">{caller.list.listName || '–'}</Fact>
+            <Fact label="Product">{customer?.customer.product || '–'}</Fact>
+            <Fact label="Tries">{customer ? `${customer.customer.tries} · ${resultText(customer.customer)}` : '–'}</Fact>
+          </dl>
+        ) : null}
 
         {caller.id > 0 && (
           <dl className="incoming__facts">
@@ -273,6 +316,10 @@ function RingingCard({
           </button>
         </div>
 
+        {caller.list ? (
+          <p className="incoming__hint">Accepting opens {caller.name.trim() ? `${caller.name.trim().split(/\s+/)[0]}’s` : 'their'} page.</p>
+        ) : null}
+
         {caller.id > 0 && (
           <p className="incoming__hint">
             {mine
@@ -299,7 +346,7 @@ function LiveCall({ caller, call }: { caller: Caller; call: Parameters<typeof Ca
   const now = useSecond();
   return (
     <CallBar
-      who={{ leadId: caller.id, name: shownName(caller), phone: caller.name ? caller.phone : '' }}
+      who={{ leadId: caller.id, listCustomerId: caller.list?.customerId, name: shownName(caller), phone: caller.name ? caller.phone : '' }}
       call={call}
       now={now}
       // The lead's page polls; the note shows there on its next round.

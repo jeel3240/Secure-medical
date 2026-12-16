@@ -19,11 +19,26 @@ import { callReducer, IDLE, isActive, occupiesAgent, type CallEvent, type CallSt
  */
 
 export interface Caller {
-  /** 0 when the server did not say which lead - the bar then has no lead to open. */
+  /** 0 when the server did not say which lead - the bar then has no lead to open; 0 for a list customer. */
   id: number;
-  /** As stored; empty when the lead has no name. */
+  /** As stored; empty when the lead has no name. A list customer's first name. */
   name: string;
+  /** Empty for a list customer: their ring never carries their number (C14). */
   phone: string;
+  /**
+   * A list customer who pressed 1 (`reason=list`, C23): who they are, their list,
+   * and the call's own id. Absent for a lead. Nobody claims them - a list
+   * customer has no owner - and their page, not a lead's, opens.
+   */
+  list?: ListCaller;
+}
+
+/** A list customer being put through to a rep - `CALL-LISTS.md`, "What a list call shares with Seri's". */
+export interface ListCaller {
+  customerId: number;
+  listName: string;
+  /** The call's id (`callId`), so the page knows it was opened from a live call; null if the ring did not say. */
+  callId: number | null;
 }
 
 /**

@@ -10,7 +10,7 @@ a lead (`incomingLead`, `frontend/src/lib/calling.ts`), accepting claims it and 
 `layout/IncomingCall.tsx`), and the after-call note posts to the lead's notes
 (survey, 2026-12-14).
 
-**Depends on:** C14, C22 · **Size:** M · **Status:** To do · **Deploy note:** a
+**Depends on:** C14, C22 · **Size:** M · **Status:** Built - the real ring waits for C28 · **Deploy note:** a
 lead's ring is unchanged, proved by its tests.
 
 ## Build
@@ -30,10 +30,10 @@ lead's ring is unchanged, proved by its tests.
 
 ## Done when
 
-- [ ] `frontend/src/lib/calling.test.ts`: a list ring parsed; a lead's unchanged.
-- [ ] `frontend/src/lib/caller-context.test.ts` and
+- [x] `frontend/src/lib/calling.test.ts`: a list ring parsed; a lead's unchanged.
+- [x] `frontend/src/lib/caller-context.test.ts` and
       `frontend/src/lib/incoming-state.test.ts`: the list customer's line and kind.
-- [ ] A render test of `IncomingCall`: the card's line, facts and hint; Accept opens
+- [x] A render test of `IncomingCall`: the card's line, facts and hint; Accept opens
       the customer's page and claims nothing; the after-call note posts to the
       customer.
 - [ ] Seen in Chrome with a ring from the dev number's test call.
@@ -52,7 +52,39 @@ The status (C24).
 
 ## As built
 
-*Empty until the ticket is done.* C22 left it: the page the ring opens, `/lists/customers/:id` (`ListCustomerPage.tsx`), and `addListCustomerNote` for the note box after the call.
+2026-12-16. As the ticket, and:
+
+- **The ring carries the call's id** (`callId`, `transferTwiml`, backend): no
+  parameter gave it, and the page needs it as `?call=`. A lead's ring is
+  unchanged, proved in `twilio.test.ts`.
+- **The list customer rides on the caller, not the kind**: `Caller.list` - their
+  id, their list and the call's id - read by `incomingLead` from `reason=list`;
+  `RingKind` is unchanged, a list ring being a group ring and no lead's transfer.
+  `incoming-state.test.ts` proves a list caller rings as a group, keeps the
+  customer once answered, and clears quietly.
+- **The card's facts are the list, the product and the tries with the result**,
+  the last two read from the customer's page as it rings (`GET
+  /api/list-customers/:id`, C22). With no first name it reads "List customer".
+- **Accepting claims nothing**: `answer()` skips the claim for a list caller, and
+  the card navigates to `/lists/customers/:id?call=<callId>`.
+- **The note box is the customer's**: `CallBar`'s `who` takes `listCustomerId`,
+  and `AfterCall` saves with `addListCustomerNote` (C22); a lead's note unchanged.
+- **Seen in Chrome**, in the real app against a scratch database with a fake
+  customer and calling off on its API - so the headless browser registered with
+  no one: the ring put into the app's store exactly as `incomingLead` reads the
+  parameters, the card shown, then the call answered and ended and its note saved
+  through the real API - the note and `list_customer.note_added` on the customer.
+  **The ring from a real call waits for C28's walk**: it needs a phone pressing 1
+  on a list call, list calls on and the tunnel - Jeel's.
+
+  | The ring | The note after the call |
+  |---|---|
+  | ![A list customer's ring](C23-screens/ring-card.png) | ![The note box](C23-screens/after-call.png) |
+
+- **Proved:** `calling.test.ts` 2 more, `caller-context.test.ts` 1,
+  `incoming-state.test.ts` 2, `IncomingCall.test.tsx` 6 - a lead's note still the
+  lead's; `twilio.test.ts` the `callId`; every backend and frontend test, both
+  lints and the build.
 
 ---
 

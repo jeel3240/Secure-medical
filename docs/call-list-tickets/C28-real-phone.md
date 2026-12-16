@@ -57,7 +57,7 @@ Production (C29).
 
 ## As built
 
-*Empty until the ticket is done.*
+*Empty until the ticket is done.* C23 left it: the list ring seen only in the app's store - line 1's ring and Accept are its first from a real call; C19 left the form on a real phone.
 
 ---
 

@@ -223,14 +223,17 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
     }
     expect(xml).not.toContain('<Parameter name="step"');
     expect(xml).not.toMatch(/[?&;]step=/);
+    // A lead's ring is as before: no call id (C23).
+    expect(xml).not.toContain('<Parameter name="callId"');
   });
 
-  it('a list customer\'s 1 (C14): their first name and their list, reason list - nothing of a lead, never their number', () => {
+  it('a list customer\'s 1 (C14): their first name and their list, reason list, the call\'s id (C23) - nothing of a lead, never their number', () => {
     const xml = transferTwiml(SETTINGS, { ...base, party: { kind: 'list', customer: { id: 9, firstName: 'Cleo', listName: 'December' } } });
     for (const [name, value] of [
       ['listCustomerId', '9'],
       ['customerName', 'Cleo'],
       ['listName', 'December'],
+      ['callId', '42'],
       ['ring', 'group'],
       ['reason', 'list'],
     ]) {

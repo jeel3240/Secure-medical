@@ -21,10 +21,18 @@ vi.mock('../api/calls', () => ({ getCallConfig: () => getCallConfig() }));
 vi.mock('../api/leads', () => ({ claimLead: (id: number) => claimLead(id) }));
 const getLead = vi.fn();
 const getTimeline = vi.fn();
+const addNote = vi.fn();
 vi.mock('../api/workspace', () => ({
-  addNote: vi.fn(),
+  addNote: (...a: unknown[]) => addNote(...a),
   getLead: (id: number) => getLead(id),
   getTimeline: (id: number) => getTimeline(id),
+}));
+const getListCustomer = vi.fn();
+const addListCustomerNote = vi.fn();
+vi.mock('../api/call-lists', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/call-lists')>()),
+  getListCustomer: (id: number) => getListCustomer(id),
+  addListCustomerNote: (id: number, body: string) => addListCustomerNote(id, body),
 }));
 const canRing = vi.fn(() => true);
 const stopRinging = vi.fn();
@@ -62,7 +70,11 @@ vi.mock('../lib/calling', () => ({
   },
 }));
 
-function aRing(lead = { id: 7, name: 'Priya Sharma', phone: '+15550100016' }, kind: RingKind = ALONE) {
+/** A list customer's 1, as `incomingLead` reads it (C23): no lead, no number. */
+const CLEO = { id: 0, name: 'Cleo', phone: '', list: { customerId: 9, listName: 'December customers', callId: 42 } };
+const CUSTOMER = { customer: { product: 'Amoxicillin', tries: 2, result: null, setAside: null } };
+
+function aRing(lead: IncomingRing['lead'] = { id: 7, name: 'Priya Sharma', phone: '+15550100016' }, kind: RingKind = ALONE) {
   let handlers: CallHandlers | null = null;
   const handle = { hangUp: vi.fn(), setMuted: vi.fn(), sendDigits: vi.fn() };
   const ring: IncomingRing = {
@@ -82,12 +94,18 @@ function LeadPage() {
   return <p>the lead’s page{asked ? ', dialling' : ''}</p>;
 }
 
+function CustomerPage() {
+  const { pathname, search } = useLocation();
+  return <p>{`the customer’s page ${pathname}${search}`}</p>;
+}
+
 async function show() {
   const view = render(
     <MemoryRouter initialEntries={['/queue']}>
       <Routes>
         <Route path="/queue" element={<p>the queue</p>} />
         <Route path="/leads/:id" element={<LeadPage />} />
+        <Route path="/lists/customers/:id" element={<CustomerPage />} />
       </Routes>
       <IncomingCall />
     </MemoryRouter>
@@ -100,6 +118,9 @@ beforeEach(() => {
   twilio = null;
   stop.mockReset();
   claimLead.mockReset().mockResolvedValue(undefined);
+  addNote.mockReset().mockResolvedValue(undefined);
+  getListCustomer.mockReset().mockResolvedValue(CUSTOMER);
+  addListCustomerNote.mockReset().mockResolvedValue({ id: 1, at: '', author: 'Maya Chen', body: '' });
   getLead.mockReset().mockResolvedValue(LEAD);
   getTimeline.mockReset().mockResolvedValue([aCall('Maya Chen'), aCall('Maya Chen')]);
   getCallConfig.mockReset().mockResolvedValue({ enabled: true, callerId: '+14804708259' });
@@ -364,5 +385,80 @@ describe('nobody picked up', () => {
     await waitFor(() => expect(screen.getByText('the lead’s page, dialling')).toBeDefined());
     expect(claimLead).toHaveBeenCalledWith(7);
     expect(screen.queryByText(/Missed call/)).toBeNull();
+  });
+});
+
+describe('a list customer who pressed 1 rings (C23)', () => {
+  const LIST_RING: RingKind = { group: true, transfer: null };
+
+  it('reads "List · pressed 1", with their name and list, then their product and tries - nothing of a lead', async () => {
+    await show();
+    act(() => twilio!.onRing(aRing(CLEO, LIST_RING).ring));
+    expect(screen.getByText('List · pressed 1')).toBeDefined();
+    expect(screen.getByText('Cleo')).toBeDefined();
+    await waitFor(() => expect(screen.getByText('Amoxicillin')).toBeDefined());
+    expect(getListCustomer).toHaveBeenCalledWith(9);
+    const facts = Array.from(document.querySelectorAll('.incoming__fact')).map((f) => [f.querySelector('dt')?.textContent, f.querySelector('dd')?.textContent]);
+    expect(facts).toEqual([
+      ['List', 'December customers'],
+      ['Product', 'Amoxicillin'],
+      ['Tries', '2 · To call'],
+    ]);
+    expect(screen.getByText('Accepting opens Cleo’s page.')).toBeDefined();
+    expect(getLead).not.toHaveBeenCalled();
+    expect(getTimeline).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Calling back|Score|assigns/)).toBeNull();
+  });
+
+  it('with no first name: "List customer", and "their page"', async () => {
+    await show();
+    act(() => twilio!.onRing(aRing({ ...CLEO, name: '' }, LIST_RING).ring));
+    expect(screen.getByText('List customer')).toBeDefined();
+    expect(screen.getByText('Accepting opens their page.')).toBeDefined();
+  });
+
+  it('Accept: picks up, claims nothing, and opens their page with the call\'s id', async () => {
+    await show();
+    const { ring } = aRing(CLEO, LIST_RING);
+    act(() => twilio!.onRing(ring));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(ring.answer).toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText('the customer’s page /lists/customers/9?call=42')).toBeDefined());
+    expect(claimLead).not.toHaveBeenCalled();
+  });
+
+  it("the note after the call is the customer's - never a lead's", async () => {
+    await show();
+    const { ring, events } = aRing(CLEO, LIST_RING);
+    act(() => twilio!.onRing(ring));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    act(() => events().onAnswered());
+    act(() => events().onEnded());
+    fireEvent.change(screen.getByLabelText('Note about this call'), { target: { value: ' Wants email ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(addListCustomerNote).toHaveBeenCalledWith(9, 'Wants email'));
+    expect(addNote).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByLabelText('Note about this call')).toBeNull());
+  });
+
+  it("a lead's note after the call is still the lead's", async () => {
+    await show();
+    const { ring, events } = aRing();
+    act(() => twilio!.onRing(ring));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    act(() => events().onAnswered());
+    act(() => events().onEnded());
+    fireEvent.change(screen.getByLabelText('Note about this call'), { target: { value: 'Call after 5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(addNote).toHaveBeenCalledWith(7, 'Call after 5'));
+    expect(addListCustomerNote).not.toHaveBeenCalled();
+  });
+
+  it('taken by someone else: the card clears quietly - a group ring, never a missed call', async () => {
+    await show();
+    const { ring } = aRing(CLEO, LIST_RING);
+    act(() => twilio!.onRing(ring));
+    act(() => twilio!.onRingOver(ring));
+    expect(screen.queryByText(/Incoming call|Missed call/)).toBeNull();
   });
 });
