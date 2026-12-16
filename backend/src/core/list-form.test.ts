@@ -1,4 +1,4 @@
-import { checkFormAnswers, FORM_LINK_LIFETIME, FORM_MAX_SUBMISSIONS, formLink, isFormCode, maskEmail, newFormCode, US_STATES } from './list-form';
+import { checkFormAnswers, checkRepDetails, FORM_LINK_LIFETIME, FORM_MAX_SUBMISSIONS, formLink, isFormCode, maskEmail, newFormCode, US_STATES } from './list-form';
 import { FORM_CODE_LENGTH, linkLength } from './list-lines';
 
 describe('a form code (C17)', () => {
@@ -170,5 +170,29 @@ describe('maskEmail (C18)', () => {
   it('trimmed first; the last @ splits it', () => {
     expect(maskEmail('  Test@example.com ')).toBe('T•••@example.com');
     expect(maskEmail('"a@b"@example.com')).toBe('"•••@example.com');
+  });
+});
+
+describe("a rep's details (C24)", () => {
+  it("each field as the form's, no way to hear asked - a contactBy sent is not read", () => {
+    expect(checkRepDetails({ phone: '555.555.0101', email: 'a@example.com', state: 'ny', zip: '10001', contactBy: 'nonsense' })).toEqual({
+      ok: true,
+      details: { phone: '+15555550101', email: 'a@example.com', street: null, apt: null, city: null, state: 'NY', zip: '10001' },
+    });
+  });
+
+  it('none of them needed: an email alone, or an address alone, is a version', () => {
+    expect(checkRepDetails({ email: 'a@example.com' }).ok).toBe(true);
+    expect(checkRepDetails({ street: '1 Test St', city: 'Testville' }).ok).toBe(true);
+  });
+
+  it('every field empty: nothing to keep, phone required', () => {
+    expect(checkRepDetails({})).toEqual({ ok: false, faults: { phone: 'required' } });
+    expect(checkRepDetails({ phone: '  ', email: '' })).toEqual({ ok: false, faults: { phone: 'required' } });
+    expect(checkRepDetails(null)).toEqual({ ok: false, faults: { phone: 'required' } });
+  });
+
+  it('a bad field: its fault, as on the form - never "required" beside one', () => {
+    expect(checkRepDetails({ phone: '12', zip: '1234', street: 7 })).toEqual({ ok: false, faults: { phone: 'invalid', zip: 'invalid', street: 'invalid' } });
   });
 });

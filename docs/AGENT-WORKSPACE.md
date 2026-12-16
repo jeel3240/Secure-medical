@@ -322,7 +322,7 @@ holder's Closed is always saved.
 
 ### Blocking a number
 
-Four paths block a number, and every one goes through `blockNumber` in
+Five paths block a number, and every one goes through `blockNumber` in
 `db/dnc.ts` - the one upsert on `dnc_list` - so a number blocked one way behaves
 exactly like one blocked another:
 
@@ -332,12 +332,14 @@ exactly like one blocked another:
 | The poller finding a contact already opted out on EZ Texting's side | `worker/poller.ts` (`POLLER.md`) | `ezt_opt_out` |
 | An agent's DNC outcome | `db/dispositions.ts` | `agent_disposition` |
 | A stop said, or 9 pressed, on the automated call - Seri's | `db/auto-calls.ts` (`AI-AGENT.md`, section 3) | `call_opt_out` |
+| A rep setting a list customer's status to Remove from list - not a lead's outcome, and usually a number with no lead | `db/list-customers.ts` (`CALL-LISTS.md`, "The customer's page", C24) | `list_removed` |
 
 A blocked number leaves the queue, `sendMessage` refuses it with
 `BlockedNumberError`, the robot does not call it, the lead card raises the DNC
 flag, and it reads Opted out on Admin > Leads and Blocked on the DNC list
 (`ADMIN.md`, "DNC list"). The reason tells the DNC screen an agent's decision from
-a lead's own opt-out.
+a lead's own opt-out. By hand, a number reaches the list two ways: a lead's DNC
+outcome, and a list customer's Remove from list (C24).
 
 - **No lead is needed.** `phone` is the table's only key, so a number can be
   blocked before we hold a lead for it - which is the point when a partner later
@@ -622,6 +624,7 @@ action recorded.
 
 ## History
 
+- 2026-12-16 · "Blocking a number": a fifth path, a list customer's Remove from list, `list_removed` · C24
 - 2026-12-16 · `parseBody` moved to `api/filters.ts` and `NotesList` split out of `LeadNotes.tsx`, both shared with a list customer's page; nothing changes on a lead's · C22
 - 2026-12-12 · A Closed needs its reason: none is 400 `reason_required`, nothing saved; `setDisposition` takes a Closed only with one. In the deploy after Phase 8's, so every page has reloaded onto the popup that always sends one · B52
 - 2026-12-02 · A stop on the automated call is Seri's: the robot's script, whose stop it also was, removed · Jeel: no bucket keeps a robot script · B54

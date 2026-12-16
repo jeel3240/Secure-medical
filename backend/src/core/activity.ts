@@ -240,6 +240,16 @@ export const ACTIVITY_ACTIONS = [
    */
   'list_customer.note_added',
   /**
+   * A rep set a list customer's status (C24) - `detail.listId`, `from` and `to`,
+   * and who set the one replaced, `fromWho` (`rep` or `form`) and `fromBy`; a
+   * Remove's block, `blocked`, is the same transaction's `dnc.blocked`.
+   */
+  'list_customer.status_set',
+  /** A rep confirmed a list customer's newest email (C24) - `detail.listId`, the `email`, and the confirmation it replaced. */
+  'list_customer.email_checked',
+  /** A rep saved a version of a list customer's details (C24) - `detail.listId`, `detailsId`, and each field `changed`, `from` and `to`. */
+  'list_customer.details_saved',
+  /**
    * A list's lines or caller's name changed - `detail.listId`, and each that
    * changed, `from` and `to`, under `lines` and `callerName` (C09). Words that
    * are overwritten, so the record keeps both.

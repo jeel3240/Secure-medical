@@ -12,7 +12,9 @@
  * transaction, with its record; a late or a 21st refused and recorded. A list's
  * customers (C21): each Result filter, each status, the search, the pages. A
  * customer's page (C22): every part read back in its order, the form's code
- * hidden in its text; a note and its record in one statement.
+ * hidden in its text; a note and its record in one statement. A rep's status,
+ * email and details (C24): each change recorded with what it replaced; Remove's
+ * block in the same transaction; every version kept; the file never written.
  *
  * It writes rows, so it refuses to run against a database that holds any list:
  * `scripts/live-checks.sh call-lists` gives it a scratch database.
@@ -25,7 +27,7 @@ import { DEFAULT_LIST_LINES } from '../src/core/list-lines';
 import { changeLines, createList, LIST_START_LOCK, listCustomers, lists, listSummary, moveList, readListWords } from '../src/db/call-lists';
 import { FORM_MAX_SUBMISSIONS, newFormCode, type FormAnswers } from '../src/core/list-form';
 import { formFor, saveFormAnswers } from '../src/db/list-form';
-import { addListCustomerNote, HIDDEN_CODE, listCustomerPage } from '../src/db/list-customers';
+import { addListCustomerNote, confirmEmail, HIDDEN_CODE, listCustomerPage, saveDetails, setListStatus } from '../src/db/list-customers';
 import { pool } from '../src/db/pool';
 
 type Values = Record<string, unknown>;
@@ -1200,6 +1202,128 @@ async function main(): Promise<void> {
       [],
       [],
       [],
+    ]);
+  }
+
+  console.log("\na rep's status, email and details: each recorded with what it replaced (C24)");
+  {
+    const rep = (await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('c24@example.com', 'x', 'Status Rep', 'agent') RETURNING id`)).rows[0]
+      .id as number;
+    const listId = await seedCallList(pool, { name: 'Status list', state: 'calling', createdBy: rep });
+    const records = async (id: number, action: string) =>
+      (await pool.query(`SELECT actor_id, detail FROM activity_log WHERE list_customer_id = $1 AND action = $2 ORDER BY id`, [id, action])).rows;
+    const row = async (id: number) =>
+      (await pool.query(`SELECT status, status_from, status_by, email, email_checked, email_checked_by FROM list_customers WHERE id = $1`, [id])).rows[0];
+    const dnc = async (phone: string) => (await pool.query(`SELECT reason, released_at IS NULL AS live FROM dnc_list WHERE phone = $1`, [phone])).rows;
+
+    // The status: a rep's over none, over the form's, the same again.
+    const ann = await seedListCustomer(pool, listId, { phone: '+15555550901', firstName: 'Test', email: 'file@example.com', result: 'reached', tries: 1 });
+    check('SMS by a rep: set, from a rep, by whom', [await setListStatus(ann, 'sms', rep), await row(ann)], [
+      { changed: true, blocked: false },
+      { status: 'sms', status_from: 'rep', status_by: rep, email: 'file@example.com', email_checked: null, email_checked_by: null },
+    ]);
+    check('recorded with what it replaced - nothing', await records(ann, 'list_customer.status_set'), [{ actor_id: rep, detail: { listId, from: null, to: 'sms' } }]);
+    check('the same again: nothing changed, nothing recorded', [await setListStatus(ann, 'sms', rep), (await records(ann, 'list_customer.status_set')).length], [
+      { changed: false, blocked: false },
+      1,
+    ]);
+    await pool.query(`UPDATE list_customers SET status = 'email', status_from = 'form', status_by = NULL, status_at = now() WHERE id = $1`, [ann]);
+    await setListStatus(ann, 'sms', rep);
+    check("the form's status replaced by a rep's: the record names the form", (await records(ann, 'list_customer.status_set')).at(-1), {
+      actor_id: rep,
+      detail: { listId, from: 'email', fromWho: 'form', to: 'sms' },
+    });
+
+    // Remove: the block and its records in one transaction, naming the customer.
+    check('Remove: set, and the number on the DNC list as list_removed', [await setListStatus(ann, 'remove', rep), await dnc('+15555550901')], [
+      { changed: true, blocked: true },
+      [{ reason: 'list_removed', live: true }],
+    ]);
+    const blockRecord = (await pool.query(`SELECT actor_id, lead_id, list_customer_id, detail->>'reason' AS reason FROM activity_log WHERE action = 'dnc.blocked' AND detail->>'phone' = '+15555550901'`)).rows;
+    check("the block's record: by the rep, naming the customer, no lead", blockRecord, [{ actor_id: rep, lead_id: null, list_customer_id: ann, reason: 'list_removed' }]);
+    check("Remove's own record says it blocked", (await records(ann, 'list_customer.status_set')).at(-1)?.detail, {
+      listId,
+      from: 'sms',
+      fromWho: 'rep',
+      fromBy: rep,
+      to: 'remove',
+      blocked: true,
+    });
+    await setListStatus(ann, 'email', rep);
+    check('a later status leaves the number on the DNC list', [(await row(ann)).status, await dnc('+15555550901')], ['email', [{ reason: 'list_removed', live: true }]]);
+
+    const ben = await seedListCustomer(pool, listId, { phone: '+15555550902', result: 'reached', tries: 1 });
+    await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15555550902', 'sms_stop')`);
+    check('Remove on a number already blocked: not blocked again, its reason kept', [await setListStatus(ben, 'remove', rep), await dnc('+15555550902')], [
+      { changed: true, blocked: false },
+      [{ reason: 'sms_stop', live: true }],
+    ]);
+    const bad = await seedListCustomer(pool, listId, { phone: null, phoneGiven: 'not a phone' });
+    check('Remove with no number: the status set, nothing to block', [await setListStatus(bad, 'remove', rep), (await row(bad)).status], [
+      { changed: true, blocked: false },
+      'remove',
+    ]);
+
+    // One transaction: a record that cannot be written takes the status and the block back with it.
+    const cal = await seedListCustomer(pool, listId, { phone: '+15555550903', result: 'reached', tries: 1 });
+    await pool.query(`CREATE FUNCTION c24_refuse_record() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'c24: record refused'; END; $$ LANGUAGE plpgsql`);
+    await pool.query(
+      `CREATE TRIGGER c24_refuse_record BEFORE INSERT ON activity_log FOR EACH ROW WHEN (NEW.action = 'list_customer.status_set') EXECUTE FUNCTION c24_refuse_record()`
+    );
+    const failed = await setListStatus(cal, 'remove', rep).then(() => 'set', (e: Error) => e.message);
+    await pool.query(`DROP TRIGGER c24_refuse_record ON activity_log`);
+    await pool.query(`DROP FUNCTION c24_refuse_record()`);
+    check('the record refused: no status, no block', [failed, (await row(cal)).status, await dnc('+15555550903')], ['c24: record refused', null, []]);
+
+    // The email: the file's confirmed; a newer one is not; confirmed again, the first kept in the record.
+    check("the file's email confirmed, by whom", [await confirmEmail(ann, rep), (await row(ann)).email_checked, (await row(ann)).email_checked_by], [
+      { email: 'file@example.com', changed: true },
+      'file@example.com',
+      rep,
+    ]);
+    check('the same again: nothing', [await confirmEmail(ann, rep), (await records(ann, 'list_customer.email_checked')).length], [
+      { email: 'file@example.com', changed: false },
+      1,
+    ]);
+
+    // Details: a rep's first version, from the file's own phone; the same again; a form's beside it.
+    const first = await saveDetails(ann, { phone: '+15555550901', email: 'file@example.com', street: null, apt: null, city: null, state: null, zip: null }, rep);
+    check("a rep's first version, even of the file's own phone and email: kept, each field from none", [
+      first?.changed,
+      (await records(ann, 'list_customer.details_saved'))[0]?.detail.changed,
+    ], [
+      ['phone', 'email'],
+      { phone: { from: null, to: '+15555550901' }, email: { from: null, to: 'file@example.com' } },
+    ]);
+    check('the same again: no version, nothing recorded', await saveDetails(ann, { phone: '+15555550901', email: 'file@example.com', street: null, apt: null, city: null, state: null, zip: null }, rep), {
+      detailsId: null,
+      changed: [],
+    });
+    await pool.query(
+      `INSERT INTO list_customer_details (list_customer_id, source, phone, email, street, city, state, zip, contact_by, created_at)
+       VALUES ($1, 'form', '+15555550904', 'form@example.com', '1 Test St', 'Testville', 'AZ', '85001', 'email', clock_timestamp())`,
+      [ann]
+    );
+    const second = await saveDetails(ann, { phone: '+15555550904', email: 'new@example.com', street: '1 Test St', apt: 'Apt 2', city: 'Testville', state: 'AZ', zip: '85001' }, rep);
+    check("a rep's version after the form's: only what differs from the form's", second?.changed, ['email', 'apt']);
+    const page = await listCustomerPage(ann);
+    check("every version kept, newest first: the rep's, the form's, the rep's first", page?.details.map((d) => [d.source, d.email]), [
+      ['rep', 'new@example.com'],
+      ['form', 'form@example.com'],
+      ['rep', 'file@example.com'],
+    ]);
+    check("the file's email never written", (await row(ann)).email, 'file@example.com');
+    check('the email confirmed no longer the newest: the page can tell', [page?.customer.emailChecked?.email, page?.details[0].email], ['file@example.com', 'new@example.com']);
+    await confirmEmail(ann, rep);
+    check('the newest confirmed, the one it replaced kept in the record', (await records(ann, 'list_customer.email_checked')).at(-1)?.detail.previous.email, 'file@example.com');
+
+    const quiet = await seedListCustomer(pool, listId, { phone: '+15555550905' });
+    check('no email anywhere: nothing to confirm', await confirmEmail(quiet, rep), { refused: 'no_email' });
+    const none = { phone: '+15555550905', email: null, street: null, apt: null, city: null, state: null, zip: null };
+    check('no such customer: nothing set, confirmed or saved', [await setListStatus(999999, 'sms', rep), await confirmEmail(999999, rep), await saveDetails(999999, none, rep)], [
+      null,
+      null,
+      null,
     ]);
   }
 

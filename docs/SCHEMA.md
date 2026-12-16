@@ -243,7 +243,7 @@ per lead is a rule of the SQL that books it (`db/calls.ts`), not a constraint
 |---|---|---|---|
 | `id` | | primary key | 001 |
 | `phone` | E.164. A row needs no lead: a STOP from a number we hold no lead for is blocked too (`WEBHOOKS.md`) | not null, unique | 001 |
-| `reason` | `ezt_opt_out`, `sms_stop`, `agent_disposition` or `call_opt_out` (`db/dnc.ts`) | not null; no check | 001 |
+| `reason` | `ezt_opt_out`, `sms_stop`, `agent_disposition`, `call_opt_out` or `list_removed` - a list customer's Remove from list, C24 (`db/dnc.ts`) | not null; no check | 001 |
 | `added_at` | When it was blocked | not null, default now() | 001 |
 | `released_at`, `released_reason` | When and why the block was lifted: `sms_start`, or `dev_test` on a laptop. **Only a row with `released_at IS NULL` blocks anything** | | 002 |
 
@@ -684,7 +684,9 @@ customer's notes, oldest first (047).
 Every version of a list customer's details - from the form, or a rep on their page -
 the newest being the customer's details (`CALL-LISTS.md`, "The form"). Add-only:
 `list_customer_details_add_only`. Written by `saveFormAnswers` (`db/list-form.ts`,
-C18) - a version per submission through the customer's link - and by a rep from C24.
+C18) - a version per submission through the customer's link - and by `saveDetails`
+(`db/list-customers.ts`, C24), a rep's, `source` `rep`, only when it differs from the
+newest.
 
 | Column | What | Constraint | Migration |
 |---|---|---|---|
@@ -801,6 +803,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-16 · `dnc_list.reason` `list_removed`; a rep's details versions written (C24) · C24
 - 2026-12-15 · `list_customer_details` written by the form; `list_customers.status` and `result` by a submission · C18
 - 2026-12-15 · `list_texts` written by `sendFormText`; `list_customers.form_code` and `form_expires_at` by a 2 (`listCallResult`) · C17
 - 2026-12-15 · `list_call_tries` and `calls.try_settled_at`: their readers and writer · C10
