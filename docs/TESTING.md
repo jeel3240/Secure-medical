@@ -208,7 +208,17 @@ reply path and the robot's look for the leads due, every half minute
 (`backend/scripts/speed-check.ts`; `QUEUE.md`, "How fast it is"). The leads
 come with a log of a dozen records each and a second bucket, one person in a
 hundred held for it; Admin > Configuration is timed for one bucket, before that
-bucket is added. The database is vacuumed once loaded, as
+bucket is added. Beside them a call list of 100,000 customers (C26): the file
+uploaded through `createList` - timed once - with a few hundred set aside as
+leads', duplicates, bad numbers and on the DNC list; then worked a few weeks - tried,
+reached with a status, sent the form and filling it in, not reached, each try a
+call - and its reads timed: the Lists page, a list's numbers, its customers (the
+first page, a filter, a late page, a search), the pick of who is due, the look's
+stops and finishing done lists - those two in a transaction rolled back - and the
+results file, read and written. It is loaded before anything is timed, so every
+lead read runs beside it. Right after loading, the first reads can run slow while
+the database settles - the queue read 151 ms once, 98 minutes later on the same
+database: time a surprise again before believing it. The database is vacuumed once loaded, as
 autovacuum keeps a live one: only analysed, Postgres priced index-only reads as
 table reads and chose plans production would not. The numbers depend on the
 machine: compare runs on the same one, before and after a change - on a busy
@@ -386,6 +396,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-16 · The speed check loads a call list of 100,000 customers beside the leads and times its reads · C26
 - 2026-12-15 · `seedListCall` and `seedListCallBeside`; `list-calls-upgrade-check`, new; `calls-live-check` holds a list call's checks and its end, `auto-calls-live-check` runs the robot's paths over one, and five checks run with one beside the leads' calls; `one-calls-switch-upgrade-check` no longer counts the migrations after 044 · C02
 - 2026-12-15 · `seedCallList` and `seedListCustomer`; `call-lists-live-check` and `call-lists-upgrade-check`, new; `one-calls-switch-upgrade-check` counts 045 to 047 after it · C01
 - 2026-12-12 · Two lines that spoke of B24 and B31 as still to come · audit

@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C25 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, on `dev`; list calls stay off (`call_lists_on`); C26-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C26 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers, on `dev`; list calls stay off (`call_lists_on`); C27-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -520,6 +520,19 @@ when its first version came in. "Phone" is the E.164 a phone is written as only
 when the file gave it so; any other shape starting `+` gets its `'`. The file
 starts with a byte-order mark, so Excel reads it as UTF-8, and its lines end CRLF.
 
+### How fast it is
+
+Timed at 100,000 customers beside 50,000 leads (`npm run speed`, `TESTING.md`, "The
+speed check", C26), the list worked a few weeks - 1,450 set aside, 39,550 with a
+result, 134,624 calls in all: the upload of the whole file 0.6 s; the Lists page 9
+ms; a list's numbers 9; its customers' first page 3, a Result filter 4, a late page
+8, a search 52; the pick of who is due 28; the look's stops 9 and finishing done
+lists 1; the results file read and written 0.34 s. No index was added: each read
+goes by `list_id` and the file's order (`list_customers_one_per_row`), the due
+index, or the customer's own. The leads' reads are as they were with no list - the
+queue 98 ms, Admin > Leads' first page 102 - once Admin > Leads' Call filter skips
+list calls before its join (`ADMIN-LEADS.md`, "How fast it is").
+
 ## Rules
 
 1. **A list customer gets one text at most: the form's link, after pressing 2** -
@@ -662,6 +675,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · C26: timed at 100,000 customers beside 50,000 leads ("How fast it is") · C26
 - 2026-12-16 · C25 built: the results download ("The results", "A list's life") · C25
 - 2026-12-16 · C24 built: the status, the email confirmed and a rep's details on the customer's page; Remove's block as `list_removed` ("The customer's page", "Data") · C24
 - 2026-12-16 · C23 built: the ring for a list customer ("What a list call shares with Seri's") · C23
