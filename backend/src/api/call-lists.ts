@@ -12,11 +12,12 @@
  *   state (C09); `GET /:id/lines` - them, to edit (C20);
  * - `GET /buckets` - each bucket's key and name, for the upload's picker (C20):
  *   Admin > Configuration's read is a superadmin's;
- * - `GET /:id/customers` - a list's customers, 50 a page, filtered and searched (C21).
+ * - `GET /:id/customers` - a list's customers, 50 a page, filtered and searched (C21);
+ * - `GET /:id/results.csv` - the results file, recorded (C25).
  */
 
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
-import { readCustomerCsv } from '../core/call-list-file';
+import { readCustomerCsv, writeResultsCsv } from '../core/call-list-file';
 import { CUSTOMER_STATUSES, LIST_ACTIONS, RESULT_FILTERS, type CustomerStatus, type ResultFilter } from '../core/call-lists';
 import { checkLines, LINE_NAMES, linkLength, type ListLines } from '../core/list-lines';
 import { log } from '../lib/log';
@@ -90,6 +91,18 @@ export function statusFilterOf(raw: unknown): CustomerStatus | undefined {
     throw new HttpError(400, 'invalid_status', `Status must be one of: ${CUSTOMER_STATUSES.join(', ')}.`);
   }
   return raw as CustomerStatus;
+}
+
+/**
+ * The results file's name, from the list's: `<name> results.csv` - in plain
+ * letters, digits, spaces, dots, dashes and underscores for browsers that read
+ * only `filename`, and as it is in `filename*` for the rest (RFC 6266).
+ */
+export function resultsDisposition(listName: string): string {
+  const file = `${listName} results.csv`;
+  const plain = file.replace(/[^A-Za-z0-9 ._-]/g, '_');
+  const encoded = encodeURIComponent(file).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`;
 }
 
 /** The list's name as sent: trimmed, 1 to 100 characters - else 400. */
@@ -191,6 +204,24 @@ export function callListsRouter(deps: AppDeps): Router {
       const words = await db.readListWords(pool, listIdOf(req));
       if (!words) throw new HttpError(404, 'not_found', 'No such list.');
       res.json({ callerName: words.callerName, lines: words.lines });
+    })
+  );
+
+  // The results file (C25): every column, phone numbers included - Jeel,
+  // 2026-12-14 - to anyone signed in, each download recorded.
+  router.get(
+    '/:id/results.csv',
+    asyncHandler(async (req, res) => {
+      const listId = listIdOf(req);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const db = require('../db/call-lists') as typeof import('../db/call-lists');
+      const results = await db.listResults(listId, req.user!.id);
+      if (!results) throw new HttpError(404, 'not_found', 'No such list.');
+      log.info('call_list.downloaded', { listId, rows: results.rows.length, userId: req.user!.id });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', resultsDisposition(results.name));
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(writeResultsCsv(results.header, results.rows));
     })
   );
 

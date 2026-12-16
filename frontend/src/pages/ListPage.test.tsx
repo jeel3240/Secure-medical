@@ -161,6 +161,14 @@ describe('the list', () => {
     expect(getListCustomers).not.toHaveBeenCalled();
   });
 
+  it('Download results: the results file, in any state (C25)', async () => {
+    getList.mockResolvedValue(summary('done'));
+    open();
+    const link = await screen.findByRole('link', { name: 'Download results' });
+    expect(link.getAttribute('href')).toBe('/api/call-lists/7/results.csv');
+    expect(link.hasAttribute('download')).toBe(true);
+  });
+
   it('Back to lists', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: '← Back to lists' }));

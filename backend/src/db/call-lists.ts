@@ -13,7 +13,9 @@ import {
   isSetAside,
   needsListsOn,
   nextListState,
+  resultWord,
   SET_ASIDE_REASONS,
+  STATUS_WORDS,
   type CustomerStatus,
   type ListAction,
   type ListState,
@@ -23,7 +25,7 @@ import {
 import { DEFAULT_LIST_LINES, LINE_NAMES, type LineName, type ListLines } from '../core/list-lines';
 import type { ListResult } from '../core/list-tries';
 import { activityInsertSql, recordActivity } from './activity';
-import { readCallListsOn } from './call-script';
+import { readCallHours, readCallListsOn } from './call-script';
 import { pool } from './pool';
 import { likeLiteral } from './sql';
 
@@ -550,4 +552,139 @@ export async function listCustomers(listId: number, query: ListCustomersQuery = 
     page,
     pageSize: CUSTOMERS_PAGE_SIZE,
   };
+}
+
+/** The results file's columns, in its order (`CALL-LISTS.md`, "The results"); each date in `zone`, the calling time zone. */
+export function resultsHeader(zone: string): string[] {
+  const at = (name: string) => `${name} (${zone})`;
+  return [
+    'Customer ID',
+    'First Name',
+    'Phone',
+    'Email',
+    'Product',
+    'Result',
+    'Tries',
+    at('Last Call'),
+    at('Form Sent'),
+    at('Form Filled'),
+    'Status',
+    'Status Set By',
+    at('Status Set At'),
+    'Details Phone',
+    'Details Email',
+    'Street',
+    'Apt',
+    'City',
+    'State',
+    'ZIP',
+    'Details From',
+    at('Details At'),
+    'Email Confirmed By',
+    at('Email Confirmed At'),
+    'On DNC Now',
+  ];
+}
+
+/** A date as the results file writes it: in the zone given, to the minute. */
+const RESULT_DATE = `'YYYY-MM-DD HH24:MI'`;
+
+/**
+ * A list's results - C25, `CALL-LISTS.md`, "The results": every row of the file
+ * in its order, with `resultsHeader`'s columns, and `list.downloaded` with how
+ * many, by who - in one transaction, so no download goes unrecorded. The file's
+ * values as given; the result in words; the last call placed (one never placed
+ * reached no one); the form's text first sent and the form first filled; the
+ * status, set by a rep's name or "Form", and when; the newest version of the
+ * details, from whom and when; who confirmed the email and when, only while that
+ * email is the newest; and whether the phone is on the DNC list now, by a join.
+ * Dates in the calling time zone (`auto_call_time_zone`). Null for no such list.
+ */
+export async function listResults(listId: number, by: number): Promise<{ name: string; header: string[]; rows: (string | number | null)[][] } | null> {
+  // Its own transaction, as `moveList`'s: `inTransaction` is `db/list-dial.ts`'s,
+  // which imports this file.
+  const q = await pool.connect();
+  try {
+    await q.query('BEGIN');
+    const list = (await q.query(`SELECT name FROM call_lists WHERE id = $1`, [listId])).rows[0];
+    if (!list) {
+      await q.query('ROLLBACK');
+      return null;
+    }
+    const zone = (await readCallHours(q)).timeZone;
+    const date = (column: string) => `to_char(${column} AT TIME ZONE $2, ${RESULT_DATE})`;
+    const { rows } = await q.query(
+      `SELECT lc.customer_id, lc.first_name, lc.phone_given, lc.email, lc.product, lc.result, lc.set_aside, lc.tries,
+              ${date('lastcall.at')} AS last_call, ${date('sent.at')} AS form_sent, ${date('filled.at')} AS form_filled,
+              lc.status, CASE lc.status_from WHEN 'form' THEN 'Form' ELSE su.name END AS status_by, ${date('lc.status_at')} AS status_at,
+              nd.phone AS d_phone, nd.email AS d_email, nd.street, nd.apt, nd.city, nd.state, nd.zip,
+              CASE nd.source WHEN 'form' THEN 'Form' ELSE du.name END AS details_by, ${date('nd.created_at')} AS details_at,
+              CASE WHEN lc.email_checked = COALESCE(ne.email, lc.email) THEN eu.name END AS checked_by,
+              CASE WHEN lc.email_checked = COALESCE(ne.email, lc.email) THEN ${date('lc.email_checked_at')} END AS checked_at,
+              d.phone IS NOT NULL AS on_dnc
+       FROM list_customers lc
+       LEFT JOIN users su ON su.id = lc.status_by
+       LEFT JOIN users eu ON eu.id = lc.email_checked_by
+       LEFT JOIN dnc_list d ON d.phone = lc.phone AND d.released_at IS NULL
+       LEFT JOIN LATERAL (
+         SELECT max(COALESCE(c.started_at, c.created_at)) AS at FROM calls c
+         WHERE c.list_customer_id = lc.id AND c.script_result IS DISTINCT FROM 'not_placed'
+       ) lastcall ON true
+       LEFT JOIN LATERAL (
+         SELECT min(t.created_at) AS at FROM list_texts t WHERE t.list_customer_id = lc.id AND t.state IN ('sending', 'sent')
+       ) sent ON true
+       LEFT JOIN LATERAL (
+         SELECT min(f.created_at) AS at FROM list_customer_details f WHERE f.list_customer_id = lc.id AND f.source = 'form'
+       ) filled ON true
+       LEFT JOIN LATERAL (
+         SELECT x.* FROM list_customer_details x WHERE x.list_customer_id = lc.id ORDER BY x.created_at DESC, x.id DESC LIMIT 1
+       ) nd ON true
+       LEFT JOIN users du ON du.id = nd.user_id
+       LEFT JOIN LATERAL (
+         SELECT y.email FROM list_customer_details y
+         WHERE y.list_customer_id = lc.id AND y.email IS NOT NULL ORDER BY y.created_at DESC, y.id DESC LIMIT 1
+       ) ne ON true
+       WHERE lc.list_id = $1
+       ORDER BY lc.row_number`,
+      [listId, zone]
+    );
+    await recordActivity(q, { action: 'list.downloaded', actorId: by, detail: { listId, rows: rows.length } });
+    await q.query('COMMIT');
+    return {
+      name: list.name,
+      header: resultsHeader(zone),
+      rows: rows.map((r) => [
+        r.customer_id,
+        r.first_name,
+        r.phone_given,
+        r.email,
+        r.product,
+        resultWord(r.result, r.set_aside),
+        r.tries,
+        r.last_call,
+        r.form_sent,
+        r.form_filled,
+        r.status ? STATUS_WORDS[r.status as keyof typeof STATUS_WORDS] : null,
+        r.status_by,
+        r.status_at,
+        r.d_phone,
+        r.d_email,
+        r.street,
+        r.apt,
+        r.city,
+        r.state,
+        r.zip,
+        r.details_by,
+        r.details_at,
+        r.checked_by,
+        r.checked_at,
+        r.on_dnc ? 'yes' : 'no',
+      ]),
+    };
+  } catch (err) {
+    await q.query('ROLLBACK');
+    throw err;
+  } finally {
+    q.release();
+  }
 }

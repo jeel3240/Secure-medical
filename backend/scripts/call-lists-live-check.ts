@@ -14,7 +14,9 @@
  * customer's page (C22): every part read back in its order, the form's code
  * hidden in its text; a note and its record in one statement. A rep's status,
  * email and details (C24): each change recorded with what it replaced; Remove's
- * block in the same transaction; every version kept; the file never written.
+ * block in the same transaction; every version kept; the file never written. The
+ * results file (C25): every row in the file's order, each column, the download
+ * recorded.
  *
  * It writes rows, so it refuses to run against a database that holds any list:
  * `scripts/live-checks.sh call-lists` gives it a scratch database.
@@ -24,7 +26,8 @@ import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import type { FileRow } from '../src/core/call-list-file';
 import type { ResultFilter } from '../src/core/call-lists';
 import { DEFAULT_LIST_LINES } from '../src/core/list-lines';
-import { changeLines, createList, LIST_START_LOCK, listCustomers, lists, listSummary, moveList, readListWords } from '../src/db/call-lists';
+import { changeLines, createList, LIST_START_LOCK, listCustomers, listResults, lists, listSummary, moveList, readListWords, resultsHeader } from '../src/db/call-lists';
+import { writeResultsCsv } from '../src/core/call-list-file';
 import { FORM_MAX_SUBMISSIONS, newFormCode, type FormAnswers } from '../src/core/list-form';
 import { formFor, saveFormAnswers } from '../src/db/list-form';
 import { addListCustomerNote, confirmEmail, HIDDEN_CODE, listCustomerPage, saveDetails, setListStatus } from '../src/db/list-customers';
@@ -1325,6 +1328,152 @@ async function main(): Promise<void> {
       null,
       null,
     ]);
+  }
+
+  console.log('\nthe results file: every row in the order, each column, the download recorded (C25)');
+  {
+    const rep = (await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('c25@example.com', 'x', 'Results Rep', 'agent') RETURNING id`)).rows[0]
+      .id as number;
+    const zone = (await pool.query(`SELECT value FROM settings WHERE key = 'auto_call_time_zone'`)).rows[0].value as string;
+    const listId = await seedCallList(pool, { name: 'Results list', state: 'calling', createdBy: rep });
+    const at = (iso: string) => new Date(iso);
+
+    // Written out of the file's order.
+    await seedListCustomer(pool, listId, { rowNumber: 4, phone: '+15555551104', phoneGiven: '555-555-1104', customerId: '=1+1', firstName: 'Test' });
+    const reached = await seedListCustomer(pool, listId, {
+      rowNumber: 1,
+      phone: '+15555551101',
+      phoneGiven: '(555) 555-1101',
+      customerId: 'C-1',
+      firstName: 'Sample',
+      email: 'one@example.com',
+      product: 'Amoxicillin',
+      tries: 1,
+      result: 'reached',
+    });
+    const filled = await seedListCustomer(pool, listId, {
+      rowNumber: 2,
+      phone: '+15555551102',
+      customerId: 'C-2',
+      firstName: 'Demo',
+      email: 'file@example.com',
+      tries: 2,
+      result: 'form_filled',
+    });
+    await seedListCustomer(pool, listId, { rowNumber: 3, phone: null, phoneGiven: 'not a phone', customerId: 'C-3' });
+    const stopped = await seedListCustomer(pool, listId, { rowNumber: 5, phone: '+15555551105', customerId: 'C-5', tries: 1, result: 'form_sent' });
+
+    // Calls: the last placed is the date; one Twilio never placed is not.
+    await seedListCall(pool, reached, { callSid: 'C25-1', outcome: 'answered', scriptResult: 'transferred', agentId: rep, keyPressed: '1', startedAt: at('2026-12-14T17:30:00Z') });
+    await seedListCall(pool, reached, { callSid: 'C25-NP', outcome: 'failed', scriptResult: 'not_placed', startedAt: at('2026-12-15T17:30:00Z') });
+    await pool.query(`UPDATE list_customers SET status = 'sms', status_from = 'rep', status_by = $2, status_at = '2026-12-14T17:35:00Z' WHERE id = $1`, [reached, rep]);
+    // The form's text, then the form, then a rep's details - the newest winning; the email confirmed an older one.
+    await pool.query(`INSERT INTO list_texts (list_customer_id, body, state, created_at) VALUES ($1, 'x', 'failed', '2026-12-13T17:00:00Z'), ($1, 'x', 'sent', '2026-12-13T18:00:00Z')`, [filled]);
+    await pool.query(
+      `INSERT INTO list_customer_details (list_customer_id, source, phone, email, street, city, state, zip, contact_by, created_at)
+       VALUES ($1, 'form', '+15555551112', 'form@example.com', '1 Test St', 'Testville', 'AZ', '850011234', 'email', '2026-12-13T19:00:00Z'),
+              ($1, 'form', '+15555551113', 'form2@example.com', NULL, NULL, NULL, NULL, 'sms', '2026-12-13T19:30:00Z')`,
+      [filled]
+    );
+    await pool.query(
+      `INSERT INTO list_customer_details (list_customer_id, source, user_id, phone, email, street, apt, city, state, zip, created_at)
+       VALUES ($1, 'rep', $2, '+15555551114', 'rep@example.com', '2 Test Ave', 'Apt 9', 'Testville', 'AZ', '85002', '2026-12-14T10:00:00Z')`,
+      [filled, rep]
+    );
+    await pool.query(
+      `UPDATE list_customers SET status = 'email', status_from = 'form', status_at = '2026-12-13T19:00:00Z',
+              email_checked = 'form@example.com', email_checked_by = $2, email_checked_at = '2026-12-13T20:00:00Z' WHERE id = $1`,
+      [filled, rep]
+    );
+    // The first customer's email confirmed - the file's, still the newest.
+    await pool.query(`UPDATE list_customers SET email_checked = 'one@example.com', email_checked_by = $2, email_checked_at = '2026-12-14T17:40:00Z' WHERE id = $1`, [
+      reached,
+      rep,
+    ]);
+    // Blocked after the form's text: STOP.
+    await pool.query(`INSERT INTO list_texts (list_customer_id, body, state, created_at) VALUES ($1, 'x', 'sent', '2026-12-14T09:00:00Z')`, [stopped]);
+    await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15555551105', 'sms_stop')`);
+    // A block lifted is not on the list now.
+    await pool.query(`INSERT INTO dnc_list (phone, reason, released_at, released_reason) VALUES ('+15555551104', 'sms_stop', now(), 'sms_start')`);
+
+    const downloadsBefore = (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list.downloaded'`)).rows[0].n;
+    const results = await listResults(listId, rep);
+    const date = (iso: string) => {
+      const parts = Object.fromEntries(
+        new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+          .formatToParts(new Date(iso))
+          .map((p) => [p.type, p.value])
+      );
+      return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+    };
+    check('the header: the columns of "The results", each date named with the calling zone', results?.header, resultsHeader(zone));
+    check("the list's name, for the file's", results?.name, 'Results list');
+    check("every row, in the file's order", results?.rows.map((r) => r[0]), ['C-1', 'C-2', 'C-3', '=1+1', 'C-5']);
+    check('reached: the file as given, the last call placed - not the one never placed - the status by the rep, the email confirmed', results?.rows[0], [
+      'C-1',
+      'Sample',
+      '(555) 555-1101',
+      'one@example.com',
+      'Amoxicillin',
+      'reached',
+      1,
+      date('2026-12-14T17:30:00Z'),
+      null,
+      null,
+      'SMS',
+      'Results Rep',
+      date('2026-12-14T17:35:00Z'),
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      'Results Rep',
+      date('2026-12-14T17:40:00Z'),
+      'no',
+    ]);
+    check("form filled: the text first sent, the form first filled, the status from the form, the rep's newer details winning, the file's email beside them - an older email's confirmation not shown", results?.rows[1], [
+      'C-2',
+      'Demo',
+      '+15555551102',
+      'file@example.com',
+      null,
+      'form filled',
+      2,
+      null,
+      date('2026-12-13T18:00:00Z'),
+      date('2026-12-13T19:00:00Z'),
+      'Email',
+      'Form',
+      date('2026-12-13T19:00:00Z'),
+      '+15555551114',
+      'rep@example.com',
+      '2 Test Ave',
+      'Apt 9',
+      'Testville',
+      'AZ',
+      '85002',
+      'Results Rep',
+      date('2026-12-14T10:00:00Z'),
+      null,
+      null,
+      'no',
+    ]);
+    check('set aside: the reason in words, the phone as the file gave it', [results?.rows[2][2], results?.rows[2][5], results?.rows[2][24]], ['not a phone', 'set aside · bad number', 'no']);
+    check('to call; a block since lifted is not on the list now', [results?.rows[3][5], results?.rows[3][24]], ['to call', 'no']);
+    check('blocked after the form\'s text: On DNC now, yes', [results?.rows[4][5], results?.rows[4][8], results?.rows[4][24]], ['form sent', date('2026-12-14T09:00:00Z'), 'yes']);
+    const recorded = (await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'list.downloaded' ORDER BY id DESC LIMIT 1`)).rows;
+    check('the download recorded, with who and how many rows', [(await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list.downloaded'`)).rows[0].n - downloadsBefore, recorded], [
+      1,
+      [{ actor_id: rep, detail: { listId, rows: 5 } }],
+    ]);
+    check('no such list: nothing, nothing recorded', [await listResults(999999, rep), (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list.downloaded'`)).rows[0].n - downloadsBefore], [null, 1]);
+    check('a list with no customers: the header, no rows', (await listResults(await seedCallList(pool, { createdBy: rep }), rep))?.rows, []);
+    check('the file written: guarded and quoted', writeResultsCsv(results!.header, results!.rows).split('\r\n')[4].slice(0, 12), "'=1+1,Test,5");
   }
 
   console.log(verdict());

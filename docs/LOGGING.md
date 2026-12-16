@@ -257,6 +257,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `list_form.refused` | info | A submission refused: `reason` - `invalid`, with `fields`, the names of those at fault; `unknown`, a code no one holds; `expired`; `too_many` - and `listCustomerId` when the code is someone's | `api/list-form.ts` |
 | `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
 | `call_list.moved` | info | A person moved a list: `listId`, `action` (`start`, `pause`, `resume`, `cancel`), `from`, `to`, `setAside`, `userId` | `api/call-lists.ts` |
+| `call_list.downloaded` | info | A list's results file downloaded (C25): `listId`, `rows`, `userId` - never a value from it | `api/call-lists.ts` |
 | `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, `callerName` among them, never their words - and `userId` | `api/call-lists.ts` |
 
 ### Transcripts and errors
@@ -355,6 +356,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-16 · `call_list.downloaded` · C25
 - 2026-12-16 · `list_customer.status_set`, `list_customer.email_checked`, `list_customer.details_saved` · C24
 - 2026-12-15 · `list_form.saved`, `list_form.refused`; the form's path as `/api/form/:code` · C18
 - 2026-12-15 · `list_text.*`; `formCode` and `formLink` redacted · C17

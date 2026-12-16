@@ -217,3 +217,32 @@ export function readPhone(given: string | null): string | null {
   if (NOT_US_AREA_CODES.has(area)) return null;
   return `+1${digits}`;
 }
+
+/** A phone as the app writes one, E.164: `+` and digits only - written as it is (C25). */
+const E164_SHAPE = /^\+\d+$/;
+/** What a spreadsheet reads as the start of a formula. */
+const FORMULA_START = /^[=+\-@]/;
+
+/**
+ * One value of the results file (C25): none is empty; an E.164 phone as it is,
+ * so the client's phones stay clean; anything else starting `=`, `+`, `-` or `@`
+ * with a `'` before it, so a spreadsheet shows it rather than running it; quoted,
+ * its quotes doubled, when it holds a comma, a quote or a line break.
+ */
+export function csvValue(value: string | number | null): string {
+  if (value === null) return '';
+  let text = String(value);
+  if (!E164_SHAPE.test(text) && FORMULA_START.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/**
+ * The results file (C25, `CALL-LISTS.md`, "The results"): the header, then a line
+ * a row, each `csvValue`, lines ending CRLF as RFC 4180 has them - and a byte-order
+ * mark first, so Excel reads it as UTF-8 and a name with an accent, or the `·` in
+ * a result, shows as it is.
+ */
+export function writeResultsCsv(header: readonly string[], rows: readonly (readonly (string | number | null)[])[]): string {
+  const line = (values: readonly (string | number | null)[]) => values.map(csvValue).join(',');
+  return `\uFEFF${[line(header), ...rows.map(line)].join('\r\n')}\r\n`;
+}

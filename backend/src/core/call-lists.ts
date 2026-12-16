@@ -11,7 +11,7 @@
  * loading the database module.
  */
 
-import { LIST_RESULTS } from './list-tries';
+import { LIST_RESULTS, type ListResult } from './list-tries';
 
 /** A list's states (`call_lists_state_known`). */
 export const LIST_STATES = ['draft', 'calling', 'paused', 'done', 'cancelled'] as const;
@@ -63,3 +63,31 @@ export function isSetAside(filter: ResultFilter): filter is SetAsideReason {
 
 /** A list's customers, a page at a time (C21). */
 export const CUSTOMERS_PAGE_SIZE = 50;
+
+/** Each result, as the results file writes it (`CALL-LISTS.md`, "The results"). */
+const RESULT_WORDS: Record<ListResult, string> = {
+  reached: 'reached',
+  form_sent: 'form sent',
+  form_filled: 'form filled',
+  not_reached: 'not reached',
+  stopped_dnc: 'stopped · DNC',
+  stopped_lead: 'stopped · became a lead',
+};
+
+/** Each reason a row was set aside, as the results file writes it. */
+const SET_ASIDE_WORDS: Record<SetAsideReason, string> = {
+  dnc: 'set aside · DNC',
+  bad_number: 'set aside · bad number',
+  duplicate: 'set aside · duplicate',
+  already_lead: 'set aside · already a lead',
+  other_list: 'set aside · in another list',
+};
+
+/** A customer's Result in the results file: the reason set aside, else the result, else to call (C25). */
+export function resultWord(result: ListResult | null, setAside: SetAsideReason | null): string {
+  if (setAside) return SET_ASIDE_WORDS[setAside];
+  return result ? RESULT_WORDS[result] : 'to call';
+}
+
+/** Each status, as the results file writes it. */
+export const STATUS_WORDS: Record<CustomerStatus, string> = { sms: 'SMS', email: 'Email', remove: 'Remove from list' };

@@ -392,8 +392,10 @@ bucket's EZ Texting main group, `ezt_group_name` and `ezt_group_missing_since`. 
 
 ## Not done
 
-- **Export CSV** is in the design brief and not built: it hands a file of phone
-  numbers to a browser, which needs Jeel to say so first.
+- **Export CSV** of the leads is in the design brief and not built: it hands a file
+  of phone numbers to a browser, which needs Jeel to say so first. Jeel said so for
+  uploaded call lists only (2026-12-14): a list's results file, phone numbers
+  included, is downloaded from its page (`CALL-LISTS.md`, "The results", C25).
 - **No call figures on Overview** - calls made, reached, average length. None is
   computed; every call is on its lead's timeline. They can be added if the client
   asks.
@@ -422,6 +424,7 @@ bucket's EZ Texting main group, `ezt_group_name` and `ezt_group_missing_since`. 
 
 ## History
 
+- 2026-12-16 · "Not done": Export CSV is still the leads'; a call list's results are downloaded (Jeel, 2026-12-14) · C25
 - 2026-12-16 · DNC list: the reason "Removed from a list", a list customer's Remove · C24
 - 2026-12-15 · Overview is the leads': a list customer's call never moves Last active · C05
 - 2026-12-12 · Overview's period start and its test for a sale, `sinceSql` and `soldSql`, shared with the dashboard, so the two count alike; the agents table no longer the only view of agents' numbers - the dashboard shows everyone each agent's sold, talked to and calls made · Jeel · `DASHBOARD.md`

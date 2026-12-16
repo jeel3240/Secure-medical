@@ -7,6 +7,7 @@ import request from 'supertest';
 import { DEFAULT_LIST_LINES, linkLength } from '../../core/list-lines';
 import { SEGMENT_LIMIT } from '../../core/messages';
 import type { TwilioSettings } from '../../twilio-settings';
+import { resultsDisposition } from '../call-lists';
 import { buildApp, seedUser, signIn } from './helpers';
 
 const changeLines = jest.fn();
@@ -16,7 +17,9 @@ const lists = jest.fn();
 const moveList = jest.fn();
 const readListWords = jest.fn();
 const listCustomers = jest.fn();
+const listResults = jest.fn();
 jest.mock('../../db/call-lists', () => ({
+  listResults: (...args: unknown[]) => listResults(...args),
   readListWords: (...args: unknown[]) => readListWords(...args),
   listCustomers: (...args: unknown[]) => listCustomers(...args),
   moveList: (...args: unknown[]) => moveList(...args),
@@ -67,6 +70,14 @@ beforeEach(() => {
   readCallListsOn.mockReset().mockResolvedValue(false);
   readListWords.mockReset().mockResolvedValue({ lines: DEFAULT_LIST_LINES, callerName: 'Test caller' });
   listCustomers.mockReset().mockResolvedValue(PAGE);
+  listResults.mockReset().mockResolvedValue({
+    name: 'December customers',
+    header: ['Customer ID', 'Phone', 'Result'],
+    rows: [
+      ['C-1', '(555) 555-0101', 'reached'],
+      ['C-2', '=1+1', 'to call'],
+    ],
+  });
   listBuckets.mockReset().mockResolvedValue([
     { id: 1, key: 'antibiotics', name: 'Antibiotics', textsOn: true, callsOn: true, packed: true },
     { id: 2, key: 'weightloss', name: 'Weight loss', textsOn: false, callsOn: false, packed: false },
@@ -395,5 +406,40 @@ describe('GET /api/call-lists/:id/customers (C21)', () => {
     expect((await agent.get('/api/call-lists/7/customers')).status).toBe(404);
     expect((await agent.get('/api/call-lists/x/customers')).status).toBe(404);
     expect(listCustomers).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GET /api/call-lists/:id/results.csv (C25)', () => {
+  it('turns away anyone not signed in', async () => {
+    const { app } = await setup();
+    expect((await request(app).get('/api/call-lists/7/results.csv')).status).toBe(401);
+    expect(listResults).not.toHaveBeenCalled();
+  });
+
+  it('an agent downloads it: a CSV attachment named for the list, every row, the download recorded with who', async () => {
+    const { agent, mayaId } = await setup();
+    const res = await agent.get('/api/call-lists/7/results.csv');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(res.headers['content-disposition']).toBe(
+      `attachment; filename="December customers results.csv"; filename*=UTF-8''December%20customers%20results.csv`
+    );
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.text).toBe("﻿Customer ID,Phone,Result\r\nC-1,(555) 555-0101,reached\r\nC-2,'=1+1,to call\r\n");
+    expect(listResults).toHaveBeenCalledWith(7, mayaId);
+  });
+
+  it('no such list: 404; an id that is not one: 404, nothing read', async () => {
+    const { agent } = await setup();
+    listResults.mockResolvedValueOnce(null);
+    expect((await agent.get('/api/call-lists/7/results.csv')).status).toBe(404);
+    expect((await agent.get('/api/call-lists/x/results.csv')).status).toBe(404);
+    expect(listResults).toHaveBeenCalledTimes(1);
+  });
+
+  it("a list's name with other letters: plain in filename, as it is in filename*", () => {
+    expect(resultsDisposition('Liste d\'été / "2026"')).toBe(
+      `attachment; filename="Liste d__t_ _ _2026_ results.csv"; filename*=UTF-8''Liste%20d%27%C3%A9t%C3%A9%20%2F%20%222026%22%20results.csv`
+    );
   });
 });

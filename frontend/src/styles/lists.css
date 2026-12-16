@@ -50,6 +50,19 @@
   gap: var(--space-3);
 }
 
+/* A list's buttons in a row under "Live": the download, then its moves. */
+.list-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* A link that is a button - Download results - reads as one. */
+.list-page__actions a.btn {
+  text-decoration: none;
+}
+
 .list-page__row-number {
   width: 56px;
 }

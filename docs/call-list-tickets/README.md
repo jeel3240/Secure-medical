@@ -108,7 +108,7 @@ column decides what can start; "The order", below, is a suggested path through i
 | C22 | [The customer's page](C22-the-customers-page.md) | C03, C04, C21 | M | Done |
 | C23 | [The ring for a list customer](C23-the-ring-for-a-list-customer.md) | C14, C22 | M | Built - the real ring in C28 |
 | C24 | [Status, email and details](C24-status-email-and-details.md) | C03, C22 | M | Done |
-| C25 | [The results download](C25-results-download.md) | C18, C21, C24 | S | To do |
+| C25 | [The results download](C25-results-download.md) | C18, C21, C24 | S | Built - the spreadsheet in C28 |
 | | **F. Proving it and shipping** | | | |
 | C26 | [The speed check at 100,000](C26-speed-check.md) | C10, C21, C25 | S | To do |
 | C27 | [The end-to-end script across a list](C27-end-to-end.md) | C16, C17, C18, C24, C25 | M | To do |

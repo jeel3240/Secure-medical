@@ -255,6 +255,8 @@ export const ACTIVITY_ACTIONS = [
    * are overwritten, so the record keeps both.
    */
   'list.lines_changed',
+  /** A list's results file downloaded (C25) - `detail.listId` and how many `rows`. Phone numbers left the app in it. */
+  'list.downloaded',
   // Sign-in.
   'auth.signed_in',
   'auth.sign_in_failed',
