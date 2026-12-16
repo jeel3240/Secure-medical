@@ -41,7 +41,7 @@ A fix the numbers ask for beyond an index - its own ticket.
 
 ## As built
 
-*Empty until the ticket is done.*
+*Empty until the ticket is done.* C25 left it: `listResults` reads each row's last call, form text, first form version, newest version and newest email by a lateral join a row, the DNC list by one join - built as a string, then sent; the time to beat is the ticket's 10 seconds.
 
 ---
 

@@ -86,7 +86,8 @@ function withPlaceholders(text: string): ReactNode {
  * numbers and its moves, polled every 30 seconds; its caller's name and lines,
  * with Edit; and its customers, 50 a page, by Result and status and searched by
  * first name or Customer ID - the view in the address, so Back from a customer
- * returns to it. A customer's row opens their page (C22).
+ * returns to it. A customer's row opens their page (C22). Download results gives
+ * the results file, at any state (C25).
  */
 export function ListPage() {
   const navigate = useNavigate();
@@ -162,11 +163,17 @@ export function ListPage() {
           </div>
           <div className="page-header__status">
             <LiveStatus updatedAt={summary.updatedAt} paused={Boolean(summary.error)} />
-            {MOVES_FROM[list.state].map((action) => (
-              <Button key={action} variant={MOVE_VARIANT[action]} onClick={() => moves.choose(list, action)}>
-                {ACTION_LABEL[action]}
-              </Button>
-            ))}
+            <div className="list-page__actions">
+              {/* The results file (C25): a plain link, so the browser downloads it with the session's cookie. */}
+              <a className="btn btn--secondary" href={`/api/call-lists/${list.id}/results.csv`} download>
+                Download results
+              </a>
+              {MOVES_FROM[list.state].map((action) => (
+                <Button key={action} variant={MOVE_VARIANT[action]} onClick={() => moves.choose(list, action)}>
+                  {ACTION_LABEL[action]}
+                </Button>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}

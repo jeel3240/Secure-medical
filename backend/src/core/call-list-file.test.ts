@@ -1,4 +1,4 @@
-import { MAX_LIST_ROWS, NOT_US_AREA_CODES, readCustomerCsv, readPhone, type FileRow } from './call-list-file';
+import { csvValue, type FileRow, MAX_LIST_ROWS, NOT_US_AREA_CODES, readCustomerCsv, readPhone, writeResultsCsv } from './call-list-file';
 
 const HEADER = 'Customer ID,First Name,Email,Phone,Product';
 
@@ -195,5 +195,43 @@ describe('readPhone', () => {
 
   it('every listed code is three digits', () => {
     expect([...NOT_US_AREA_CODES].every((c) => /^\d{3}$/.test(c))).toBe(true);
+  });
+});
+
+describe('writing the results file (C25)', () => {
+  it('a plain value as it is; none empty; a number as its digits', () => {
+    expect([csvValue('Test'), csvValue(null), csvValue(3)]).toEqual(['Test', '', '3']);
+  });
+
+  it('a comma, a quote or a line break: quoted, its quotes doubled', () => {
+    expect(csvValue('Testville, AZ')).toBe('"Testville, AZ"');
+    expect(csvValue('the "best"')).toBe('"the ""best"""');
+    expect(csvValue('line one\nline two')).toBe('"line one\nline two"');
+    expect(csvValue('a\r\nb')).toBe('"a\r\nb"');
+  });
+
+  it('an E.164 phone written with its + and nothing before it', () => {
+    expect(csvValue('+15555550101')).toBe('+15555550101');
+  });
+
+  it("anything else a spreadsheet would run - =, +, -, @ first - gets a ' before it", () => {
+    expect(csvValue('=SUM(A1:A9)')).toBe("'=SUM(A1:A9)");
+    expect(csvValue('+1 555 555 0101')).toBe("'+1 555 555 0101");
+    expect(csvValue('-5')).toBe("'-5");
+    expect(csvValue('@handle')).toBe("'@handle");
+    expect(csvValue('+15555550101x')).toBe("'+15555550101x");
+    // Guarded, then quoted when it needs it.
+    expect(csvValue('=HYPERLINK("x","y")')).toBe(`"'=HYPERLINK(""x"",""y"")"`);
+  });
+
+  it('a value with = or @ inside, not first, is left alone', () => {
+    expect(csvValue('a=b')).toBe('a=b');
+    expect(csvValue('test@example.com')).toBe('test@example.com');
+  });
+
+  it('the file: a byte-order mark, the header, then a line a row, each ending CRLF', () => {
+    expect(writeResultsCsv(['Customer ID', 'Phone'], [['C-1', '+15555550101'], [null, '=1+1']])).toBe(
+      "﻿Customer ID,Phone\r\nC-1,+15555550101\r\n,'=1+1\r\n"
+    );
   });
 });

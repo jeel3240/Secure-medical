@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C24 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - and their ring, on `dev`; list calls stay off (`call_lists_on`); C25-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C25 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, on `dev`; list calls stay off (`call_lists_on`); C26-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -46,7 +46,8 @@ the number goes on the DNC list ("The customer's page").
    its customers, 50 a page in the file's order (`listCustomers`), by `?result=` -
    `to_call`, a result, or a reason set aside - `?status=`, `?q=` - in the first
    name or the Customer ID, case ignored - and `?page=`; an unknown filter is 400,
-   `invalid_result` or `invalid_status` (C21).
+   `invalid_result` or `invalid_status` (C21); `GET /api/call-lists/:id/results.csv`
+   the results file, recorded (C25, "The results").
 2. **The check.** The list is a **draft**: the page shows how many will be called and
    how many were set aside, and why. Nothing is called.
 3. **Start.** Anyone signed in presses Start. A draft can instead be **cancelled**: it
@@ -501,6 +502,24 @@ Result is one of: to call, reached, form sent, form filled, not reached, stopped
 DNC, stopped · became a lead, or the reason it was set aside. Anyone signed in can
 download it. Each download is recorded.
 
+How it is built (C25): **Download results** on a list's page, in any state, is a
+plain link to `GET /api/call-lists/:id/results.csv` - `text/csv`, an attachment named
+`<list> results.csv` (`resultsDisposition`), never cached. `listResults`
+(`db/call-lists.ts`) reads every row in the file's order and records
+`list.downloaded`, with who and how many rows, in one transaction - no download goes
+unrecorded; `writeResultsCsv` (`core/call-list-file.ts`) writes it, a value at a
+time (`csvValue`). Its columns, in order: Customer ID, First Name, Phone, Email,
+Product - the file's own names, as given - Result, Tries, Last Call, Form Sent,
+Form Filled, Status, Status Set By, Status Set At, Details Phone, Details Email,
+Street, Apt, City, State, ZIP, Details From, Details At, Email Confirmed By, Email
+Confirmed At, On DNC Now. Each date is written to the minute in the calling time
+zone (`auto_call_time_zone`), named in its column's header - "Last Call
+(America/Phoenix)". The last call is the last one placed: one Twilio never placed
+reached no one. The form is sent when its text first went or was asked for, filled
+when its first version came in. "Phone" is the E.164 a phone is written as only
+when the file gave it so; any other shape starting `+` gets its `'`. The file
+starts with a byte-order mark, so Excel reads it as UTF-8, and its lines end CRLF.
+
 ## Rules
 
 1. **A list customer gets one text at most: the form's link, after pressing 2** -
@@ -643,6 +662,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · C25 built: the results download ("The results", "A list's life") · C25
 - 2026-12-16 · C24 built: the status, the email confirmed and a rep's details on the customer's page; Remove's block as `list_removed` ("The customer's page", "Data") · C24
 - 2026-12-16 · C23 built: the ring for a list customer ("What a list call shares with Seri's") · C23
 - 2026-12-16 · C22 built: a list customer's page; `GET /api/list-customers/:id`, `POST /:id/notes` ("The customer's page") · C22
