@@ -7,7 +7,7 @@
  * overwritten on its row, so the record is where the old ones survive.
  */
 import type { Pool, PoolClient } from 'pg';
-import type { FileRow } from '../core/call-list-file';
+import { type FileRow, readablePhone } from '../core/call-list-file';
 import {
   CUSTOMERS_PAGE_SIZE,
   isSetAside,
@@ -581,7 +581,8 @@ const RESULT_DATE = `'YYYY-MM-DD HH24:MI'`;
  * A list's results - C25, `CALL-LISTS.md`, "The results": every row of the file
  * in its order, with `resultsHeader`'s columns, and `list.downloaded` with how
  * many, by who - in one transaction, so no download goes unrecorded. The file's
- * values as given; the result in words; the last call placed (one never placed
+ * values as given, but a read phone as `(602) 555-0105` (`readablePhone`), so
+ * every phone comes back in one shape; the result in words; the last call placed (one never placed
  * reached no one); the form's text first sent and the form first filled; the
  * status, set by a rep's name or "Form", and when; the newest version of the
  * details, from whom and when; who confirmed the email and when, only while that
@@ -602,7 +603,7 @@ export async function listResults(listId: number, by: number): Promise<{ name: s
     const zone = (await readCallHours(q)).timeZone;
     const date = (column: string) => `to_char(${column} AT TIME ZONE $2, ${RESULT_DATE})`;
     const { rows } = await q.query(
-      `SELECT lc.customer_id, lc.first_name, lc.phone_given, lc.email, lc.product, lc.result, lc.set_aside, lc.tries,
+      `SELECT lc.customer_id, lc.first_name, lc.phone, lc.phone_given, lc.email, lc.product, lc.result, lc.set_aside, lc.tries,
               ${date('lastcall.at')} AS last_call, ${date('sent.at')} AS form_sent, ${date('filled.at')} AS form_filled,
               lc.status, CASE lc.status_from WHEN 'form' THEN 'Form' ELSE su.name END AS status_by, ${date('lc.status_at')} AS status_at,
               nd.phone AS d_phone, nd.email AS d_email, nd.street, nd.apt, nd.city, nd.state, nd.zip,
@@ -644,7 +645,7 @@ export async function listResults(listId: number, by: number): Promise<{ name: s
       rows: rows.map((r) => [
         r.customer_id,
         r.first_name,
-        r.phone_given,
+        r.phone ? readablePhone(r.phone) : r.phone_given,
         r.email,
         r.product,
         resultWord(r.result, r.set_aside),
@@ -655,7 +656,7 @@ export async function listResults(listId: number, by: number): Promise<{ name: s
         r.status ? STATUS_WORDS[r.status as keyof typeof STATUS_WORDS] : null,
         r.status_by,
         r.status_at,
-        r.d_phone,
+        r.d_phone ? readablePhone(r.d_phone) : null,
         r.d_email,
         r.street,
         r.apt,

@@ -218,6 +218,18 @@ export function readPhone(given: string | null): string | null {
   return `+1${digits}`;
 }
 
+/**
+ * A phone read by `readPhone`, as people write one: `(602) 555-0105`. The results
+ * file writes every read phone so (`CALL-LISTS.md`, "The results"), whatever
+ * shape the client's file gave it in - `6025550105`, `602 555 0105` and
+ * `+1-602-555-0105` all come back alike. One that is not +1 and ten digits is
+ * written as it is.
+ */
+export function readablePhone(phone: string): string {
+  const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(phone);
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : phone;
+}
+
 /** A phone as the app writes one, E.164: `+` and digits only - written as it is (C25). */
 const E164_SHAPE = /^\+\d+$/;
 /** What a spreadsheet reads as the start of a formula. */

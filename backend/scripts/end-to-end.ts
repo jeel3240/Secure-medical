@@ -1797,7 +1797,7 @@ async function main(): Promise<void> {
     benRow.Apt,
     benRow['Details From'],
     benRow.Email,
-  ], ['form filled', 'SMS', 'Form', '+15557000102', 'Apt 3', 'Form', 'ben@example.com']);
+  ], ['form filled', 'SMS', 'Form', '(555) 700-0102', 'Apt 3', 'Form', 'ben@example.com']);
   check('the rest: not reached, stopped, and each reason set aside - Jo on the DNC list now', [
     'L-3', 'L-4', 'L-5', 'L-6', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11',
   ].map((id) => [resultRow(id).Result, resultRow(id)['On DNC Now']]), [

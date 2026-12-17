@@ -510,19 +510,21 @@ never written over.
 
 A CSV file, one line per row of the uploaded file, in the file's order:
 
-- **From the file:** Customer ID, First Name, Phone as the file gave it, Email,
-  Product.
+- **From the file:** Customer ID, First Name, Phone, Email, Product - each as the
+  file gave it, but the phone: every number read is written as `(602) 555-0105`,
+  whatever shape the file wrote it in, so a file that mixed `6025550105` and
+  `602 555 0105` comes back in one shape; a bad number stays as the file gave it.
 - **The outcome:** Result, Tries, the last call's date, when the form was sent and
   when first filled in.
 - **The answer:** Status, set by (a rep's name, or "Form"), when.
-- **The newest details:** Phone, Email, Street, Apt, City, State, ZIP, from (a rep's
-  name, or "Form"), when; and who confirmed the email, when - only when it is the
+- **The newest details:** Phone (as `(602) 555-0105` too), Email, Street, Apt,
+  City, State, ZIP, from (a rep's name, or "Form"), when; and who confirmed the email, when - only when it is the
   newest email.
 - **On DNC now:** yes or no, read at the download - a customer who sent STOP after
   the form's text, or was removed, says yes whatever their status.
 
-Phones are written as they are, `+` included. Any other value that starts with `=`,
-`+`, `-` or `@` starts with `'`, so a spreadsheet does not run it as a formula.
+Any value that starts with `=`, `+`, `-` or `@` - a bad number written `+44 …`, say -
+starts with `'`, so a spreadsheet does not run it as a formula.
 
 Result is one of: to call, reached, form sent, form filled, not reached, stopped ·
 DNC, stopped · became a lead, or the reason it was set aside. Anyone signed in can
@@ -542,8 +544,12 @@ Confirmed At, On DNC Now. Each date is written to the minute in the calling time
 zone (`auto_call_time_zone`), named in its column's header - "Last Call
 (America/Phoenix)". The last call is the last one placed: one Twilio never placed
 reached no one. The form is sent when its text first went or was asked for, filled
-when its first version came in. "Phone" is the E.164 a phone is written as only
-when the file gave it so; any other shape starting `+` gets its `'`. The file
+when its first version came in. Both phone columns go through `readablePhone`
+(`core/call-list-file.ts`): a number read - E.164 in the database - as
+`(602) 555-0105`, the shape the app's pages show it in; a phone that is not +1 and
+ten digits as it is; a bad number, which was never read, as the file gave it, and
+one starting `+` gets its `'`. `csvValue` still writes an E.164 value with its `+`
+and no `'`, for any phone written so. The file
 starts with a byte-order mark, so Excel reads it as UTF-8, and its lines end CRLF.
 
 ### How fast it is
@@ -703,9 +709,11 @@ tickets.
 | No rep kept free for leads: a lead due while every rep is on a list call waits until one is free - the team is small, leads are few, and the team handles it when it happens | Jeel | 2026-12-15 |
 | The form's page shows the client's name at the top - the list's bucket's brand, "eDrugstore" for antibiotics - not the app's "SM Call Center": the customer heard that name on the call and read it in the text, and a name they do not know could look like a scam | Jeel | 2026-12-15 |
 | The form's top bar shows the client's logo - eDrugstore's, the file Jeel gave - on white, as a logo is drawn for; a brand with no logo keeps its name. The thank-you has no "Change my answers": opening the link again still changes the answers | Jeel | 2026-12-16 |
+| The results file writes every phone in one shape, `(602) 555-0105` - the file's own and the newest details' - not as the client's file wrote it: a client file mixes `6025550105` and `602 555 0105`, and the results should come back clean. A bad number stays as written, so the client can find it | Jeel | 2026-12-17 |
 
 ## History
 
+- 2026-12-17 · The results file's phones in one shape, `(602) 555-0105`, whatever shape the client's file gave them in (`readablePhone`; "The results", Decisions) · Jeel
 - 2026-12-16 · C28 walked on a real phone, seven lines of ten - 5, 6 and 8 to C29; a voicemail's first second of the message, and the busy line kept, decided ("An answering machine", Decisions) · C28
 - 2026-12-16 · The list pages plain: no green save boxes or chips; a confirmed email in words; "Not sent yet." ("The customer's page", Decisions) · Jeel, C28's walk
 - 2026-12-16 · Seri's name on every list's calls, no longer typed at upload; the default lines said as a person would say them ("The lines", Decisions) · Jeel, C28's walk

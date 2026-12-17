@@ -1405,7 +1405,7 @@ async function main(): Promise<void> {
     check('the header: the columns of "The results", each date named with the calling zone', results?.header, resultsHeader(zone));
     check("the list's name, for the file's", results?.name, 'Results list');
     check("every row, in the file's order", results?.rows.map((r) => r[0]), ['C-1', 'C-2', 'C-3', '=1+1', 'C-5']);
-    check('reached: the file as given, the last call placed - not the one never placed - the status by the rep, the email confirmed', results?.rows[0], [
+    check('reached: the file as given, the phone in its one shape, the last call placed - not the one never placed - the status by the rep, the email confirmed', results?.rows[0], [
       'C-1',
       'Sample',
       '(555) 555-1101',
@@ -1432,10 +1432,10 @@ async function main(): Promise<void> {
       date('2026-12-14T17:40:00Z'),
       'no',
     ]);
-    check("form filled: the text first sent, the form first filled, the status from the form, the rep's newer details winning, the file's email beside them - an older email's confirmation not shown", results?.rows[1], [
+    check("form filled: the text first sent, both phones in the one shape, the form first filled, the status from the form, the rep's newer details winning, the file's email beside them - an older email's confirmation not shown", results?.rows[1], [
       'C-2',
       'Demo',
-      '+15555551102',
+      '(555) 555-1102',
       'file@example.com',
       null,
       'form filled',
@@ -1446,7 +1446,7 @@ async function main(): Promise<void> {
       'Email',
       'Form',
       date('2026-12-13T19:00:00Z'),
-      '+15555551114',
+      '(555) 555-1114',
       'rep@example.com',
       '2 Test Ave',
       'Apt 9',
@@ -1461,6 +1461,11 @@ async function main(): Promise<void> {
     ]);
     check('set aside: the reason in words, the phone as the file gave it', [results?.rows[2][2], results?.rows[2][5], results?.rows[2][24]], ['not a phone', 'set aside · bad number', 'no']);
     check('to call; a block since lifted is not on the list now', [results?.rows[3][5], results?.rows[3][24]], ['to call', 'no']);
+    check('the file\'s phones in mixed shapes come back in one', [results?.rows[0][2], results?.rows[1][2], results?.rows[3][2]], [
+      '(555) 555-1101',
+      '(555) 555-1102',
+      '(555) 555-1104',
+    ]);
     check('blocked after the form\'s text: On DNC now, yes', [results?.rows[4][5], results?.rows[4][8], results?.rows[4][24]], ['form sent', date('2026-12-14T09:00:00Z'), 'yes']);
     const recorded = (await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'list.downloaded' ORDER BY id DESC LIMIT 1`)).rows;
     check('the download recorded, with who and how many rows', [(await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list.downloaded'`)).rows[0].n - downloadsBefore, recorded], [
@@ -1469,7 +1474,7 @@ async function main(): Promise<void> {
     ]);
     check('no such list: nothing, nothing recorded', [await listResults(999999, rep), (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list.downloaded'`)).rows[0].n - downloadsBefore], [null, 1]);
     check('a list with no customers: the header, no rows', (await listResults(await seedCallList(pool, { createdBy: rep }), rep))?.rows, []);
-    check('the file written: guarded and quoted', writeResultsCsv(results!.header, results!.rows).split('\r\n')[4].slice(0, 12), "'=1+1,Test,5");
+    check('the file written: guarded and quoted', writeResultsCsv(results!.header, results!.rows).split('\r\n')[4].slice(0, 25), "'=1+1,Test,(555) 555-1104");
   }
 
   console.log(verdict());
