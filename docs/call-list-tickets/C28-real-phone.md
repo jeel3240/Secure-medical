@@ -130,7 +130,9 @@ silent greeting, and are left to C29's first list. What the walk changed is unde
     rows - phones as the file gave them, each reason set aside in words, On DNC Now
     "no"; a phone given as `+1 602 555 0105` written `'+1 602 555 0105`, the formula
     guard (C25). Seen as the file's text; opening it in a spreadsheet app is C29's,
-    with the first real list.
+    with the first real list. Since 2026-12-17 every phone read is written
+    `(602) 555-0105`, so such a number no longer needs the guard (`CALL-LISTS.md`,
+    "The results").
 
 **Changed by the walk** - each on its own branch, merged into `dev` the same night:
 

@@ -1,4 +1,4 @@
-import { csvValue, type FileRow, MAX_LIST_ROWS, NOT_US_AREA_CODES, readCustomerCsv, readPhone, writeResultsCsv } from './call-list-file';
+import { csvValue, type FileRow, MAX_LIST_ROWS, NOT_US_AREA_CODES, readablePhone, readCustomerCsv, readPhone, writeResultsCsv } from './call-list-file';
 
 const HEADER = 'Customer ID,First Name,Email,Phone,Product';
 
@@ -208,6 +208,19 @@ describe('writing the results file (C25)', () => {
     expect(csvValue('the "best"')).toBe('"the ""best"""');
     expect(csvValue('line one\nline two')).toBe('"line one\nline two"');
     expect(csvValue('a\r\nb')).toBe('"a\r\nb"');
+  });
+
+  it('every read phone in one shape, whatever shape the file gave it in', () => {
+    const given = ['5555550101', '555 555 0101', '555-555-0101', '(555) 555-0101', '555.555.0101', '+1 555 555 0101', '1-555-555-0101'];
+    expect(given.map((g) => readablePhone(readPhone(g)!))).toEqual(given.map(() => '(555) 555-0101'));
+  });
+
+  it('a phone not +1 and ten digits written as it is', () => {
+    expect(readablePhone('+445555550101')).toBe('+445555550101');
+  });
+
+  it('a readable phone needs no guard: nothing a spreadsheet would run, no comma', () => {
+    expect(csvValue(readablePhone('+15555550101'))).toBe('(555) 555-0101');
   });
 
   it('an E.164 phone written with its + and nothing before it', () => {
