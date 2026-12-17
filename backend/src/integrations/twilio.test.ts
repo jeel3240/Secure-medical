@@ -168,7 +168,7 @@ describe('the automated call, in Twilio\'s words (T12)', () => {
   it('ends: says the lines in the bucket\'s voice, then hangs up - no listening, nothing before them', () => {
     const end = { kind: 'end' as const, say: [NO_SCRIPT_GOODBYE], result: 'callback_booked' as const };
     expect(endTwiml(LINES, end)).toBe(
-      '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">' +
+      '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Leda">' +
         "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!</Say><Hangup/></Response>"
     );
     expect(endTwiml({ voice: 'Polly.Joanna' }, { kind: 'end', say: [LINES.busyBody, 'Goodbye.'], result: 'transfer_missed' })).toMatch(
@@ -196,7 +196,7 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
 
   it('the line, then every free person rung together, for the ring time, the end going to /auto/after', () => {
     const xml = transferTwiml({ ...SETTINGS, identityPrefix: 'dev-' }, base);
-    expect(xml).toContain('<Say voice="Google.en-US-Chirp3-HD-Kore">Great, connecting you with a live agent now. Please hold.</Say><Dial');
+    expect(xml).toContain('<Say voice="Google.en-US-Chirp3-HD-Leda">Great, connecting you with a live agent now. Please hold.</Say><Dial');
     expect(xml).toContain('timeout="25"');
     expect(xml).toContain('action="https://calls.example.com/api/webhooks/twilio/auto/after?call=42&amp;rung=16%2C21"');
     expect(xml.match(/<Client /g)).toHaveLength(2);
@@ -280,7 +280,7 @@ describe('the transfer, in Twilio\'s words (T15a, T15b)', () => {
 describe('on hold, in Twilio\'s words (T16)', () => {
   it('a "yes" just put on hold: the lines, then straight to /auto/hold - no music yet', () => {
     const xml = holdTwiml(SETTINGS, { callId: 42, lines: LINES, say: ['Please hold.', LINES.holdBody], track: null });
-    expect(xml).toContain('<Say voice="Google.en-US-Chirp3-HD-Kore">Please hold.</Say><Say voice="Google.en-US-Chirp3-HD-Kore">All our agents');
+    expect(xml).toContain('<Say voice="Google.en-US-Chirp3-HD-Leda">Please hold.</Say><Say voice="Google.en-US-Chirp3-HD-Leda">All our agents');
     expect(xml).not.toContain('<Play>');
     expect(xml).toMatch(/<Redirect method="POST">https:\/\/calls\.example\.com\/api\/webhooks\/twilio\/auto\/hold\?call=42<\/Redirect><\/Response>$/);
   });
@@ -317,7 +317,7 @@ describe('on hold, in Twilio\'s words (T16)', () => {
 describe('the voicemail message, in Twilio\'s words (T18)', () => {
   it('said in the bucket\'s voice, our number digit by digit, a second\'s quiet, then the call ends - nothing before it', () => {
     expect(voicemailTwiml(SETTINGS, LINES)).toBe(
-      '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">' +
+      '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Leda">' +
         "Hi, this is Seri calling from eDrugstore with a quick message - we're offering antibiotics at 25% off right now. " +
         "We'd love to connect. Please call us back at 4 8 0, 4 7 0, 8 2 5 9. Thanks, and have a great day!</Say>" +
         '<Pause length="1"/><Hangup/></Response>'

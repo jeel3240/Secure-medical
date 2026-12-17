@@ -47,7 +47,7 @@ async function main(): Promise<void> {
   // Its stop, voicemail and link: the bucket's since 035 (B50); its voice, hold and busy lines since 036 (B53).
   const lines = (await loadBucketLines(pool, antibiotics))!;
   {
-    check('spoken in its voice - Kore, chosen by ear (018)', lines.voice, 'Google.en-US-Chirp3-HD-Kore');
+    check('spoken in its voice - Leda, chosen by ear in C28\'s walk (050)', lines.voice, 'Google.en-US-Chirp3-HD-Leda');
     check('stop is said plainly - "will not", never a "won\'t" heard as "will" (018)', lines.optOutBody, 'Okay, we will not call you again. Goodbye.');
     check('stop words, heard anywhere on the call', lines.optOutWords.includes('stop calling'), true);
     check('no email anywhere - the voicemail ends at calling back', lines.voicemailBody.endsWith('Please call us back at {callback_number}. Thanks, and have a great day!'), true);

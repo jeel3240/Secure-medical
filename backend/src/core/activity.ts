@@ -103,6 +103,14 @@ export const ACTIVITY_ACTIONS = [
    */
   'bucket.switches_joined',
   /**
+   * A bucket's voice changed - the voice Twilio says its calls' own lines in,
+   * not Seri's (`buckets.voice`): `detail.bucketId`, `from` and `to`, and `via`:
+   * `migration` - 050 moving every bucket on Google's "Kore" to "Leda" (Jeel,
+   * 2026-12-16, by ear in C28's walk). The system's doing, so no actor; the only
+   * record of the voice it replaced.
+   */
+  'bucket.voice_changed',
+  /**
    * A bucket's EZ Texting group was set - `detail.bucketId`, `which` (`main` or
    * `in_app`), `groupId` and `groupName`, `from` - the `{ id, name }` it
    * replaced, null when it had none - and `via`: `command` (`npm run bucket --

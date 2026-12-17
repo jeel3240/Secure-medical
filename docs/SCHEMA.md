@@ -558,7 +558,7 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `opt_out_words`, `opt_out_body` | Its call lines (B50): the words that stop a call - or the key 9 - and the line said then. Antibiotics' copied from its active script | not null | 035 |
 | `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit. Antibiotics' copied from its script | not null | 035 |
 | `link_text` | Texted on a "yes" to the link on a call. Antibiotics' copied from its script | not null | 035 |
-| `voice` | The voice Twilio says a call's own lines in - not Seri's, which is hers (B53). Antibiotics' copied from its active script | not null | 036 |
+| `voice` | The voice Twilio says a call's own lines in - a list call's, and the voicemail, hold and busy lines around Seri's; not Seri's own (B53). Antibiotics' copied from its active script; Google's Chirp3-HD "Leda" since 050, in place of "Kore" (`bucket.voice_changed`) | not null | 036, 050 |
 | `hold_body`, `hold_next_body`, `hold_place_body` | A "yes" put on hold, and the lead's place in line: "You are next.", "You are number {place} in line." Antibiotics' copied from its script | not null; `buckets_hold_place_says_place`: says `{place}` | 036 |
 | `busy_body` | A "yes" nobody took, and nobody coming. Antibiotics' copied from its script | not null | 036 |
 | `knowledge_key` | Its Seri knowledge pack - a key in the registry compiled in (`PACKS`, `AI-KNOWLEDGE.md`, "Packs"), checked at the api's start. Antibiotics' `antibiotics`; empty, no pack yet, and Seri never calls the bucket | `buckets_knowledge_key_shape`: small letters, digits and underscores | 037 |
@@ -803,6 +803,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-16 · Migration 050: every bucket on Google's "Kore" voice moved to "Leda", each move recorded (`bucket.voice_changed`) - chosen by ear in C28's walk · Jeel
 - 2026-12-16 · `dnc_list.reason` `list_removed`; a rep's details versions written (C24) · C24
 - 2026-12-15 · `list_customer_details` written by the form; `list_customers.status` and `result` by a submission · C18
 - 2026-12-15 · `list_texts` written by `sendFormText`; `list_customers.form_code` and `form_expires_at` by a 2 (`listCallResult`) · C17

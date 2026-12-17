@@ -317,7 +317,7 @@ describe('the call goes to Seri (A13) - every call is hers (B54)', () => {
     });
   const withKey = () => buildApp({ twilio: SETTINGS, autoCalls: true, openAiKey: 'sk-test' });
   /** The goodbye in the bucket's voice, then the call ends - nothing listened for, nothing before it. */
-  const GOODBYE = `<Response><Say voice="Google.en-US-Chirp3-HD-Kore">${NO_SCRIPT_GOODBYE}</Say><Hangup/></Response>`;
+  const GOODBYE = `<Response><Say voice="Google.en-US-Chirp3-HD-Leda">${NO_SCRIPT_GOODBYE}</Say><Hangup/></Response>`;
   /** She could not take the call: the goodbye, and a call back booked. */
   const expectGoodbye = (xml: string) => {
     expect(xml.endsWith(GOODBYE)).toBe(true);
@@ -549,7 +549,7 @@ describe('after Seri (A14)', () => {
       freePeople.mockResolvedValue([16, 21]);
       const { app } = await buildApp({ twilio: recordedNotice, autoCalls: true });
       const res = await fromTwilio(app, AFTER, ended({ action: 'transfer_to_agent' }));
-      expect(res.text).toMatch(/<Response><Say voice="Google\.en-US-Chirp3-HD-Kore">This call may be recorded[^<]*<\/Say><Dial /);
+      expect(res.text).toMatch(/<Response><Say voice="Google\.en-US-Chirp3-HD-Leda">This call may be recorded[^<]*<\/Say><Dial /);
       expect(res.text).toContain('<Identity>dev-agent-16</Identity>');
       expect(res.text).toContain('<Identity>dev-agent-21</Identity>');
       expect(res.text).toContain('<Parameter name="reason" value="transfer"/>');
@@ -1204,7 +1204,7 @@ describe('who picked up', () => {
       const [settings, callSid, twiml] = replaceCall.mock.calls[0];
       expect([settings, callSid]).toEqual([SETTINGS, 'CA900']);
       expect(twiml).toBe(
-        '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">' +
+        '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Leda">' +
           'Hi, this is Seri calling from eDrugstore with a quick message - we\'re offering antibiotics at 25% off right now. ' +
           'We\'d love to connect. Please call us back at 4 8 0, 5 3 0, 8 5 8 2. Thanks, and have a great day!</Say><Pause length="1"/><Hangup/></Response>'
       );
@@ -1215,7 +1215,7 @@ describe('who picked up', () => {
       const { app } = await on();
       await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
       await afterResponse();
-      expect(replaceCall.mock.calls[0][2]).toContain('<Say voice="Google.en-US-Chirp3-HD-Kore">Weight loss: call 4 8 0, 5 3 0, 8 5 8 2.</Say>');
+      expect(replaceCall.mock.calls[0][2]).toContain('<Say voice="Google.en-US-Chirp3-HD-Leda">Weight loss: call 4 8 0, 5 3 0, 8 5 8 2.</Say>');
     });
 
     it('a machine with no beep heard is acted on too - the database decides with what the call has heard (onVerdict)', async () => {
@@ -1305,7 +1305,7 @@ describe('the hold line (T16)', () => {
     const { app } = await on();
     const res = await fromTwilio(app, AI_AFTER, yes);
     expect(keepCallResult).toHaveBeenCalledWith({ callId: 42, result: null, blockNumber: false });
-    expect(res.text).toContain('<Response><Say voice="Google.en-US-Chirp3-HD-Kore">All our agents are on other calls. Please stay on the line.</Say>');
+    expect(res.text).toContain('<Response><Say voice="Google.en-US-Chirp3-HD-Leda">All our agents are on other calls. Please stay on the line.</Say>');
     expect(res.text).toContain(`<Redirect method="POST">${toHold}</Redirect>`);
     expect(holdCall).toHaveBeenCalledWith(42);
     expect(keepCallResult.mock.invocationCallOrder[0]).toBeLessThan(holdCall.mock.invocationCallOrder[0]);
@@ -1555,7 +1555,7 @@ describe('a lead on hold offered to whoever came free (T17)', () => {
     someoneOnOrJustOffCall.mockResolvedValue(true);
     const { app } = await buildApp({ twilio: { ...SETTINGS, transcriptionServiceSid: `GA${'4'.repeat(32)}` }, autoCalls: true });
     const res = await fromTwilio(app, AI_AFTER, SAID_YES);
-    expect(res.text).toContain('Please stay on the line.</Say><Say voice="Google.en-US-Chirp3-HD-Kore">This call may be recorded');
+    expect(res.text).toContain('Please stay on the line.</Say><Say voice="Google.en-US-Chirp3-HD-Leda">This call may be recorded');
   });
 });
 
@@ -1763,7 +1763,7 @@ describe("a list customer's call: a machine, and the wait before the goodbye (C1
     await afterResponse();
     expect(actOnVerdict.mock.calls[0].slice(0, 2)).toEqual([42, 'beep']);
     expect(replaceCall.mock.calls[0][2]).toBe(
-      '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">' +
+      '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Leda">' +
         'Test caller calling back tomorrow.</Say><Pause length="1"/><Hangup/></Response>'
     );
   });
