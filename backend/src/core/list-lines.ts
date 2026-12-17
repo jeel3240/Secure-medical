@@ -4,8 +4,8 @@
  *
  * Each list keeps its own seven lines (`call_lists`), written at upload from
  * these defaults and changeable; the steps of a call never change (Jeel,
- * 2026-12-14). The caller's name is a person's, so it is typed at upload and
- * lives in the database - never here (CLAUDE.md, rule 8).
+ * 2026-12-14). Every list's calls give one name, Seri's - the voice is a
+ * woman's, and a name typed at upload could be a man's (Jeel, 2026-12-16).
  */
 
 import { WEEKDAYS, type CallHours, type Weekday } from './auto-dial';
@@ -34,20 +34,29 @@ export type LineName = keyof ListLines;
 export const LINE_NAMES: readonly LineName[] = ['message', 'ask', 'formSent', 'voicemail', 'lastVoicemail', 'goodbye', 'formText'];
 
 /**
- * The defaults: the client's message and ask of 2026-12-14, word for word but the
- * rep's name; the voicemail in the same words (Jeel, 2026-12-14). The one source,
- * as `CALL-LISTS.md`, "The lines" shows them.
+ * The name every list's calls give - `call_lists.caller_name`, `{caller_name}`
+ * in a line - Seri's, as on her own calls: the voice is a woman's (Jeel,
+ * 2026-12-16). Lists stored before kept the name typed at their upload.
+ */
+export const LIST_CALLER_NAME = 'Seri';
+
+/**
+ * The defaults: the client's message and ask, said the way a person would say
+ * them - "Hey, this is Seri from eDrugstore" - heard on a real phone in C28's walk
+ * (Jeel, 2026-12-16); the client's words of 2026-12-14 before. Seri's name is
+ * written out, so a list's page shows what is said. The one source, as
+ * `CALL-LISTS.md`, "The lines" shows them.
  */
 export const DEFAULT_LIST_LINES: ListLines = {
   message:
-    "Hi, this is {caller_name} with eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address - and want to know how you'd like to hear from us.",
-  ask: 'Press 1 to talk to someone now. Press 2 for an SMS link to fill out the form.',
-  formSent: "Thank you. We've sent you a text with the link. Goodbye.",
+    "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, so I just wanted to check your phone number, email and mailing address, and how you'd like to hear from us.",
+  ask: "To talk to someone now, press 1. Or press 2, and I'll text you a quick link to update them yourself.",
+  formSent: "Great, I've just texted you the link. Thanks so much, bye!",
   voicemail:
-    "Hi, this is {caller_name} from eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address. I'll call you back {next_call}. Thank you.",
+    "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, like your phone number, email and mailing address. I'll give you a call back {next_call}. Thanks!",
   lastVoicemail:
-    "Hi, this is {caller_name} from eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address. Thank you, and have a good day.",
-  goodbye: 'Thank you for your time. Goodbye.',
+    "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, like your phone number, email and mailing address. Thanks, and have a great day!",
+  goodbye: 'No worries, thanks for your time. Bye!',
   formText: 'eDrugstore: please update your contact details here: {link}',
 };
 

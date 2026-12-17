@@ -61,18 +61,13 @@ export async function readListWords(q: Pool | PoolClient, listId: number, forUpd
 }
 
 /**
- * Changes a list's lines and caller's name to these - checked already
- * (`checkLines`) - in any state (C09). Only what differs is written, and
- * `list.lines_changed` records each, from and to, with who did it; nothing
- * different, nothing written or recorded. Null for no such list; else the names
- * of what changed.
+ * Changes a list's lines to these - checked already (`checkLines`) - in any
+ * state (C09). Only what differs is written, and `list.lines_changed` records
+ * each, from and to, with who did it; nothing different, nothing written or
+ * recorded. Null for no such list; else the names of what changed. The caller's
+ * name is not changed here: every list's is Seri's (Jeel, 2026-12-16).
  */
-export async function changeLines(
-  listId: number,
-  lines: ListLines,
-  callerName: string,
-  by: number
-): Promise<{ changed: (LineName | 'callerName')[] } | null> {
+export async function changeLines(listId: number, lines: ListLines, by: number): Promise<{ changed: LineName[] } | null> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -82,8 +77,7 @@ export async function changeLines(
       return null;
     }
     const changed = LINE_NAMES.filter((n) => was.lines[n] !== lines[n]);
-    const callerChanged = was.callerName !== callerName;
-    if (changed.length === 0 && !callerChanged) {
+    if (changed.length === 0) {
       await client.query('COMMIT');
       return { changed: [] };
     }
@@ -94,18 +88,12 @@ export async function changeLines(
       values.push(lines[n]);
       sets.push(`${LINE_COLUMNS[n]} = $${values.length}`);
     }
-    if (callerChanged) {
-      values.push(callerName);
-      sets.push(`caller_name = $${values.length}`);
-    }
     await client.query(`UPDATE call_lists SET ${sets.join(', ')} WHERE id = $1`, values);
 
-    const changes: Record<string, unknown> = { listId };
-    if (changed.length > 0) changes.lines = Object.fromEntries(changed.map((n) => [n, { from: was.lines[n], to: lines[n] }]));
-    if (callerChanged) changes.callerName = { from: was.callerName, to: callerName };
+    const changes = { listId, lines: Object.fromEntries(changed.map((n) => [n, { from: was.lines[n], to: lines[n] }])) };
     await recordActivity(client, { action: 'list.lines_changed', actorId: by, detail: changes });
     await client.query('COMMIT');
-    return { changed: callerChanged ? [...changed, 'callerName'] : changed };
+    return { changed };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

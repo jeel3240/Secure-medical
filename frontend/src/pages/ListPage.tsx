@@ -399,10 +399,6 @@ function ListLinesCard({ listId }: { listId: number }) {
         </form>
       ) : words ? (
         <ul className="config-msgs">
-          <li className="config-msg">
-            <span className="config-msg__name">Caller&apos;s name</span>
-            <p className="config-msg__body">{words.callerName}</p>
-          </li>
           {LINE_NAMES.map((line) => (
             <li key={line} className="config-msg">
               <div>

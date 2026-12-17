@@ -19,16 +19,13 @@
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { readCustomerCsv, writeResultsCsv } from '../core/call-list-file';
 import { CUSTOMER_STATUSES, LIST_ACTIONS, RESULT_FILTERS, type CustomerStatus, type ResultFilter } from '../core/call-lists';
-import { checkLines, LINE_NAMES, linkLength, type ListLines } from '../core/list-lines';
+import { checkLines, LINE_NAMES, LIST_CALLER_NAME, linkLength, type ListLines } from '../core/list-lines';
 import { log } from '../lib/log';
 import { formAddress } from '../twilio-settings';
 import { requireAuth, requirePasswordChanged } from './auth/middleware';
 import type { AppDeps } from './deps';
 import { parsePage, parseSearch } from './filters';
 import { asyncHandler, HttpError } from './http';
-
-/** The longest name a list's calls give (`call_lists_caller_name_length`). */
-export const MAX_CALLER_NAME_LENGTH = 50;
 
 /** The longest list name (`call_lists_name_length`). */
 export const MAX_LIST_NAME_LENGTH = 100;
@@ -60,15 +57,6 @@ function listIdOf(req: Request): number {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) throw new HttpError(404, 'not_found', 'No such list.');
   return id;
-}
-
-/** The caller's name as sent: trimmed, 1 to 50 characters - else 400. */
-export function callerNameOf(raw: unknown): string {
-  const name = typeof raw === 'string' ? raw.trim() : '';
-  if (name.length < 1 || name.length > MAX_CALLER_NAME_LENGTH) {
-    throw new HttpError(400, 'invalid_caller_name', `The caller's name must be 1 to ${MAX_CALLER_NAME_LENGTH} characters.`);
-  }
-  return name;
 }
 
 /**
@@ -149,7 +137,6 @@ export function callListsRouter(deps: AppDeps): Router {
       const { pool } = require('../db/pool') as typeof import('../db/pool');
 
       const name = listNameOf(req.query.name);
-      const callerName = callerNameOf(req.query.callerName);
       const bucketId = typeof req.query.bucket === 'string' ? await bucketByKey(pool, req.query.bucket) : null;
       if (bucketId === null) throw new HttpError(400, 'unknown_bucket', 'No such bucket.');
       const fileName = typeof req.query.fileName === 'string' ? req.query.fileName.trim().slice(0, MAX_FILE_NAME_LENGTH) || null : null;
@@ -161,7 +148,8 @@ export function callListsRouter(deps: AppDeps): Router {
         return;
       }
 
-      const listId = await db.createList({ name, bucketId, callerName, fileName, rows: read.rows, by: req.user!.id });
+      // Every list's calls give Seri's name - not asked for (Jeel, 2026-12-16).
+      const listId = await db.createList({ name, bucketId, callerName: LIST_CALLER_NAME, fileName, rows: read.rows, by: req.user!.id });
       const summary = (await db.listSummary(listId))!;
       log.info('call_list.uploaded', { listId, rows: summary.rows, toCall: summary.toCall, userId: req.user!.id });
       res.status(201).json(summary);
@@ -203,7 +191,7 @@ export function callListsRouter(deps: AppDeps): Router {
       const { pool } = require('../db/pool') as typeof import('../db/pool');
       const words = await db.readListWords(pool, listIdOf(req));
       if (!words) throw new HttpError(404, 'not_found', 'No such list.');
-      res.json({ callerName: words.callerName, lines: words.lines });
+      res.json({ lines: words.lines });
     })
   );
 
@@ -280,19 +268,18 @@ export function callListsRouter(deps: AppDeps): Router {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const db = require('../db/call-lists') as typeof import('../db/call-lists');
       const listId = listIdOf(req);
-      const body = (req.body ?? {}) as { lines?: Record<string, unknown>; callerName?: unknown };
+      const body = (req.body ?? {}) as { lines?: Record<string, unknown> };
       const lines = {} as ListLines;
       for (const n of LINE_NAMES) {
         const value = body.lines?.[n];
         lines[n] = typeof value === 'string' ? value.trim() : '';
       }
-      const callerName = callerNameOf(body.callerName);
       const fault = checkLines(lines, linkLength(formLinkBase(deps)));
       if (fault) {
         res.status(400).json({ error: 'invalid_lines', line: fault.line, fault: fault.fault, message: 'These lines cannot be saved.' });
         return;
       }
-      const result = await db.changeLines(listId, lines, callerName, req.user!.id);
+      const result = await db.changeLines(listId, lines, req.user!.id);
       if (!result) throw new HttpError(404, 'not_found', 'No such list.');
       log.info('call_list.lines_changed', { listId, lines: result.changed, userId: req.user!.id });
       res.json(result);

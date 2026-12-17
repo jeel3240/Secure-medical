@@ -152,8 +152,6 @@ export function uploadFaultText(code: string, line?: number): string {
       return 'The file is over 20 MB.';
     case 'invalid_name':
       return "The list's name must be 1 to 100 characters.";
-    case 'invalid_caller_name':
-      return "The caller's name must be 1 to 50 characters.";
     case 'unknown_bucket':
       return 'Choose a bucket.';
     default:

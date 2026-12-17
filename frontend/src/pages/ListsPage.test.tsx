@@ -67,7 +67,7 @@ beforeEach(() => {
   getLists.mockReset().mockResolvedValue({ lists: [], listsOn: true });
   getListBuckets.mockReset().mockResolvedValue([{ key: 'antibiotics', name: 'Antibiotics' }]);
   uploadList.mockReset().mockResolvedValue(UPLOADED);
-  getListLines.mockReset().mockResolvedValue({ lines: LINES, callerName: 'Test caller' });
+  getListLines.mockReset().mockResolvedValue({ lines: LINES });
   changeLines.mockReset().mockResolvedValue({ changed: [] });
   moveList.mockReset().mockResolvedValue(UPLOADED);
 });
@@ -81,14 +81,13 @@ function open() {
   );
 }
 
-/** Opens the upload, picks a file and types the caller's name. */
+/** Opens the upload and picks a file - no caller's name to type: every list's is Seri's (Jeel, 2026-12-16). */
 async function pickFile(fileName = 'December customers.csv') {
   fireEvent.click(await screen.findByRole('button', { name: 'Upload list' }));
   const dialog = await screen.findByRole('dialog');
   await waitFor(() => expect(getListBuckets).toHaveBeenCalled());
   const file = new File(['Phone,First Name\n5555550101,Test\n'], fileName, { type: 'text/csv' });
   fireEvent.change(within(dialog).getByLabelText('CSV file'), { target: { files: [file] } });
-  fireEvent.change(within(dialog).getByLabelText("Caller's name"), { target: { value: ' Test caller ' } });
   return { dialog, file };
 }
 
@@ -189,14 +188,14 @@ describe('every list', () => {
 });
 
 describe('the upload', () => {
-  it("posts the file with its name - the file's own to start - the bucket and the caller's name, then shows the check's numbers and the lines", async () => {
+  it("posts the file with its name - the file's own to start - and the bucket, no caller's name, then shows the check's numbers and the lines", async () => {
     open();
     const { dialog, file } = await pickFile();
     expect((within(dialog).getByLabelText('List name') as HTMLInputElement).value).toBe('December customers');
     expect(within(dialog).queryByLabelText('Bucket')).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
     expect(await screen.findByText('to call, of', { exact: false })).toBeTruthy();
-    expect(uploadList).toHaveBeenCalledWith(file, { name: 'December customers', bucket: 'antibiotics', callerName: 'Test caller' });
+    expect(uploadList).toHaveBeenCalledWith(file, { name: 'December customers', bucket: 'antibiotics' });
     const check = screen.getByLabelText('The check');
     expect(check.textContent).toContain('120 to call, of 135 rows');
     expect(within(check).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
@@ -205,7 +204,7 @@ describe('the upload', () => {
       '2 set aside · Duplicate',
     ]);
     expect((screen.getByLabelText('Ask') as HTMLTextAreaElement).value).toBe(LINES.ask);
-    expect((screen.getByLabelText("Caller's name") as HTMLInputElement).value).toBe('Test caller');
+    expect(screen.queryByLabelText("Caller's name")).toBeNull();
   });
 
   it('a bucket picker only with more than one bucket', async () => {
@@ -228,7 +227,7 @@ describe('the upload', () => {
     fireEvent.change(await screen.findByLabelText('Goodbye'), { target: { value: 'Thanks, goodbye.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(moveList).toHaveBeenCalledWith(12, 'start'));
-    expect(changeLines).toHaveBeenCalledWith(12, { lines: { ...LINES, goodbye: 'Thanks, goodbye.' }, callerName: 'Test caller' });
+    expect(changeLines).toHaveBeenCalledWith(12, { lines: { ...LINES, goodbye: 'Thanks, goodbye.' } });
     expect(changeLines.mock.invocationCallOrder[0]).toBeLessThan(moveList.mock.invocationCallOrder[0]);
     expect(await screen.findByText('"December customers" has started.')).toBeTruthy();
   });
@@ -292,16 +291,14 @@ describe('the upload', () => {
     expect(await within(dialog).findByText('The file is over 20 MB.')).toBeTruthy();
   });
 
-  it('no file, or no caller\'s name: asked for before anything is sent', async () => {
+  it('no file: asked for before anything is sent; no caller\'s name asked for', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Upload list' }));
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(getListBuckets).toHaveBeenCalled());
+    expect(within(dialog).queryByLabelText("Caller's name")).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
     expect(await within(dialog).findByText('Choose a CSV file.')).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText('CSV file'), { target: { files: [new File(['x'], 'a.csv')] } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
-    expect(await within(dialog).findByText("The caller's name must be 1 to 50 characters.")).toBeTruthy();
     expect(uploadList).not.toHaveBeenCalled();
   });
 });

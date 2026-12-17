@@ -34,14 +34,14 @@ the number goes on the DNC list ("The customer's page").
    ("The lines"). The server reads the file, keeps every row - set aside or not - and
    checks each one ("Set aside"). The file is the body of `POST /api/call-lists`
    (`text/csv`, `text/plain` or Excel's `application/vnd.ms-excel`, at most 20 MB -
-   else 413), with `name` (1 to 100 characters), `bucket` (its key), `callerName`
-   (1 to 50) and `fileName` in the address; a fault is 400 - `invalid_name`,
-   `invalid_caller_name`, `unknown_bucket`, or the file's own ("The file") with its
-   line. One transaction stores the list, its rows and `list.uploaded`, so a
+   else 413), with `name` (1 to 100 characters), `bucket` (its key) and `fileName`
+   in the address - no caller's name: every list's calls give Seri's ("The lines");
+   a fault is 400 - `invalid_name`, `unknown_bucket`, or the file's own ("The
+   file") with its line. One transaction stores the list, its rows and `list.uploaded`, so a
    failure part-way leaves nothing. `GET /api/call-lists` gives every list, newest
    first, with whether list calls are on; `GET /api/call-lists/:id` one - each with
    who uploaded it, its state and its numbers; `GET /api/call-lists/:id/lines` its
-   lines and caller's name, to edit; `GET /api/call-lists/buckets` every bucket's
+   lines, to edit; `GET /api/call-lists/buckets` every bucket's
    key and name, for the upload's picker (C20); `GET /api/call-lists/:id/customers`
    its customers, 50 a page in the file's order (`listCustomers`), by `?result=` -
    `to_call`, a result, or a reason set aside - `?status=`, `?q=` - in the first
@@ -245,17 +245,24 @@ recorded with what it replaced. The defaults:
 
 | Line | Said or sent when | Default |
 |---|---|---|
-| Message | A person answers | The client's words: "Hi, this is {caller_name} with eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address - and want to know how you'd like to hear from us." |
-| Ask | After the message, and once more after silence | The client's words: "Press 1 to talk to someone now. Press 2 for an SMS link to fill out the form." |
-| Form sent | After 2 | "Thank you. We've sent you a text with the link. Goodbye." |
-| Voicemail | A machine answers, not on the last try | "Hi, this is {caller_name} from eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address. I'll call you back {next_call}. Thank you." |
-| Last voicemail | A machine answers on the last try | "Hi, this is {caller_name} from eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address. Thank you, and have a good day." |
-| Goodbye | No key after the ask was said twice | "Thank you for your time. Goodbye." |
+| Message | A person answers | "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, so I just wanted to check your phone number, email and mailing address, and how you'd like to hear from us." |
+| Ask | After the message, and once more after silence | "To talk to someone now, press 1. Or press 2, and I'll text you a quick link to update them yourself." |
+| Form sent | After 2 | "Great, I've just texted you the link. Thanks so much, bye!" |
+| Voicemail | A machine answers, not on the last try | "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, like your phone number, email and mailing address. I'll give you a call back {next_call}. Thanks!" |
+| Last voicemail | A machine answers on the last try | "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, like your phone number, email and mailing address. Thanks, and have a great day!" |
+| Goodbye | No key after the ask was said twice | "No worries, thanks for your time. Bye!" |
 | Form text | The text after 2 | "eDrugstore: please update your contact details here: {link}" |
 
-`{caller_name}` is the name the list's calls give, typed once at upload and
-changeable with the lines - a person's name, so it lives in the database, never in
-the code's defaults. `{first_name}` and `{product}` are filled in from the
+The client's message and ask, said as a person would say them, heard on a real
+phone in C28's walk (Jeel, 2026-12-16) - the client's own words until then: "Hi,
+this is {caller_name} with eDrugstore. We're updating contact details for our past
+customers…", "Press 1 to talk to someone now. Press 2 for an SMS link to fill out
+the form." Every list's calls give one name, **Seri's** (`LIST_CALLER_NAME`), as on
+her own calls: the voice is a woman's ("What a list call shares with Seri's"), and a
+name typed at upload could be a man's. The defaults say it written out, so a list's
+page shows what is said; `{caller_name}` in a line is the list's
+`call_lists.caller_name` - Seri for every list uploaded since, the typed name for one
+before. `{first_name}` and `{product}` are filled in from the
 customer's row, in every spoken line; `{next_call}` is "tomorrow", or "on Monday"
 when the next calling day is not tomorrow; `{link}` is the customer's link. The form
 text holds `{link}` and nothing else that is filled in - a name or a product from
@@ -267,8 +274,8 @@ checked first (`checkLines`, `core/list-lines.ts`): each 1 to 500 characters, th
 ask naming 1 and 2, no `{...}` but the five, `{link}` in the form text only, and the
 form text with its link inside one text - the link measured at `PUBLIC_URL`, or at
 an address of 60 characters where calling is not set up. A fault is 400
-`invalid_lines`, naming the line and the fault; the caller's name is 1 to 50
-characters, else 400 `invalid_caller_name`. Only what changed is written, and
+`invalid_lines`, naming the line and the fault. The caller's name is not changed
+here. Only what changed is written, and
 `list.lines_changed` keeps the words it replaced (`AUDIT.md`). The defaults and
 `fillLine` - a customer with no first name is "there", with no product "past" - are
 `core/list-lines.ts`'s; `nextCallWords` reads the day in the calling hours' zone, so
@@ -465,9 +472,9 @@ call, then each result once it has happened, and how many were set aside), the
 statuses chosen, and the moves its state allows (Start and Cancel list for a draft,
 Pause, Resume), Start and Cancel asking first. With list calls off on the server it
 says so. Upload list opens a window (`UploadListModal.tsx`): the file, its name -
-the file's own to start - the bucket, only with more than one, and the caller's
-name; then the check's numbers, each reason set aside, and the seven lines with
-the caller's name, editable, saved before Start or Save as draft; Cancel list
+the file's own to start - and the bucket, only with more than one; then the check's
+numbers, each reason set aside, and the seven lines, editable, saved before Start
+or Save as draft; Cancel list
 cancels the draft. Closing it keeps the draft. Every refusal shows in words
 (`pages/lists/words.ts`).
 
@@ -476,7 +483,7 @@ list's row on the Lists page. Its name, state, bucket, who uploaded it and when;
 its numbers - rows, to call, each result, stopped, set aside with each reason, the
 statuses chosen; the moves its state allows, as on the Lists page - Start and Cancel
 list ask first, Pause and Resume go at once, so a list stops when asked
-(`useListMoves`, one copy for both pages). Its caller's name and lines, with Edit -
+(`useListMoves`, one copy for both pages). Its lines, with Edit -
 the upload's own fields (`LinesFields`) - saved through the same check, in any
 state. Its customers, 50 a page in the file's order: row, first name, Customer ID,
 phone - a bad number as the file gave it - tries, result and status; filtered by
@@ -673,6 +680,7 @@ tickets.
 | The form: phone and email filled in from what we have, the mailing address asked but not needed, and SMS or Email | Jeel | 2026-12-14 |
 | No "remove me" on the form and no key to stop the calls - the client's message has neither; a customer who wants off tells a rep, who sets Remove. Replaces the same day's "press 9 to stop" | Jeel | 2026-12-14 |
 | The voicemail in the message's words - "this is {caller_name} from eDrugstore … I'll call you back tomorrow" - decided by us, not waited on from the client; the caller's name typed at upload | Jeel | 2026-12-14 |
+| Every list's calls give Seri's name - not asked for at upload, not changeable: the voice is a woman's, and a name typed could be a man's. The default lines said as a person would say them - "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, so…" - in place of the client's words | Jeel | 2026-12-16 |
 | After a "1", the rep saves the customer's phone, email and mailing address - the form's fields - on the customer's page, which opens with them ready to type in during the call | Jeel | 2026-12-14 |
 | The form's email box starts empty: the email we hold shows partly hidden (m•••@gmail.com) and the customer types theirs - an old customer's number may now be someone else's. Replaces "email filled in" above | Jeel | 2026-12-15 |
 | The form greets no one by name - "Please check your details" - since whoever holds an old customer's number now may not be the customer. Replaces the "Hi {first name}" greeting of 2026-12-14 | Jeel | 2026-12-15 |
@@ -682,6 +690,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · Seri's name on every list's calls, no longer typed at upload; the default lines said as a person would say them ("The lines", Decisions) · Jeel, C28's walk
 - 2026-12-16 · The voice list calls speak in: the bucket's, "Leda" since migration 050 ("What a list call shares with Seri's") · Jeel, C28's walk
 - 2026-12-16 · The form: eDrugstore's logo at the top on a white bar, its name for a brand with no logo; no "Change my answers" on the thank-you - both asked for on a phone in C28's walk ("The form", Decisions) · Jeel
 - 2026-12-16 · C27: the end-to-end script walks a list from upload to results, beside a lead's call with Seri (`TESTING.md`, "The end-to-end script") · C27

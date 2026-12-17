@@ -1638,9 +1638,9 @@ async function main(): Promise<void> {
 
   // Ana presses 1: put through to Maya, who sets her status, saves new details and confirms the email.
   const an = await answerList(ana);
-  check('Ana hears the list\'s message with the caller\'s name, then the ask - keys only', [
-    an.answered.twiml.includes('Test caller'),
-    an.answered.twiml.includes('Press 1'),
+  check('Ana hears the list\'s message in Seri\'s name - not the one the upload sent - then the ask - keys only', [
+    an.answered.twiml.includes('Hey, this is Seri from eDrugstore.') && !an.answered.twiml.includes('Test caller'),
+    an.answered.twiml.includes('press 1'),
     attribute(an.answered.twiml, 'Gather', 'action').includes('ask=1'),
   ], [true, true, true]);
   const anaYes = await twilioAsks(attribute(an.answered.twiml, 'Gather', 'action'), { CallSid: an.call.sid, Digits: '1' });

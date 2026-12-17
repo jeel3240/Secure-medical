@@ -258,9 +258,10 @@ export const ACTIVITY_ACTIONS = [
   /** A rep saved a version of a list customer's details (C24) - `detail.listId`, `detailsId`, and each field `changed`, `from` and `to`. */
   'list_customer.details_saved',
   /**
-   * A list's lines or caller's name changed - `detail.listId`, and each that
-   * changed, `from` and `to`, under `lines` and `callerName` (C09). Words that
-   * are overwritten, so the record keeps both.
+   * A list's lines changed - `detail.listId`, and each that changed, `from` and
+   * `to`, under `lines` (C09). Words that are overwritten, so the record keeps
+   * both. Rows before 2026-12-16 may hold `callerName` too: the caller's name
+   * was typed then, and is Seri's on every list since.
    */
   'list.lines_changed',
   /** A list's results file downloaded (C25) - `detail.listId` and how many `rows`. Phone numbers left the app in it. */
