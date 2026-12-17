@@ -181,9 +181,10 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   A blocked number stops the customer, Form sent or not. Only one text stands per
   customer: a 2 while one stands sends nothing.
 - **The page.** Opened by anyone holding the link, with no sign-in, built for a
-  phone. At the top the client's name - the list's bucket's brand, "eDrugstore",
-  the name the customer heard on the call and read in the text, never the app's
-  (Jeel, 2026-12-15). "Please check your details" - no name - then:
+  phone. At the top the client - the list's bucket's brand, "eDrugstore", the name
+  the customer heard on the call and read in the text, never the app's (Jeel,
+  2026-12-15) - as its logo, on a white bar, or as its name for a brand we hold no
+  logo for (Jeel, 2026-12-16). "Please check your details" - no name - then:
 
   | Field | Filled in already | Needed |
   |---|---|---|
@@ -192,8 +193,9 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   | Mailing address - street, apt, city, state, ZIP | Nothing: the file has none | No |
   | How would you like to hear from us? SMS or Email | Nothing | Yes |
 
-  Then Submit, and a thank-you page. There is no "remove me" on the form: removing
-  is a rep's, on a call.
+  Then Submit, and a thank-you page with nothing to press - no "Change my answers"
+  (Jeel, 2026-12-16, seen on a phone in C28's walk); opening the link again still
+  changes them. There is no "remove me" on the form: removing is a rep's, on a call.
 - **Why no name, and the email hidden.** These are old customers, and a number
   changes hands: whoever answers and presses 2 gets the link, and may not be the
   customer. So the page never shows the customer's name, nor an email or an
@@ -227,7 +229,10 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   The page (C19): `/f/:code` (`FormPage.tsx`), outside sign-in and the app's
   shell, its only header the brand - `GET` gives it, from the list's bucket's
   knowledge pack (`brandOf`, `api/list-form.ts`), none for a bucket with no pack
-  yet. Each box is filled only from what the server sends; the two needs - a way
+  yet. The brand's logo is the page's own: `BRAND_LOGOS` maps the brand's name to
+  a file in `frontend/src/assets/brands/` - eDrugstore's, 96 pixels tall, shown at
+  48 - so a new client's logo is a file and a line there; a brand left out shows
+  its name. Each box is filled only from what the server sends; the two needs - a way
   chosen, and its phone or email - are checked before sending, every other fault
   comes from the server and shows under its field. A link that opens no form shows
   one line and nothing else. While it is open the page asks search engines not to
@@ -672,9 +677,11 @@ tickets.
 | The form greets no one by name - "Please check your details" - since whoever holds an old customer's number now may not be the customer. Replaces the "Hi {first name}" greeting of 2026-12-14 | Jeel | 2026-12-15 |
 | No rep kept free for leads: a lead due while every rep is on a list call waits until one is free - the team is small, leads are few, and the team handles it when it happens | Jeel | 2026-12-15 |
 | The form's page shows the client's name at the top - the list's bucket's brand, "eDrugstore" for antibiotics - not the app's "SM Call Center": the customer heard that name on the call and read it in the text, and a name they do not know could look like a scam | Jeel | 2026-12-15 |
+| The form's top bar shows the client's logo - eDrugstore's, the file Jeel gave - on white, as a logo is drawn for; a brand with no logo keeps its name. The thank-you has no "Change my answers": opening the link again still changes the answers | Jeel | 2026-12-16 |
 
 ## History
 
+- 2026-12-16 · The form: eDrugstore's logo at the top on a white bar, its name for a brand with no logo; no "Change my answers" on the thank-you - both asked for on a phone in C28's walk ("The form", Decisions) · Jeel
 - 2026-12-16 · C27: the end-to-end script walks a list from upload to results, beside a lead's call with Seri (`TESTING.md`, "The end-to-end script") · C27
 - 2026-12-16 · C26: timed at 100,000 customers beside 50,000 leads ("How fast it is") · C26
 - 2026-12-16 · C25 built: the results download ("The results", "A list's life") · C25

@@ -3,7 +3,7 @@
  * replaced: what the page shows from what the server sends, what it checks before
  * sending, and each of the server's answers.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, type AxiosResponse } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,13 +73,22 @@ describe('the form as it opens', () => {
     expect((screen.getByLabelText('Email', { selector: 'input[type=radio]' }) as HTMLInputElement).checked).toBe(false);
   });
 
-  it("the client's name at the top - the brand the customer heard - and in the page's title; no name of ours", async () => {
+  it("the client's logo at the top - the brand the customer heard - and its name in the page's title; no name of ours", async () => {
     open();
     await screen.findByText('Please check your details');
-    expect(screen.getByRole('banner').textContent).toBe('eDrugstore');
+    const logo = within(screen.getByRole('banner')).getByRole('img', { name: 'eDrugstore' });
+    expect(logo.getAttribute('src')).toMatch(/edrugstore\.png/);
     // The title is set in an effect, run just after the page is drawn: waited for, as the page is.
     await waitFor(() => expect(document.title).toBe('eDrugstore - Your details'));
     expect(document.body.textContent).not.toMatch(/SM Call Center|Secure Medical/);
+  });
+
+  it('a brand we hold no logo for: its name at the top, as text', async () => {
+    getForm.mockResolvedValue({ ...FRESH, brand: 'Another Pharmacy' });
+    open();
+    await screen.findByText('Please check your details');
+    expect(screen.getByRole('banner').textContent).toBe('Another Pharmacy');
+    expect(within(screen.getByRole('banner')).queryByRole('img')).toBeNull();
   });
 
   it('no brand from the server: no bar at the top', async () => {
@@ -170,7 +179,7 @@ describe('sending it', () => {
     expect(document.activeElement).toBe(box('Email'));
   });
 
-  it('Submit sends every field as typed, then the thank-you; "Change my answers" goes back with them', async () => {
+  it('Submit sends every field as typed, then the thank-you, with nothing to press (Jeel, 2026-12-16)', async () => {
     open();
     await screen.findByText('Please check your details');
     fireEvent.change(box('Email'), { target: { value: 'test@example.com' } });
@@ -191,9 +200,8 @@ describe('sending it', () => {
       state: 'AZ',
       zip: '85004',
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Change my answers' }));
-    expect(box('Email').value).toBe('test@example.com');
-    expect((screen.getByLabelText('SMS') as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByText('Change my answers')).toBeNull();
   });
 
   it('a 429 while sending: asked to wait, the answers kept', async () => {

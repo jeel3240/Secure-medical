@@ -1,6 +1,7 @@
 /* A list customer's form - /f/:code, docs/CALL-LISTS.md, "The form" (C19).
-   Read on a phone, outside the app: one column, the client's name in a bar
-   at the top, and boxes at 16px - a phone zooms into anything smaller.
+   Read on a phone, outside the app: one column, the client's logo - or its
+   name - in a white bar at the top, and boxes at 16px - a phone zooms into
+   anything smaller.
    Loaded by global.css, in its order: a later file can override an earlier one. */
 
 .form-page {
@@ -10,13 +11,25 @@
   background: var(--color-bg);
 }
 
+/* White, not the app's navy: a client's logo is drawn for a light background. */
 .form-page__brand {
-  padding: var(--space-4);
-  background: var(--color-appbar);
-  color: var(--color-on-primary);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-appbar);
   font-size: var(--text-title);
   font-weight: var(--weight-bold);
   text-align: center;
+}
+
+/* 48px tall - the file twice that, for a phone's sharp screen - never wider than the bar. */
+.form-page__logo {
+  display: block;
+  height: 48px;
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
+  object-fit: contain;
 }
 
 .form-page__body {
@@ -49,10 +62,6 @@
 .form-page__text {
   margin-top: var(--space-2);
   color: var(--color-text-muted);
-}
-
-.form-page__again {
-  margin-top: var(--space-6);
 }
 
 .form-page__form {
