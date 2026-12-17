@@ -364,7 +364,8 @@ A list belongs to a bucket, and its calls are the bucket's in what follows the "
 - **the hold line** (`AUTO-CALL-TRANSFER.md`, "The hold line"): with nobody free but
   someone on a call, the customer waits with music, and the next person free is rung;
   one line for everyone held, every held lead before any list customer;
-- **the busy line**, the hold lines and the voice: the bucket's;
+- **the busy line**, the hold lines and the voice: the bucket's - Google's "Leda" since
+  migration 050, chosen by ear on a phone in C28's walk (Jeel, 2026-12-16);
 - the recording notice, the recording and the transcript.
 
 The ring reads **List · pressed 1**, with the customer's name and the list's name.
@@ -681,6 +682,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · The voice list calls speak in: the bucket's, "Leda" since migration 050 ("What a list call shares with Seri's") · Jeel, C28's walk
 - 2026-12-16 · The form: eDrugstore's logo at the top on a white bar, its name for a brand with no logo; no "Change my answers" on the thank-you - both asked for on a phone in C28's walk ("The form", Decisions) · Jeel
 - 2026-12-16 · C27: the end-to-end script walks a list from upload to results, beside a lead's call with Seri (`TESTING.md`, "The end-to-end script") · C27
 - 2026-12-16 · C26: timed at 100,000 customers beside 50,000 leads ("How fast it is") · C26

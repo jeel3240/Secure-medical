@@ -57,7 +57,7 @@ VALUES (
   -- link_text: texted on a "yes" to the link, on a call.
   'Example Clinic: Here is your link to our offer: https://www.example.com/offer Reply STOP to opt out.',
   -- voice: the voice Twilio says every line of a call in.
-  'Google.en-US-Chirp3-HD-Kore',
+  'Google.en-US-Chirp3-HD-Leda',
   -- hold_body, hold_next_body, hold_place_body: a "yes" put on hold, and the
   -- lead's place in line.
   'All our agents are on other calls. Please stay on the line.',

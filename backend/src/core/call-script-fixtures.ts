@@ -8,9 +8,9 @@
 
 import type { CallLines } from './call-script';
 
-/** Antibiotics' call lines - its bucket's since 035 and 036 (B50, B53), copied there from its script. */
+/** Antibiotics' call lines - its bucket's since 035 and 036 (B50, B53), copied there from its script; the voice Leda since 050. */
 export const ANTIBIOTICS_LINES: CallLines = {
-  voice: 'Google.en-US-Chirp3-HD-Kore',
+  voice: 'Google.en-US-Chirp3-HD-Leda',
   optOutWords: ['stop calling', 'stop', 'remove me', 'take me off', 'do not call', "don't call", 'unsubscribe'],
   optOutBody: 'Okay, we will not call you again. Goodbye.',
   voicemailBody:

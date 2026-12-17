@@ -170,8 +170,9 @@ calls switch); then the one after it, 045 (B13, what moved removed - the lead's
 source, createdAt and group, the old index, the robot-call bridge, the two old
 settings rows, the script's copy of the call lines) and 046 (B55, the old poller's
 checkpoint and overlap rows). `dev` adds 047 (C01, the call lists' tables), 048
-(C02, a call for a list customer) and 049 (C03, a customer's details and texts), for
-Phase 9's one deploy (C29). The next migration is 050.
+(C02, a call for a list customer), 049 (C03, a customer's details and texts) and 050
+(the buckets' voice, Leda, chosen in C28's walk), for Phase 9's one deploy (C29). The
+next migration is 051.
 
 **A rule the old code would break gets a bridge.** 030 required a conversation on
 every automated call, which the code before it never wrote; a trigger filled one in
@@ -191,6 +192,7 @@ checked equal to its new home first, so nothing is lost (045).
 
 ## History
 
+- 2026-12-16 · Where the files stand: 050 on `dev`, the buckets' voice; the next is 051 · C28's walk
 - 2026-12-16 · The images built one at a time when Docker has about 2 GB: together they can be killed for memory · C22
 - 2026-12-15 · Where the files stand: 049 on `dev`, a customer's details and texts; the next is 050 · C03
 - 2026-12-15 · Where the files stand: 048 on `dev`, a call for a list customer; the next is 049 · C02
