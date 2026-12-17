@@ -46,7 +46,6 @@ export function ListsPage() {
         {data && !data.listsOn ? (
           <Banner tone="info">List calls are off on this server: a list can be uploaded and checked, but not started.</Banner>
         ) : null}
-        {moves.flash ? <Banner tone="success">{moves.flash}</Banner> : null}
         {moves.error ? <Banner tone="error">{moves.error}</Banner> : null}
         {error && data ? <Banner tone="warning">{error} Showing the last update.</Banner> : null}
         {error && !data ? <Banner tone="error">Could not load the lists. {error}</Banner> : null}
@@ -130,9 +129,8 @@ export function ListsPage() {
       {uploading ? (
         <UploadListModal
           onClose={() => setUploading(false)}
-          onDone={(message) => {
+          onDone={() => {
             setUploading(false);
-            moves.say(message);
             void refresh();
           }}
         />

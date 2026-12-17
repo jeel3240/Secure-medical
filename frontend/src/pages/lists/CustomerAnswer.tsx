@@ -12,7 +12,6 @@ import {
   type ListCustomerPage,
 } from '../../api/call-lists';
 import { US_STATES } from '../../api/list-form';
-import { Badge } from '../../components/Badge';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -127,7 +126,7 @@ export function EmailLine({ page, refresh, onChange }: { page: ListCustomerPage;
       <span className="list-customer__email">{email ?? <span className="cell-muted">No email</span>}</span>
       {confirmed && checked ? (
         <span className="list-customer__answer-note">
-          <Badge tone="success">Confirmed</Badge> by {checked.by}, {when(checked.at)}
+          Confirmed by {checked.by}, {when(checked.at)}
         </span>
       ) : (
         <div className="list-customer__choices">
@@ -203,7 +202,8 @@ export function DetailsForm({
   page: ListCustomerPage;
   /** The box the cursor starts in. */
   focus: DetailsField;
-  onDone: (message: string) => void;
+  /** Saved, or nothing to save: the page reads itself again, the newest version on top. */
+  onDone: () => void;
   onCancel: () => void;
 }) {
   const [values, setValues] = useState(() => startingDetails(page));
@@ -222,8 +222,8 @@ export function DetailsForm({
     setError(null);
     setFaults({});
     try {
-      const { detailsId } = await saveListCustomerDetails(page.customer.id, values);
-      onDone(detailsId === null ? 'Nothing changed.' : 'Details saved.');
+      await saveListCustomerDetails(page.customer.id, values);
+      onDone();
     } catch (err) {
       const found = detailsFaults(err);
       if (found) setFaults(found);

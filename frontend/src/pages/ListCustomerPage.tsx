@@ -104,7 +104,6 @@ function Customer({
   const name = c.firstName || 'No name';
   // The box the details form opens at, or none while it is closed.
   const [editing, setEditing] = useState<DetailsField | null>(fromCall ? 'phone' : null);
-  const [saved, setSaved] = useState<string | null>(null);
 
   return (
     <>
@@ -150,10 +149,7 @@ function Customer({
                 <EmailLine
                   page={page}
                   refresh={refresh}
-                  onChange={() => {
-                    setSaved(null);
-                    setEditing('email');
-                  }}
+                  onChange={() => setEditing('email')}
                 />
               </div>
             </div>
@@ -165,31 +161,18 @@ function Customer({
               {editing ? (
                 <span className="card-head__meta">Every version is kept</span>
               ) : (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    setSaved(null);
-                    setEditing('phone');
-                  }}
-                >
+                <Button size="sm" variant="secondary" onClick={() => setEditing('phone')}>
                   Edit
                 </Button>
               )}
             </div>
-            {saved ? (
-              <div className="list-lines__note">
-                <Banner tone="success">{saved}</Banner>
-              </div>
-            ) : null}
             {editing ? (
               <DetailsForm
                 page={page}
                 focus={editing}
                 onCancel={() => setEditing(null)}
-                onDone={(message) => {
+                onDone={() => {
                   setEditing(null);
-                  setSaved(message);
                   void refresh();
                 }}
               />
@@ -198,10 +181,9 @@ function Customer({
               <p className="table-card__empty">No details given yet.</p>
             ) : (
               <ul className="list-customer__list">
-                {page.details.map((d, i) => (
+                {page.details.map((d) => (
                   <li key={d.id} className="list-customer__item">
                     <p className="list-customer__meta">
-                      {i === 0 ? <Badge tone="navy">Newest</Badge> : null}
                       {d.source === 'form' ? 'From the form' : `Saved by ${d.by ?? 'a rep'}`} · {when(d.at)}
                     </p>
                     <dl className="list-customer__fields">
@@ -247,13 +229,13 @@ function Customer({
             <div className="card-head">
               <h2 className="card-head__title">Form</h2>
               {page.form ? (
-                <Badge tone={page.form.state === 'filled' ? 'success' : page.form.state === 'expired' ? 'muted' : 'navy'}>
+                <Badge tone={page.form.state === 'expired' ? 'muted' : 'navy'}>
                   {FORM_STATE_LABEL[page.form.state]}
                 </Badge>
               ) : null}
             </div>
             {!page.form ? (
-              <p className="table-card__empty">No form - they have not pressed 2.</p>
+              <p className="table-card__empty">Not sent yet.</p>
             ) : (
               <>
                 <p className="list-customer__note">

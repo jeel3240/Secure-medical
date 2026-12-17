@@ -234,14 +234,14 @@ describe("a list customer's page", () => {
     getListCustomer.mockResolvedValue(page({ form: null, texts: [] }));
     open();
     await screen.findByRole('heading', { name: 'Test' });
-    expect(region('Form').getByText('No form - they have not pressed 2.')).toBeTruthy();
+    expect(region('Form').getByText('Not sent yet.')).toBeTruthy();
   });
 
-  it("every version of their details, newest first, marked so, with who saved each - the ZIP+4's dash put back", async () => {
+  it("every version of their details, newest first, with who saved each - no chip on it (Jeel, 2026-12-16) - the ZIP+4's dash put back", async () => {
     open();
     await screen.findByRole('heading', { name: 'Test' });
     const items = region('Details').getAllByRole('listitem');
-    expect(within(items[0]).getByText('Newest')).toBeTruthy();
+    expect(within(items[0]).queryByText('Newest')).toBeNull();
     expect(within(items[0]).getByText(/From the form/)).toBeTruthy();
     expect(within(items[0]).getByText('1 Test St, Apt 2, Testville, AZ 85001-1234')).toBeTruthy();
     expect(within(items[0]).getByText('(555) 555-0113')).toBeTruthy();
@@ -390,7 +390,7 @@ describe("what a rep sets (C24)", () => {
     getListCustomer.mockResolvedValue(page({}, { emailChecked: { email: 'new@example.com', by: 'Rep', at: '2026-12-15T19:00:00.000Z' } }));
     open();
     await screen.findByRole('heading', { name: 'Test' });
-    expect(region('The customer').getByText(/by Rep, /)).toBeTruthy();
+    expect(region('The customer').getByText(/^Confirmed by Rep, /)).toBeTruthy();
     expect(region('The customer').queryByRole('button', { name: 'Correct' })).toBeNull();
     cleanup();
     getListCustomer.mockResolvedValue(page({}, { emailChecked: { email: 'test@example.com', by: 'Rep', at: '2026-12-15T19:00:00.000Z' } }));
@@ -435,12 +435,13 @@ describe("what a rep sets (C24)", () => {
     expect((form.getByLabelText('Street') as HTMLInputElement).value).toBe('');
   });
 
-  it('Save: the boxes as typed sent, the form closed, said so, the page read again', async () => {
+  it('Save: the boxes as typed sent, the form closed, the page read again - no green box (Jeel, 2026-12-16)', async () => {
     open();
     await screen.findByRole('heading', { name: 'Test' });
     fireEvent.click(region('Details').getByRole('button', { name: 'Edit' }));
     const form = within(screen.getByRole('form', { name: 'Edit details' }));
     fireEvent.change(form.getByLabelText('Apt'), { target: { value: 'Apt 9' } });
+    const reads = getListCustomer.mock.calls.length;
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(saveListCustomerDetails).toHaveBeenCalledWith(40, {
@@ -453,17 +454,19 @@ describe("what a rep sets (C24)", () => {
         zip: '85001-1234',
       })
     );
-    expect(await region('Details').findByText('Details saved.')).toBeTruthy();
-    expect(screen.queryByRole('form', { name: 'Edit details' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Edit details' })).toBeNull());
+    await waitFor(() => expect(getListCustomer.mock.calls.length).toBeGreaterThan(reads));
+    expect(region('Details').queryByText('Details saved.')).toBeNull();
   });
 
-  it('nothing changed: says so', async () => {
+  it('nothing changed: the form closes, nothing said', async () => {
     saveListCustomerDetails.mockResolvedValue({ detailsId: null, changed: [] });
     open();
     await screen.findByRole('heading', { name: 'Test' });
     fireEvent.click(region('Details').getByRole('button', { name: 'Edit' }));
     fireEvent.click(within(screen.getByRole('form', { name: 'Edit details' })).getByRole('button', { name: 'Save' }));
-    expect(await region('Details').findByText('Nothing changed.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Edit details' })).toBeNull());
+    expect(region('Details').queryByText('Nothing changed.')).toBeNull();
   });
 
   it("each refused field's fault under its box; every box empty, at least one asked for", async () => {

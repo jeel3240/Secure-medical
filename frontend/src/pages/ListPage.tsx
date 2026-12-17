@@ -178,7 +178,6 @@ export function ListPage() {
         </div>
       ) : null}
 
-      {moves.flash ? <Banner tone="success">{moves.flash}</Banner> : null}
       {moves.error ? <Banner tone="error">{moves.error}</Banner> : null}
       {summary.error && list ? <Banner tone="warning">{summary.error} Showing the last update.</Banner> : null}
       {summary.error && !list ? <Banner tone="error">Could not load the list. {summary.error}</Banner> : null}
@@ -325,7 +324,6 @@ function ListLinesCard({ listId }: { listId: number }) {
   const [words, setWords] = useState<ListWords | null>(null);
   const [editing, setEditing] = useState<ListWords | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -345,10 +343,9 @@ function ListLinesCard({ listId }: { listId: number }) {
     setError(null);
     setBusy(true);
     try {
-      const { changed } = await changeLines(listId, editing);
+      await changeLines(listId, editing);
       setWords(await getListLines(listId));
       setEditing(null);
-      setSaved(changed.length > 0 ? 'Lines saved.' : 'Nothing changed.');
     } catch (err) {
       setError(linesRefusalText(err));
     } finally {
@@ -366,7 +363,6 @@ function ListLinesCard({ listId }: { listId: number }) {
             size="sm"
             onClick={() => {
               setEditing(words);
-              setSaved(null);
               setError(null);
             }}
           >
@@ -374,10 +370,9 @@ function ListLinesCard({ listId }: { listId: number }) {
           </Button>
         ) : null}
       </div>
-      {error || saved ? (
+      {error ? (
         <div className="list-lines__note">
-          {error ? <Banner tone="error">{error}</Banner> : null}
-          {saved ? <Banner tone="success">{saved}</Banner> : null}
+          <Banner tone="error">{error}</Banner>
         </div>
       ) : null}
       {!words && !error ? (
