@@ -25,7 +25,10 @@ export type DashboardPeriod = OverviewPeriod;
 /** When a call happened: Twilio asked us how to connect it, or, for an automated one, its row was written. */
 const CALL_AT = (k: string) => `COALESCE(${k}.started_at, ${k}.created_at)`;
 
-/** A call where a person spoke to the lead: answered, with a person on it - one they placed, took, or took over from Seri. */
+/**
+ * A call where a person spoke to the lead: answered, with a person on it - one they placed, took, or took over from Seri.
+ * Every read of it counts distinct leads, so a rep's talk with a list customer - no lead - is never counted (C05).
+ */
 const TALKED = (k: string) => `${k}.agent_id IS NOT NULL AND ${k}.outcome = 'answered'`;
 
 export interface Dashboard {
@@ -200,11 +203,12 @@ export async function getDashboard(viewer: Viewer, period: DashboardPeriod, time
     queueByBucket(),
 
     // Seri's calls that ended in the period, by how they ended. A call Twilio
-    // never placed did not reach the lead, and is left out (`seriSummary`).
+    // never placed did not reach the lead, and is left out (`seriSummary`); so is
+    // a list customer's call, never hers (C05, CALL-LISTS.md rule 2).
     pool.query(`
       SELECT k.script_result, count(*)::int AS n
       FROM calls k
-      WHERE k.direction = 'automated' AND k.script_result IS NOT NULL AND ${CALL_AT('k')} >= ${since}
+      WHERE k.direction = 'automated' AND k.lead_id IS NOT NULL AND k.script_result IS NOT NULL AND ${CALL_AT('k')} >= ${since}
       GROUP BY k.script_result
     `),
   ]);

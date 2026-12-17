@@ -49,10 +49,25 @@ export interface TwilioSettings {
    * different name does. TWILIO-SETUP.md, "What it needs on the Twilio account".
    */
   identityPrefix: string;
+  /**
+   * The address a list customer's form link opens (C17, `FORM_PUBLIC_URL`), no
+   * trailing slash - when the page is not served at `publicUrl`. Unset in
+   * production, where Caddy serves the page and the API at one address; locally,
+   * a tunnel to Vite, as the API's port serves no page. Optional, and apart from
+   * the seven. `formAddress` reads it.
+   */
+  formPublicUrl?: string;
 }
 
 /** The seven that switch calling on - all or none. */
-type RequiredKey = Exclude<keyof TwilioSettings, 'transcriptionServiceSid' | 'identityPrefix'>;
+type RequiredKey = Exclude<keyof TwilioSettings, 'transcriptionServiceSid' | 'identityPrefix' | 'formPublicUrl'>;
+
+export const FORM_PUBLIC_URL_VARIABLE = 'FORM_PUBLIC_URL';
+
+/** The address a form link starts with (C17): `FORM_PUBLIC_URL`, else `PUBLIC_URL`. */
+export function formAddress(settings: Pick<TwilioSettings, 'publicUrl' | 'formPublicUrl'>): string {
+  return settings.formPublicUrl ?? settings.publicUrl;
+}
 
 export const TRANSCRIPTION_VARIABLE = 'TWILIO_TRANSCRIPTION_SERVICE_SID';
 const TRANSCRIPTION_SHAPE = /^GA[0-9a-f]{32}$/;
@@ -107,6 +122,10 @@ export function readTwilioSettings(env: Record<string, string | undefined>): Twi
   // exists to prevent.
   const identityPrefix = (env[IDENTITY_PREFIX_VARIABLE] ?? '').trim();
   if (identityPrefix !== '' && !IDENTITY_PREFIX_SHAPE.test(identityPrefix)) missing.push(IDENTITY_PREFIX_VARIABLE);
+  // Optional too, the same shape as PUBLIC_URL: a malformed one would text every
+  // customer a link that opens nothing.
+  const formPublicUrl = (env[FORM_PUBLIC_URL_VARIABLE] ?? '').trim();
+  if (formPublicUrl !== '' && !SHAPES.publicUrl.test(formPublicUrl)) missing.push(FORM_PUBLIC_URL_VARIABLE);
   if (missing.length > 0) return { status: 'incomplete', missing };
 
   return {
@@ -116,6 +135,7 @@ export function readTwilioSettings(env: Record<string, string | undefined>): Twi
       publicUrl: values.publicUrl.replace(/\/+$/, ''),
       transcriptionServiceSid: transcription || null,
       identityPrefix,
+      ...(formPublicUrl === '' ? {} : { formPublicUrl: formPublicUrl.replace(/\/+$/, '') }),
     },
   };
 }

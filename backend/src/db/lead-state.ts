@@ -301,6 +301,7 @@ function nobodyGotBackSince(call: string): string {
  * the person who said yes, so a missed "yes" on the first bucket's call still
  * stands once a second bucket's conversation has begun.
  */
+// Keyed by the lead (`yc.lead_id = l.id`): a list call's missed transfer puts nobody in the queue (C05).
 const MISSED_YES_CALL = `yc.direction = 'automated' AND yc.script_result = 'transfer_missed'
     AND ${nobodyGotBackSince('yc')}`;
 

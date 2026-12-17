@@ -20,7 +20,12 @@
  * failing there, the lead first in the queue; its leads not called with its calls
  * off; and people closed in antibiotics arriving in it - Sold starts, Wrong
  * number does not - each added to its group by the partner and read by the real
- * poll.
+ * poll. Then a call list (C27, docs/CALL-LISTS.md): uploaded with a row for each
+ * reason set aside, started, and called by the same look as a lead's call with
+ * Seri - hers placed first - a customer pressing 1 put through to a person who
+ * sets their status, details and email; one pressing 2, texted their link, filling
+ * in the form twice; a machine; silence twice; five unanswered tries; one who
+ * becomes a lead before their next - until the list is done, and its results.
  *
  * Phase 3 task 28. This is the script the original plan asks for (ORIGINAL-PLAN.md), and the closest
  * thing to a rehearsal of a real day before UAT.
@@ -58,7 +63,7 @@
  * passes whenever it is run.
  */
 import { check, checkCount, eventually, failureCount } from './check';
-import { seedBucket, seedLead } from './seed';
+import { seedBucket, seedCallList, seedLead, seedListCustomer } from './seed';
 import axios from 'axios';
 import RequestClient from 'twilio/lib/base/RequestClient';
 import { FakeEzt } from './fake-ezt';
@@ -106,6 +111,9 @@ let twilioCalls = 0;
     const sid = `CA${String(++twilioCalls).padStart(32, '0')}`;
     return { statusCode: 201, body: { sid, status: 'queued' }, headers: {} };
   }
+  // A live call's instructions replaced - a machine's voicemail (C16, C27).
+  const updated = /\/Calls\/(CA\w{32})\.json$/.exec(opts.uri);
+  if (method === 'POST' && updated) return { statusCode: 200, body: { sid: updated[1], status: 'in-progress' }, headers: {} };
   throw new Error(`Twilio was asked for something this script does not answer: ${method} ${opts.uri}`);
 };
 
@@ -178,7 +186,8 @@ import {
   withDialLock,
 } from '../src/db/auto-dial';
 import { dialDueLeads, type DialDeps } from '../src/worker/auto-calls';
-import { placeAutoCall } from '../src/worker/place-auto-call';
+import { placeAutoCall, placeListCall } from '../src/worker/place-auto-call';
+import { listCustomersToCall, tidyLists } from '../src/db/list-dial';
 import type { AutoCallNumbers } from '../src/auto-calls-settings';
 import type { TwilioSettings } from '../src/twilio-settings';
 
@@ -485,6 +494,16 @@ const LOU = '+15557000014';
 const NIA = '+15557000015';
 const PAT = '+15557000016';
 const QUINN = '+15557000017';
+// A call list (C27): a lead beside it with Seri, its customers, a number blocked, one in another list.
+const RAY = '+15557000018';
+const ANA = '+15557000101';
+const BEN = '+15557000102';
+const CAL = '+15557000103';
+const DEE = '+15557000104';
+const EVE = '+15557000105';
+const FAY = '+15557000106';
+const LIST_BLOCKED = '+15557000107';
+const LIST_ELSEWHERE = '+15557000108';
 
 /** The test bucket's EZ Texting group (B43): its own, as each bucket has (BUCKETS.md). */
 const TEST_GROUP = { id: 'e2e-test-group', name: 'E2E test leads' };
@@ -527,7 +546,7 @@ async function silentLead(phone: string, first: string, textedMinutesAgo: number
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
 
-  console.log('End-to-end: one lead, start to finish; then Seri calls nine more; then a second bucket.');
+  console.log('End-to-end: one lead, start to finish; then Seri calls nine more; then a second bucket; then a call list.');
   console.log('EZ Texting, Twilio and OpenAI are stubbed - nothing is texted, nothing rings, no AI is asked.\n');
 
   // ---------------------------------------------------------------- the agent
@@ -1520,11 +1539,292 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE lead_id = $1`, [nia])).rows[0].n,
   ], [0, 0, 0]);
 
+  // ------------------------------------------------- 28. a call list (C27)
+  step('28. A call list: uploaded, checked, started, and called beside a lead\'s call with Seri - to the end, and its results');
+  check('list calls on - by migration 051 (C29), as the deploy leaves them', (await pool.query(`SELECT value FROM settings WHERE key = 'call_lists_on'`)).rows[0].value, 'true');
+  // One number on the DNC list, one waiting in another list that is calling.
+  await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ($1, 'sms_stop')`, [LIST_BLOCKED]);
+  await seedListCustomer(pool, await seedCallList(pool, { name: 'Another list', state: 'calling', createdBy: maya }), { phone: LIST_ELSEWHERE });
+  const listFile = [
+    'Customer ID,First Name,Email,Phone,Product',
+    `L-1,Ana,ana@example.com,${ANA},Amoxicillin`,
+    `L-2,Ben,ben@example.com,${BEN},Doxycycline`,
+    `L-3,Cal,,${CAL},Amoxicillin`,
+    `L-4,Dee,dee@example.com,${DEE},Amoxicillin`,
+    `L-5,Eve,,${EVE},Cefalexin`,
+    `L-6,Fay,fay@example.com,${FAY},Amoxicillin`,
+    'L-7,Gus,,not a phone,Amoxicillin',
+    `L-8,Hana,,${ANA},Amoxicillin`,
+    `L-9,Ivo,,${CASEY},Amoxicillin`,
+    `L-10,Jo,,${LIST_BLOCKED},Amoxicillin`,
+    `L-11,Kai,,${LIST_ELSEWHERE},Amoxicillin`,
+  ].join('\n');
+  const uploaded = await browser
+    .post('/api/call-lists')
+    .query({ name: 'E2E list', bucket: 'antibiotics', callerName: 'Test caller', fileName: 'e2e.csv' })
+    .set('Content-Type', 'text/csv')
+    .send(listFile);
+  const listId = uploaded.body.id as number;
+  check('Maya uploads the file: a draft, every row kept, each reason set aside counted', [
+    uploaded.status,
+    uploaded.body.state,
+    uploaded.body.rows,
+    uploaded.body.toCall,
+    uploaded.body.setAside,
+  ], [201, 'draft', 11, 6, { dnc: 1, bad_number: 1, duplicate: 1, already_lead: 1, other_list: 1 }]);
+  check('she starts it', [(await browser.post(`/api/call-lists/${listId}/start`)).body.state], ['calling']);
+  const customerOf = async (phone: string): Promise<number> =>
+    (await pool.query(`SELECT id FROM list_customers WHERE list_id = $1 AND phone = $2 ORDER BY row_number LIMIT 1`, [listId, phone])).rows[0].id;
+  const [ana, ben, cal, dee, eve, fay] = await Promise.all([ANA, BEN, CAL, DEE, EVE, FAY].map(customerOf));
+  const standing = async (id: number) =>
+    (await pool.query(`SELECT tries, result, status, status_from, next_try_at > now() AS later FROM list_customers WHERE id = $1`, [id])).rows[0];
+  /** A list customer's newest call, as saved. */
+  const listCall = async (customerId: number) =>
+    (await pool.query(`SELECT id, twilio_call_sid AS sid, script_result, outcome FROM calls WHERE list_customer_id = $1 ORDER BY id DESC LIMIT 1`, [customerId])).rows[0] as {
+      id: number;
+      sid: string;
+      script_result: string | null;
+      outcome: string | null;
+    };
+  const listAt = (call: { id: number }, path: string) => `/api/webhooks/twilio/auto/${path}?call=${call.id}`;
+
+  // The look as the worker wires it: Seri's lead, then the list - test numbers only.
+  const listPhones = [ANA, BEN, CAL, DEE, EVE, FAY];
+  const listNumbers: AutoCallNumbers = { only: new Set([...listPhones, RAY]), invalid: 0 };
+  const listLook = async () => {
+    await browser.post('/api/calls/ringable').send({ available: true });
+    return dialDueLeads({
+      ...seriDialler,
+      leadsToCall: (opts) => leadsToCall({ ...opts, only: [RAY] }),
+      stillDue: (opts) => stillDue({ ...opts, only: [RAY] }),
+      placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers: listNumbers }),
+      tidyLists,
+      listCustomersToCall: (limit) => listCustomersToCall(limit, listPhones),
+      placeList: (customer) => placeListCall({ listCustomerId: customer.listCustomerId, settings: TWILIO, numbers: listNumbers }),
+    });
+  };
+
+  // Room for them all at once: ten calls for each person free here.
+  await pool.query(`UPDATE settings SET value = '10' WHERE key = 'auto_call_calls_per_person'`);
+  const ray = await silentLead(RAY, 'Ray', 61);
+  const askedBeforeList = twilioAsked.length;
+  const firstLook = await listLook();
+  const placedTo = twilioAsked.slice(askedBeforeList).filter((r) => /\/Calls\.json$/.test(r.uri)).map((r) => r.data.To);
+  check('one look: Ray\'s call with Seri first, then the six customers to call - none set aside', [
+    firstLook.placed,
+    firstLook.listPlaced,
+    placedTo[0],
+    [...placedTo.slice(1)].sort(),
+  ], [1, 6, RAY, [...listPhones].sort()]);
+  const anaCall = await listCall(ana);
+  const listPlaced = twilioAsked.find((r) => r.data.To === ANA);
+  check('a list call: its own answer webhook, the shorter machine detection beside it', [
+    listPlaced?.data.Url,
+    listPlaced?.data.MachineDetection,
+    listPlaced?.data.AsyncAmd,
+  ], [`${TWILIO.publicUrl}${listAt(anaCall, 'list-answer')}`, 'DetectMessageEnd', 'true']);
+  const rayCall = await robotCall(ray);
+  await twilioAsks(`/api/webhooks/twilio/auto/status?call=${rayCall.id}`, { CallSid: rayCall.sid, CallStatus: 'no-answer' });
+
+  /** A list call answered by a person: the message and the ask, and the verdict. */
+  const answerList = async (customerId: number) => {
+    const call = await listCall(customerId);
+    const answered = await twilioAsks(listAt(call, 'list-answer'), { CallSid: call.sid, CallStatus: 'in-progress' });
+    await twilioAsks(listAt(call, 'amd'), { CallSid: call.sid, AnsweredBy: 'human' });
+    return { call, answered };
+  };
+  const listOver = (call: { id: number; sid: string }, status: string, seconds = 0) =>
+    twilioAsks(listAt(call, 'status'), { CallSid: call.sid, CallStatus: status, ...(status === 'completed' ? { CallDuration: String(seconds) } : {}) });
+
+  // Ana presses 1: put through to Maya, who sets her status, saves new details and confirms the email.
+  const an = await answerList(ana);
+  check('Ana hears the list\'s message in Seri\'s name - not the one the upload sent - then the ask - keys only', [
+    an.answered.twiml.includes('Hey, this is Seri from eDrugstore.') && !an.answered.twiml.includes('Test caller'),
+    an.answered.twiml.includes('press 1'),
+    attribute(an.answered.twiml, 'Gather', 'action').includes('ask=1'),
+  ], [true, true, true]);
+  const anaYes = await twilioAsks(attribute(an.answered.twiml, 'Gather', 'action'), { CallSid: an.call.sid, Digits: '1' });
+  check('she presses 1: Maya\'s browser rings - a list ring, with Ana and her list, never a lead', [
+    anaYes.twiml.includes(`<Identity>agent-${maya}</Identity>`),
+    anaYes.twiml.includes('<Parameter name="reason" value="list"/>'),
+    anaYes.twiml.includes(`<Parameter name="listCustomerId" value="${ana}"/>`),
+    anaYes.twiml.includes('<Parameter name="listName" value="E2E list"/>'),
+    anaYes.twiml.includes('<Parameter name="leadId"'),
+  ], [true, true, true, true, false]);
+  const anaTaken = await twilioAsks(attribute(anaYes.twiml, 'Client', 'url'), {
+    CallSid: `CA${'d'.repeat(32)}`,
+    ParentCallSid: an.call.sid,
+    To: `client:agent-${maya}`,
+    CallStatus: 'in-progress',
+  });
+  check('Maya accepts: the call is hers, and no lead is claimed', [anaTaken.status, (await listCall(ana)).script_result], [200, 'transferred']);
+  await twilioAsks(attribute(anaYes.twiml, 'Dial', 'action'), { CallSid: an.call.sid, CallStatus: 'in-progress', DialCallStatus: 'completed', DialCallDuration: '80' });
+  await listOver(an.call, 'completed', 95);
+  check('the call ends: Ana reached, one try', [(await standing(ana)).result, (await standing(ana)).tries], ['reached', 1]);
+  check('Maya sets Email', (await browser.post(`/api/list-customers/${ana}/status`).send({ status: 'email' })).body, { changed: true, blocked: false });
+  const anaDetails = await browser.post(`/api/list-customers/${ana}/details`).send({
+    phone: ANA,
+    email: 'ana.new@example.com',
+    street: '1 Test St',
+    city: 'Testville',
+    state: 'AZ',
+    zip: '85001',
+  });
+  check('she saves new details', [anaDetails.status, anaDetails.body.changed], [200, ['phone', 'email', 'street', 'city', 'state', 'zip']]);
+  check('and confirms the newest email', (await browser.post(`/api/list-customers/${ana}/email/confirm`)).body, { email: 'ana.new@example.com', changed: true });
+
+  // Ben presses 2: the form-sent line, one text with his link, and the form filled in - twice.
+  const be = await answerList(ben);
+  const textsBeforeBen = sent.length;
+  const benTwo = await twilioAsks(attribute(be.answered.twiml, 'Gather', 'action'), { CallSid: be.call.sid, Digits: '2' });
+  check('Ben presses 2: the form-sent line, and the call ends', [benTwo.twiml.includes('<Hangup/>'), (await listCall(ben)).script_result, (await standing(ben)).result], [
+    true,
+    'link_sent',
+    'form_sent',
+  ]);
+  const benText = await eventually(
+    async () => sent.slice(textsBeforeBen),
+    (texts) => texts.length > 0
+  );
+  const benCode = /\/f\/([A-Za-z0-9_-]+)/.exec(benText[0]?.body ?? '')?.[1] ?? '';
+  check('one text, to Ben, with his link on our address', [benText.length, benText[0]?.to, benText[0]?.body.includes(`${TWILIO.publicUrl}/f/`), benCode.length > 0], [
+    1,
+    BEN.slice(1),
+    true,
+    true,
+  ]);
+  await listOver(be.call, 'completed', 20);
+  const form = await request(api()).get(`/api/form/${benCode}`);
+  check('the form, opened through the link, signed in as no one: his phone - and no email in full, only a hint', [
+    form.status,
+    form.body.phone,
+    form.body.email,
+    form.body.emailHint,
+    JSON.stringify(form.body).includes('ben@example.com'),
+  ], [200, BEN, null, 'b•••@example.com', false]);
+  const answers = { contactBy: 'sms', phone: '(555) 700-0102', email: 'ben.new@example.com', street: '2 Test Ave', apt: '', city: 'Testville', state: 'az', zip: '85002' };
+  check('he submits it', (await request(api()).post(`/api/form/${benCode}`).send(answers)).status, 200);
+  check('form filled, SMS - set by the form', [(await standing(ben)).result, (await standing(ben)).status, (await standing(ben)).status_from], ['form_filled', 'sms', 'form']);
+  check('and again, a second version - both kept', [
+    (await request(api()).post(`/api/form/${benCode}`).send({ ...answers, apt: 'Apt 3' })).status,
+    (await pool.query(`SELECT count(*)::int AS n FROM list_customer_details WHERE list_customer_id = $1 AND source = 'form'`, [ben])).rows[0].n,
+  ], [200, 2]);
+
+  // Cal: a machine - the list's voicemail, and due the next calling day.
+  const calCall = await listCall(cal);
+  await twilioAsks(listAt(calCall, 'list-answer'), { CallSid: calCall.sid, CallStatus: 'in-progress' });
+  await twilioAsks(listAt(calCall, 'amd'), { CallSid: calCall.sid, AnsweredBy: 'machine_end_beep' });
+  const voicemail = await eventually(
+    async () => twilioAsked.find((r) => r.method === 'POST' && r.uri.endsWith(`/Calls/${calCall.sid}.json`)),
+    (asked) => asked !== undefined
+  );
+  await listOver(calCall, 'completed', 25);
+  check('Cal: a machine - the call turned to the list\'s voicemail', [String(voicemail?.data.Twiml ?? '').includes('<Say'), (await listCall(cal)).script_result], [
+    true,
+    'voicemail_left',
+  ]);
+  check('one try, due again the next calling day', await standing(cal), { tries: 1, result: null, status: null, status_from: null, later: true });
+
+  // Dee: silence twice - the ask again, then the goodbye.
+  const de = await answerList(dee);
+  const deeAgain = await twilioAsks(attribute(de.answered.twiml, 'Gather', 'action'), { CallSid: de.call.sid });
+  check('Dee says nothing: the ask again', attribute(deeAgain.twiml, 'Gather', 'action').includes('ask=2'), true);
+  const deeBye = await twilioAsks(attribute(deeAgain.twiml, 'Gather', 'action'), { CallSid: de.call.sid });
+  check('nothing again: the goodbye, and the call ends - no key', [deeBye.twiml.includes('<Hangup/>'), (await listCall(dee)).script_result], [true, 'no_response']);
+  await listOver(de.call, 'completed', 30);
+  check('one try, due the next calling day', await standing(dee), { tries: 1, result: null, status: null, status_from: null, later: true });
+
+  // Eve and Fay: unanswered.
+  for (const id of [eve, fay]) await listOver(await listCall(id), 'no-answer');
+  check('Eve and Fay unanswered: a try each, due the next calling day', [await standing(eve), await standing(fay)], [
+    { tries: 1, result: null, status: null, status_from: null, later: true },
+    { tries: 1, result: null, status: null, status_from: null, later: true },
+  ]);
+
+  // Fay becomes a lead before her next try: stopped at the next look.
+  await seedLead(pool, { phone: FAY, firstName: 'Fay', lastName: 'Test', source: 'CORE-G-27', conversation: { start: 'open' } });
+  const stopLook = await listLook();
+  check('Fay now a lead: stopped at the next look, never called again', [stopLook.listStopped, (await standing(fay)).result, stopLook.listPlaced], [1, 'stopped_lead', 0]);
+
+  // The next calling days, brought forward: Cal, Dee and Eve unanswered until their fifth try.
+  const nextDay = () => pool.query(`UPDATE list_customers SET next_try_at = now() - interval '1 minute' WHERE id = ANY($1::int[])`, [[cal, dee, eve]]);
+  const placedEachDay: number[] = [];
+  for (let day = 2; day <= 5; day++) {
+    await nextDay();
+    placedEachDay.push((await listLook()).listPlaced);
+    for (const id of [cal, dee, eve]) await listOver(await listCall(id), 'no-answer');
+  }
+  check('four more calling days: the three called each - one a day', placedEachDay, [3, 3, 3, 3]);
+  check('after five tries each: not reached', [await standing(cal), await standing(dee), await standing(eve)].map((s) => [s.tries, s.result]), [
+    [5, 'not_reached'],
+    [5, 'not_reached'],
+    [5, 'not_reached'],
+  ]);
+  check('Eve: five calls, each unanswered', (await pool.query(`SELECT script_result FROM calls WHERE list_customer_id = $1 ORDER BY id`, [eve])).rows.map((r) => r.script_result), [
+    'unanswered',
+    'unanswered',
+    'unanswered',
+    'unanswered',
+    'unanswered',
+  ]);
+
+  // Nobody left to call: done by itself at the next look; then the results.
+  const doneLook = await listLook();
+  check('the next look: the list done - nobody left to call', [doneLook.listsDone, (await browser.get(`/api/call-lists/${listId}`)).body.state], [1, 'done']);
+  const results = await browser.get(`/api/call-lists/${listId}/results.csv`);
+  const resultLines = results.text.replace(/^\uFEFF/, '').trimEnd().split('\r\n').map((line) => line.split(','));
+  const header = resultLines[0];
+  const resultRow = (id: string) => Object.fromEntries(header.map((name, i) => [name.replace(/ \(.*\)$/, ''), resultLines.find((r) => r[0] === id)?.[i] ?? null]));
+  check('the results downloaded: every row of the file, in its order', [results.status, resultLines.slice(1).map((r) => r[0])], [
+    200,
+    ['L-1', 'L-2', 'L-3', 'L-4', 'L-5', 'L-6', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'],
+  ]);
+  const anaRow = resultRow('L-1');
+  check("Ana's: reached, Email by Maya, her new details by Maya, the email confirmed by Maya", [
+    anaRow.Result,
+    anaRow.Status,
+    anaRow['Status Set By'],
+    anaRow['Details Email'],
+    anaRow['Details From'],
+    anaRow['Email Confirmed By'],
+  ], ['reached', 'Email', 'Maya Chen', 'ana.new@example.com', 'Maya Chen', 'Maya Chen']);
+  const benRow = resultRow('L-2');
+  check("Ben's: form filled, SMS by the form, the form's newest answers - his file's email beside them", [
+    benRow.Result,
+    benRow.Status,
+    benRow['Status Set By'],
+    benRow['Details Phone'],
+    benRow.Apt,
+    benRow['Details From'],
+    benRow.Email,
+  ], ['form filled', 'SMS', 'Form', '(555) 700-0102', 'Apt 3', 'Form', 'ben@example.com']);
+  check('the rest: not reached, stopped, and each reason set aside - Jo on the DNC list now', [
+    'L-3', 'L-4', 'L-5', 'L-6', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11',
+  ].map((id) => [resultRow(id).Result, resultRow(id)['On DNC Now']]), [
+    ['not reached', 'no'],
+    ['not reached', 'no'],
+    ['not reached', 'no'],
+    ['stopped · became a lead', 'no'],
+    ['set aside · bad number', 'no'],
+    ['set aside · duplicate', 'no'],
+    ['set aside · already a lead', 'no'],
+    ['set aside · DNC', 'yes'],
+    ['set aside · in another list', 'no'],
+  ]);
+  check('the download recorded, by Maya', (await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'list.downloaded'`)).rows, [
+    { actor_id: maya, detail: { listId, rows: 11 } },
+  ]);
+  check('no list customer became a lead, or was texted, but Ben\'s link', [
+    (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = ANY($1::text[])`, [[ANA, BEN, CAL, DEE, EVE]])).rows[0].n,
+    sent.filter((t) => [ANA, BEN, CAL, DEE, EVE, FAY].map((p) => p.slice(1)).includes(t.to)).length,
+  ], [0, 1]);
+  await pool.query(`UPDATE settings SET value = '1' WHERE key = 'auto_call_calls_per_person'`);
+
   restarted.server.close();
   openAi.close();
 
-  // ------------------------------------------ 28. closed, then back (B22)
-  step('28. Closed in antibiotics, then added to the test bucket: Sold starts its questions, Wrong number nothing');
+  // ------------------------------------------ 29. closed, then back (B22)
+  step('29. Closed in antibiotics, then added to the test bucket: Sold starts its questions, Wrong number nothing');
   const closedAs = async (phone: string, first: string, reason: 'sold' | 'wrong_number'): Promise<number> => {
     const { leadId: id } = await seedLead(pool, {
       phone,
@@ -1553,8 +1853,8 @@ async function main(): Promise<void> {
   ]);
   check('Quinn has one conversation, antibiotics\'', (await pool.query(`SELECT count(*)::int AS n FROM conversations WHERE lead_id = $1`, [quinn])).rows[0].n, 1);
 
-  // ---------------------------------------------------------- 29. health
-  step('29. The system reports on itself');
+  // ---------------------------------------------------------- 30. health
+  step('30. The system reports on itself');
   const health = await getHealth();
   check('the database check passes', health.checks.find((c) => c.name === 'database')?.status, 'ok');
   // `info`, not `ok`: a webhook check is a number for a human, never an alarm,

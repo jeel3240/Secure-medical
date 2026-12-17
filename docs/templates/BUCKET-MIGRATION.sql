@@ -25,9 +25,8 @@
 -- - Its EZ Texting groups: its main group set by `npm run bucket -- group` on
 --   each environment, its in-app group found or made by the app (B21, B24).
 --
--- Not on production before the gate in docs/ADD-A-BUCKET.md, "Before you
--- start": on production's code a second bucket stops the poller and Admin >
--- Configuration until Phase 8's deploy.
+-- The gate in docs/ADD-A-BUCKET.md, "Before you start", is met: Phase 8 is on
+-- production since 2026-12-12 (B46).
 
 -- 1. The bucket --------------------------------------------------------------
 --
@@ -57,7 +56,7 @@ VALUES (
   -- link_text: texted on a "yes" to the link, on a call.
   'Example Clinic: Here is your link to our offer: https://www.example.com/offer Reply STOP to opt out.',
   -- voice: the voice Twilio says every line of a call in.
-  'Google.en-US-Chirp3-HD-Kore',
+  'Google.en-US-Chirp3-HD-Leda',
   -- hold_body, hold_next_body, hold_place_body: a "yes" put on hold, and the
   -- lead's place in line.
   'All our agents are on other calls. Please stay on the line.',

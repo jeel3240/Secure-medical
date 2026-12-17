@@ -130,8 +130,9 @@ export const useIncomingCall = create<IncomingCallStore>((set, get) => {
       // Answering is working the lead: take it, so a note and an outcome can be
       // saved. Already theirs when the call was rung through to the holder; a
       // refusal here means someone else picked it up meanwhile, and the lead's
-      // page says so.
-      if (incoming.lead.id > 0) await claimLead(incoming.lead.id).catch(() => undefined);
+      // page says so. A list customer is no lead and has no owner: nothing is
+      // claimed (C23).
+      if (incoming.lead.id > 0 && !incoming.lead.list) await claimLead(incoming.lead.id).catch(() => undefined);
     },
 
     decline() {

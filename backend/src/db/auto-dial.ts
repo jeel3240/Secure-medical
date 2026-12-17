@@ -6,10 +6,10 @@
  */
 
 import { UNDER_WAY_MINUTES, type DialRoom, type DueCall } from '../core/auto-dial';
-import { activityInsertSql, recordActivity } from './activity';
+import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { automatedCallUsedSql, ON_HOLD_SQL } from './auto-calls';
 import { SERI_CALLS_BUCKET_SQL } from './buckets';
-import { readCallsPerPerson, readHoldMaxSeconds } from './call-script';
+import { readCallListsOn, readCallsPerPerson, readHoldMaxSeconds } from './call-script';
 import { isNewestConversationSql, sinceConversationSql, workedSinceSql } from './lead-state';
 import { withTryLock } from './locks';
 import { pool } from './pool';
@@ -146,7 +146,7 @@ const BUCKET_CALLS_SINCE_SQL = `(SELECT b.calls_since FROM flows f JOIN buckets 
  *   (`failAutomatedCall`), or never confirmed it (`closeUnplacedCalls`).
  */
 export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): Promise<DialRoom> {
-  const [holdMaxSeconds, perPerson] = await Promise.all([readHoldMaxSeconds(pool), readCallsPerPerson(pool)]);
+  const [holdMaxSeconds, perPerson, listsOn] = await Promise.all([readHoldMaxSeconds(pool), readCallsPerPerson(pool), readCallListsOn(pool)]);
   const { rows } = await pool.query<{
     free: number;
     underway: number;
@@ -155,7 +155,14 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
     calls_on: boolean;
     callable: boolean;
     refused: boolean;
+    list_refused: boolean;
+    a_list_calling: boolean;
   }>(
+    // Under way, on hold and silent count every automated call, list calls included
+    // (C05): a list call takes a place in the room and holds it as a lead's does, or
+    // the robot would place more than its calls per person free. Refused counts
+    // leads' calls only: old numbers are refused more often than new leads', and a
+    // list call Twilio refuses must not pause Seri - it pauses list calls (C11).
     `SELECT (SELECT count(*)::int FROM users u WHERE ${FREE_SQL}) AS free,
             (SELECT count(*)::int FROM calls c
              WHERE c.direction = 'automated' AND c.outcome IS NULL AND c.agent_id IS NULL
@@ -169,8 +176,12 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
             EXISTS (SELECT 1 FROM buckets b WHERE b.calls_on) AS calls_on,
             EXISTS (SELECT 1 FROM buckets b WHERE ${callableBucketSql('$2::boolean')}) AS callable,
             EXISTS (SELECT 1 FROM calls c
-                    WHERE c.direction = 'automated' AND c.script_result = 'not_placed'
-                      AND c.ended_at > now() - interval '${REFUSED_PAUSE_MINUTES} minutes') AS refused`,
+                    WHERE c.direction = 'automated' AND c.script_result = 'not_placed' AND c.lead_id IS NOT NULL
+                      AND c.ended_at > now() - interval '${REFUSED_PAUSE_MINUTES} minutes') AS refused,
+            EXISTS (SELECT 1 FROM calls c
+                    WHERE c.direction = 'automated' AND c.script_result = 'not_placed' AND c.list_customer_id IS NOT NULL
+                      AND c.ended_at > now() - interval '${REFUSED_PAUSE_MINUTES} minutes') AS list_refused,
+            EXISTS (SELECT 1 FROM call_lists l WHERE l.state = 'calling') AS a_list_calling`,
     [holdMaxSeconds + 120, opts.seriOn]
   );
   const r = rows[0];
@@ -183,6 +194,8 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
     callsOn: r.calls_on,
     callable: r.callable,
     refused: r.refused,
+    listsCalling: listsOn && r.a_list_calling,
+    listRefused: r.list_refused,
   };
 }
 
@@ -317,11 +330,12 @@ export async function closeUnplacedCalls(): Promise<number> {
        UPDATE calls SET outcome = 'failed', duration_sec = 0, ended_at = now(), script_result = 'not_placed'
        WHERE direction = 'automated' AND twilio_call_sid IS NULL AND ended_at IS NULL
          AND started_at < now() - interval '${UNDER_WAY_MINUTES} minutes'
-       RETURNING id, lead_id
+       RETURNING id, lead_id, list_customer_id
      )
-     ${activityInsertSql}
+     ${activityInsertWithCustomerSql}
      SELECT NULL::int, 'call.ended', lead_id, NULL::int,
-            jsonb_build_object('callId', id, 'direction', 'automated', 'outcome', 'failed', 'reason', 'no_webhook')
+            jsonb_build_object('callId', id, 'direction', 'automated', 'outcome', 'failed', 'reason', 'no_webhook'),
+            list_customer_id
      FROM closed`
   );
   return rowCount ?? 0;

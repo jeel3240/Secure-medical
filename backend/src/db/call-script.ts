@@ -54,6 +54,29 @@ export async function readHoldMaxSeconds(q: Db): Promise<number> {
   return (Number.isInteger(value) && value >= 1 && value <= 60 ? value : DEFAULT_HOLD_MAX_MINUTES) * 60;
 }
 
+/**
+ * The server's switch for list calls - `settings.call_lists_on` (C01): on only
+ * when it is the word `true`; anything else, or no row, is off. Off until Phase
+ * 9's deploy (C29), so no list starts and no list call is placed before then.
+ */
+export async function readCallListsOn(q: Db): Promise<boolean> {
+  const { rows } = await q.query(`SELECT value FROM settings WHERE key = 'call_lists_on'`);
+  return rows[0]?.value === 'true';
+}
+
+/** Tries per list customer (C01's `list_call_tries`). */
+export const DEFAULT_LIST_CALL_TRIES = 5;
+
+/**
+ * `settings.list_call_tries`, read on every look and every settling (C10): 5 when
+ * it is not a whole number from 1 to 10, as `readCallsPerPerson` reads its own.
+ */
+export async function readListCallTries(q: Db): Promise<number> {
+  const { rows } = await q.query(`SELECT value FROM settings WHERE key = 'list_call_tries'`);
+  const value = Number(rows[0]?.value);
+  return Number.isInteger(value) && value >= 1 && value <= 10 ? value : DEFAULT_LIST_CALL_TRIES;
+}
+
 /** Calls going at once for each person free to take a "yes" - `auto_call_calls_per_person`, T29. */
 export const DEFAULT_CALLS_PER_PERSON = 5;
 
@@ -102,17 +125,20 @@ const LINES_SQL = `b.voice, b.opt_out_words AS "optOutWords", b.opt_out_body AS 
 
 /**
  * The call lines of the automated call `callId` - its conversation's bucket's
- * (B50, B53): the voice everything is said in, what it says on a stop, leaves as
- * a voicemail, texts as the link, says on hold and when nobody is coming - read
- * fresh on every webhook. Null when the row is not an automated call.
+ * (B50, B53), or a list customer's call's, its list's bucket's (C13): the voice
+ * everything is said in, what it says on a stop, leaves as a voicemail, texts as
+ * the link, says on hold and when nobody is coming - read fresh on every webhook.
+ * Null when the row is not an automated call.
  */
 export async function loadCallLines(q: Db, callId: number): Promise<CallLines | null> {
   const { rows } = await q.query(
     `SELECT ${LINES_SQL}
      FROM calls k
-     JOIN conversations v ON v.id = k.conversation_id
-     JOIN flows f ON f.id = v.flow_id
-     JOIN buckets b ON b.id = f.bucket_id
+     LEFT JOIN conversations v ON v.id = k.conversation_id
+     LEFT JOIN flows f ON f.id = v.flow_id
+     LEFT JOIN list_customers lc ON lc.id = k.list_customer_id
+     LEFT JOIN call_lists cl ON cl.id = lc.list_id
+     JOIN buckets b ON b.id = COALESCE(f.bucket_id, cl.bucket_id)
      WHERE k.id = $1 AND k.direction = 'automated'`,
     [callId]
   );

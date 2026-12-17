@@ -13,7 +13,7 @@ and its quick start: https://developers.eztexting.com/docs/quick-start-guide.
 
 | Rule | Why |
 |---|---|
-| The credentials in a local `.env` are a **test account**, which may be used for development, sending included. Its `weightloss` group is the test group: add contacts to it by hand in the dashboard - they arrive with source `WebInterface` - and send to it. Test settings: `EZT_GROUP=weightloss`, `EZT_SOURCE=WebInterface`, `EZT_SEND_GROUP=weightloss` (`ENVIRONMENT.md`) | Jeel's decision, "Decisions" |
+| The credentials in a local `.env` are a **test account**, which may be used for development, sending included. Its `weightloss` group is the test group: add contacts to it by hand in the dashboard - they arrive with source `WebInterface` - and send to it. Test settings: `EZT_SOURCE=WebInterface`, `EZT_SEND_GROUP=weightloss` (`ENVIRONMENT.md`); the group given to antibiotics by `npm run dev:bucket -- group antibiotics weightloss` (`RUNNING.md`, "Sending texts locally") | Jeel's decision, "Decisions" |
 | Production's credentials are held by Jeel and set only on the server; developers get the test account's | `WORKFLOW.md`, "Before you start" |
 | **Every contacts query is scoped to one group** - `listContacts` refuses without `groupName` | The account holds about 120,000 contacts |
 | Partner leads in production arrive with source `API` | How the partner adds them |
@@ -34,7 +34,7 @@ and password - no API key - from `EZT_USERNAME` and `EZT_PASSWORD`. The legacy A
 | `GET /v1/contacts/{phoneNumber}` | One contact, read alone - its groups as they are now | The poller - `readContact`, each person it lists, before taking them in (B56); and the tests |
 | `POST /v1/contacts` | Create a contact - or, for a number already there, update it; `groupIdsAdd` adds groups | Not by the app - the tests |
 | `GET /v1/contact-groups` | A page of the account's groups | `listGroups` - the worker's look at the buckets' groups, every cycle, and `npm run bucket -- group` (B21) |
-| `POST /v1/contact-groups` | Create a group: `{ "name": "...", "note": "..." }` | `createGroup` - a bucket's in-app group, by `ensureInAppGroup` (B21), first called by the switch-over (B25) |
+| `POST /v1/contact-groups` | Create a group: `{ "name": "...", "note": "..." }` | `createGroup` - a bucket's in-app group, by `ensureInAppGroup` (B21), which the poller calls before a bucket's first move (B24) |
 | `POST /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Add contacts to a group | `moveContact`, its first step - the poller, for each person it takes in (B24) |
 | `DELETE /v1/contact-groups/{id}/contacts?phoneNumbers=...` | Remove contacts from a group | `moveContact`, its second step - the poller, once the add named the number (B24) |
 | `DELETE /v1/contacts/{phoneNumber}`, `DELETE /v1/contact-groups/{id}` | Delete a contact, a group | Never by the app - the tests' clean-up of what they made |
@@ -157,6 +157,16 @@ second group, "<main group> - In app" ("Groups") - never touching the rest.
 `messages.ezt_message_id`. Whether `+1…` is also accepted is not checked - the app
 never sends it.
 
+**A list customer's form text** (`CALL-LISTS.md`, "The form", C17) goes the same
+way, to a number the account may never have held - an old customer is no lead.
+Its id is kept on `list_texts`, not `messages` (`sendFormText`,
+`db/list-texts.ts`). Such a send leaves a contact in **no group**, source `OUTBOUND`
+- checked once by `scripts/dev-form-text-probe.ts` on 2026-12-15 (C17, "Findings").
+The poller reads only its buckets' groups, and only contacts of `EZT_SOURCE`, so it
+cannot take a list customer in as a lead. Run the probe again if EZ Texting changes
+how it sends: `check` first, then `send <n>` to a test phone the account does not
+hold.
+
 The account's delivery type, Standard (130 characters) or Express (160), is not
 confirmed with the client. The antibiotics opener is 130 characters plus the first
 name - 134 for a four-letter name, up to 160 for a thirty-letter one; a longer name
@@ -221,9 +231,9 @@ the account cannot be added as a second contact. A number delivered again
 and **`createdAt` never moves**. Only the partner sees the 200 instead of a 201;
 nothing on the contact says it came back. What does change is `groups[]`: a
 contact the poller already took in for one group, seen in a group it was not in, is
-the only sign of a return, and the poller sees it only by reading that group past
-its `createdAt` cutoff (`POLLER.md`; `BUCKETS.md`, "Finding people: two groups per
-bucket").
+the only sign of a return, and the poller sees it because it reads each main group
+whole, by membership (`POLLER.md`, "Why polling, and why by group"; `BUCKETS.md`,
+"Finding people: two groups per bucket").
 
 The test, on the test account: a made-up number (+1 480 555 0142) created through
 `POST /v1/contacts` in a new group A, then added to two more new groups 75 seconds
@@ -248,8 +258,7 @@ account's groups, creates a bucket's second group, "<main group> - In app" (Jeel
 2026-12-03), and moves each person taken in from the main group to it. The client -
 `listGroups`, `createGroup`, `moveContact` - is B20's. `listGroups` is called by the
 worker every cycle and by the bucket command, `createGroup` by `ensureInAppGroup`
-(B21), and `moveContact` by the poller for each person it takes in (B24) - none on
-production until the switch-over deploys with the read (B25).
+(B21), and `moveContact` by the poller for each person it takes in (B24).
 
 | Call | Behaviour |
 |---|---|
@@ -314,9 +323,10 @@ contact was made, and did not show it. How long the lag can last is not known: t
 longest seen, over a minute, was not watched to its end.
 
 So the poller reads each person it lists alone before taking them in - one request
-more for each - and leaves alone anyone that read shows out of the main group; the
-switch-over, which moves people from before without reading them, passes over for
-ten minutes those it moved (`POLLER.md`, "A cycle" and "The switch-over"; B56).
+more for each - and leaves alone anyone that read shows out of the main group (`POLLER.md`, "A
+cycle"; B56). The switch-over, which moved people from before without reading them,
+passed over for ten minutes those it moved (`POLLER.md`, "The switch-over - a
+record").
 
 ## Rate limit
 
@@ -343,10 +353,10 @@ buckets' groups, one a cycle while a bucket holds a group (B21): two a minute at
 30-second interval. At 50 to 100 leads a day
 that is a few requests a cycle, far inside the limit; a backlog - a bucket switched
 on with hundreds waiting - is where the poller stops on a 429 and goes on next cycle
-(B24, `POLLER.md`, "Why each piece is there"). The switch-over moves 25 a cycle -
+(B24, `POLLER.md`, "Why each piece is there"). The switch-over moved 25 a cycle -
 50 requests every 30 seconds, about 100 a minute with a page read: half the
-account's, so production's texts and reads go on beside it (B25, `POLLER.md`, "The
-switch-over").
+account's, so production's texts and reads went on beside it (B25, `POLLER.md`, "The
+switch-over - a record").
 
 ## STOP handling
 
@@ -401,6 +411,8 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 | A group's note of 84 characters is kept - the note `ensureInAppGroup` gives the in-app group it creates | B21's run: "zzb21-... - In app" created through `ensureInAppGroup`, its note read back from the list as given, then deleted | 2026-12-03 |
 | A group deleted on the account is gone from `GET /v1/contact-groups` at once - what the worker's look marks missing | B21's run: the next `listGroups` after the delete did not list it | 2026-12-03 |
 | The contacts list lags behind a move by a minute or more - the contact listed in the group it left, with its old `groups[]`; the contact read alone does not lag | "The list lags behind a move" - B45's text to the test phone, then eleven made-up contacts moved and watched, 184 requests | 2026-12-05 |
+| A text to a number the account does not hold creates a contact in **no group**, source `OUTBOUND` - a value not among the source filter's six - `optOut` false; still in no group read again minutes later | C17's probe: Jeel deleted the laptop's test phone from the account, then `dev-form-text-probe.ts` sent it the form text and read the contact back after 5 seconds and again later | 2026-12-15 |
+| A contact deleted on the account and texted again comes back as a new contact: its old groups are not restored | The same probe - the phone had been in two groups before the delete, and came back in none | 2026-12-15 |
 
 ## Decisions
 
@@ -418,6 +430,9 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 
 ## History
 
+- 2026-12-17 · No `EZT_GROUP`: the test group given by the bucket command; a return seen by reading the group whole; the switch-over in the past tense · audit
+- 2026-12-15 · A text to a number the account does not hold: a contact in no group, source `OUTBOUND`; a deleted contact texted again comes back new - "Sending", "Findings" · C17's probe
+- 2026-12-15 · "Sending": a list customer's form text, to a number the account may not hold · C17
 - 2026-12-12 · The field mapping: `source` and `createdAt` kept on each arrival only, the groups not stored - the lead's copies gone in 045 · B13
 - 2026-12-05 · The list lags behind a move, the contact read alone does not - found by B45, measured on the test account; `GET /v1/contacts/{phoneNumber}` now the poller's (`readContact`), a read alone before each person is taken in; B20's read-back corrected · B45, B56
 - 2026-12-03 · The switch-over's pace against the rate limit: 25 moves a cycle, about half the account's minute · B25

@@ -18,7 +18,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { callsOnFor, startRobotCall } from './robot-call';
-import { seedArrival, seedBucket, seedLead, type ConversationRow } from './seed';
+import { seedArrival, seedBucket, seedLead, seedListCallBeside, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { ANTIBIOTICS_FLOW, startFlow } from './live-flow';
 import { bucketKeys, listQueue } from '../src/db/queue';
@@ -594,6 +594,19 @@ async function main() {
     await releaseLead(twin, michael, false);
     await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ('+15550000443', 'sms_stop')`);
     check('then on the DNC list: out, held or not', await rowFor(stopped), null);
+  }
+
+  console.log('\na list call\'s missed transfer puts nobody in the queue (C05)');
+  {
+    const queueNow = async () => {
+      const q = await listQueue();
+      return { total: q.total, counts: q.counts, leads: q.leads.map((l) => [l.id, l.tag]) };
+    };
+    const before = await queueNow();
+    // A "1" nobody took, and one taken - each as a lead's would put them first.
+    await seedListCallBeside(pool, michael, { outcome: 'answered', scriptResult: 'transfer_missed', startedAt: { ago: '5 minutes' } });
+    await seedListCallBeside(pool, michael, { agentId: michael, outcome: 'answered', scriptResult: 'transferred', startedAt: { ago: '4 minutes' } });
+    check('the queue as it was: nobody added, no tag changed', await queueNow(), before);
   }
 
   console.log(verdict());

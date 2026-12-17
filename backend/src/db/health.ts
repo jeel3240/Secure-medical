@@ -207,7 +207,7 @@ export async function getHealth(): Promise<Health> {
   // never spends the account's requests on a health check. Degraded for a bucket
   // with no main group, or a group of its gone from the account: nobody can be
   // taken in for it (B24). An in-app group not made yet is not a fault - the
-  // switch-over makes it (B25).
+  // poller makes it before a bucket's first move (`ensureInAppGroup`).
   checks.push(groupsCheck(await readBucketGroups(pool)));
 
   // Two ways texts stop going out: sending is switched off

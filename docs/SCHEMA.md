@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `044`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `051`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -20,7 +20,7 @@ written.
 | `leads` | One person, pulled from EZ Texting | `POLLER.md` |
 | `conversations` | Where a lead is in its SMS flow | `STATE-MACHINE.md` |
 | `messages` | Every text in or out | `WEBHOOKS.md`, `STATE-MACHINE.md` |
-| `calls` | Every call: an agent's, a lead's, the robot's | `TWILIO.md`, `AUTO-CALLS.md` |
+| `calls` | Every call: an agent's, a lead's, the robot's - to a lead or a list customer | `TWILIO.md`, `AUTO-CALLS.md`, `CALL-LISTS.md` |
 | `dispositions` | An agent's outcome on a lead | `AGENT-WORKSPACE.md` |
 | `notes` | An agent's notes on a lead | `AGENT-WORKSPACE.md` |
 | `callbacks` | Scheduled call backs | `CALLBACKS.md` |
@@ -40,6 +40,11 @@ written.
 | `call_ai_turns` | Each turn of Seri's conversation - add-only | `AI-AGENT.md` |
 | `buckets` | One per campaign: antibiotics, so far. Every flow and call script is in one | `BUCKETS.md` |
 | `bucket_arrivals` | Each time a person is taken into a bucket - add-only | `BUCKETS.md`; written by `POLLER.md` |
+| `call_lists` | An uploaded call list - never deleted | `CALL-LISTS.md` |
+| `list_customers` | Each row of a list's file: the file's values, kept, and where the customer stands - never deleted | `CALL-LISTS.md` |
+| `list_customer_notes` | A rep's notes on a list customer - add-only | `CALL-LISTS.md` |
+| `list_customer_details` | Every version of a list customer's details, from the form or a rep - add-only | `CALL-LISTS.md`, "The form" |
+| `list_texts` | The form's text to a list customer - never deleted | `CALL-LISTS.md`, "The form" |
 | `schema_migrations` | Which migration files have run | `WORKFLOW.md`, "Migrations" |
 
 ## `users`
@@ -50,7 +55,7 @@ written.
 | `email` | Sign-in address, stored lower-cased so sign-in ignores case | not null, unique | 001 |
 | `password_hash` | bcrypt hash (`AUTH.md`) | not null | 001 |
 | `name` | Shown on every screen | not null | 001 |
-| `role` | `superadmin` or `agent` | check | 001 |
+| `role` | `superadmin` or `agent` | not null; check | 001 |
 | `is_active` | False once deactivated | not null, default true | 001 |
 | `must_change_password` | The next sign-in must set a new password | not null, default false | 001 |
 | `session_version` | Copied into every session token at sign-in; a token whose version no longer matches is refused. Bumped on deactivation, a password reset by an admin, a password change and sign-out, which signs the person out everywhere (`AUTH.md`) | not null, default 0 | 001 |
@@ -87,12 +92,12 @@ Indexes: `idx_leads_assigned_to`, `idx_leads_created_at` (001). `idx_leads_recei
 |---|---|---|---|
 | `id` | | primary key | 001 |
 | `lead_id` | | not null, references `leads` | 001 |
-| `status` | `open`, `completed`, `expired`, `suppressed` or `review` | check | 001 |
+| `status` | `open`, `completed`, `expired`, `suppressed` or `review` | not null; check | 001 |
 | `step` | The current question's `position` - 10, 11, 20, 30 - for screens that say "On Q2". Screens name a question by its key (`FLOWS.md`) | no check | 001 |
 | `q1`, `q2`, `q3` | The first flow's answers, as numbers. Not read: answers are `conversation_answers` | | 001 |
 | `q1_label`, `q2_label`, `q3_label` | The word chosen, beside each number. Not read | | 009 |
 | `invalid_count` | Unclear replies so far | not null, default 0 | 001 |
-| `score`, `tier` | The running score and its tier, updated on every reply (`STATE-MACHINE.md`, "Scoring") | `tier`: check `HOT`, `WARM`, `LOW` | 001 |
+| `score`, `tier` | The running score and its tier, updated on every reply (`STATE-MACHINE.md`, "Scoring") | `score`: not null, default 0; `tier`: check `HOT`, `WARM`, `LOW` | 001 |
 | `expires_at` | When the window to reply to the last text closes - set by each successful send, not when the row is made (`STATE-MACHINE.md`, "Expiry") | | 001 |
 | `created_at`, `updated_at` | | not null, default now() | 001 |
 | `agent_took_over_at` | When an agent first texted the lead while it was open: the questions stop (`STATE-MACHINE.md` rule 2b). A time, not a status, so the status and all that reads it are unchanged | | 003 |
@@ -118,7 +123,7 @@ from `call_answers`, `calls` and Seri's turns in `call_ai_turns`
 |---|---|---|---|
 | `id` | | primary key | 001 |
 | `lead_id` | | not null, references `leads` | 001 |
-| `direction` | `inbound` or `outbound` | check | 001 |
+| `direction` | `inbound` or `outbound` | not null; check | 001 |
 | `body` | The text | not null | 001 |
 | `ezt_message_id` | Outbound: the id EZ Texting's send returned | unique where outbound: `messages_ezt_message_id_outbound` | 001 |
 | `in_reply_to_ezt_id` | Inbound: the webhook's `id` - the id of *our* message being replied to, not of the reply (`EZTEXTING-API.md`). Not unique: a lead may reply twice to one question | | 001 |
@@ -135,7 +140,8 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | Column | What | Constraint | Migration |
 |---|---|---|---|
 | `id` | | primary key | 001 |
-| `lead_id` | | not null, references `leads` | 001 |
+| `lead_id` | The lead the call is to or from; none on a list customer's call | references `leads`; `calls_one_party`: exactly one of it and `list_customer_id` | 001; nullable 048 |
+| `list_customer_id` | The list customer a list call is to (`CALL-LISTS.md`): the robot's, `automated` (`calls_list_call_is_automated`), never with a conversation (`calls_list_call_no_conversation`) and never Seri's (`calls_list_call_not_seri`) | references `list_customers` (`calls_list_customer_fk`) | 048 |
 | `agent_id` | For an agent's call, the agent; for an incoming call, the agent it rang - none when it rang nobody, and while it rings everyone free, until one of them takes it (`takeIncomingCall`); for an automated call, none until a person takes its transfer, then theirs | references `users`; `calls_outbound_has_agent`: `direction <> 'outbound' OR agent_id IS NOT NULL` | 001; nullable 007, reworded 014 |
 | `twilio_call_sid` | Twilio's id for the call's **first** leg: the browser's for a call an agent placed, the lead's for one we received, and the lead's leg for an automated call. Unique, which is what makes a retried webhook safe (`ON CONFLICT (twilio_call_sid) DO NOTHING`, `db/calls.ts`) | unique | 001 |
 | `started_at` | When Twilio asked us how to connect the call; for an automated call, when its row was written, just before Twilio was asked | | 001 |
@@ -143,7 +149,7 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `duration_sec` | Seconds of conversation: 0 unless answered (`talkSeconds`, `core/calls.ts`), and kept for a voicemail - how long the agent's message ran | | 001 |
 | `outcome` | How the call ended: `answered`, `no_answer`, `busy`, `failed`, `canceled` - mapped from Twilio's statuses - `voicemail` for a call we placed that a machine picked up (an automated one only when Twilio's verdict took it over, `TAKEN_BY_VERDICT_SQL`), and `missed` for an incoming call nobody answered. NULL while it is going (`CALL_OUTCOMES`, `core/calls.ts`) | no check | 001; `missed` 007; `voicemail` 010 |
 | `created_at` | | not null, default now() | 001 |
-| `direction` | `outbound` - an agent's, from the browser; `inbound` - a lead calling us; `automated` - placed by the server | not null, default `outbound`; check | 007, 014 |
+| `direction` | `outbound` - an agent's, from the browser; `inbound` - a lead calling us; `automated` - placed by the server, to a lead or a list customer | not null, default `outbound`; check | 007, 014 |
 | `answered_by` | Twilio's verdict on who picked up a call we placed: `human`, `machine`, `fax`, `unknown`. NULL for an incoming call, one nobody picked up, or one with no verdict (`TWILIO.md`, "Voicemail") | check | 010 |
 | `script_result` | How an automated call ended - named for the robot's script, which wrote it until B54; Seri's calls write it now: `transferred`, `transfer_missed`, `link_sent`, `not_interested`, `opted_out`, `no_response`, `voicemail_left`, `hung_up`, `unanswered`, `not_placed`, `callback_booked`. Written once (`AUTO-CALLS.md`) | check; `calls_script_result_automated`: automated calls only | 014, 022 |
 | `held_at` | When an automated call's lead went on hold. A call is waiting while it has one, no result and no end (`AUTO-CALL-TRANSFER.md`, "The hold line") | `calls_held_is_automated` | 019 |
@@ -151,14 +157,24 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `ai_knowledge_version` | The version of her knowledge files on that call (`ai/knowledge.ts`) | `calls_ai_started_with_version`: written with `ai_started_at` | 022 |
 | `ai_knowledge_key` | The pack she used on that call (`AI-KNOWLEDGE.md`, "Packs") - antibiotics' on every call before 037, filled in by it, and on any she took while 037 deployed, by 045. Written with the version | `calls_ai_started_with_key`: on every call she took, and only on one (045, B13) | 037 |
 | `ai_ended_with` | How her part ended: one of her five actions - `transfer_to_agent`, `book_callback`, `send_link`, `opt_out`, `end_call` - or `fallback`, when she failed: a goodbye, and a call back due now. The only record of a fallback, since the call is then saved `callback_booked`, as one she booked. NULL while she talks, or when the lead hung up first (`AI-AGENT.md`) | check; `calls_ai_ended_after_start` | 022 |
-| `conversation_id` | The conversation an automated call was placed for - the lead's newest when it was placed, written by `startAutomatedCall` (B15). Filled in by 030 for every older one with its lead's newest conversation started at or before the call; 030 stops if one gets none. NULL on an agent's or an incoming call: a call to or from a person is about the person, not one bucket | `calls_automated_has_conversation`: not null on an automated call; with `lead_id`, references `conversations (id, lead_id)` - the lead's own (`calls_conversation_fk`) | 030 |
+| `conversation_id` | The conversation a lead's automated call was placed for - the lead's newest when it was placed, written by `startAutomatedCall` (B15). Filled in by 030 for every older one with its lead's newest conversation started at or before the call; 030 stops if one gets none. NULL on an agent's or an incoming call: a call to or from a person is about the person, not one bucket; and on a list call, which has none | `calls_automated_has_source`: an automated call has it or a list customer (048, in place of 030's `calls_automated_has_conversation`: not null on every automated call); with `lead_id`, references `conversations (id, lead_id)` - the lead's own (`calls_conversation_fk`) | 030, 048 |
+| `key_pressed`, `pressed_at` | The key a list customer pressed - `1` for a rep, `2` for the form's text - and when (C15) | `calls_key_pressed_known`; `calls_key_only_list`: the two together, only on a list call | 048 |
+| `try_settled_at` | When the call settled its customer's try - written once, by `settleListTry` (`db/list-tries.ts`, C10), whichever path ends the call | `calls_try_settled_only_list`: only on a list call | 048 |
 
-All three `ai_*` columns are only on an automated call (`calls_ai_is_automated`).
+`ai_started_at`, `ai_knowledge_version` and `ai_ended_with` are only on an automated call (`calls_ai_is_automated`); `ai_knowledge_key` is set exactly when `ai_started_at` is (`calls_ai_started_with_key`, 045).
 
-**A robot call names its conversation**, always: `calls_automated_has_conversation`
-refuses one without. The trigger `calls_conversation_bridge` (030), which gave one
-written by the code before 030 its lead's newest while 030 deployed, was dropped by
-045 (B13).
+**A robot call names its conversation or its list customer**, always:
+`calls_automated_has_source` refuses one with neither - a lead's call has its
+conversation, a list call its customer (048; until then 030's
+`calls_automated_has_conversation` asked every one for a conversation). The trigger
+`calls_conversation_bridge` (030), which gave one written by the code before 030 its
+lead's newest while 030 deployed, was dropped by 045 (B13).
+
+**A call with no lead** is a list customer's (048). Every read that joins `leads`
+leaves it out by itself; one that reads `lead_id` without the join gets none. The
+activity rows of its verdict, hold, end, recording and transcripts name the list
+customer instead (C04). Which counts take list calls in - the robot's room, the Dashboard's
+Seri numbers - is C05's.
 
 Indexes: `idx_calls_lead_id` (001); `calls_under_way_by_agent` on `agent_id` where
 `outcome IS NULL`, read by `FREE_SQL` (017); `calls_on_hold` on `held_at` for the
@@ -167,8 +183,14 @@ calls waiting now (019); `calls_ended_by_agent` on `(agent_id, ended_at)`, read 
 conversation's calls (030); `calls_one_automated_per_conversation`, unique on
 `conversation_id` where `direction = 'automated'` and `script_result` is not
 `not_placed` - one robot call per conversation, a call Twilio never placed for our
-account's reasons left out (030). A person has one for each conversation: a new
-bucket's gets its own call (`AUTO-CALLS.md`, "When a lead is called").
+account's reasons left out (030) - a person has one for each conversation: a new
+bucket's gets its own call (`AUTO-CALLS.md`, "When a lead is called");
+`calls_one_list_call_under_way`, unique on
+`list_customer_id` while the call has no `outcome` - one list call under way per
+customer. It has no time limit: a call whose end Twilio never reports holds it until
+the left-open sweep (`callsLeftOpen`, `db/calls.ts`) closes it from Twilio's record,
+or `closeUnplacedCalls` (`db/auto-dial.ts`) one Twilio never confirmed placing;
+`calls_list_customer_idx` on `list_customer_id` where set - a customer's calls (048).
 
 ## `dispositions`
 
@@ -222,7 +244,7 @@ per lead is a rule of the SQL that books it (`db/calls.ts`), not a constraint
 |---|---|---|---|
 | `id` | | primary key | 001 |
 | `phone` | E.164. A row needs no lead: a STOP from a number we hold no lead for is blocked too (`WEBHOOKS.md`) | not null, unique | 001 |
-| `reason` | `ezt_opt_out`, `sms_stop`, `agent_disposition` or `call_opt_out` (`db/dnc.ts`) | not null; no check | 001 |
+| `reason` | `ezt_opt_out`, `sms_stop`, `agent_disposition`, `call_opt_out` or `list_removed` - a list customer's Remove from list, C24 (`db/dnc.ts`) | not null; no check | 001 |
 | `added_at` | When it was blocked | not null, default now() | 001 |
 | `released_at`, `released_reason` | When and why the block was lifted: `sms_start`, or `dev_test` on a laptop. **Only a row with `released_at IS NULL` blocks anything** | | 002 |
 
@@ -283,12 +305,15 @@ actions and what each keeps are `AUDIT.md`'s.
 | `action` | What, as `area.verb`: `lead.picked_up` (`core/activity.ts`, `ACTIVITY_ACTIONS`) | not null; no check | 006 |
 | `lead_id` | The lead it was done to, when there is one | references `leads` | 006 |
 | `subject_user_id` | The user it was done to: the agent whose claim was released, the account deactivated | references `users` | 006 |
+| `list_customer_id` | The list customer it was done to, as `lead_id` names a lead (`CALL-LISTS.md`): written by `recordActivity` (`listCustomerId`), by every record copied from a `calls` row - a list call's names its customer, never a lead (`activityInsertWithCustomerSql`, C04) - and by `blockNumber` for the customer its caller names (`AUDIT.md`, "How a record is written") | references `list_customers` (`activity_log_list_customer_fk`) | 047 |
 | `detail` | What would otherwise be lost, as JSON | not null, default `{}` | 006 |
 
 Indexes: `activity_log_lead_idx`, `activity_log_actor_idx`, `activity_log_action_idx` (006);
 `activity_log_picked_up_idx` on `(lead_id, at)` where `action = 'lead.picked_up'` -
 who was picked up when, which the queue reads on every request for the people held
-for a second bucket (`TWO_BUCKETS_SQL`; `QUEUE.md`, "How fast it is"; 038).
+for a second bucket (`TWO_BUCKETS_SQL`; `QUEUE.md`, "How fast it is"; 038);
+`activity_log_list_customer_idx` on `(list_customer_id, at)` where it is set - a
+list customer's history (047).
 
 ## `webhook_events`
 
@@ -334,7 +359,7 @@ once there, is never rewritten.
 | `transcript_sid` | Twilio's id, `GT…`, once Twilio has accepted it | unique | 011 |
 | `sentences` | `[{ "speaker": "agent" \| "lead", "text": "...", "startSec": 1.2 }]`, in order | `JSONB` | 011 |
 | `attempts`, `error` | Tries so far, and the last error | `attempts` not null, default 0 | 011 |
-| `created_at`, `updated_at`, `completed_at` | | | 011 |
+| `created_at`, `updated_at`, `completed_at` | | `created_at`, `updated_at`: not null, default now() | 011 |
 
 Indexes: `idx_call_transcripts_call`; `idx_call_transcripts_open` on `status` for
 `pending` and `queued` (011).
@@ -413,20 +438,20 @@ record, read by no call** (B54): migration 040 switched every script off, and th
 stay, since past robot calls' answers point at their steps and choices
 (`call_answers`) and the timeline shows them by those rows.
 
-**`call_scripts`** (015, 019, 026)
+**`call_scripts`** (015, 026)
 
 | Column | What | Constraint |
 |---|---|---|
 | `id` | | primary key |
-| `key`, `name` | `antibiotics` | `key` not null, unique |
+| `key`, `name` | `antibiotics` | not null; `key` unique |
 | `no_response_body` | Said, and the call ended, when a step is not understood twice | not null |
 | `is_active` | The script its bucket's robot calls used until B54 - false on every row since 040, and read by no call | not null, default false; `call_scripts_one_active_per_bucket`: at most one per bucket (026) |
+| `bucket_id` | The bucket it is the script of. A bucket may have none; every bucket's calls are Seri's (B54) | not null, references `buckets` (`call_scripts_bucket_fk`) (026) |
 | `created_at` | | not null, default now() |
 
 The voice, the stop words and line, the voicemail, the link text and the hold and
 busy lines were the script's too, until 035 and 036 copied them to its bucket
 (`buckets`, B50, B53) and 045 (B13) removed the script's copy, checked equal first.
-| `bucket_id` | The bucket it is the script of. A bucket may have none; every bucket's calls are Seri's (B54) | not null, references `buckets` (`call_scripts_bucket_fk`) (026) |
 
 **`call_steps`** (015)
 
@@ -534,10 +559,10 @@ antibiotics. Every flow (`flows.bucket_id`) and call script
 | `opt_out_words`, `opt_out_body` | Its call lines (B50): the words that stop a call - or the key 9 - and the line said then. Antibiotics' copied from its active script | not null | 035 |
 | `voicemail_body` | Left after the beep; `{callback_number}` is read digit by digit. Antibiotics' copied from its script | not null | 035 |
 | `link_text` | Texted on a "yes" to the link on a call. Antibiotics' copied from its script | not null | 035 |
-| `voice` | The voice Twilio says a call's own lines in - not Seri's, which is hers (B53). Antibiotics' copied from its active script | not null | 036 |
+| `voice` | The voice Twilio says a call's own lines in - a list call's, and the voicemail, hold and busy lines around Seri's; not Seri's own (B53). Antibiotics' copied from its active script; Google's Chirp3-HD "Leda" since 050, in place of "Kore" (`bucket.voice_changed`) | not null | 036, 050 |
 | `hold_body`, `hold_next_body`, `hold_place_body` | A "yes" put on hold, and the lead's place in line: "You are next.", "You are number {place} in line." Antibiotics' copied from its script | not null; `buckets_hold_place_says_place`: says `{place}` | 036 |
 | `busy_body` | A "yes" nobody took, and nobody coming. Antibiotics' copied from its script | not null | 036 |
-| `knowledge_key` | Its Seri knowledge pack - a key in the registry compiled in (`PACKS`, `AI-KNOWLEDGE.md`, "Packs"), checked at the api's start. Antibiotics' `antibiotics`; empty, no pack yet, and Seri never calls the bucket | `buckets_knowledge_key_shape`: small letters, digits and underscores | 037 |
+| `knowledge_key` | Its Seri knowledge pack - a key in the registry compiled in (`PACKS`, `AI-KNOWLEDGE.md`, "Packs"), checked at the api's start. Antibiotics' `antibiotics`; empty, no pack yet, and Seri never calls the bucket | `buckets_knowledge_key_shape`: small letters, digits and underscores, a letter first | 037 |
 | `ezt_group_id`, `ezt_group_name` | Its main EZ Texting group, where the partner adds its leads (`BUCKETS.md`, "Finding people"), by the account's id and name as last seen. Antibiotics' filled from `EZT_GROUP` by the worker, by itself, once; any bucket's set by `npm run bucket -- group <key> "<name>"`, only with 16 characters at most so its in-app group's name fits - the code's rule. A rename on the account is followed by id. Each change in `activity_log` (`bucket.group_set`, `bucket.group_renamed`). Empty until set | `buckets_ezt_group_id_unique`; `buckets_ezt_group_whole`: both or neither; `buckets_ezt_group_name_length`: 1 to 25 | 041 |
 | `ezt_in_app_group_id`, `ezt_in_app_group_name` | Its in-app group, "<main group> - In app", where the app moves each person it has taken in (B24) - found on the account by that name, or created with a note, once (`ensureInAppGroup`, first by the switch-over, B25): `bucket.group_set` or `bucket.in_app_group_created`. Empty until then | `buckets_ezt_in_app_group_id_unique`; `buckets_ezt_in_app_group_whole`; `buckets_ezt_in_app_group_name_length`; `buckets_ezt_groups_differ`: never the main group | 041 |
 | `ezt_group_missing_since`, `ezt_in_app_group_missing_since` | When the worker's look last found that group's id gone from the account - null while it is there. Set and cleared by the look, each an `activity_log` row (`bucket.group_missing`, `bucket.group_found`); health is degraded while set | `buckets_ezt_group_missing_held`, `buckets_ezt_in_app_group_missing_held`: only for a group held | 041 |
@@ -571,7 +596,7 @@ Add-only (`AUDIT.md`): `bucket_arrivals_never_deleted` refuses every delete, and
 | `ezt_added_at`, `source` | The contact's `createdAt` and `source` at EZ Texting, as they were then | | 028 |
 | `result` | `started`, `blocked` - the two written today - `held`, `wrong_number`, `mid_flow` | not null, `bucket_arrivals_result_known` | 028 |
 | `conversation_id` | The conversation it started: a `started` arrival's, and a new blocked lead's suppressed one. Its lead's, in its bucket - the trigger `bucket_arrivals_conversation_matches` refuses another's. The opener retry's day counts from it (`conversationArrivedSql`, B14) | references `conversations` (`bucket_arrivals_conversation_fk`); `bucket_arrivals_started_has_conversation` | 028 |
-| `moved_at` | When the person was moved to the bucket's in-app group, "<main group> - In app" (`markArrivalMoved`) - or, after a whole read of the main group without them, settled: no longer waiting to be moved (`settleArrivals`, B24). At the switch-over, filled for each person from before as they are moved without a text (`markMovedFromBefore`), and for the rest when it finishes (B25). Empty while they wait, and then the poller only moves them | | 028 |
+| `moved_at` | When the person was moved to the bucket's in-app group, "<main group> - In app" (`markArrivalMoved`) - or, after a whole read of the main group without them, settled: no longer waiting to be moved (`settleArrivals`, B24). At the switch-over (B25, its code gone in B55) it was filled for each person from before as they were moved without a text, and for the rest when it finished. Empty while they wait, and then the poller only moves them | | 028 |
 
 Indexes: `bucket_arrivals_one_unmoved`, unique on `(lead_id, bucket_id)` while
 `moved_at` is NULL - one arrival not yet moved per person and bucket (028);
@@ -590,6 +615,118 @@ lead with no conversation, which only a script makes, has none. A lead the old
 code took in between 028's `migrate` and `up` (`DEPLOY.md`, "Deploying") had none
 either: 045 (B13) filled each in by the same rule.
 
+## `call_lists`
+
+One row per uploaded call list (`CALL-LISTS.md`): a file of the client's past
+customers that the robot calls with the list's message. Never deleted:
+`call_lists_never_deleted` (`refuse_change()`). Nothing reads it before C07.
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key | 047 |
+| `name` | What the Lists page shows | not null; `call_lists_name_length`: 1 to 100 characters | 047 |
+| `bucket_id` | Whose calls these are: the bucket's voice, and the room it shares with Seri's (`CALL-LISTS.md`, "What a list call shares with Seri's") | not null, references `buckets` (`call_lists_bucket_fk`) | 047 |
+| `file_name` | The uploaded file's name, as the browser gave it | | 047 |
+| `caller_name` | The name the calls give, `{caller_name}` - a person's name, typed at upload, so never in the code | not null; `call_lists_caller_name_length`: 1 to 50 | 047 |
+| `message`, `ask_line`, `form_sent_line`, `voicemail_line`, `last_voicemail_line`, `goodbye_line`, `form_text` | The list's seven lines (`CALL-LISTS.md`, "The lines"), written at upload from the code's defaults | each not null | 047 |
+| `state` | `draft`, `calling`, `paused`, `done`, `cancelled` | not null, default `draft`; `call_lists_state_known` | 047 |
+| `created_by` | Who uploaded it | not null, references `users` (`call_lists_created_by_fk`) | 047 |
+| `created_at` | | not null, default now() | 047 |
+| `started_at`, `done_at` | When it was started, and when it was done | | 047 |
+
+## `list_customers`
+
+One row per row of a list's file, set aside or not (`CALL-LISTS.md`, "Set aside").
+A list customer is never a lead. The file's values and where the row sits are never
+written over, nor a form's code once given: `list_customers_file_kept` refuses it,
+and `list_customers_never_deleted` every delete. The rest changes as the list runs,
+each change recorded in `activity_log` by the code that makes it (C04 on). Nothing
+reads it before C07.
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key | 047 |
+| `list_id` | | not null, references `call_lists` (`list_customers_list_fk`) | 047 |
+| `row_number` | Its line in the file, from 1 after the header: the file's order | not null; `list_customers_one_per_row`: unique with `list_id` | 047 |
+| `customer_id`, `first_name`, `email`, `phone_given`, `product` | The file's values, as it gave them | kept by `list_customers_file_kept` | 047 |
+| `phone` | The number as read, E.164; none when it could not be read | kept; `list_customers_phone_read`: none exactly for a bad number - the upload writes `set_aside` in the insert itself, so it holds row by row | 047 |
+| `set_aside` | Why it is never called: `dnc`, `bad_number`, `duplicate`, `already_lead`, `other_list` | `list_customers_set_aside_known`; `list_customers_set_aside_never_called`: a row set aside has no try, no call not placed, no result and no form | 047 |
+| `tries` | Calls that counted as a try (`CALL-LISTS.md`, "Tries") | not null, default 0; `list_customers_tries_counted`: at least 0 | 047 |
+| `not_placed` | Calls in a row Twilio never placed for our own reasons | not null, default 0; `list_customers_not_placed_counted`: at least 0 | 047 |
+| `next_try_at` | When it is due again | | 047 |
+| `result` | `reached`, `form_sent`, `form_filled`, `not_reached`, `stopped_dnc`, `stopped_lead`; none while still to call | `list_customers_result_known` | 047 |
+| `status`, `status_from`, `status_by`, `status_at` | How the customer wants to hear from the client - `sms`, `email`, `remove` - set by a `rep` or the `form`, who, and when | `list_customers_status_known`; `list_customers_status_from_known`; `status_by` references `users` (`list_customers_status_by_fk`); `list_customers_status_by_whom`: the three together, with `status_by` exactly when a rep set it | 047 |
+| `email_checked`, `email_checked_by`, `email_checked_at` | The email a rep confirmed, who and when - the results show it confirmed only while it is still the newest (C24, C25) | `email_checked_by` references `users` (`list_customers_email_checked_by_fk`); `list_customers_email_checked_by_whom`: the three together | 047 |
+| `form_code`, `form_expires_at` | The form's link - an unguessable code - and when it stops working - written by a 2, with the key (`listCallResult`, C17) | `list_customers_form_whole`: both or neither; `list_customers_form_code_key`: unique where set; the code kept once set | 047 |
+
+Indexes: `list_customers_due_idx` on `(list_id, not_placed, tries, row_number)`
+where `set_aside` and `result` are NULL - who is due in a list, in its order;
+`list_customers_phone_idx` on `phone` - a number in another list, on the DNC list or
+a lead's (047).
+
+## `list_customer_notes`
+
+A rep's notes on a list customer, as `notes` on a lead. Add-only:
+`list_customer_notes_add_only`.
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key | 047 |
+| `list_customer_id` | | not null, references `list_customers` (`list_customer_notes_customer_fk`) | 047 |
+| `author_id` | | not null, references `users` (`list_customer_notes_author_fk`) | 047 |
+| `body` | | not null | 047 |
+| `created_at` | | not null, default now() | 047 |
+
+Index: `list_customer_notes_customer_idx` on `(list_customer_id, created_at)` - a
+customer's notes, oldest first (047).
+
+## `list_customer_details`
+
+Every version of a list customer's details - from the form, or a rep on their page -
+the newest being the customer's details (`CALL-LISTS.md`, "The form"). Add-only:
+`list_customer_details_add_only`. Written by `saveFormAnswers` (`db/list-form.ts`,
+C18) - a version per submission through the customer's link - and by `saveDetails`
+(`db/list-customers.ts`, C24), a rep's, `source` `rep`, only when it differs from the
+newest.
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key | 049 |
+| `list_customer_id` | | not null, references `list_customers` (`list_customer_details_customer_fk`) | 049 |
+| `source` | `form` - the customer's own answers - or `rep` | not null; `list_customer_details_source_known` | 049 |
+| `user_id` | The rep who saved them | references `users` (`list_customer_details_user_fk`); `list_customer_details_by_whom`: set exactly for `rep` | 049 |
+| `phone` | E.164 | `list_customer_details_phone_shape`: `+` and 8 to 15 digits | 049 |
+| `email`, `street`, `apt`, `city` | | `list_customer_details_lengths`: 1 to 200 characters where set | 049 |
+| `state` | Two letters: a state's, or DC | `list_customer_details_state_shape`: two capitals | 049 |
+| `zip` | 5 digits, or 9 for a ZIP+4, stored without its dash | `list_customer_details_zip_shape` | 049 |
+| `contact_by` | How they want to hear from the client, `sms` or `email` - asked on the form only; a rep sets the customer's status instead (`list_customers.status`) | `list_customer_details_contact_by_known`; `list_customer_details_contact_by_form`: set exactly for `form` | 049 |
+| `created_at` | | not null, default now() | 049 |
+
+Index: `list_customer_details_customer_idx` on `(list_customer_id, created_at
+DESC)` - a customer's newest details first (049).
+
+## `list_texts`
+
+The form's text to a list customer (`CALL-LISTS.md`, "The form") - not in
+`messages`, whose rows are a lead's. One per customer that has not failed: a text
+EZ Texting refused stays, and a later press sends a new one (C17). The trigger
+`list_texts_state_only` lets an update write only the state - once, away from
+`sending` - and EZ Texting's id - once, when it comes; `list_texts_never_deleted`
+refuses every delete. Written by `sendFormText` (`db/list-texts.ts`, C17): the row
+before the send, then its answer.
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key | 049 |
+| `list_customer_id` | | not null, references `list_customers` (`list_texts_customer_fk`) | 049 |
+| `body` | The words as sent, the link in them | not null | 049 |
+| `state` | `sending` while EZ Texting is asked; `sent`; `failed`, refused; `blocked`, the number on the do-not-call list, so nothing went | not null, default `sending`; `list_texts_state_known` | 049 |
+| `ezt_message_id` | EZ Texting's id for the text | written once | 049 |
+| `created_at` | | not null, default now() | 049 |
+
+Index: `list_texts_one_live_per_customer`, unique on `list_customer_id` where
+`state` is not `failed` (049).
+
 ## `schema_migrations`
 
 Made by `backend/scripts/migrate.js`, not by a migration. The runner takes an
@@ -600,7 +737,6 @@ its own transaction, and records it; a file is never run twice.
 |---|---|---|
 | `name` | The file name: `012_flows.sql` | primary key |
 | `applied_at` | When it ran | not null, default now() |
-| `applied_at` | | not null, default now() |
 
 ## `settings` rows
 
@@ -620,6 +756,8 @@ its own transaction, and records it; a file is never run twice.
 | `auto_call_calls_per_person` | Automated calls at once for each person free; a value that is not a whole number from 1 to 10 is read as 5 | `5` (021) | `readCallsPerPerson` |
 | `auto_calls_on` | Whether the worker last started with automated calls on | no migration: the worker writes it | `db/auto-dial.ts` |
 | `auto_calls_since` | When automated calls were last switched on: leads that arrived after it are called first (`AUTO-CALLS.md`, "Leads already waiting"). Each switch-on overwrites it; `auto_calls.switched_on` keeps the time it replaced | no migration: the worker writes it | `db/auto-dial.ts` |
+| `list_call_tries` | Tries per list customer; a value that is not a whole number from 1 to 10 is read as 5 (`CALL-LISTS.md`, "Tries") | `5` (047) | `readListCallTries` (`db/call-script.ts`): who is due, who is stopped, and each settling (`db/list-dial.ts`, C10) |
+| `call_lists_on` | The server's switch for list calls: only the word `true` is on. Off, no list starts and no list call is placed - so a deploy before Phase 9's own rang nobody | `false` (047); `true` from 051, Phase 9's deploy (C29), recorded `list_calls.switched` | `readCallListsOn` (`db/call-script.ts`): the Lists route says whether list calls are on (C07); a list's start and resume are refused while it is off (`moveList`, C08) |
 
 ## Seeded rows
 
@@ -641,11 +779,13 @@ values are fixed in code instead.
 |---|---|---|
 | `dispositions.value` | `closed`, `dnc`; older rows a retired value | `core/dispositions.ts` |
 | `calls.outcome` | `answered`, `voicemail`, `no_answer`, `busy`, `failed`, `canceled`, `missed` | `core/calls.ts` |
-| `dnc_list.reason` | `ezt_opt_out`, `sms_stop`, `agent_disposition`, `call_opt_out` | `db/dnc.ts` |
+| `dnc_list.reason` | `ezt_opt_out`, `sms_stop`, `agent_disposition`, `call_opt_out`, `list_removed` | `db/dnc.ts` |
 | `dnc_list.released_reason` | `sms_start`, `dev_test` | `db/dnc.ts` |
 | `messages.delivery_status` | `sending`, `failed`, NULL. It stays `sending` when the write after a successful send failed (it counts as sent), or when the send timed out unanswered - it may have gone, so it is neither marked failed nor retried. No status is ever read back from EZ Texting | `db/outbound.ts`, `db/failed-sends.ts` |
 | `activity_log.action` | `ACTIVITY_ACTIONS` | `core/activity.ts` |
 | `webhook_events.source` | `eztexting`, `twilio` | `db/activity.ts` |
+| `list_customers.customer_id`, `first_name`, `email`, `phone_given`, `product` | Whatever the file held, as text: they are the client's values, kept as given | the upload's reading of the file (C06) |
+| `call_lists` lines | Any text; their placeholders and length are checked when they are saved | the lines' check (C09) |
 | `settings.value` | Text for every key. `expiry_days = 'banana'` is accepted; its reader takes it as 7, as each reader falls back to its default on a value it cannot use. A deliberate trade at this scale, not an oversight | each reader (`db/sql.ts`, `db/call-script.ts`) |
 
 ## How to add an entry
@@ -663,6 +803,19 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-17 · Migration 051: `call_lists_on` turned on with Phase 9's deploy, recorded (`list_calls.switched`); `001` to `051` · C29
+- 2026-12-17 · `001` to `050`; `settleListTry` in `db/list-tries.ts`; the four `ai_*` columns' checks; `call_scripts` 015 and 026, its `bucket_id` row in the table; `list_removed`; `schema_migrations.applied_at` once; a few not-null and default constraints · audit
+- 2026-12-16 · Migration 050: every bucket on Google's "Kore" voice moved to "Leda", each move recorded (`bucket.voice_changed`) - chosen by ear in C28's walk · Jeel
+- 2026-12-16 · `dnc_list.reason` `list_removed`; a rep's details versions written (C24) · C24
+- 2026-12-15 · `list_customer_details` written by the form; `list_customers.status` and `result` by a submission · C18
+- 2026-12-15 · `list_texts` written by `sendFormText`; `list_customers.form_code` and `form_expires_at` by a 2 (`listCallResult`) · C17
+- 2026-12-15 · `list_call_tries` and `calls.try_settled_at`: their readers and writer · C10
+- 2026-12-15 · `call_lists_on` read by a list's start and resume · C08
+- 2026-12-15 · `call_lists_on` read by `readCallListsOn` · C07
+- 2026-12-15 · `activity_log.list_customer_id`'s writers: `recordActivity`, every record copied from a call, `blockNumber` - no migration · C04
+- 2026-12-15 · Migration 049: `list_customer_details`, every version of a list customer's details from the form or a rep, add-only; `list_texts`, the form's text, one per customer that has not failed, only its state and EZ Texting's id written after, never deleted · C03
+- 2026-12-15 · Migration 048: a call is a lead's or a list customer's (`calls.list_customer_id`, `lead_id` nullable, `calls_one_party`); a list call automated, with no conversation and never Seri's; `calls_automated_has_source` in place of `calls_automated_has_conversation`; `key_pressed`, `pressed_at` and `try_settled_at`, a list call's alone; one list call under way per customer, with no time limit. No row changed · C02
+- 2026-12-15 · Migration 047: `call_lists`, `list_customers` and `list_customer_notes` - lists and customers never deleted, the file's values and a form's code kept, notes add-only; `activity_log.list_customer_id`; the settings rows `list_call_tries` (`5`) and `call_lists_on` (`false`). Additive: nothing reads them yet · C01
 - 2026-12-12 · `schema_migrations.applied_at`, which `migrate.js` has always made, written down - it was missing here
 - 2026-12-12 · Migration 046: the settings rows `ezt_poll_checkpoint` (where the date-based poll read back to; its last value kept in `bucket.switched_over`) and `poll_overlap_minutes` (how far behind it it read again, `5`) deleted once every bucket's switch-over is finished; it stops while one is not, or while no record keeps the checkpoint. `switched_over_at` read by nothing since, kept as the record of when · B55
 - 2026-12-12 · Migration 045: what moved removed - `leads.source`, `group_id`, `group_name`, `ezt_added_at`, `previous_lead_id`, `idx_leads_received`; `flows.ezt_group`; `calls_conversation_bridge`; the settings rows `message_missed_call` (the missed-call text until 033) and `ai_agent` (Seri's switch until 039); the script's nine copied lines. A lead with no arrival given one by 028's rule first; it stops where an old copy differs from its new home. `calls.ai_knowledge_key` required on every call she took (`calls_ai_started_with_key`, in place of `calls_ai_key_only_when_started`) · B13

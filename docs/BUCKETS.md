@@ -9,7 +9,7 @@ The phase is three parts, each able to go live on its own:
 | Part | What | Status |
 |---|---|---|
 | 1 | Several buckets at the same time - tickets B01-B58, [`bucket-tickets/README.md`](bucket-tickets/README.md); the second bucket's tickets wait on the client ("Not done") | On production 2026-12-12 (B46), its cleanup the same day; the second bucket waits on the client |
-| 2 | Upload a list of past customers for reminder calls | Paused 2026-11-27 - Part 1 comes first |
+| 2 | Upload a list of past customers and call them - its own phase since 2026-12-14, Phase 9, [`CALL-LISTS.md`](CALL-LISTS.md) | Moved 2026-12-14 |
 | 3 | Screens that make setting up a bucket easy - after Parts 1 and 2 are in use | To do |
 
 A **bucket** is one campaign: the EZ Texting group its leads arrive in, its text
@@ -193,7 +193,7 @@ Example, two buckets, so four groups:
   not yet moved - and only moves them. After every whole read, an unmoved arrival of
   someone no longer in the group is marked moved, so a later return is never taken
   for a move to retry (`POLLER.md`, "Why each piece is there").
-- **The switch-over** - built by B25 (`POLLER.md`, "The switch-over"). When the
+- **The switch-over** - built by B25 (`POLLER.md`, "The switch-over - a record"). When the
   new poller first runs, everyone already in the Antibiotics group is moved to
   "Antibiotics - In app" without a text: the leads the app has already taken in,
   and older contacts it never took in. Only a contact newer than the old poller's
@@ -242,7 +242,7 @@ new bucket's group holds only people the app has never taken in.
 | Replies | The conversation stays on its bucket's questions to the end |
 | Score and tier | The bucket's own points, on the one shared scale: its best answers reach 100 (`FLOWS.md`: no lead may pass 100), and HOT, WARM and LOW mean the same in every bucket |
 | The queue and Admin > Leads | One list for everyone, with a Bucket column and a Bucket filter - built by B27 and B29. A person's "Received" date is their newest arrival, so someone who comes back for a new bucket counts as new today - built by B11 (`QUEUE.md`, "When a lead was received"); on Admin > Leads a held person counts under Needs review |
-| Automated calls | Seri, with the bucket's pack and call lines; switched on or off per bucket - one switch, its calls (B58). With its calls off a bucket places no call; while OpenAI is down the dialler waits; if Seri fails during a call, or cannot take one that is answered, a goodbye line is said and the lead goes to the top of the agents' queue as a call back due now - built by B51 and B54 (`AI-AGENT.md`, section 3). "Worked" means worked since this bucket's conversation began, so a new bucket counts as a new lead and gets its own call |
+| Automated calls | Seri, with the bucket's pack and call lines; switched on or off per bucket - one switch, its calls (B58). With its calls off a bucket places no lead's call - its call lists go on (`CALL-LISTS.md`); while OpenAI is down the dialler waits; if Seri fails during a call, or cannot take one that is answered, a goodbye line is said and the lead goes to the top of the agents' queue as a call back due now - built by B51 and B54 (`AI-AGENT.md`, section 3). "Worked" means worked since this bucket's conversation began, so a new bucket counts as a new lead and gets its own call |
 | Missed-call text | The bucket's own wording |
 | Seri | The bucket's knowledge pack; she calls its leads while its calls are on |
 
@@ -263,13 +263,13 @@ of the conversation the call is for (B15) - built by B40 (`AI-AGENT.md`, section
 - A lead never hears another bucket's offer or answers.
 - A bucket with no pack yet is never hers, so none of its leads is called - built by
   B40 and B54.
-- Each bucket's calls switch is hers; with it off, the bucket places no calls - built
+- Each bucket's calls switch is hers; with it off, the bucket places no lead's calls - its call lists go on - built
   by B35 and B54 as a switch of her own (`buckets.ai_agent_on`, 039), joined into the
   calls switch by B58 (044; `AI-AGENT.md`, section 7): a call goes to her only when
   its own bucket's calls are on, and they can be switched on only for a bucket with a
   pack, with her key set.
 - A problem with one bucket's Seri stops only that bucket's calls - built by B41
-  (`AI-AGENT.md`, "The check before calling"): its last three calls of hers falling
+  (`AI-AGENT.md`, section 6, "The check before calling"): its last three calls of hers falling
   back hold back that bucket alone for 15 minutes; OpenAI not answering holds back
   every bucket whose calls go to her, and no other. Each hold is logged with its
   bucket; the other buckets' calls go on.
@@ -364,7 +364,7 @@ arrival first; so did `leads.previous_lead_id`, never used (`SCHEMA.md`).
 | `flows` | `bucket_id`, required, and one active flow per bucket in place of one overall - built by B07 and B08 (`SCHEMA.md`, `flows`). `flows.ezt_group`, never read, dropped by 045 (B13) |
 | `call_scripts` | `bucket_id`, required, and one active script per bucket - built by B07 (`SCHEMA.md`, `call_scripts`); `call_scripts_one_active`, one overall, dropped (032, B18). No script is active since 040 (B54): the rows stay, the record of past robot calls. The voicemail, link and stop lines (B50), the transfer's lines and the voice (B53) are the bucket's - the script's copy dropped by 045 (B13) |
 | `conversations` | No new column: the bucket is its flow's, so the two cannot disagree. `flow_id` is required - built by B07 |
-| `calls` | `conversation_id` on an automated call, required, the lead's own (030, B15). One per conversation (`calls_one_automated_per_conversation`, 030), keeping its `not_placed` exception; one per lead dropped (031, B17) |
+| `calls` | `conversation_id` on a lead's automated call, required, the lead's own (030, B15); a list call has none (048, C02). One per conversation (`calls_one_automated_per_conversation`, 030), keeping its `not_placed` exception; one per lead dropped (031, B17) |
 | `dispositions` | `reason` - why a Closed was closed - and `conversation_id`, the bucket it closed: built by B04, so in `SCHEMA.md`. A Closed counts for that conversation only (B19). The route requires the reason since B52, the deploy after |
 | `settings` | `message_missed_call` and `ai_agent` move into `buckets` - built by B33 and B35, each row kept for the old code until 045 (B13) deleted it. The robot's hours stay one setting for all, unless the client answers otherwise |
 
@@ -382,7 +382,7 @@ by the migration that adds it.
 | Which contacts count | Only the source in `EZT_SOURCE` - `API` in production | Unchanged; a contact of another source is left where it is |
 | `leads` | One per phone (`phone` unique, 001) | Unchanged |
 | `conversations` | One open per lead (001) | Unchanged; its bucket comes from its flow |
-| `flows` | One active (`is_active`); `flows.ezt_group` exists but is not read (012, `FLOWS.md`) | One per bucket |
+| `flows` | One active per bucket (`flows_one_active_per_bucket`, 026-027, B08); `ezt_group` dropped by 045 (B13) | Unchanged |
 | `call_scripts` | None active: every call is Seri's - built by B54 (040), the code that read a script removed | None |
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
 | Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
@@ -431,68 +431,25 @@ The tracker has every ticket's state. Beyond Part 1's tickets:
     different introduction for Seri, and maybe a different name.
   - *The next bucket:* which comes next, and when can the client send its content
     (`ADD-A-BUCKET.md`, "Before you start")?
-- **Part 2: upload a list and call it - paused.** Part 1 comes first; what follows
-  records the client's answers so far, for when it is picked up.
+- **Part 2: upload a list and call it** - its own phase, Phase 9: [`CALL-LISTS.md`](CALL-LISTS.md).
 - **Part 3: easy setup - later.**
-
-### Part 2: upload a list and call it
-
-A superadmin uploads a list of past customers, and the robot calls each with a
-reminder. The client's answers:
-
-| Question | Answer |
-|---|---|
-| The file's columns | Customer ID, First Name, Email, Phone, Product |
-| Calls or texts | Calls only: these customers have no SMS approval - so no texts of any kind, not the link after the call nor the missed-call text |
-| Who talks on the call | Nobody: the calls are reminders, never Seri |
-| A second call | Yes, a second call or a time to call back |
-| List size | Up to 100,000 people |
-
-What the answers mean for the build:
-
-- Each list can be a bucket of its own. Its reminders are fixed calls, not
-  conversations - the client's answer: never Seri - so Part 2 brings back a script
-  per list, built on the robot script code B54 removed (`AUTO-CALL-SCRIPT.md`, the
-  record of it); Part 1's buckets have none.
-- A second call breaks today's one robot call per conversation
-  (`calls_one_automated_per_conversation`).
-- The texts the app sends on its own - the missed-call text, the link after a "yes"
-  (`db/lead-texts.ts`) - must never reach a list's people.
-- 100,000 people in one list is twice what the speed check loads in total (50,000
-  leads, `npm run speed`); whether list people are leads or their own table is
-  decided first. Reminder calls go to nobody, so their pace is not tied to the people
-  free, as the robot's is (`AUTO-CALLS.md`, "Traffic").
-
-The plan when it is picked up: upload a CSV and name the list; a preview (to call,
-repeated in the file, bad numbers, on the DNC list); then start or save it. A Lists
-page shows each list's progress - called, answered, voicemail, second calls to come -
-with pause and resume. A list's people do not fill the agents' queue; an agent sees
-one only when they call back.
-
-Still open with the client:
-
-- [ ] **The reminder call:** what does it say, and can the person do anything on it, such as press a key to reach a person?
-- [ ] **The second call:** how many days after the first, at what time of day, and does a voicemail left on the first count as reached?
-- [ ] **Calling hours:** today's robot hours, or each person's own time zone?
-- [ ] **Pace:** a 100,000-person list called within a day, or over several?
-- [ ] **Customer ID and Email:** only kept and shown, or used for anything else, such as matching a customer across lists?
 
 ### Part 3: easy setup
 
 With several buckets, sending every wording change through a developer gets slow.
 Part 3 adds screens for everyday changes, on one rule: **the screens change what Seri
-and the scripts say, never how they behave.**
+and the call lines say, never how they behave.**
 
 - A new bucket by copying an existing one, its EZ Texting group picked from a list,
   everything starting off.
-- Editing the words of the texts, the robot lines, and Seri's approved answers,
+- Editing the words of the texts, the call lines, and Seri's approved answers,
   products and offer - saved as a draft first.
 - Checks before anything goes live: each text in one message (160 characters) and
   keeping the STOP wording; each Seri answer checked for prices, medical advice and
   made-up offers, with at least three example questions.
 - "Check Seri": her answers tested before they go live; publishing stays locked
   until she passes.
-- "Test on my phone": the bucket's first text, or a robot or Seri call, to a
+- "Test on my phone": the bucket's first text, or a Seri call, to a
   superadmin's own phone.
 - Publishing keeps every version, who changed what and when, with a one-click
   restore.
@@ -500,7 +457,7 @@ and the scripts say, never how they behave.**
 
 What stays with a developer: adding or removing questions, points and the order of
 questions, Seri's rules and way of talking, and a new bucket's first Seri setup -
-rare changes, where a mistake breaks a live script.
+rare changes, where a mistake breaks a live bucket.
 
 Still open: who may edit wording - superadmins only is suggested, with Seri's answers
 kept to one person. This reverses "Admin is read-only" (`ADMIN.md`) for wording
@@ -542,6 +499,8 @@ on its own by B01.
 
 ## History
 
+- 2026-12-17 · A bucket's calls off stops its leads' calls, not its lists; a list call has no conversation (048); `flows` one active per bucket, `ezt_group` dropped (045); Part 3's plan without the robot's script · audit
+- 2026-12-14 · Part 2 moved to its own phase, Phase 9, `CALL-LISTS.md`: the client's purpose changed - a rep asks old customers how they want to be contacted, not a reminder - and its customers are not leads nor its lists buckets. What "Part 2: upload a list and call it" said until then: a superadmin uploads a list of past customers, and the robot calls each with a reminder; the client's answers - the file's columns Customer ID, First Name, Email, Phone, Product; calls only, these customers having no SMS approval, so no texts of any kind; nobody talks, never Seri; a second call or a time to call back; up to 100,000 people. What they meant: each list could be a bucket of its own with a script per list built on the robot script code B54 removed; a second call breaks one robot call per conversation; the app's own texts must never reach a list's people; 100,000 people is twice what the speed check loads, so whether list people are leads or their own table is decided first; reminder calls go to nobody, so their pace is not tied to the people free. The plan then: upload a CSV and name it; a preview; start or save; a Lists page with progress, pause and resume; a list's people not in the queue. Open with the client then: the call's words and keys, the second call's timing and voicemail, calling hours, pace, Customer ID and Email · Jeel, the client's reply
 - 2026-12-12 · The cleanup on production - B13, B52, B55 - the gate met; a second bucket waits only on its content · release
 - 2026-12-12 · Part 1 on production: deployed, the switch-over finished - 3,711 moved without a text, none taken in, the old checkpoint kept in its record · B46
 - 2026-12-12 · `EZT_GROUP`, the old checkpoint and the switch-over's code retired (046), built for the deploy after Phase 8's: the checkpoint row deleted only once every switch-over is finished and `bucket.switched_over` keeps its value · B55

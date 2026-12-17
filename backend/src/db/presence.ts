@@ -28,7 +28,7 @@ export const RINGABLE_SQL = `(u.ringable_until IS NOT NULL AND u.ringable_until 
 
 /**
  * Whether `u` (users) has a call of theirs still going - one part of
- * `FREE_SQL`. Only one started in the last 2 hours - the window a missed
+ * `FREE_SQL`. A list customer's call too: a rep talking to one is not free (C05). Only one started in the last 2 hours - the window a missed
  * call's "under way" uses (`CALL_UNDER_WAY_HOURS`, `db/lead-state.ts`) - so a call whose end Twilio
  * never reported cannot keep someone busy for good.
  */
@@ -38,7 +38,8 @@ export const ON_A_CALL_SQL = `EXISTS (
 )`;
 
 /**
- * Whether `u` (users) has just finished a call and not yet said they are free:
+ * Whether `u` (users) has just finished a call - a lead's or a list customer's
+ * (C05) - and not yet said they are free:
  * a call of theirs ended in the last two minutes, and their browser is not
  * ringable - its note box still open, most often (T17). They are free in a
  * moment, once the note is saved or skipped. Two minutes, as a browser's word
@@ -88,7 +89,7 @@ export const FREE_SQL = `(
  *
  * The "yes" is Seri's part ending with `transfer_to_agent` (added 2026-11-13,
  * found in the doc check after A20); a robot script's answer counted too until
- * B54.
+ * B54; a list customer's 1 since C13.
  */
 export const TRANSFER_RINGING_SQL = `EXISTS (
   SELECT 1 FROM calls tc
@@ -96,7 +97,8 @@ export const TRANSFER_RINGING_SQL = `EXISTS (
     AND tc.script_result IS NULL AND tc.outcome IS NULL
     AND tc.started_at > now() - interval '${UNDER_WAY_MINUTES} minutes'
     AND tc.id IS DISTINCT FROM $1::int
-    AND tc.ai_ended_with = 'transfer_to_agent'
+    -- Seri's "yes", or a list customer's 1 (C13): either rings a transfer.
+    AND (tc.ai_ended_with = 'transfer_to_agent' OR tc.key_pressed = '1')
 )`;
 
 /**

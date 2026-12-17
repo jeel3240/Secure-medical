@@ -56,7 +56,7 @@ only; no selected tab uses it.
 | `--color-text` · `--color-text-muted` · `--color-text-subtle` | `#0f172a` · `#64748b` · `#94a3b8` | text, by step |
 | `--color-appbar` | `#0f2942` | the app bar |
 | `--color-appbar-text` · `--color-appbar-text-active` | `#b6c3d1` · `#ffffff` | its links |
-| `--color-appbar-accent` | `#5eead4` | the logo's letters on the sign-in pages (`.auth-brand__logo`) |
+| `--color-appbar-accent` | `#5eead4` | the teal on navy: the logo's letters on the sign-in pages (`.auth-brand__logo`) and the product mark (`.mark-logo`); the app bar's active-link underline and focus rings; the call bar's focus rings; the incoming-call card's pulse |
 | `--color-call-live` | `#22c55e` | a connected call's dot on the dark call bar; the "Taking calls" switch, and every on/off `Switch`, when on |
 | `--color-primary` · `--color-primary-hover` | `#0f2942` · `#1b3a5c` | primary buttons, a chosen option, a hovered action |
 | `--color-on-primary` | `#ffffff` | text on the navy |
@@ -120,13 +120,16 @@ included, so `vite.config.ts` opts every file under `src/styles` in (`css:
 
 `global.css` is only `@import`s. Their order is the cascade, so a later file can
 override an earlier one: `base`, `controls`, `auth`, `shell`, `tables`,
-`timeline`, `callbacks`, `admin`, `workspace`, `call-bar`, `incoming-call`.
+`timeline`, `callbacks`, `admin`, `dashboard`, `workspace`, `call-bar`,
+`incoming-call`, `lists`, `form-page` - the last a list customer's form, its own
+page outside the app (C19).
 `tokens.css` comes first, from `main.tsx`.
 
 ## Shared class names
 
 The table card, its toolbar and the table inside it are shared by every list
-page - the queue, Admin > Leads, My Callbacks, the DNC list, Overview's tables.
+page - the queue, Admin > Leads, My Callbacks, the DNC list, Overview's tables, the
+dashboard, the call-list pages, Agents and Configuration.
 Their names say what they are, not which page they began on.
 
 | Class | Is |
@@ -157,11 +160,11 @@ look as a chosen option.
 |---|---|
 | `Button.tsx` | Variants `primary`, `secondary`, `ghost`, `danger`, `danger-ghost`; sizes `sm`, `md`, `lg`; `loading` shows a spinner and disables it; `block` for full width |
 | `Badge.tsx` | A label-role badge; tones `neutral`, `navy`, `success`, `muted`, `warning`, with an optional dot |
-| `Banner.tsx` | An inline banner that does not block the page; tones `error`, `warning`, `info`, `success` |
+| `Banner.tsx` | An inline banner that does not block the page; tones `error`, `warning`, `info`, `success`. For what went wrong or needs attention - a save shows in place, not in a `success` box (the list pages since 2026-12-16; Agents still says one) |
 | `Spinner.tsx` | The loading state on every list but Admin > Agents, which draws skeleton rows (`.skeleton`) |
 | `TextField.tsx` | A labelled text input |
 | `Modal.tsx`, `Drawer.tsx` | A dialog, and a panel from the right (Add agent). Both take focus on opening - to a control that asked for it, else the first field, else the first control - keep Tab inside, close on Escape and give focus back to what opened them (`useDialogFocus`, `useEscape` in `useDismiss.ts`) |
-| `ConfirmDialog.tsx` | A confirm step in a `Modal`, for an action that cannot be taken back - deactivating an account, a bucket's texts or calls switch |
+| `ConfirmDialog.tsx` | A confirm step in a `Modal`, for an action that cannot be taken back - deactivating an account, a bucket's texts or calls switch, a list's Start or Cancel, a list customer's Remove from list |
 | `OneTimeSecret.tsx` | A temporary password, shown once, in a panel Escape and a backdrop click do not dismiss (`AUTH.md`) |
 | `AuthLayout.tsx`, `BrandMark.tsx` | The sign-in pages' layout and the product mark |
 | `Segmented.tsx` | The sliding navy switcher - below |
@@ -169,6 +172,7 @@ look as a chosen option.
 | `DateTimeField.tsx` | The date and time picker - "Picking a date and time", below |
 | `RowMenu.tsx` | A row's "⋯" actions menu - below |
 | `StatusIcon.tsx` | Every status icon, one set for every screen - "Status icons", below |
+| `BucketBadges.tsx` | A person's buckets as badges, the one they are held for marked (`AGENT-WORKSPACE.md`) |
 | `QueueStatus.tsx` | The queue's STATUS cell: an icon and the words (`QUEUE.md`, "The tag") |
 | `LeadStatus.tsx` | An Admin > Leads status: an icon and the words (`ADMIN-LEADS.md`) |
 | `TierSignal.tsx` | A tier as signal bars and the word - three bars Hot, two Warm, one Low, a hyphen for none. The bars rank the tiers without colour; the word means the tier never depends on reading an icon |
@@ -184,8 +188,8 @@ look as a chosen option.
 (`--color-surface-hover`), the chosen one in the navy with white text - the same
 look as a hovered action, so "selected" and "about to act" read alike. One
 component for every switcher: the queue's tier, Admin > Leads' status, the DNC
-list's state, My Callbacks' tab, Overview's period, Configuration's tab, the Add
-agent drawer's role.
+list's state, My Callbacks' tab, Overview's period, Configuration's tab, the
+dashboard's "Whose numbers" and "Period", the Add agent drawer's role.
 
 - **The navy slides.** It is a thumb behind the options that glides to the
   chosen one in 220ms (`cubic-bezier(0.2, 0, 0, 1)`). Its position is measured,
@@ -222,8 +226,8 @@ menu is the browser's own select, as plain as the other selects in the app.
 
 ### The row menu
 
-`RowMenu.tsx`: a "⋯" button opening a row's actions - Admin > Agents, and My
-Callbacks' Reschedule and Mark done. It goes navy on hover like every other
+`RowMenu.tsx`: a "⋯" button opening a row's actions - Admin > Agents, My
+Callbacks' Reschedule and Mark done, and each list's actions on the Lists page. It goes navy on hover like every other
 action; a `danger` item is red. The panel is `position: fixed`, placed from the
 button when it opens, because `.table-wrap` scrolls sideways and clips anything
 positioned inside it - the last row's menu would be cut off. It closes on
@@ -240,17 +244,17 @@ no dot is drawn anywhere.
 
 | Icon | Name | Where | Means |
 |---|---|---|---|
-| Clock | `clock` | Queue: Callback – name · time (bold once a promised call back is due); Admin > Leads: Awaiting reply; Agents: Pending first sign-in, in amber | Waiting on a time, or on them |
+| Clock | `clock` | Queue: Callback – name · time (bold once a promised call back is due); Admin > Leads: Awaiting reply; Agents: Pending first sign-in, in amber; My Callbacks: Overdue, in amber | Waiting on a time, or on them |
 | Chat bubble | `chat` | Admin > Leads: Answering | A conversation under way |
 | Empty circle | `circle` | Admin > Leads: Ready | Not started |
 | Half-filled circle | `half` | Queue and Admin > Leads: Working | Started, not finished |
-| Ticked circle | `check` | Admin > Leads: Closed; DNC list: Released; Agents: Active | Finished |
+| Ticked circle | `check` | Admin > Leads: Closed; DNC list: Released; Agents: Active; My Callbacks: Done; Overview's system checks: OK | Finished |
 | Message box, arrow in | `inbound` | Queue: Inbound reply, bold | A text has come to us and nobody has read it |
-| Handset, arrow turned away | `missed` | Queue: Missed call, bold | The lead rang and nobody answered |
+| Handset, arrow turned away | `missed` | Queue and My Callbacks: Missed call, bold | The lead rang and nobody answered |
 | Handset | `phone` | Queue: Wants a call - not bold, though it ranks with Missed call when it is a "yes" nobody took | They asked for a call |
 | Price tag | `tag` | Admin > Leads: Offers, muted | Offers only |
 | Circle with a line through it | `minus` | Admin > Leads: Not interested, muted | Said no to everything |
-| Warning triangle | `warning` | Queue and Admin > Leads: Needs review; queue: Needs review · 2 buckets | A person has to look - at the replies, or at a second bucket that sent nothing |
+| Warning triangle | `warning` | Queue and Admin > Leads: Needs review; queue: Needs review · 2 buckets; Overview's system checks: Degraded | A person has to look - at the replies, or at a second bucket that sent nothing |
 | Barred circle | `ban` | Admin > Leads: Opted out, red; DNC list: Blocked, red; Agents: Inactive, muted | Blocked |
 | Hourglass | `hourglass` | Admin > Leads: Expired, muted | Ran out of time |
 | Shield | `shield` | Agents: Superadmin | Can manage the others |
@@ -275,6 +279,12 @@ tag"; `ADMIN-LEADS.md`, "Status". Bold is
 
 ## History
 
+- 2026-12-17 · `BucketBadges`; where `ConfirmDialog`, `RowMenu`, `Segmented` and the status icons are used now; the accent token's every use; every page that shares the table classes · audit
+- 2026-12-16 · `Banner`: a save shows in place, not in a green box - the list pages' removed · Jeel, C28's walk
+- 2026-12-16 · `lists.css` holds a list customer's page: two columns, one under 900px · C22
+- 2026-12-16 · `lists.css` holds a list's page too: its numbers wrap, Overview's totals otherwise · C21
+- 2026-12-15 · `lists.css` in the import order · C20
+- 2026-12-15 · `form-page.css` in the import order; `dashboard` there too, missing since its file came · C19
 - 2026-12-06 · `Switch.tsx`, the on/off toggle, and the green of a live call for it when on · B57
 - 2026-12-01 · The warning triangle for the queue's Needs review · 2 buckets as well - a review too, so one picture for one state · B28
 - 2026-11-27 · Written, from `FRONTEND.md`'s type system, shared class names,

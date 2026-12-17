@@ -11,8 +11,8 @@ import type { Db } from './flows';
 
 /**
  * What taking a person in did - the check `bucket_arrivals_result_known`, and
- * which one is `decideArrival`'s (core/arrivals.ts, B22). Today's poller writes
- * `started` and `blocked`; the rest come with returning people (B23).
+ * which one is `decideArrival`'s (core/arrivals.ts, B22): `started` and `blocked`,
+ * and for a returning person `held`, `wrong_number` or `mid_flow` (B23, B24).
  */
 export { ARRIVAL_RESULTS, type ArrivalResult } from '../core/arrivals';
 

@@ -12,11 +12,10 @@
  */
 
 import type { CallOutcome } from '../core/calls';
-import { outcomeForStatus, talkSeconds } from '../core/calls';
+import { LEFT_OPEN_MINUTES, outcomeForStatus, talkSeconds } from '../core/calls';
 import { errText, log } from '../lib/log';
 
-/** How long a call is open before Twilio is asked whether it is over - longer than a ring and a hold together. */
-export const LEFT_OPEN_MINUTES = 15;
+export { LEFT_OPEN_MINUTES };
 /** How often those calls are looked at. */
 export const LEFT_OPEN_CHECK_MS = 5 * 60_000;
 
@@ -24,7 +23,8 @@ export interface CloseDeps {
   /** How Twilio says the call ended - null while it is still going, or when Twilio cannot say. */
   callEnd: (callSid: string) => Promise<{ status: string; durationSec: number } | null>;
   finishCall: (opts: { callSid: string; outcome: CallOutcome; durationSec: number }) => Promise<unknown>;
-  settleAutomatedCall: (callId: number) => Promise<void>;
+  /** A robot call's result, and a list call's try with it (C16). */
+  settleAutomatedCall: (callId: number) => Promise<unknown>;
 }
 
 /**

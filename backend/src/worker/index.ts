@@ -13,6 +13,7 @@ import {
   withDialLock,
 } from '../db/auto-dial';
 import { checkBucketGroups } from '../db/bucket-groups';
+import { listCustomersToCall, tidyLists } from '../db/list-dial';
 import { readCallHours } from '../db/call-script';
 import { withTryLock } from '../db/locks';
 import { pool } from '../db/pool';
@@ -20,7 +21,7 @@ import { DEFAULT_POLL_INTERVAL_SECONDS, pollIntervalSeconds } from '../db/sql';
 import { dialDueLeads, holdChanges, stopChange, worthLogging, type DialDeps, type DialLook } from './auto-calls';
 import { expireStaleConversations } from './expiry';
 import { groupsLogLines } from './groups';
-import { placeAutoCall } from './place-auto-call';
+import { placeAutoCall, placeListCall } from './place-auto-call';
 import { pollOnce } from './poller';
 import { errText, log } from '../lib/log';
 import { retryFailedOpeners } from './retry-openers';
@@ -66,6 +67,12 @@ function autoDialler(): DialDeps | null {
       paused: (bucketId) => fallbackStreak(pool, REFUSED_PAUSE_MINUTES, bucketId),
       probe: cachedProbe(openAiProbe(config.openai.apiKey)),
     }),
+    // Call lists (C11, C12): tidied every look; the customers due, with the same
+    // test numbers outside production, each placed - started under their lock,
+    // checked again - with the list's own answer route.
+    tidyLists,
+    listCustomersToCall: (limit) => listCustomersToCall(limit, only),
+    placeList: (customer) => placeListCall({ listCustomerId: customer.listCustomerId, settings, numbers }),
   };
 }
 
@@ -107,6 +114,18 @@ function noteHolds(look: DialLook): void {
   }
   for (const { bucketId, why } of change.ended) log.info('auto_call.dialling_again', { bucketId, after: why });
   heldFor = look.held;
+}
+
+/**
+ * List calls stuck open - past the left-open sweep's wait, each holding its
+ * customer until the sweep closes it from Twilio's record (C10, C11) - logged
+ * when their number changes, not every half minute.
+ */
+let stuckFor = 0;
+function noteStuck(look: DialLook): void {
+  if (look.listStuck === stuckFor) return;
+  if (look.listStuck > 0) log.warn('list_call.stuck', { count: look.listStuck });
+  stuckFor = look.listStuck;
 }
 
 /** The advisory lock that keeps the worker to one cycle at a time, however many run. */
@@ -213,6 +232,8 @@ async function cycle(): Promise<void> {
       if (look.inside && !look.locked) {
         noteStop(look);
         noteHolds(look);
+        // Read only when the lists' pick ran.
+        if (look.listRoom > 0) noteStuck(look);
       }
     } catch (err) {
       log.error('auto_call.dial_failed', { err: errText(err) });

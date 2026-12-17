@@ -43,6 +43,8 @@ const REASON: Record<string, string> = {
   ezt_opt_out: 'Opted out on EZ Texting',
   agent_disposition: 'Agent set DNC',
   call_opt_out: 'Said stop on automated call',
+  // A rep set a list customer's status to Remove from list (C24): often no lead.
+  list_removed: 'Removed from a list',
 };
 
 const RELEASE_REASON: Record<string, string> = {
@@ -210,9 +212,9 @@ export function DncPage() {
         )}
 
         <p className="card-note">
-          Numbers are added by a STOP reply, an EZ Texting opt-out, an agent's DNC, or a stop said on
-          the automated call, and released only when the lead texts START. Nothing is added or removed
-          here.
+          Numbers are added by a STOP reply, an EZ Texting opt-out, an agent's DNC, a stop said on the
+          automated call, or a list customer removed from a list, and released only when the number texts
+          START. Nothing is added or removed here.
         </p>
       </div>
     </section>

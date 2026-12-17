@@ -38,4 +38,10 @@ describe('what an unhandled error logs of the path', () => {
     expect(loggablePath('/api/webhooks/twilio/auto/answer')).toBe('/api/webhooks/twilio/auto/answer');
     expect(loggablePath('/api/webhooks/eztexting/abc/extra')).toBe('/api/webhooks/eztexting/:token/extra');
   });
+
+  it("a list customer's form code hidden, as whoever holds it opens their form (C18)", () => {
+    expect(loggablePath('/api/form/AbCdEfGhIjKlMnOpQrStUv')).toBe('/api/form/:code');
+    expect(loggablePath('/api/form/anything-at-all')).toBe('/api/form/:code');
+    expect(loggablePath('/api/call-lists/7')).toBe('/api/call-lists/7');
+  });
 });

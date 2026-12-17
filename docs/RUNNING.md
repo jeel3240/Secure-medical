@@ -53,15 +53,17 @@ account, and to receive its real replies through a tunnel. Testing is
    docker compose exec api npm run dev:create-superadmin -- you@example.com "Your Name"
    ```
 
-6. Watch the poller. The worker logs a JSON line on every poll, every 30 seconds
-   (`LOGGING.md` lists every event); `inserted` is new leads:
+6. Watch the poller. Every 30 seconds the worker logs a `poll.tick` line for each
+   bucket it reads (`LOGGING.md` lists every event); `inserted` is new leads. A
+   bucket is read once it has a group ("Sending texts locally", step 2) - until
+   then there is no line:
 
    ```bash
    docker compose logs -f worker
    ```
 
    ```
-   {"ts":"2026-09-28T23:50:24.426Z","level":"info","event":"poll.tick","svc":"worker","fetched":2,"inserted":0,"skipped":2,"suppressed":0,"openers":0,"failed":0,"ms":336}
+   {"ts":"2026-12-17T19:30:00.000Z","level":"info","event":"poll.tick","svc":"worker","bucketId":1,"fetched":1,"inserted":1,"returned":0,"noted":0,"skipped":0,"lagging":0,"suppressed":0,"openers":1,"moved":1,"settled":0,"failed":0,"whole":true,"ms":336}
    ```
 
 7. In a second terminal, start the frontend, then open http://localhost:5173:
@@ -107,10 +109,10 @@ text your own phone:
    docker compose exec api npm run dev:bucket -- group antibiotics weightloss
    ```
 
-   On a local database that already holds leads, the worker's first cycle is then
-   antibiotics' switch-over (`POLLER.md`, "The switch-over"): everyone already in
-   the group is moved to "weightloss - In app" without a text, and only a contact
-   newer than the old checkpoint - yours, just added - is taken in.
+   The worker's next cycle reads the group whole: everyone in it is taken in - a
+   phone the app already holds by the rules for a returning person - and moved to
+   "weightloss - In app", which the app makes the first time (`POLLER.md`, "A
+   cycle").
 3. In `.env`, set `EZT_SOURCE=WebInterface` and `EZT_SEND_GROUP=weightloss`.
 4. Recreate the two containers, so they read the new values:
 
@@ -212,6 +214,7 @@ Configuration's Calls tab (`DEPLOY.md`, "Seri, the AI agent").
 
 ## History
 
+- 2026-12-17 · The poll line per bucket, once a bucket has a group; the next cycle reads the group whole - the switch-over gone · audit
 - 2026-12-12 · A bucket's group is set only by the command - `EZT_GROUP` gone · B55
 - 2026-12-12 · The sample query reads source and createdAt from the arrivals - the lead's columns gone in 045 · B13
 - 2026-12-06 · Seri's calls switched locally with `dev:bucket -- calls`; `dev:ai-agent` gone · B58

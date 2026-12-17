@@ -11,6 +11,8 @@
  *     its own insert, which wrote no record)
  *   - an agent setting the `DNC` disposition - `db/dispositions.ts`
  *   - a lead saying stop on the automated call - `db/auto-calls.ts`
+ *   - a rep setting a list customer's status to Remove from list -
+ *     `db/list-customers.ts` (C24)
  *
  * These functions were `webhooks.ts` locals until task 8 needed the second
  * caller. Moved rather than copied: a compliance table with two insert
@@ -20,7 +22,7 @@
  * card, Admin > Leads and `sendMessage` all check it that way.
  */
 
-import { activityInsertSql } from './activity';
+import { activityInsertSql, activityInsertWithCustomerSql } from './activity';
 
 /** Anything with a `query` method: the pool, or a client inside a transaction. */
 export interface Queryable {
@@ -37,6 +39,8 @@ export const DNC_REASONS = {
   agentDisposition: 'agent_disposition',
   /** On the automated call, the lead said stop, or pressed 9 (T13, AUTO-CALLS.md). */
   callOptOut: 'call_opt_out',
+  /** A rep set a list customer's status to Remove from list (C24, CALL-LISTS.md). */
+  listRemoved: 'list_removed',
 } as const;
 
 /** Why a block was lifted. Stored as `dnc_list.released_reason`. */
@@ -64,7 +68,12 @@ export async function blockNumber(
   phone: string,
   reason: string,
   /** The agent who pressed DNC. Null when a STOP reply or EZ Texting did it. */
-  actorId: number | null = null
+  actorId: number | null = null,
+  /**
+   * The list customer it was done for - a rep's Remove (C24) - named in the record
+   * beside the lead found by the phone, if there is one (C04).
+   */
+  listCustomerId: number | null = null
 ): Promise<void> {
   // Re-blocking reuses the row, which overwrites when and why the number was
   // blocked before and that it was ever released. `previous` keeps that - the
@@ -83,16 +92,17 @@ export async function blockNumber(
        RETURNING phone
      ),
      logged AS (
-       ${activityInsertSql}
+       ${activityInsertWithCustomerSql}
        SELECT $3, 'dnc.blocked', (SELECT id FROM leads WHERE phone = $1), NULL,
               jsonb_strip_nulls(jsonb_build_object(
                 'phone', phone, 'reason', $2::text,
                 'previous', (SELECT to_jsonb(previous) FROM previous)
-              ))
+              )),
+              $4::int
        FROM blocked
      )
      SELECT 1 FROM blocked`,
-    [phone, reason, actorId]
+    [phone, reason, actorId, listCustomerId]
   );
 }
 

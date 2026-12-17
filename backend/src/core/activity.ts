@@ -103,6 +103,14 @@ export const ACTIVITY_ACTIONS = [
    */
   'bucket.switches_joined',
   /**
+   * A bucket's voice changed - the voice Twilio says its calls' own lines in,
+   * not Seri's (`buckets.voice`): `detail.bucketId`, `from` and `to`, and `via`:
+   * `migration` - 050 moving every bucket on Google's "Kore" to "Leda" (Jeel,
+   * 2026-12-16, by ear in C28's walk). The system's doing, so no actor; the only
+   * record of the voice it replaced.
+   */
+  'bucket.voice_changed',
+  /**
    * A bucket's EZ Texting group was set - `detail.bucketId`, `which` (`main` or
    * `in_app`), `groupId` and `groupName`, `from` - the `{ id, name }` it
    * replaced, null when it had none - and `via`: `command` (`npm run bucket --
@@ -186,6 +194,78 @@ export const ACTIVITY_ACTIONS = [
    * number a lead had.
    */
   'dev.test_reset',
+  // Call lists (Phase 9, CALL-LISTS.md). A list is named in `detail.listId`.
+  /**
+   * A file uploaded as a list, a draft (C07) - `detail.listId`, `fileName`, how
+   * many `rows`, how many `toCall`, and each reason rows were `setAside`.
+   */
+  'list.uploaded',
+  /**
+   * A person moved a list (C08) - `detail.listId`, `from` and `to`; a start also
+   * how many rows it `setAside`, waiting in another list since the upload.
+   */
+  'list.started',
+  'list.paused',
+  'list.resumed',
+  'list.cancelled',
+  /**
+   * A list calling or paused with nobody left to call - every customer set aside
+   * or with a result - became done by itself (C11): `detail.listId`, `from`. The
+   * system's doing.
+   */
+  'list.done',
+  /** A list customer pressed a key on their call - `detail.callId`, `key` (C15). The customer's doing; no actor. */
+  'list_call.pressed',
+  'list_customer.form_sent',
+  'list_customer.form_failed',
+  /**
+   * A list customer's form submitted through their link (C18) - `detail.listId`,
+   * `detailsId`, `contactBy`, and the `status` and `result` each `from` and `to`.
+   * The customer's own doing; no actor.
+   */
+  'list_customer.form_filled',
+  /**
+   * A submission through a list customer's link refused (C18) - `detail.listId`
+   * and `why`: `expired`, the link past its month; `too_many`, its 20 taken.
+   * Nothing saved, so a late answer leaves its trace. No actor.
+   */
+  'list_customer.form_refused',
+  /**
+   * A list call's end turned into its customer's try (C10), once a call -
+   * `detail.callId`, `tries`, `notPlaced`, `result` and `nextTryAt` after it,
+   * naming the list customer. The system's doing.
+   */
+  'list_customer.settled',
+  /**
+   * A waiting list customer no longer called (C10): `detail.listId` and `why` -
+   * `dnc`, the number on the DNC list (`stopped_dnc`); `lead`, the number now a
+   * lead's (`stopped_lead`); or `tries`, the tries setting used up (`not_reached`).
+   */
+  'list_customer.stopped',
+  /**
+   * A note on a list customer's page (C22) - `detail.noteId`, `listId`; the note
+   * is its own row, add-only, so the record points at it. Who wrote it is the actor.
+   */
+  'list_customer.note_added',
+  /**
+   * A rep set a list customer's status (C24) - `detail.listId`, `from` and `to`,
+   * and who set the one replaced, `fromWho` (`rep` or `form`) and `fromBy`; a
+   * Remove's block, `blocked`, is the same transaction's `dnc.blocked`.
+   */
+  'list_customer.status_set',
+  /** A rep confirmed a list customer's newest email (C24) - `detail.listId`, the `email`, and the confirmation it replaced. */
+  'list_customer.email_checked',
+  /** A rep saved a version of a list customer's details (C24) - `detail.listId`, `detailsId`, and each field `changed`, `from` and `to`. */
+  'list_customer.details_saved',
+  /**
+   * A list's lines changed - `detail.listId`, and each that changed, `from` and
+   * `to`, under `lines` (C09). Words that are overwritten, so the record keeps
+   * both. Rows before 2026-12-16 may hold `callerName` too: the caller's name
+   * was typed then, and is Seri's on every list since.
+   */
+  'list.lines_changed',
+  /** A list's results file downloaded (C25) - `detail.listId` and how many `rows`. Phone numbers left the app in it. */
+  'list.downloaded',
   // Sign-in.
   'auth.signed_in',
   'auth.sign_in_failed',
@@ -211,6 +291,8 @@ export interface ActivityEntry {
   /** Who did it. Null when the system did - the poller, a webhook, Twilio. */
   actorId: number | null;
   leadId?: number | null;
+  /** The list customer it was done to (`activity_log.list_customer_id`, C04) - a list customer is never a lead. */
+  listCustomerId?: number | null;
   /** The user it was done to, when that is not the actor. */
   subjectUserId?: number | null;
   /** What would otherwise be lost. Never a password, a token or a message body. */

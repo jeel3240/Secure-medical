@@ -4,6 +4,7 @@
  */
 import {
   callsToPlace,
+  listRoom,
   DEFAULT_CALL_HOURS,
   formatClock,
   indexOfWeekday,
@@ -54,7 +55,7 @@ describe('the calling hours - 11am to 5pm, Arizona time, Monday to Friday', () =
 });
 
 describe('how many calls at once - Traffic', () => {
-  const room = { free: 3, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false };
+  const room = { free: 3, perPerson: 5, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false, listsCalling: false, listRefused: false };
 
   it('five for each person free, less the robot\'s calls still going with nobody on them (T29)', () => {
     expect(callsToPlace(room)).toBe(15);
@@ -80,12 +81,35 @@ describe('how many calls at once - Traffic', () => {
     expect(callsToPlace({ ...room, silent: 1 })).toBe(0);
   });
 
-  it('nobody to answer in a bucket with calls on - no script, Seri off (B53) - or no bucket on (B34): none', () => {
-    expect(callsToPlace({ ...room, callable: false })).toBe(0);
+  it('Seri off, or every bucket\'s calls off: the room as the traffic allows - her leads stay out of it, the lists may have it (C11)', () => {
+    expect(callsToPlace({ ...room, callable: false })).toBe(15);
+    expect(callsToPlace({ ...room, callsOn: false, callable: false })).toBe(15);
+  });
+
+  it('Seri off still stops for a lead on hold, Twilio silent, Twilio refusing a lead\'s call', () => {
+    expect(callsToPlace({ ...room, callable: false, onHold: true })).toBe(0);
+    expect(callsToPlace({ ...room, callable: false, silent: 1 })).toBe(0);
+    expect(callsToPlace({ ...room, callable: false, refused: true })).toBe(0);
   });
 
   it('Twilio refused one for our account a short while ago: none - every call now would go the same way', () => {
     expect(callsToPlace({ ...room, refused: true })).toBe(0);
+  });
+
+  it('a list call refused does not stop the room: it stops the lists alone (C11)', () => {
+    expect(callsToPlace({ ...room, listRefused: true })).toBe(15);
+  });
+});
+
+describe('listRoom - what the leads leave the lists (C11)', () => {
+  it('the room less the leads placed this look', () => {
+    expect(listRoom(15, 0)).toBe(15);
+    expect(listRoom(15, 4)).toBe(11);
+  });
+
+  it('never below none', () => {
+    expect(listRoom(3, 3)).toBe(0);
+    expect(listRoom(3, 5)).toBe(0);
   });
 });
 

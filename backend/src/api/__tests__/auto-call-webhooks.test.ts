@@ -26,6 +26,32 @@ const missTransfer = jest.fn();
 type KeepResultArgs = Parameters<typeof import('../../db/auto-calls').keepCallResult>;
 const keepCallResult = jest.fn<Promise<{ saved: boolean; leadId: number | null; takenByVerdict: boolean; callbackId: number | null }>, KeepResultArgs>();
 const holdCall = jest.fn<Promise<boolean>, unknown[]>();
+type ListKept = Awaited<ReturnType<typeof import('../../db/auto-calls').listCallResult>>;
+const listCallResult = jest.fn<Promise<ListKept>, unknown[]>();
+type Speech = Awaited<ReturnType<typeof import('../../db/list-calls').listCallSpeech>>;
+const listCallSpeech = jest.fn<Promise<Speech>, unknown[]>();
+jest.mock('../../db/list-calls', () => ({ listCallSpeech: (...a: unknown[]) => listCallSpeech(...a) }));
+const sendFormText = jest.fn<Promise<unknown>, unknown[]>();
+jest.mock('../../db/list-texts', () => ({ sendFormText: (...a: unknown[]) => sendFormText(...a) }));
+type ListVerdict = import('../../core/list-lines').ListVerdict;
+const listCallVerdict = jest.fn<Promise<ListVerdict>, [number]>();
+/** A list customer's call's words (C15): set by the list calls' tests - every other call is a lead's. */
+const LIST_SPEECH: NonNullable<Speech> = {
+  listCustomerId: 9,
+  callerName: 'Test caller',
+  firstName: 'Cleo',
+  product: null,
+  lastTry: false,
+  lines: {
+    message: 'Hi {first_name}, this is {caller_name} about your {product} order.',
+    ask: 'Press 1 to talk to someone now. Press 2 for an SMS link.',
+    formSent: 'Thank you, {first_name}. We have sent you a text with the link. Goodbye.',
+    voicemail: '{caller_name} calling back {next_call}.',
+    lastVoicemail: '{caller_name} here. Have a good day.',
+    goodbye: 'Thank you for your time. Goodbye.',
+    formText: 'Update here: {link}',
+  },
+};
 type HoldState = Awaited<ReturnType<typeof import('../../db/auto-calls').holdState>>;
 const holdState = jest.fn<Promise<HoldState>, unknown[]>();
 jest.mock('../../db/auto-calls', () => ({
@@ -40,6 +66,8 @@ jest.mock('../../db/auto-calls', () => ({
   missTransfer: (...a: unknown[]) => missTransfer(...a),
   holdCall: (...a: unknown[]) => holdCall(...a),
   holdState: (...a: unknown[]) => holdState(...a),
+  listCallResult: (...a: unknown[]) => listCallResult(...a),
+  listCallVerdict: (callId: number) => listCallVerdict(callId),
 }));
 type Handoff = import('../../ai/actions').Handoff;
 const recordedHandoff = jest.fn<Promise<Handoff | null>, [unknown, number]>();
@@ -162,6 +190,7 @@ beforeEach(() => {
   sendCallLinkText.mockReset().mockResolvedValue(true);
   settleAutomatedCall.mockReset().mockResolvedValue(undefined);
   transferContext.mockReset().mockResolvedValue({
+    kind: 'lead',
     lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' },
     heldBy: null,
   });
@@ -171,6 +200,11 @@ beforeEach(() => {
   switchOffAfterMissedRing.mockReset().mockResolvedValue(true);
   someoneOnOrJustOffCall.mockReset().mockResolvedValue(false);
   holdCall.mockReset().mockResolvedValue(true);
+  listCallResult.mockReset().mockResolvedValue({ saved: true, keySaved: true, takenByVerdict: false });
+  listCallSpeech.mockReset().mockResolvedValue(null);
+  sendFormText.mockReset().mockResolvedValue('sent');
+  // A person, or Twilio not sure: the goodbye at the second silence, as before C16.
+  listCallVerdict.mockReset().mockResolvedValue('person');
   holdState.mockReset().mockResolvedValue(null);
   readHoldMaxSeconds.mockReset().mockResolvedValue(600);
   readOfferRingSeconds.mockReset().mockResolvedValue(20);
@@ -283,7 +317,7 @@ describe('the call goes to Seri (A13) - every call is hers (B54)', () => {
     });
   const withKey = () => buildApp({ twilio: SETTINGS, autoCalls: true, openAiKey: 'sk-test' });
   /** The goodbye in the bucket's voice, then the call ends - nothing listened for, nothing before it. */
-  const GOODBYE = `<Response><Say voice="Google.en-US-Chirp3-HD-Kore">${NO_SCRIPT_GOODBYE}</Say><Hangup/></Response>`;
+  const GOODBYE = `<Response><Say voice="Google.en-US-Chirp3-HD-Leda">${NO_SCRIPT_GOODBYE}</Say><Hangup/></Response>`;
   /** She could not take the call: the goodbye, and a call back booked. */
   const expectGoodbye = (xml: string) => {
     expect(xml.endsWith(GOODBYE)).toBe(true);
@@ -515,7 +549,7 @@ describe('after Seri (A14)', () => {
       freePeople.mockResolvedValue([16, 21]);
       const { app } = await buildApp({ twilio: recordedNotice, autoCalls: true });
       const res = await fromTwilio(app, AFTER, ended({ action: 'transfer_to_agent' }));
-      expect(res.text).toMatch(/<Response><Say voice="Google\.en-US-Chirp3-HD-Kore">This call may be recorded[^<]*<\/Say><Dial /);
+      expect(res.text).toMatch(/<Response><Say voice="Google\.en-US-Chirp3-HD-Leda">This call may be recorded[^<]*<\/Say><Dial /);
       expect(res.text).toContain('<Identity>dev-agent-16</Identity>');
       expect(res.text).toContain('<Identity>dev-agent-21</Identity>');
       expect(res.text).toContain('<Parameter name="reason" value="transfer"/>');
@@ -529,7 +563,7 @@ describe('after Seri (A14)', () => {
 
     it('the lead\'s own agent free: rung alone first', async () => {
       freePeople.mockResolvedValue([16, 21]);
-      transferContext.mockResolvedValue({ lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' }, heldBy: 21 });
+      transferContext.mockResolvedValue({ kind: 'lead', lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' }, heldBy: 21 });
       const { app } = await on();
       const res = await fromTwilio(app, AFTER, ended({ action: 'transfer_to_agent' }));
       expect(res.text).toContain('<Identity>dev-agent-21</Identity>');
@@ -863,6 +897,7 @@ describe('the transfer (T15a) - Seri\'s "yes" put through (A14)', () => {
   describe('the lead\'s own agent first (T15b)', () => {
     const heldBy = (agentId: number) =>
       transferContext.mockResolvedValue({
+        kind: 'lead',
         lead: { id: 7, name: 'Priya Sharma', phone: '+15550100016' },
         heldBy: agentId,
       });
@@ -1169,7 +1204,7 @@ describe('who picked up', () => {
       const [settings, callSid, twiml] = replaceCall.mock.calls[0];
       expect([settings, callSid]).toEqual([SETTINGS, 'CA900']);
       expect(twiml).toBe(
-        '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Kore">' +
+        '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Leda">' +
           'Hi, this is Seri calling from eDrugstore with a quick message - we\'re offering antibiotics at 25% off right now. ' +
           'We\'d love to connect. Please call us back at 4 8 0, 5 3 0, 8 5 8 2. Thanks, and have a great day!</Say><Pause length="1"/><Hangup/></Response>'
       );
@@ -1180,7 +1215,7 @@ describe('who picked up', () => {
       const { app } = await on();
       await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
       await afterResponse();
-      expect(replaceCall.mock.calls[0][2]).toContain('<Say voice="Google.en-US-Chirp3-HD-Kore">Weight loss: call 4 8 0, 5 3 0, 8 5 8 2.</Say>');
+      expect(replaceCall.mock.calls[0][2]).toContain('<Say voice="Google.en-US-Chirp3-HD-Leda">Weight loss: call 4 8 0, 5 3 0, 8 5 8 2.</Say>');
     });
 
     it('a machine with no beep heard is acted on too - the database decides with what the call has heard (onVerdict)', async () => {
@@ -1270,7 +1305,7 @@ describe('the hold line (T16)', () => {
     const { app } = await on();
     const res = await fromTwilio(app, AI_AFTER, yes);
     expect(keepCallResult).toHaveBeenCalledWith({ callId: 42, result: null, blockNumber: false });
-    expect(res.text).toContain('<Response><Say voice="Google.en-US-Chirp3-HD-Kore">All our agents are on other calls. Please stay on the line.</Say>');
+    expect(res.text).toContain('<Response><Say voice="Google.en-US-Chirp3-HD-Leda">All our agents are on other calls. Please stay on the line.</Say>');
     expect(res.text).toContain(`<Redirect method="POST">${toHold}</Redirect>`);
     expect(holdCall).toHaveBeenCalledWith(42);
     expect(keepCallResult.mock.invocationCallOrder[0]).toBeLessThan(holdCall.mock.invocationCallOrder[0]);
@@ -1520,6 +1555,372 @@ describe('a lead on hold offered to whoever came free (T17)', () => {
     someoneOnOrJustOffCall.mockResolvedValue(true);
     const { app } = await buildApp({ twilio: { ...SETTINGS, transcriptionServiceSid: `GA${'4'.repeat(32)}` }, autoCalls: true });
     const res = await fromTwilio(app, AI_AFTER, SAID_YES);
-    expect(res.text).toContain('Please stay on the line.</Say><Say voice="Google.en-US-Chirp3-HD-Kore">This call may be recorded');
+    expect(res.text).toContain('Please stay on the line.</Say><Say voice="Google.en-US-Chirp3-HD-Leda">This call may be recorded');
+  });
+});
+
+describe("a list customer's transfer - their 1 put through as Seri's yes is (C14)", () => {
+  const CLAIM = '/api/webhooks/twilio/auto/claim?call=42';
+  const AFTER = '/api/webhooks/twilio/auto/after?call=42';
+  const OFFER = '/api/webhooks/twilio/auto/offer?call=42&offer=7';
+  const HOLD = '/api/webhooks/twilio/auto/hold?call=42';
+  const live = { CallSid: 'CA900', CallStatus: 'in-progress' };
+  const listParty = { kind: 'list' as const, customer: { id: 9, firstName: 'Cleo', phone: '+15555550901', listId: 3, listName: 'December' }, heldBy: null };
+
+  beforeEach(() => {
+    transferContext.mockResolvedValue(listParty);
+    takeTransfer.mockResolvedValue({ ok: true, leadId: null, listCustomerId: 9, tookOverFrom: null });
+  });
+
+  it('a held list customer offered: the person rung alone, with the customer\'s and the list\'s names - nothing of a lead, no number', async () => {
+    liveOffer.mockResolvedValue({ offerId: 7, agentId: 19 });
+    const { app } = await on();
+    const res = await fromTwilio(app, OFFER, live);
+    expect(res.text).toContain('<Identity>dev-agent-19</Identity>');
+    for (const [name, value] of [
+      ['listCustomerId', '9'],
+      ['customerName', 'Cleo'],
+      ['listName', 'December'],
+      ['ring', 'group'],
+      ['reason', 'list'],
+    ]) {
+      expect(res.text).toContain(`<Parameter name="${name}" value="${value}"/>`);
+    }
+    expect(res.text).not.toMatch(/<Parameter name="lead/);
+    expect(res.text).not.toContain('+1555555');
+  });
+
+  it('the same from the hold music\'s own request while its offer is live', async () => {
+    holdState.mockResolvedValue({ waitedSeconds: 30, place: 1 });
+    liveOffer.mockResolvedValue({ offerId: 7, agentId: 19 });
+    const { app } = await on();
+    const res = await fromTwilio(app, HOLD, live);
+    expect(res.text).toContain('<Parameter name="reason" value="list"/>');
+    expect(res.text).not.toMatch(/<Hangup\/>/);
+  });
+
+  it('a rep accepts: the call taken - no lead - and they are connected', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, CLAIM, { CallSid: 'CA-AGENT', ParentCallSid: 'CA900', To: 'client:dev-agent-16', CallStatus: 'in-progress' });
+    expect(takeTransfer).toHaveBeenCalledWith(42, 16);
+    expect(res.text).toMatch(/<Response\/>$/);
+  });
+
+  it('nobody took the ring, someone on a call: back on hold - their lines, their place', async () => {
+    someoneOnOrJustOffCall.mockResolvedValue(true);
+    const { app } = await on();
+    const res = await fromTwilio(app, `${AFTER}&rung=16`, { CallSid: 'CA900', DialCallStatus: 'no-answer' });
+    expect(holdCall).toHaveBeenCalledWith(42);
+    expect(missTransfer).not.toHaveBeenCalled();
+    expect(res.text).toContain('auto/hold?call=42');
+  });
+
+  it('nobody at all: transfer_missed, and the busy line', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, `${AFTER}&rung=16`, { CallSid: 'CA900', DialCallStatus: 'no-answer' });
+    expect(missTransfer).toHaveBeenCalledWith(42);
+    expect(res.text).toContain('All our agents are busy right now.');
+  });
+
+  it('a request after the voicemail took the call: nothing done', async () => {
+    takenByVerdict.mockResolvedValue(true);
+    const { app } = await on();
+    const res = await fromTwilio(app, `${AFTER}&rung=16`, { CallSid: 'CA900', DialCallStatus: 'no-answer' });
+    expect(missTransfer).not.toHaveBeenCalled();
+    expect(holdCall).not.toHaveBeenCalled();
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+  });
+});
+
+describe("a list customer's call answered, and their key (C15)", () => {
+  const LIST_ANSWER = '/api/webhooks/twilio/auto/list-answer?call=42';
+  const KEY = (ask: 1 | 2) => `/api/webhooks/twilio/auto/list-key?call=42&ask=${ask}`;
+  const live = { CallSid: 'CA900', CallStatus: 'in-progress' };
+  const listParty = { kind: 'list' as const, customer: { id: 9, firstName: 'Cleo', phone: '+15555550901', listId: 3, listName: 'December' }, heldBy: null };
+
+  beforeEach(() => {
+    transferContext.mockResolvedValue(listParty);
+    listCallSpeech.mockResolvedValue(LIST_SPEECH);
+  });
+
+  it('answered: a second of quiet, then the message and the ask filled for them, keys only, one key, 8 seconds', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, LIST_ANSWER, live);
+    expect(res.text).toMatch(/<Response><Pause length="1"\/><Gather /);
+    expect(res.text).toContain('input="dtmf"');
+    expect(res.text).toContain('numDigits="1"');
+    expect(res.text).toContain('timeout="8"');
+    expect(res.text).toContain('actionOnEmptyResult="true"');
+    expect(res.text).toContain('auto/list-key?call=42&amp;ask=1');
+    expect(res.text).toContain('Hi Cleo, this is Test caller about your past order.');
+    expect(res.text).toContain('Press 1 to talk to someone now.');
+    expect(res.text).not.toContain('speech');
+  });
+
+  it('a call not ours, or not a list call: a quiet hang-up, never an error', async () => {
+    linkAutomatedCall.mockResolvedValue(false);
+    const { app } = await on();
+    expect((await fromTwilio(app, LIST_ANSWER, live)).text).toMatch(/<Response><Hangup\/><\/Response>$/);
+    linkAutomatedCall.mockResolvedValue(true);
+    listCallSpeech.mockResolvedValue(null);
+    expect((await fromTwilio(app, LIST_ANSWER, live)).text).toMatch(/<Response><Hangup\/><\/Response>$/);
+  });
+
+  it('the database down: a quiet hang-up', async () => {
+    listCallSpeech.mockRejectedValue(new Error('connection refused'));
+    const { app } = await on();
+    const res = await fromTwilio(app, LIST_ANSWER, live);
+    expect([res.status, res.text]).toEqual([200, expect.stringMatching(/<Hangup\/>/)]);
+  });
+
+  it('1: the key kept, then put through - "Connecting you now", everyone free rung with the list\'s names', async () => {
+    freePeople.mockResolvedValue([16, 21]);
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '1' });
+    expect(listCallResult).toHaveBeenCalledWith(42, { key: '1' });
+    expect(res.text).toContain('Connecting you now.');
+    expect(res.text).toContain('<Parameter name="reason" value="list"/>');
+    expect(res.text.match(/<Client /g)).toHaveLength(2);
+  });
+
+  it('1, nobody free and nobody coming: the busy line, kept transfer_missed', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '1' });
+    expect(listCallResult).toHaveBeenCalledWith(42, { result: 'transfer_missed' });
+    expect(res.text).toContain('All our agents are busy right now.');
+  });
+
+  it('1, nobody free but someone on a call: on hold', async () => {
+    someoneOnOrJustOffCall.mockResolvedValue(true);
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '1' });
+    expect(holdCall).toHaveBeenCalledWith(42);
+    expect(res.text).toContain('auto/hold?call=42');
+  });
+
+  it.each(['5', '9', '#'])('%s - another key: the ask again, the message not', async (key) => {
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: key });
+    expect(res.text).toContain('auto/list-key?call=42&amp;ask=2');
+    expect(res.text).toContain('Press 1 to talk to someone now.');
+    expect(res.text).not.toContain('Hi Cleo');
+    expect(res.text).not.toContain('<Pause');
+    expect(listCallResult).not.toHaveBeenCalled();
+  });
+
+  it('nothing the first time: the ask again', async () => {
+    const { app } = await on();
+    expect((await fromTwilio(app, KEY(1), live)).text).toContain('ask=2');
+  });
+
+  it('nothing the second time: the goodbye, kept no_response', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(2), live);
+    expect(listCallResult).toHaveBeenCalledWith(42, { result: 'no_response' });
+    expect(res.text).toContain('Thank you for your time. Goodbye.</Say><Hangup/>');
+  });
+
+  it('a 1 after the voicemail took the call: nothing - no transfer', async () => {
+    listCallResult.mockResolvedValue({ saved: false, keySaved: false, takenByVerdict: true });
+    freePeople.mockResolvedValue([16]);
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '1' });
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+    expect(freePeople).not.toHaveBeenCalled();
+  });
+
+  it('no key after the voicemail took the call: nothing said, nothing kept', async () => {
+    listCallVerdict.mockResolvedValue('taken');
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(2), live);
+    expect(listCallResult).not.toHaveBeenCalled();
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+  });
+
+  it('a 1 kept already - Twilio asking again: not put through twice', async () => {
+    listCallResult.mockResolvedValue({ saved: false, keySaved: false, takenByVerdict: false });
+    freePeople.mockResolvedValue([16]);
+    const { app } = await on();
+    expect((await fromTwilio(app, KEY(1), { ...live, Digits: '1' })).text).not.toContain('<Dial');
+  });
+});
+
+describe("a list customer's call: a machine, and the wait before the goodbye (C16)", () => {
+  const AMD = '/api/webhooks/twilio/auto/amd?call=42';
+  const KEY = (ask: 2 | 'wait', wait?: number) =>
+    `/api/webhooks/twilio/auto/list-key?call=42&ask=${ask}${wait === undefined ? '' : `&wait=${wait}`}`;
+  const live = { CallSid: 'CA900', CallStatus: 'in-progress' };
+  const listParty = { kind: 'list' as const, customer: { id: 9, firstName: 'Cleo', phone: '+15555550901', listId: 3, listName: 'December' }, heldBy: null };
+
+  beforeEach(() => {
+    transferContext.mockResolvedValue(listParty);
+    listCallSpeech.mockResolvedValue(LIST_SPEECH);
+  });
+
+  it("a machine: the list's voicemail, filled for them, in the bucket's voice - not the bucket's message", async () => {
+    const { app } = await on();
+    expect((await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' })).status).toBe(204);
+    await afterResponse();
+    expect(actOnVerdict.mock.calls[0].slice(0, 2)).toEqual([42, 'beep']);
+    expect(replaceCall.mock.calls[0][2]).toBe(
+      '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Leda">' +
+        'Test caller calling back tomorrow.</Say><Pause length="1"/><Hangup/></Response>'
+    );
+  });
+
+  it('on the last try: the last voicemail, which promises no other call', async () => {
+    listCallSpeech.mockResolvedValue({ ...LIST_SPEECH, lastTry: true });
+    const { app } = await on();
+    await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
+    await afterResponse();
+    expect(replaceCall.mock.calls[0][2]).toContain('>Test caller here. Have a good day.</Say>');
+  });
+
+  it("a machine with no beep heard: acted on as for a lead who answered nothing - the list's voicemail", async () => {
+    const { app } = await on();
+    await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_other' });
+    await afterResponse();
+    expect(actOnVerdict.mock.calls[0].slice(0, 2)).toEqual([42, 'machine']);
+    expect(replaceCall.mock.calls[0][2]).toContain('>Test caller calling back tomorrow.</Say>');
+  });
+
+  it('a machine verdict after a 1: the database carries on (the key is pressed), so nothing replaces the transfer', async () => {
+    actOnVerdict.mockResolvedValue({ action: 'carry_on', tookOver: false });
+    const { app } = await on();
+    await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
+    await afterResponse();
+    expect(replaceCall).not.toHaveBeenCalled();
+  });
+
+  it('the second silence before any verdict: a silent wait - one key, 3 seconds, nothing kept, nothing said', async () => {
+    listCallVerdict.mockResolvedValue('none');
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(2), live);
+    expect(res.text).toMatch(/<Response><Gather [^>]*\/><\/Response>$/);
+    expect(res.text).toContain('input="dtmf"');
+    expect(res.text).toContain('numDigits="1"');
+    expect(res.text).toContain('timeout="3"');
+    expect(res.text).toContain('auto/list-key?call=42&amp;ask=wait&amp;wait=1');
+    expect(res.text).not.toContain('<Say');
+    expect(listCallResult).not.toHaveBeenCalled();
+  });
+
+  it('then a person, or not sure: the goodbye, kept no_response', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY('wait', 1), live);
+    expect(listCallResult).toHaveBeenCalledWith(42, { result: 'no_response' });
+    expect(res.text).toContain('Thank you for your time. Goodbye.</Say><Hangup/>');
+  });
+
+  it('still no verdict after its waits: the goodbye', async () => {
+    listCallVerdict.mockResolvedValue('none');
+    const { app } = await on();
+    expect((await fromTwilio(app, KEY('wait', 2), live)).text).toContain('ask=wait&amp;wait=3');
+    const res = await fromTwilio(app, KEY('wait', 3), live);
+    expect(res.text).toContain('Goodbye.</Say><Hangup/>');
+  });
+
+  it("a wait landing after a machine's verdict is written but before its voicemail took the call: waits again, never hangs up", async () => {
+    listCallVerdict.mockResolvedValue('machine');
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY('wait', 3), live);
+    expect(res.text).toContain('ask=wait&amp;wait=4');
+    expect(res.text).not.toContain('Hangup');
+    expect(listCallResult).not.toHaveBeenCalled();
+  });
+
+  it('the voicemail took the call during the wait: nothing said, nothing kept', async () => {
+    listCallVerdict.mockResolvedValue('taken');
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY('wait', 2), live);
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+    expect(listCallResult).not.toHaveBeenCalled();
+  });
+
+  it('a 1 during the wait: kept, and put through', async () => {
+    listCallVerdict.mockResolvedValue('none');
+    freePeople.mockResolvedValue([16]);
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY('wait', 1), { ...live, Digits: '1' });
+    expect(listCallResult).toHaveBeenCalledWith(42, { key: '1' });
+    expect(res.text).toContain('Connecting you now.');
+    expect(res.text).toContain('<Parameter name="reason" value="list"/>');
+  });
+
+  it("a lead's call is untouched: Seri's bucket's message, as before", async () => {
+    listCallSpeech.mockResolvedValue(null);
+    const { app } = await on();
+    await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
+    await afterResponse();
+    expect(replaceCall.mock.calls[0][2]).toContain('Hi, this is Seri calling from eDrugstore');
+  });
+});
+
+describe("a list customer's 2: the form's text (C17)", () => {
+  const KEY = (ask: 1 | 2 | 'wait') => `/api/webhooks/twilio/auto/list-key?call=42&ask=${ask}${ask === 'wait' ? '&wait=1' : ''}`;
+  const live = { CallSid: 'CA900', CallStatus: 'in-progress' };
+
+  beforeEach(() => {
+    listCallSpeech.mockResolvedValue(LIST_SPEECH);
+  });
+
+  it('2: the key kept with its result, link_sent; the form-sent line, filled, then the call ends', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    expect(listCallResult).toHaveBeenCalledWith(42, { key: '2', result: 'link_sent' });
+    expect(res.text).toContain('>Thank you, Cleo. We have sent you a text with the link. Goodbye.</Say><Hangup/></Response>');
+    expect(res.text).not.toContain('<Gather');
+  });
+
+  it('then the text, at PUBLIC_URL - after Twilio has its answer, never before', async () => {
+    // A send that never finishes: the answer comes all the same.
+    sendFormText.mockReturnValue(new Promise(() => undefined));
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(2), { ...live, Digits: '2' });
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Goodbye.</Say><Hangup/>');
+    expect(sendFormText).toHaveBeenCalledWith(42, { formBase: SETTINGS.publicUrl });
+  });
+
+  it('at FORM_PUBLIC_URL when the form has its own address', async () => {
+    const { app } = await buildApp({ twilio: { ...SETTINGS, formPublicUrl: 'https://form.example.com' }, autoCalls: true });
+    await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(sendFormText).toHaveBeenCalledWith(42, { formBase: 'https://form.example.com' });
+  });
+
+  it('2 after the voicemail took the call: nothing said, nothing texted', async () => {
+    listCallResult.mockResolvedValue({ saved: false, keySaved: false, takenByVerdict: true });
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+    expect(sendFormText).not.toHaveBeenCalled();
+  });
+
+  it('a key kept already - Twilio asking again: no second text', async () => {
+    listCallResult.mockResolvedValue({ saved: false, keySaved: false, takenByVerdict: false });
+    const { app } = await on();
+    await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(sendFormText).not.toHaveBeenCalled();
+  });
+
+  it('2 during the wait before the goodbye: the form, as any 2', async () => {
+    listCallVerdict.mockResolvedValue('none');
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY('wait'), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(res.text).toContain('We have sent you a text with the link.');
+    expect(sendFormText).toHaveBeenCalledWith(42, { formBase: SETTINGS.publicUrl });
+  });
+
+  it('the key failing to be kept: a quiet hang-up, no text', async () => {
+    listCallResult.mockRejectedValue(new Error('database down'));
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY(1), { ...live, Digits: '2' });
+    await afterResponse();
+    expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
+    expect(sendFormText).not.toHaveBeenCalled();
   });
 });

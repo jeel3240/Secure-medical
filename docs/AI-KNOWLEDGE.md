@@ -20,7 +20,7 @@ the only one so far.
   now, its calls switched on or not (`seriGreeting`, B40, B54). Its calls cannot be
   switched on without one (`callsRefusal`, B58).
 - **Checked at start-up, every one** (`loadPacks`): the first broken pack stops the
-  api, named with its every problem (decision 7, `BUCKETS.md`); a key not written as
+  api, named with its every problem (`BUCKETS.md`, Decisions: a broken knowledge pack stops the API, 2026-11-27); a key not written as
   one, or in the registry twice, stops it too. Then every bucket's key must be a pack
   in the registry, or the api refuses to start naming the bucket and the pack
   (`ai_pack_unknown`, `api/index.ts`); the database not answering then is no reason to
@@ -150,6 +150,7 @@ Crawled through a browser from the site's sitemap, blog posts left out. Two page
 
 ## History
 
+- 2026-12-17 · The broken-pack decision named, not numbered · audit
 - 2026-12-02 · A bucket with no pack is not called at all - it said a call the script places there goes to the script; the robot's script is removed · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · Each pack has its own test cases beside the shared ones, run by naming it (`npm run ai:eval:speak -- <pack>`); a pack compiled in without them fails the tests · B42
 - 2026-12-01 · Each call gets its bucket's pack; `loadKnowledge()` - antibiotics' for every call - gone, the tests and evals naming it (`pack('antibiotics')`), and `checkKnowledge` given the key every time; a test pack, never registered (`pack-fixtures.ts`); `api.started` names each pack and its version · B40

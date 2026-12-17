@@ -11,7 +11,7 @@
  * `scripts/live-checks.sh dashboard`, which makes a scratch database for it.
  */
 import { check, verdict } from './check';
-import { seedBucket, seedLead, type ConversationRow } from './seed';
+import { seedBucket, seedLead, seedListCallBeside, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { getDashboard } from '../src/db/dashboard';
 import { listQueue, queueByBucket } from '../src/db/queue';
@@ -119,6 +119,9 @@ async function main(): Promise<void> {
   const sam = await user('Sam');
   const boss = await user('Boss', 'superadmin');
   const gone = await user('Gone', 'agent', false);
+  // C02: a list customer's call Maya took and talked on today, with no lead and no result yet - talked to counts
+  // leads, so it changes no number below. Whether Seri's numbers leave list calls out is C05's.
+  await seedListCallBeside(pool, maya, { agentId: maya, outcome: 'answered', scriptResult: undefined, startedAt: 'now' });
 
   // Today's leads.
   const l1 = await lead({ daysAgo: 0, status: 'completed', score: 80, tier: 'HOT' });
@@ -268,6 +271,24 @@ async function main(): Promise<void> {
     check('the same set the queue page counts', buckets.reduce((sum, b) => sum + b.total, 0), page.counts.all);
     check('bucket by bucket', buckets.map((b) => [b.key, b.total]), page.buckets.map((b) => [b.key, b.n]));
     check('and on the dashboard', (await getDashboard({ id: maya }, 'today', 'UTC')).queue, buckets);
+  }
+
+  console.log('\nlist calls are not leads\' (C05)');
+  {
+    const periods = ['today', '7d', '30d'] as const;
+    const views = async () => Promise.all(periods.flatMap((p) => [getDashboard({ id: maya }, p, 'UTC'), getDashboard({ id: sam }, p, 'UTC')]));
+    const before = await views();
+    // Today, every way a list call ends: Maya took one and talked, one nobody took,
+    // a machine, no answer, one Twilio never placed.
+    await seedListCallBeside(pool, maya, { agentId: maya, outcome: 'answered', scriptResult: 'transferred', startedAt: 'now' });
+    await seedListCallBeside(pool, maya, { outcome: 'answered', scriptResult: 'transfer_missed', startedAt: 'now' });
+    await seedListCallBeside(pool, maya, { outcome: 'voicemail', scriptResult: 'voicemail_left', startedAt: 'now' });
+    await seedListCallBeside(pool, maya, { outcome: 'no_answer', scriptResult: 'unanswered', startedAt: 'now' });
+    await seedListCallBeside(pool, maya, { outcome: 'failed', scriptResult: 'not_placed', startedAt: 'now' });
+    const after = await views();
+    check('the team\'s numbers, each person\'s and the funnel as they were', after.map((d) => [d.team, d.me, d.agents, d.funnel, d.myFunnel]),
+      before.map((d) => [d.team, d.me, d.agents, d.funnel, d.myFunnel]));
+    check('Seri\'s numbers as they were', after.map((d) => d.seri), before.map((d) => d.seri));
   }
 
   console.log(verdict());

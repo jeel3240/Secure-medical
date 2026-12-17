@@ -7,8 +7,11 @@ import { adminOverviewRouter } from './admin/overview';
 import { adminLeadsRouter } from './admin/leads';
 import { authRouter } from './auth/routes';
 import { callbacksRouter } from './callbacks';
+import { callListsRouter } from './call-lists';
 import { callsRouter } from './calls';
 import { dashboardRouter } from './dashboard';
+import { listCustomersRouter } from './list-customers';
+import { listFormRouter } from './list-form';
 import { queueRouter } from './leads';
 import type { AppDeps } from './deps';
 import { errorHandler } from './http';
@@ -45,6 +48,8 @@ export function createApp(deps: AppDeps): express.Express {
   app.use('/api/callbacks', callbacksRouter(deps));
   app.use('/api/calls', callsRouter(deps));
   app.use('/api/dashboard', dashboardRouter(deps));
+  app.use('/api/call-lists', callListsRouter(deps));
+  app.use('/api/list-customers', listCustomersRouter(deps));
   app.use('/api/admin/leads', adminLeadsRouter(deps));
   app.use('/api/admin/config', adminConfigRouter(deps));
   app.use('/api/admin/overview', adminOverviewRouter(deps));
@@ -56,6 +61,11 @@ export function createApp(deps: AppDeps): express.Express {
   // in their router; EZ Texting's carry a secret path segment.
   app.use('/api/webhooks/twilio', twilioWebhooksRouter(deps));
   app.use('/api/webhooks', webhooksRouter);
+
+  // Unauthenticated too: a list customer's form, opened by whoever holds the link
+  // texted to them (C18). The link's code is the only key, so the router checks
+  // its shape before any query and limits every address (AUTH.md).
+  app.use('/api/form', listFormRouter(deps));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not_found', message: 'No such endpoint.' });

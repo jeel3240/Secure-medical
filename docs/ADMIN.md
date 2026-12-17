@@ -234,7 +234,7 @@ leads a day the queries are cheap, and a stale counter is worse than a slow one.
 | Sold | Of those, the **leads** closed as sold in the period: a Closed whose reason is Sold (`dispositions.reason`, asked since B04), or the retired `sold` from before 2026-09-28 (`SOLD_REASON`, `RETIRED_SOLD`). Not interested, Wrong number and a Closed saved without a reason are not. Leads, not presses, as Closed. Per agent in the agents table, against who saved it |
 | Working now | Leads the agent holds right now, whatever the period |
 | Due today | The agent's open callbacks due **by the end of today** in the viewer's time zone, overdue ones included - one booked for next week is not. A call back Seri booked counts once it is theirs - booked for the lead they held, or taken on a pick-up; one nobody has taken is no one's (`CALLBACKS.md`) |
-| Last active | Their newest note, callback booked for them, outcome, call they placed or answered - a transfer they took from an automated call included, never one nobody took - or SMS that went out |
+| Last active | Their newest note, callback booked for them, outcome, call they placed or answered - a transfer they took from an automated call included, never one nobody took, nor a list customer's call (C05) - or SMS that went out |
 
 `period` defaults to `today`, which starts at the viewer's midnight: the browser
 sends its time zone as `?tz=` (`startOfTodaySql`, `db/sql.ts`); an invalid zone is
@@ -313,7 +313,9 @@ the list stops matching who is actually blocked.
 **The page matches Admin > Leads:** one card - the queue's navy switcher for All /
 Blocked / Released beside the search, then the table: the lead's name with the
 number under it; the reason in words - Texted STOP, Opted out on EZ Texting, Agent
-set DNC, Said stop on automated call; when it was added; and the state as an icon
+set DNC, Said stop on automated call, Removed from a list (a list customer's
+Remove from list, C24 - most often a number with no lead, "No lead"); when it was
+added; and the state as an icon
 and words - **Blocked** in red with a barred circle, **Released** muted with a tick
 and "Texted START · date" under it. A number with no lead reads "No lead". A row
 with a lead opens its timeline. Where numbers come from is a quiet note at the foot
@@ -390,8 +392,10 @@ bucket's EZ Texting main group, `ezt_group_name` and `ezt_group_missing_since`. 
 
 ## Not done
 
-- **Export CSV** is in the design brief and not built: it hands a file of phone
-  numbers to a browser, which needs Jeel to say so first.
+- **Export CSV** of the leads is in the design brief and not built: it hands a file
+  of phone numbers to a browser, which needs Jeel to say so first. Jeel said so for
+  uploaded call lists only (2026-12-14): a list's results file, phone numbers
+  included, is downloaded from its page (`CALL-LISTS.md`, "The results", C25).
 - **No call figures on Overview** - calls made, reached, average length. None is
   computed; every call is on its lead's timeline. They can be added if the client
   asks.
@@ -420,6 +424,9 @@ bucket's EZ Texting main group, `ezt_group_name` and `ezt_group_missing_since`. 
 
 ## History
 
+- 2026-12-16 · "Not done": Export CSV is still the leads'; a call list's results are downloaded (Jeel, 2026-12-14) · C25
+- 2026-12-16 · DNC list: the reason "Removed from a list", a list customer's Remove · C24
+- 2026-12-15 · Overview is the leads': a list customer's call never moves Last active · C05
 - 2026-12-12 · Overview's period start and its test for a sale, `sinceSql` and `soldSql`, shared with the dashboard, so the two count alike; the agents table no longer the only view of agents' numbers - the dashboard shows everyone each agent's sold, talked to and calls made · Jeel · `DASHBOARD.md`
 - 2026-12-06 · One switch for a bucket's calls: the Seri card and its route, `.../ai-agent`, gone - the Calls card is hers, its meta "Whether Seri calls its leads", on refused without her key (409 `no_key`) as without a pack; `aiAgent` out of the config read, `calls` saying the key and the pack; the subtitle "its texts and its calls"; ConfigSeri.test.tsx now `ConfigBucketPicker.test.tsx` · Jeel · B58
 - 2026-12-06 · Configuration's three switches as on/off toggles, the header's "Taking calls" look, each still asking first and flipping once saved; the line under each kept, as "On" alone can mislead · Jeel · B57

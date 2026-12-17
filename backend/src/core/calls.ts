@@ -133,3 +133,11 @@ export const REFUSAL_SPEECH: Record<CallRefusal, string> = {
   blocked: 'This number is on the do not call list. The call was not placed.',
   bad_request: 'The call could not be placed.',
 };
+
+/**
+ * How long a call is open before Twilio is asked whether it is over - longer than
+ * a ring and a hold together (`api/left-open.ts`, review H4). Here, in `core/`,
+ * since C10: a list call open longer holds its customer until the sweep closes it,
+ * and the list's dialling counts those (`listCustomersToCall`).
+ */
+export const LEFT_OPEN_MINUTES = 15;

@@ -106,6 +106,10 @@ changes in one place, not in every check.
 | `seedLead(db, { phone, ..., conversation })` | The lead - its names, made at its `received` time, holder, unread flag - and, unless `conversation` is `null`, its conversation and its arrival with its source and createdAt, both dated `received`: the conversation begins then, as the poller's (B14) |
 | `seedConversation(db, leadId, spec)` | A conversation for a lead made earlier, for a check that starts it later - after a call, say. With it the lead's arrival, unless it has one in that bucket: asking again is not arriving again. `startFlow` (`live-flow.ts`) starts through it |
 | `seedBucket(db, { key, name, pack, calls, texts })`, `bucketInsertSql(key, name)` | A bucket of the check's own - its missed-call text and line (B33), its stop line, voicemail and link text (B50) and its hold, place-in-line and busy lines (B53) antibiotics' with its name in front, its stop words and voice antibiotics'; `bucketInsertSql` is its row alone, as SQL, for a check inside a transaction of its own - for a check about several: its flow, active, with no questions - its conversations are given as rows - and, with `pack: true`, antibiotics' pack, the only one compiled in, so Seri can take its calls (B54); with `calls: true`, its calls on - the one switch for them, hers too since B58 - off otherwise, as every new bucket's (B34); with `texts: true`, its texts on (B26) |
+| `seedCallList(db, { name, bucket, state, createdBy })` | A call list of the check's own (`CALL-LISTS.md`, C01): a draft in antibiotics unless told, uploaded by the seed's own agent - made once - unless `createdBy` names one; `calling`, `paused` and `done` started, `done` finished. Its caller is "Test caller" and each line its own name - `message {caller_name}`, `ask line`, `form text {link}` - so a check can tell which line was said; never the client's words, which are the code's defaults (C09) |
+| `seedListCustomer(db, listId, { phone, phoneGiven, firstName, customerId, email, product, rowNumber, setAside, tries, notPlaced, result })` | One row of that list's file: the next row number unless given; the phone as given the read one unless given; a `null` phone set aside as `bad_number`, as the upload does - never through the upload's own code, which C07 adds |
+| `seedListCall(db, listCustomerId, { callSid, outcome, scriptResult, agentId, answeredBy, startedAt, heldAt, keyPressed })` | A list customer's call (C02): automated, with no lead and no conversation, never Seri's - written directly, as nothing places one before C12. Under way unless given an `outcome`, which ends it a minute after it started |
+| `seedListCallBeside(db, uploadedBy, call)` | A list customer's call that has ended, in a list of its own, uploaded by one of the check's users so no user is added: seeded beside a check's leads' calls, so every read the check proves runs with a call that has no lead in the table and gives the leads the same answer (C02: `presence`, `hold-offers`, `timeline`, `dashboard`, `auto-dial`) |
 | `seedArrival(db, leadId, { result, at, source, bucket, conversation })` | A later arrival for a lead made earlier, at a time of the check's own - someone back (`started`, with the conversation it starts, begun as it arrives), or a re-delivery that does not make them new (`mid_flow`) - for a check about "Received" (B11). The arrival before it in the bucket is marked moved first, as the two-group read would have (B24). Written directly, not through `takeIn` (B23), so a check sets the arrival's time and result itself |
 
 - **`conversation` is required:** `{ start: 'open' }` or `{ start: 'suppressed' }`
@@ -204,7 +208,17 @@ reply path and the robot's look for the leads due, every half minute
 (`backend/scripts/speed-check.ts`; `QUEUE.md`, "How fast it is"). The leads
 come with a log of a dozen records each and a second bucket, one person in a
 hundred held for it; Admin > Configuration is timed for one bucket, before that
-bucket is added. The database is vacuumed once loaded, as
+bucket is added. Beside them a call list of 100,000 customers (C26): the file
+uploaded through `createList` - timed once - with a few hundred set aside as
+leads', duplicates, bad numbers and on the DNC list; then worked a few weeks - tried,
+reached with a status, sent the form and filling it in, not reached, each try a
+call - and its reads timed: the Lists page, a list's numbers, its customers (the
+first page, a filter, a late page, a search), the pick of who is due, the look's
+stops and finishing done lists - those two in a transaction rolled back - and the
+results file, read and written. It is loaded before anything is timed, so every
+lead read runs beside it. Right after loading, the first reads can run slow while
+the database settles - the queue read 151 ms once, 98 minutes later on the same
+database: time a surprise again before believing it. The database is vacuumed once loaded, as
 autovacuum keeps a live one: only analysed, Postgres priced index-only reads as
 table reads and chose plans production would not. The numbers depend on the
 machine: compare runs on the same one, before and after a change - on a busy
@@ -263,6 +277,28 @@ records the arrival and nothing more. Each is added to the test bucket's group o
 the stand-in account and read by the real poll, then moved - one person in both
 buckets' in-app groups.
 
+Then a call list (C27, `CALL-LISTS.md`), list calls on in its database, as C29's
+migration, 051, leaves every database. A file is uploaded through the route the Lists page uses,
+holding a row for each reason set aside - a bad number, a duplicate, a lead's
+number, one on the DNC list, one waiting in another list calling - and started.
+One look, wired as the worker's, places a lead's call with Seri first, then the six
+customers to call. Every list call's Twilio side is posted to the real webhooks, as
+before: Ana presses 1 and Maya's browser rings with a list ring; she accepts, claims
+no lead, and after the call sets Ana's status to Email, saves new details and
+confirms the newest email - through the customer's page's routes. Ben presses 2:
+the form-sent line, one text to the stand-in EZ Texting with his link; the form,
+opened through it signed in as no one, shows no email in full; filled in - Form
+filled, SMS by the form - and again, a second version. Cal reaches a machine: the
+call is turned to the list's voicemail (Twilio's call update, answered by the
+stand-in) and due again the next calling day. Dee says nothing twice: the ask
+again, then the goodbye. Eve and Fay go unanswered; Fay becomes a lead and is
+stopped at the next look. The next calling days are brought forward in the
+database, one look each: Cal, Dee and Eve called once a day until their fifth try,
+not reached. The next look finds nobody left to call - the list done - and the
+results file holds every row in the file's order, Ana's details by Maya with her
+email confirmed, Ben's newest form answers beside his file's email, each reason set
+aside in words and the number on the DNC list now. 254 checks.
+
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
 production.
@@ -271,12 +307,16 @@ production.
 docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE e2e'
 docker compose cp backend/scripts/end-to-end.ts api:/app/scripts/
 docker compose cp backend/scripts/fake-ezt.ts api:/app/scripts/
+docker compose cp backend/scripts/check.ts api:/app/scripts/
+docker compose cp backend/scripts/seed.ts api:/app/scripts/
 docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e api node scripts/migrate.js
 docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e -e EZT_SEND_GROUP=stub api npm run e2e
 ```
 
 The api container must be on the current image - `docker compose up -d --no-deps
-api` after a build - or it lacks newer packages. The script writes rows, so it
+api` after a build - or it lacks newer packages. Only `src/` is mounted into it, so
+the script and the three files it imports are copied in: an older copy of
+`seed.ts` would seed by last build's rules. The script writes rows, so it
 refuses a database that holds any; it sets that database's calling hours to every
 hour of every day, so it passes whenever it is run. Its header gives the same run
 from the laptop's shell.
@@ -319,8 +359,9 @@ committed - to the real brain, and exits 1 when a replay breaks a rule.
 ## Testing a flow with one phone
 
 A real walk needs a real phone, and every path of a flow is several walks. The
-poller skips a number it already holds (`POLLER.md`, "Not done"), so a second walk
-would need a second phone or an emptied database. Instead, locally:
+poller takes a phone it already holds in again only once the contact is back in the
+main group, and not while its questions are still open (`POLLER.md`, "A cycle"), so
+each walk would mean moving the contact back by hand. Instead, locally:
 
 ```bash
 docker compose exec api npm run dev:ask-again -- +16025550123
@@ -353,7 +394,17 @@ locally, on the dev number". The robot's call locally rings only
 `AUTO_CALL_TEST_NUMBERS`, placed by `npm run dev:auto-call` (`AUTO-CALLS.md`,
 "Trying it locally"). The real-phone checklists run so far are tickets: the
 robot's, `auto-call-tickets/T26-real-phone-then-live.md`; Seri's,
-`ai-agent-tickets/A34-a21-walked-again.md`.
+`ai-agent-tickets/A34-a21-walked-again.md`; a call list's,
+`call-list-tickets/C28-real-phone.md`.
+
+A call list on a real phone (C28): one tunnel to Vite on 5173 - its `/api` proxy
+reaches the API - as `PUBLIC_URL`, through a scratch config, never committed, that
+adds the tunnel's host to Vite's `server.allowedHosts` and `ws: true` to the proxy
+for Seri's stream; `call_lists_on`
+turned on in the laptop's database; a one-row list of a test phone for each line - a
+phone is in one calling list at a time, and a reached customer's list is done; and
+`list_call_tries` lowered for the night, so a last try is one call. Its As built
+has each step.
 
 ## The docs check
 
@@ -382,8 +433,15 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-17 · The e2e's call list finds list calls on from migration 051, rather than switching them on · C29
+- 2026-12-17 · The e2e copies `check.ts` and `seed.ts` too; a one-phone walk's reason as the poller has it; C28's scratch config, never committed; History in date order · audit
+- 2026-12-16 · "Real calls": a call list's walk, C28, and how its laptop was set up · C28
+- 2026-12-16 · The speed check loads a call list of 100,000 customers beside the leads and times its reads · C26
+- 2026-12-16 · The end-to-end script walks a call list beside a lead's call with Seri, upload to results; Twilio's stand-in answers a call's update - 254 checks · C27
+- 2026-12-15 · `seedListCall` and `seedListCallBeside`; `list-calls-upgrade-check`, new; `calls-live-check` holds a list call's checks and its end, `auto-calls-live-check` runs the robot's paths over one, and five checks run with one beside the leads' calls; `one-calls-switch-upgrade-check` no longer counts the migrations after 044 · C02
+- 2026-12-15 · `seedCallList` and `seedListCustomer`; `call-lists-live-check` and `call-lists-upgrade-check`, new; `one-calls-switch-upgrade-check` counts 045 to 047 after it · C01
 - 2026-12-12 · Two lines that spoke of B24 and B31 as still to come · audit
-- 2026-12-12 · `retire-checkpoint-upgrade-check`, new; the switch-over's part of `poller-live-check`, its unit tests and `core/switch-over.test.ts` gone with its code; the health and "Synced" checks read `ezt_last_read_at` alone; the e2e sets antibiotics' group by the command - 219 checks; `harness` and `packs` stop at 045 · B55
+- 2026-12-12 · `retire-checkpoint-upgrade-check`, new; the switch-over's part of `poller-live-check`, its unit tests and core/switch-over.test.ts gone with its code; the health and "Synced" checks read `ezt_last_read_at` alone; the e2e sets antibiotics' group by the command - 219 checks; `harness` and `packs` stop at 045 · B55
 - 2026-12-12 · `remove-moved-upgrade-check`, new; the seed writes a lead's source and createdAt on its arrival only, holding a source for a lead seeded with no conversation; the upgrade checks whose rows hold what production never had stop at 044; every check that closed a lead without a reason gives one (B52) · B13
 - 2026-12-12 · `dashboard-live-check`, new; the speed check times the dashboard, its three periods and its queue part · `DASHBOARD.md`
 - 2026-12-06 · `one-calls-switch-upgrade-check`, new; `seedBucket`'s `seri` now `pack` - the calls switch is hers; `seriOnFor` now `callsOnFor`, as a fresh database's 044 leaves antibiotics' calls off; the end-to-end script switches Seri with `switchCalls`; `poller-live-check` reads the switch-over's two records by name, as `bucket.switch%` caught 044's · B58

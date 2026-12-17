@@ -12,7 +12,7 @@
  *   once (`ensureInAppGroup`).
  * - **Every cycle, the worker looks** (`checkBucketGroups`): one `listGroups`,
  *   and each group a bucket holds matched by id - a renamed group followed, a
- *   gone one marked missing, which health shows and B24's read will skip.
+ *   gone one marked missing, which health shows and the poller's read skips (B24).
  *
  * Every change is recorded in the activity log in its own transaction
  * (`bucket.group_set`, `bucket.in_app_group_created`, `bucket.group_renamed`,
@@ -307,9 +307,8 @@ export interface InAppGroup {
  * (`bucket.in_app_group_created`) - once: a second call finds it held. A gone
  * group is replaced, the record keeping the one it was.
  *
- * Called by the switch-over (B25), the first time the app writes to the client's
- * groups, and by the read before it moves anyone (B24) - never on a schedule of
- * its own.
+ * Called by the poller's read before it moves anyone (B24) - and once by the
+ * switch-over (B25), its code gone in B55 - never on a schedule of its own.
  *
  * Refused (`InAppGroupRefused`) for no such bucket, a bucket with no main group
  * or a gone one - there is nothing to name it after - a main group name over 16

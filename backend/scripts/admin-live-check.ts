@@ -15,7 +15,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/admin-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seedArrival, seedBucket, seedLead, type ConversationRow } from './seed';
+import { seedArrival, seedBucket, seedLead, seedListCallBeside, type ConversationRow } from './seed';
 import { pool } from '../src/db/pool';
 import { getAdminConfig } from '../src/db/admin-config';
 import { getOverview } from '../src/db/admin-overview';
@@ -491,6 +491,18 @@ async function main(): Promise<void> {
     const shared = (config: typeof first) => [config.tiers, config.settings, config.callSettings, config.longestFirstName];
     check('what every bucket shares, the same whichever is shown: tiers, the texts\' settings, the robot\'s, the longest name',
       [shared(haircare), shared(skincare)], [shared(first), shared(first)]);
+  }
+
+  console.log('\nOverview is the leads\': list calls change nothing (C05)');
+  {
+    const maya: number = (await pool.query(`SELECT id FROM users WHERE name = 'Maya'`)).rows[0].id;
+    // Without `since`: 7 and 30 days back from now moves between two reads.
+    const overviews = async () => (await Promise.all((['today', '7d', '30d'] as const).map((p) => getOverview(p)))).map(({ since: _since, ...o }) => o);
+    const before = await overviews();
+    // Maya talking to a list customer just now: not lead work, so not her last activity.
+    await seedListCallBeside(pool, maya, { agentId: maya, outcome: 'answered', scriptResult: 'transferred', startedAt: 'now' });
+    await seedListCallBeside(pool, maya, { outcome: 'answered', scriptResult: 'transfer_missed', startedAt: 'now' });
+    check('every period as it was - the numbers, each agent and when each was last active', await overviews(), before);
   }
 
   console.log(verdict());

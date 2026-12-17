@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TimelineEntry } from '../api/workspace';
-import { callerContext, transferContext } from './caller-context';
+import { callerContext, listContext, transferContext } from './caller-context';
 
 const NOW = new Date(2026, 9, 1, 15, 0, 0);
 const at = (daysAgo: number, hour = 10) => new Date(2026, 9, 1 - daysAgo, hour, 0, 0).toISOString();
@@ -58,5 +58,11 @@ describe('a transfer from the automated call (T11)', () => {
 
   it('with no heading, just that they said yes', () => {
     expect(transferContext('')).toBe('Transfer · said yes');
+  });
+});
+
+describe('a list customer put through (C23)', () => {
+  it('reads "List · pressed 1" - never "Calling back"', () => {
+    expect(listContext()).toBe('List · pressed 1');
   });
 });

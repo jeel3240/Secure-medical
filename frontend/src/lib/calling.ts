@@ -1,7 +1,7 @@
 import type { Call, Device } from '@twilio/voice-sdk';
 import { toApiError } from '../api/client';
 import { getCallToken, postRingable } from '../api/calls';
-import type { RingKind } from './incoming-state';
+import type { Caller, RingKind } from './incoming-state';
 import { isBrowserBusy, onBusyChange } from './presence';
 import { switchMark, takeServerSwitch } from './taking-calls';
 
@@ -55,9 +55,9 @@ export interface CallHandle {
   sendDigits: (digits: string) => void;
 }
 
-/** A lead ringing this browser, not yet answered. */
+/** A lead - or a list customer who pressed 1 (C23) - ringing this browser, not yet answered. */
 export interface IncomingRing {
-  lead: { id: number; name: string; phone: string };
+  lead: Caller;
   /** Alone or with others, and whether it is a transfer - `ringKind`. */
   kind: RingKind;
   /** Pick up. Everything after that arrives through the handlers. */
@@ -185,11 +185,30 @@ export function listenForCalls(handlers: IncomingHandlers): () => void {
   };
 }
 
-/** Who is calling, from what the server attached to the call - `ringAgentTwiml`. */
+/** A whole number above 0 from a parameter, else null. */
+function positive(raw: string | undefined): number | null {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Who is calling, from what the server attached to the call - `ringAgentTwiml`,
+ * `transferTwiml`. A list customer's 1 (`reason=list`, C23) carries their id,
+ * first name, list and the call's id - never their number, nor a lead: the
+ * caller is the customer, with no lead and no phone.
+ */
 export function incomingLead(params: Map<string, string>, from: string | undefined): IncomingRing['lead'] {
-  const id = Number(params.get('leadId'));
+  const customerId = positive(params.get('listCustomerId'));
+  if (params.get('reason') === 'list' && customerId !== null) {
+    return {
+      id: 0,
+      name: params.get('customerName')?.trim() ?? '',
+      phone: '',
+      list: { customerId, listName: params.get('listName')?.trim() ?? '', callId: positive(params.get('callId')) },
+    };
+  }
   return {
-    id: Number.isInteger(id) && id > 0 ? id : 0,
+    id: positive(params.get('leadId')) ?? 0,
     name: params.get('leadName')?.trim() ?? '',
     phone: params.get('leadPhone') || from || '',
   };
@@ -200,7 +219,8 @@ export function incomingLead(params: Map<string, string>, from: string | undefin
  * AUTO-CALLS.md: `ring=group` when the call goes on without this person if
  * they do not take it - several people rung at once, or the lead's own agent
  * rung first (T15b); `reason=transfer` and `step` for a lead put through from
- * the automated call.
+ * the automated call. A list customer's 1 (`reason=list`, C23) is a group ring
+ * and no transfer of a lead: who it is rides on the caller (`incomingLead`).
  * Nothing attached is a ring to this person alone, as every call was before.
  */
 export function ringKind(params: Map<string, string>): RingKind {

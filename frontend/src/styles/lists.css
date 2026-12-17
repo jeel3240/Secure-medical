@@ -1,0 +1,382 @@
+/* The Lists page and the upload - docs/CALL-LISTS.md, "The Lists page" (C20) -
+   a list's own page (C21) and a list customer's (C22).
+   Loaded by global.css, in its order: a later file can override an earlier one. */
+
+.lists {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.lists__file,
+.lists__when,
+.lists__statuses {
+  display: block;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.lists__who {
+  display: block;
+  color: var(--color-text);
+}
+
+.lists__progress {
+  display: block;
+  color: var(--color-text);
+}
+
+.lists__actions {
+  width: 48px;
+  text-align: right;
+}
+
+/* ---------- A list's page (C21) ---------- */
+
+.list-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.list-page__back {
+  align-self: flex-start;
+}
+
+.list-page__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* A list's buttons in a row under "Live": the download, then its moves. */
+.list-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* A link that is a button - Download results - reads as one. */
+.list-page__actions a.btn {
+  text-decoration: none;
+}
+
+.list-page__row-number {
+  width: 56px;
+}
+
+/* The numbers: Overview's totals, but as many to a row as fit - they wrap on a
+   narrow screen. Each cell's rule is a shadow on its right and below; the
+   card's edge cuts the last column's and the last row's. */
+.list-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  overflow: hidden;
+}
+
+.list-numbers .stats__item {
+  box-shadow:
+    1px 0 0 var(--color-border),
+    0 1px 0 var(--color-border);
+}
+
+.list-numbers .stats__item + .stats__item {
+  border-left: none;
+}
+
+.list-numbers .stats__value {
+  font-size: var(--text-title);
+}
+
+.list-lines__note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.list-lines__form {
+  padding: var(--space-4) var(--space-5);
+}
+
+.list-lines__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* On a phone a line's name sits above its words. */
+@media (max-width: 640px) {
+  .list-lines .config-msg {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+}
+
+/* ---------- A list customer's page (C22) ---------- */
+
+/* Who they are, their details and notes on the left; their calls, the form and
+   the history on the right - one column under 900px. */
+.list-customer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.list-customer__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .list-customer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.list-customer__kv dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.list-customer__list,
+.list-customer__history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list-customer__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.list-customer__item:last-child {
+  border-bottom: none;
+}
+
+.list-customer__line {
+  margin: 0;
+}
+
+.list-customer__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.list-customer__fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-1) 0 0;
+}
+
+.list-customer__field {
+  display: contents;
+}
+
+.list-customer__field dt {
+  color: var(--color-text-muted);
+}
+
+.list-customer__field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.list-customer__note {
+  margin: 0;
+  padding: var(--space-3) var(--space-5) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* A form text as sent, its code hidden. */
+.list-customer__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.list-customer__history li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.list-customer__history li:last-child {
+  border-bottom: none;
+}
+
+.list-customer__when {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.list-customer__notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.list-customer__note-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The status and the email a rep sets (C24): under the customer's values. */
+.list-customer__answer {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border);
+}
+
+.list-customer__answer-row {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.list-customer__answer-row:last-child {
+  border-bottom: none;
+}
+
+.list-customer__answer-label {
+  padding-top: var(--space-1);
+}
+
+.list-customer__answer-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.list-customer__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.list-customer__answer-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.list-customer__email {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* A rep's details: two to a row, the street across. */
+.list-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.list-details__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.list-details__street {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .list-details__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- The upload ---------- */
+
+.upload-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* The check and seven lines are taller than a screen: the body scrolls, the
+   buttons stay in view. */
+.upload-list--scroll {
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
+  margin-right: calc(-1 * var(--space-3));
+  padding-right: var(--space-3);
+}
+
+/* The modal's body is muted text; what is typed here is the list's own words. */
+.upload-list .field__input {
+  color: var(--color-text);
+}
+
+.upload-list__file {
+  font-size: var(--text-body);
+}
+
+.upload-list__check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+}
+
+.upload-list__counts strong {
+  font-size: var(--text-title);
+}
+
+.upload-list__aside {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.upload-list__none {
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.upload-list__line {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  font-family: inherit;
+  line-height: 1.4;
+  resize: vertical;
+}

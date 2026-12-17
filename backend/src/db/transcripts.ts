@@ -7,7 +7,7 @@
  */
 
 import type { CallDirection } from '../core/calls';
-import { activityInsertSql } from './activity';
+import { activityInsertWithCustomerSql } from './activity';
 import { pool } from './pool';
 import { MAX_TRANSCRIPT_ATTEMPTS, TRANSCRIPT_GIVE_UP_HOURS, type TranscriptLine } from '../core/transcripts';
 
@@ -25,6 +25,7 @@ export async function saveRecording(opts: {
   const { rowCount } = await pool.query(
     `WITH kept AS (
        INSERT INTO call_recordings (call_id, recording_sid, duration_sec, channels)
+       -- Any call of ours, a list customer's too (C05): its recording is kept as a lead's.
        SELECT id, $2, $3, $4 FROM calls WHERE twilio_call_sid = $1
        ON CONFLICT (recording_sid) DO NOTHING
        RETURNING id, call_id
@@ -35,9 +36,10 @@ export async function saveRecording(opts: {
        RETURNING id
      ),
      logged AS (
-       ${activityInsertSql}
+       ${activityInsertWithCustomerSql}
        SELECT NULL::int, 'call.recorded', c.lead_id, c.agent_id,
-              jsonb_build_object('callId', c.id, 'callSid', $1::text, 'recordingSid', $2::text, 'durationSec', $3::int)
+              jsonb_build_object('callId', c.id, 'callSid', $1::text, 'recordingSid', $2::text, 'durationSec', $3::int),
+              c.list_customer_id
        FROM kept JOIN calls c ON c.id = kept.call_id
      )
      SELECT 1 FROM kept`,
@@ -116,9 +118,10 @@ export async function markCompleted(id: number, lines: TranscriptLine[]): Promis
        WHERE id = $1 AND status IN ('pending', 'queued')
        RETURNING id, call_id, transcript_sid
      )
-     ${activityInsertSql}
+     ${activityInsertWithCustomerSql}
      SELECT NULL::int, 'call.transcribed', c.lead_id, c.agent_id,
-            jsonb_build_object('callId', c.id, 'transcriptSid', done.transcript_sid, 'lines', $3::int)
+            jsonb_build_object('callId', c.id, 'transcriptSid', done.transcript_sid, 'lines', $3::int),
+            c.list_customer_id
      FROM done JOIN calls c ON c.id = done.call_id`,
     [id, JSON.stringify(lines), lines.length]
   );
@@ -131,9 +134,10 @@ export async function markFailed(id: number, reason: string): Promise<void> {
        WHERE id = $1 AND status IN ('pending', 'queued')
        RETURNING id, call_id
      )
-     ${activityInsertSql}
+     ${activityInsertWithCustomerSql}
      SELECT NULL::int, 'call.transcript_failed', c.lead_id, c.agent_id,
-            jsonb_build_object('callId', c.id, 'reason', $2::text)
+            jsonb_build_object('callId', c.id, 'reason', $2::text),
+            c.list_customer_id
      FROM gone JOIN calls c ON c.id = gone.call_id`,
     [id, reason.slice(0, 500)]
   );

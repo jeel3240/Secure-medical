@@ -16,12 +16,12 @@
  *
  * Re-running needs a fresh database: DROP and re-migrate.
  */
-import { check, failureCount, verdict } from './check';
+import { check, failureCount, refusedBy as refusal, verdict } from './check';
 import { newestConversationOf } from './robot-call';
-import { seedLead } from './seed';
+import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import { pool } from '../src/db/pool';
 import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
-import { saveRecording } from '../src/db/transcripts';
+import { markCompleted, markFailed, saveRecording } from '../src/db/transcripts';
 import * as transcriptClient from '../src/integrations/twilio-transcripts';
 import { advanceTranscripts } from '../src/worker/transcripts';
 import { createCallback, listCallbacks } from '../src/db/callbacks';
@@ -766,6 +766,170 @@ async function main(): Promise<void> {
     const missed = await startIncomingCall({ callSid: 'IN-T19-4', fromPhone: '+15550000904', ringFree: true });
     check('nobody free: missed at once, as before', missed, { kind: 'missed', leadId: nobodyFree, firstReport: true });
   }
+
+  console.log('\na call for a list customer (C02): a lead\'s or a list customer\'s, never both');
+  {
+    const listId = await seedCallList(pool, { state: 'calling' });
+    const customer = await seedListCustomer(pool, listId, { phone: '+15555550801' });
+    const other = await seedListCustomer(pool, listId, { phone: '+15555550802' });
+    const lead = await makeLead('+15550000801', 'ListBeside', null);
+    const leadConversation = `${newestConversationOf('$1::int')}`;
+
+    const first = await seedListCall(pool, customer, { callSid: 'LIST-1' });
+    check(
+      'a list call goes in: automated, no lead, no conversation',
+      (await pool.query(`SELECT lead_id, list_customer_id, direction, conversation_id FROM calls WHERE id = $1`, [first])).rows[0],
+      { lead_id: null, list_customer_id: customer, direction: 'automated', conversation_id: null }
+    );
+    check(
+      'both a lead and a list customer',
+      await refusal(() =>
+        pool.query(`INSERT INTO calls (lead_id, list_customer_id, direction) VALUES ($1, $2, 'automated')`, [lead, other])
+      ),
+      'calls_one_party'
+    );
+    check(
+      'neither',
+      await refusal(() => pool.query(`INSERT INTO calls (direction, twilio_call_sid) VALUES ('inbound', 'IN-NOBODY')`)),
+      'calls_one_party'
+    );
+    check(
+      'a list call an agent placed',
+      await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, agent_id, direction) VALUES ($1, $2, 'outbound')`, [other, sam])),
+      'calls_list_call_is_automated'
+    );
+    check(
+      'a list call we received',
+      await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, direction) VALUES ($1, 'inbound')`, [other])),
+      'calls_list_call_is_automated'
+    );
+    check(
+      'a list call with a conversation',
+      await refusal(() =>
+        pool.query(`INSERT INTO calls (list_customer_id, conversation_id, direction) VALUES ($2, ${leadConversation}, 'automated')`, [lead, other])
+      ),
+      'calls_list_call_no_conversation'
+    );
+    check(
+      "a lead's automated call with no conversation is still refused",
+      await refusal(() => pool.query(`INSERT INTO calls (lead_id, direction) VALUES ($1, 'automated')`, [lead])),
+      'calls_automated_has_source'
+    );
+    check(
+      "a lead's automated call with its conversation still goes in",
+      await refusal(() => pool.query(`INSERT INTO calls (lead_id, conversation_id, direction) VALUES ($1, ${leadConversation}, 'automated')`, [lead])),
+      'allowed'
+    );
+    check(
+      'a list call Seri took',
+      await refusal(() =>
+        pool.query(
+          `INSERT INTO calls (list_customer_id, direction, ai_started_at, ai_knowledge_version, ai_knowledge_key) VALUES ($1, 'automated', now(), 'v1', 'antibiotics')`,
+          [other]
+        )
+      ),
+      'calls_list_call_not_seri'
+    );
+    check(
+      "a key on a lead's call",
+      await refusal(() => pool.query(`UPDATE calls SET key_pressed = '1', pressed_at = now() WHERE lead_id = $1 AND direction = 'automated'`, [lead])),
+      'calls_key_only_list'
+    );
+    check('a key with no time', await refusal(() => pool.query(`UPDATE calls SET key_pressed = '1' WHERE id = $1`, [first])), 'calls_key_only_list');
+    check('a time with no key', await refusal(() => pool.query(`UPDATE calls SET pressed_at = now() WHERE id = $1`, [first])), 'calls_key_only_list');
+    check(
+      'a key not 1 or 2',
+      await refusal(() => pool.query(`UPDATE calls SET key_pressed = '9', pressed_at = now() WHERE id = $1`, [first])),
+      'calls_key_pressed_known'
+    );
+    check(
+      "a try settled on a lead's call",
+      await refusal(() => pool.query(`UPDATE calls SET try_settled_at = now() WHERE lead_id = $1 AND direction = 'automated'`, [lead])),
+      'calls_try_settled_only_list'
+    );
+    check(
+      'a second list call under way for the same customer',
+      await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, direction) VALUES ($1, 'automated')`, [customer])),
+      'calls_one_list_call_under_way'
+    );
+    check(
+      'a list customer who is not one',
+      await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, direction) VALUES (9999, 'automated')`)),
+      'calls_list_customer_fk'
+    );
+    check(
+      'a key 1 or 2, with its time, on a list call',
+      await refusal(() => pool.query(`UPDATE calls SET key_pressed = '2', pressed_at = now(), try_settled_at = now() WHERE id = $1`, [first])),
+      'allowed'
+    );
+
+    const callbacksBefore = (await pool.query(`SELECT count(*)::int AS n FROM callbacks`)).rows[0].n;
+    check('the verdict is kept on a list call', await recordAnsweredBy({ callSid: 'LIST-1', answeredBy: 'human' }), true);
+    const ended = await finishCall({ callSid: 'LIST-1', outcome: 'answered', durationSec: 30 });
+    check('finishCall ends it, with no lead to text', ended, { recorded: true, missedLeadId: null });
+    check(
+      'its row ended, no lead written',
+      (await pool.query(`SELECT outcome, lead_id, ended_at IS NOT NULL AS ended FROM calls WHERE id = $1`, [first])).rows[0],
+      { outcome: 'answered', lead_id: null, ended: true }
+    );
+    check(
+      'its records name the list customer, and no lead (C04)',
+      (await pool.query(`SELECT action, lead_id, list_customer_id FROM activity_log WHERE (detail->>'callId')::int = $1 ORDER BY id`, [first])).rows,
+      [
+        { action: 'call.answered_by', lead_id: null, list_customer_id: customer },
+        { action: 'call.ended', lead_id: null, list_customer_id: customer },
+      ]
+    );
+    check('and no callback is booked', (await pool.query(`SELECT count(*)::int AS n FROM callbacks`)).rows[0].n, callbacksBefore);
+    check(
+      'once it has ended, the customer can be called again',
+      await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, direction) VALUES ($1, 'automated')`, [customer])),
+      'allowed'
+    );
+
+    // C04: a list call's recording and its transcripts record the list customer.
+    const recorded = { callSid: 'LIST-1', durationSec: 30, channels: 2 };
+    check('its recording is kept', await saveRecording({ ...recorded, recordingSid: `RE${'5'.repeat(32)}` }), true);
+    await saveRecording({ ...recorded, recordingSid: `RE${'4'.repeat(32)}` });
+    const transcripts = (
+      await pool.query(`SELECT t.id FROM call_transcripts t WHERE t.call_id = $1 ORDER BY t.id`, [first])
+    ).rows.map((r) => r.id as number);
+    await markCompleted(transcripts[0], [{ speaker: 'lead', text: 'Hello', startSec: 0 }]);
+    await markFailed(transcripts[1], 'a check');
+    check(
+      'recorded, transcribed, and a transcript failed - each naming the list customer, and no lead',
+      (
+        await pool.query(
+          `SELECT action, lead_id, list_customer_id FROM activity_log
+           WHERE (detail->>'callId')::int = $1 AND action IN ('call.recorded', 'call.transcribed', 'call.transcript_failed') ORDER BY id`,
+          [first]
+        )
+      ).rows,
+      [
+        { action: 'call.recorded', lead_id: null, list_customer_id: customer },
+        { action: 'call.recorded', lead_id: null, list_customer_id: customer },
+        { action: 'call.transcribed', lead_id: null, list_customer_id: customer },
+        { action: 'call.transcript_failed', lead_id: null, list_customer_id: customer },
+      ]
+    );
+  }
+
+  console.log('\nno record about a lead names a list customer (C04)');
+  check(
+    'every row with a lead has none',
+    (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE lead_id IS NOT NULL AND list_customer_id IS NOT NULL`)).rows[0].n,
+    0
+  );
+  check(
+    "and every call's record took its call's party: a lead's call its lead",
+    (
+      await pool.query(
+        `SELECT count(*)::int AS n FROM activity_log a JOIN calls c ON c.id = (a.detail->>'callId')::int
+         WHERE a.action LIKE 'call.%' AND (a.lead_id IS DISTINCT FROM c.lead_id OR a.list_customer_id IS DISTINCT FROM c.list_customer_id)`
+      )
+    ).rows[0].n,
+    0
+  );
 
   console.log(verdict());
   await pool.end();

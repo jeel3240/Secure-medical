@@ -228,7 +228,7 @@ export function step(conversation: Conversation, reply: Reply, rules: Rules): St
   }
 
   // 2d. A phone call has taken it over - Jeel, 2026-10-27. The lead answered
-  // the robot's call - yes, no, the link - or rang our number. They have
+  // the automated call - yes, no, the link - or rang our number. They have
   // spoken to us, or tried to: a "thanks" to the link text, or "call me at 3"
   // to the missed-call text, was read as an answer to Q1 and got "Sorry,
   // please reply 1 for Yes or 2 for No." As in 2b: stored, flagged for a

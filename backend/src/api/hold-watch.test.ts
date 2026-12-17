@@ -55,6 +55,14 @@ describe('offering a lead on hold (T17)', () => {
     expect(startOffer.mock.calls).toEqual([[19]]);
   });
 
+  it('a held list customer is offered as a held lead is - after every held lead, which the database orders first (C13, C14)', async () => {
+    // Call 42 a lead's, 50 a list customer's: the offers come in the database's order.
+    const { deps: d, startOffer, sendToOffer } = deps();
+    startOffer.mockResolvedValueOnce(offer(42, 16, 7)).mockResolvedValueOnce(offer(50, 19, 8)).mockResolvedValueOnce(null);
+    expect(await offerWaiting(d)).toBe(2);
+    expect(sendToOffer.mock.calls.map(([o]) => o.callId)).toEqual([42, 50]);
+  });
+
   it('Twilio not taking the redirect: the offer ended unsent - never made again to them', async () => {
     const { deps: d, startOffer, sendToOffer, endOffer } = deps();
     startOffer.mockResolvedValueOnce(offer(42, 16, 7)).mockResolvedValueOnce(null);

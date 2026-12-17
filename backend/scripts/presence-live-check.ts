@@ -19,7 +19,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationOf } from './robot-call';
-import { seedLead } from './seed';
+import { seedLead, seedListCallBeside } from './seed';
 import { pool } from '../src/db/pool';
 import {
   freePeople,
@@ -70,6 +70,8 @@ async function main(): Promise<void> {
   await refuseIfNotEmpty();
   const maya = await makeUser('maya@example.com');
   const sam = await makeUser('sam@example.com');
+  // C02: a list customer's call beside the leads', taken by Maya an hour ago, with no lead - every read below gives the leads the same answer.
+  await seedListCallBeside(pool, maya, { agentId: maya, outcome: 'answered', scriptResult: 'transferred' });
 
   console.log('\nsaying so');
   {
@@ -237,6 +239,14 @@ async function main(): Promise<void> {
     check('once that ring ends: free again', await freePeople(pool), [kim, boss]);
     await end(held);
 
+    // C05: a list customer's call is a call like any - a rep talking to one is busy.
+    const listCall = await seedListCallBeside(pool, kim, { callSid: 'LIST-FREE-1', outcome: undefined, scriptResult: undefined, startedAt: 'now' });
+    check('a list call nobody has taken keeps nobody busy', await freePeople(pool), [kim, boss]);
+    await pool.query(`UPDATE calls SET agent_id = $1 WHERE id = $2`, [kim, listCall]);
+    check('a rep who took a list customer\'s "1": on it, not free', await freePeople(pool), [boss]);
+    await end(listCall);
+    check('once it ends: free again', await freePeople(pool), [kim, boss]);
+
     await pool.query(`UPDATE users SET is_active = false WHERE id = $1`, [kim]);
     await pool.query(`UPDATE users SET ringable_until = now() + interval '1 minute' WHERE id = $1`, [kim]);
     check('deactivated, even with the switch on and a browser open: not free', await freePeople(pool), [boss]);
@@ -399,6 +409,14 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET script_result = 'transferred', agent_id = $2 WHERE id = $1`, [seriCall, zoe]);
     check('taken: no longer ringing - its person is on it', await someoneOnOrJustOffCall(pool, seriCall), true);
     await pool.query(`UPDATE calls SET ended_at = now() - interval '3 minutes', outcome = 'answered' WHERE id = $1`, [seriCall]);
+
+    // C13: a list customer's 1 rings a transfer as Seri's "yes" does.
+    const listCall = await seedListCallBeside(pool, zoe, { callSid: 'LIST-RING-1', outcome: undefined, scriptResult: undefined, startedAt: 'now' });
+    check('a list call still asking: rings nobody', await someoneOnOrJustOffCall(pool, null), false);
+    await pool.query(`UPDATE calls SET key_pressed = '1', pressed_at = now() WHERE id = $1`, [listCall]);
+    check('its 1 pressed, its transfer ringing: someone coming', await someoneOnOrJustOffCall(pool, null), true);
+    check('never the call asking itself', await someoneOnOrJustOffCall(pool, listCall), false);
+    await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now() - interval '3 minutes', script_result = 'transfer_missed' WHERE id = $1`, [listCall]);
   }
 
   console.log(verdict());
