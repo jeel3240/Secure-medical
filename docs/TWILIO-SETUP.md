@@ -180,6 +180,8 @@ runs `dev:twilio:configure` again. The robot's calls locally ring only
 
 | What you see | What it means | What to do |
 |---|---|---|
+| A quick tunnel prints its address, but the address never answers - `NXDOMAIN`, or Cloudflare's 530 | Cloudflare's account-less quick tunnels not publishing it - seen 2026-12-16, three tries, each connected | ngrok with your own token: `ngrok config add-authtoken <token>` once, then `ngrok http 3000` (or 5173 - `TESTING.md`, "Real calls") |
+| `docker compose exec api npm run dev:twilio:configure` ends and the api has stopped | A second ts-node in the api container ran Docker out of memory (about 2 GB); the kill takes the api with it | `docker compose up -d --no-deps api`, then run it from the laptop: `cd backend && node --env-file=../.env -r ts-node/register/transpile-only src/cli/twilio-configure.ts --dry-run` |
 | Admin > Overview shows **Calling** as Degraded | The number or the TwiML App does not point at this server - `twilio:configure` run elsewhere, or a change made by hand in the Twilio Console. Twilio is asked at most once a minute, so it shows within a minute | Run `npm run twilio:configure` on the server; the check clears within a minute |
 | Leads who call ring nobody, and agents' calls fail, with nothing in the logs | Production's number or TwiML App was moved to a laptop's tunnel | The same: `twilio:configure` on the server brings both back - an old tunnel is not a refusal |
 | `twilio.webhook_rejected` in the logs, and calls that end at once | `PUBLIC_URL` is not exactly the address Twilio calls, so every signature fails | Set it to the address Twilio uses, with no trailing slash, recreate the api, run `twilio:configure` |
@@ -191,6 +193,7 @@ runs `dev:twilio:configure` again. The robot's calls locally ring only
 
 ## History
 
+- 2026-12-16 · Two finds of C28's walk: quick tunnels not published - ngrok instead; `dev:twilio:configure` run from the laptop when the container runs out of memory · C28
 - 2026-12-15 · `FORM_PUBLIC_URL`, read with the Twilio settings · C17
 - 2026-11-27 · Written from `TWILIO.md`'s "What it needs on the Twilio account", "Settings", "Testing" and "Deploying it"; the variables linked to `ENVIRONMENT.md`; the production-number rule stated here once · how-to steps had sat in an area doc · D39
 - 2026-11-27 · ConversationRelay's onboarding added to what the account needs · it sat only in `AI-AGENT.md` and the A02 ticket · D41, D43

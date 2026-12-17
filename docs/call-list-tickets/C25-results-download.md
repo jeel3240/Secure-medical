@@ -8,7 +8,7 @@ newest details included - and records the download.
 included - the word `ADMIN.md` asks for before a file of phone numbers reaches a
 browser (`CALL-LISTS.md`, "The results").
 
-**Depends on:** C18, C21, C24 · **Size:** S · **Status:** Built - opened in a spreadsheet in C28 · **Deploy note:**
+**Depends on:** C18, C21, C24 · **Size:** S · **Status:** Built - opened in a spreadsheet in C29 · **Deploy note:**
 none.
 
 ## Build
@@ -57,6 +57,9 @@ Its speed at 100,000 rows (C26).
 ## As built
 
 2026-12-16. As the ticket, and:
+
+- **Downloaded in C28's walk** and read through with Jeel - six made-up rows, each as
+  the file gave it; seen as text. A spreadsheet app opens the first real list's, in C29.
 
 - **The columns are named** (`resultsHeader`): the file's own five first - Customer
   ID, First Name, Phone, Email, Product, as the upload reads them - then Result,

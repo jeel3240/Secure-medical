@@ -20,8 +20,8 @@ the deploy: Jeel merges `dev` into `main` and runs it.
   end, the first form text (`list_text.*`) and the first form saved
   (`list_form.saved`); how to switch list calls off again - a migration setting it
   `false`.
-- The first real list: the caller's name the client uses, typed at upload; the lines
-  as decided (`CALL-LISTS.md`, "The lines").
+- The first real list: Seri's name on its calls - no longer typed at upload - and the
+  lines as decided (`CALL-LISTS.md`, "The lines"), in the voice Leda (050).
 
 ## Done when
 
@@ -30,6 +30,13 @@ the deploy: Jeel merges `dev` into `main` and runs it.
 - [ ] The first list's first calls seen in the logs: placed after Seri's leads,
       answered, settled; a form text sent and a form saved, if any customer pressed
       2.
+- [ ] C28's three lines not walked, seen in production's logs: a voicemail greeting
+      that stays silent (the verdict and the voicemail), a 1 while every rep is on a
+      call (the hold line, then rung), a lead's call with Seri due beside a list
+      (hers placed first).
+- [ ] The first real list's results opened in a spreadsheet app (C25).
+- [ ] How long the switch to the voicemail takes, without a tunnel: the stray words
+      at a voicemail's start (`CALL-LISTS.md`, "An answering machine").
 - [ ] `CALL-LISTS.md`'s Status says done, with the evidence.
 
 ## Tests

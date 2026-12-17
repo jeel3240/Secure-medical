@@ -389,7 +389,16 @@ locally, on the dev number". The robot's call locally rings only
 `AUTO_CALL_TEST_NUMBERS`, placed by `npm run dev:auto-call` (`AUTO-CALLS.md`,
 "Trying it locally"). The real-phone checklists run so far are tickets: the
 robot's, `auto-call-tickets/T26-real-phone-then-live.md`; Seri's,
-`ai-agent-tickets/A34-a21-walked-again.md`.
+`ai-agent-tickets/A34-a21-walked-again.md`; a call list's,
+`call-list-tickets/C28-real-phone.md`.
+
+A call list on a real phone (C28): one tunnel to Vite on 5173 - its `/api` proxy, with
+`ws: true` for Seri's stream, reaches the API - as `PUBLIC_URL`, its host in Vite's
+`server.allowedHosts` through a scratch config, never committed; `call_lists_on`
+turned on in the laptop's database; a one-row list of a test phone for each line - a
+phone is in one calling list at a time, and a reached customer's list is done; and
+`list_call_tries` lowered for the night, so a last try is one call. Its As built
+has each step.
 
 ## The docs check
 
@@ -418,6 +427,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-16 · "Real calls": a call list's walk, C28, and how its laptop was set up · C28
 - 2026-12-16 · The speed check loads a call list of 100,000 customers beside the leads and times its reads · C26
 - 2026-12-15 · `seedListCall` and `seedListCallBeside`; `list-calls-upgrade-check`, new; `calls-live-check` holds a list call's checks and its end, `auto-calls-live-check` runs the robot's paths over one, and five checks run with one beside the leads' calls; `one-calls-switch-upgrade-check` no longer counts the migrations after 044 · C02
 - 2026-12-15 · `seedCallList` and `seedListCustomer`; `call-lists-live-check` and `call-lists-upgrade-check`, new; `one-calls-switch-upgrade-check` counts 045 to 047 after it · C01
