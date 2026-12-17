@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C27 built: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`; list calls stay off (`call_lists_on`); C28-C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C27 built and C28 walked: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`, and walked on a real phone; list calls stay off (`call_lists_on`); C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -151,7 +151,13 @@ request, voicemail detection included, and a `calls` row for the customer.
   machine's voicemail about to begin, the call waits in silence, a 1 still heard
   (`AUTO-CALLS.md`, "Voicemail"). A key is a list call's only answer, so a machine
   with no beep heard gets the voicemail too; a person listening in silence may hear
-  it, and is called the next calling day - accepted.
+  it, and is called the next calling day - accepted. **A voicemail may begin with a
+  second of the message**: the message starts the moment anything answers, so a
+  person hears it at once, and a greeting that beeps while it is still being said
+  records its last words - "…to check your phone number?" - before Twilio stops it
+  and the voicemail line begins (C28's walk). Waiting for the verdict before
+  speaking would clean it, at 2 to 3 seconds of silence after every person's
+  "hello" - turned down (Jeel, 2026-12-16).
 - **No answer, busy, or a hang-up before a key.** The try counts; the next one is the
   next calling day.
 
@@ -689,6 +695,8 @@ tickets.
 | The voicemail in the message's words - "this is {caller_name} from eDrugstore … I'll call you back tomorrow" - decided by us, not waited on from the client; the caller's name typed at upload | Jeel | 2026-12-14 |
 | Every list's calls give Seri's name - not asked for at upload, not changeable: the voice is a woman's, and a name typed could be a man's. The default lines said as a person would say them - "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, so…" - in place of the client's words | Jeel | 2026-12-16 |
 | The list pages say a save in place, as a lead's page does - no green "saved" box, no green chips, no "Newest" chip - so they do not read as machine-made | Jeel | 2026-12-16 |
+| The message starts when anything answers, not after the machine verdict: a person hears Seri at once; a voicemail may begin with a second of the message - 2 to 3 seconds of silence after "hello" would lose more people | Jeel | 2026-12-16 |
+| The busy line on a list call stays the bucket's - "An agent will call you back shortly" - though the app makes no callback for a list customer; a rep may, from the list | Jeel | 2026-12-16 |
 | After a "1", the rep saves the customer's phone, email and mailing address - the form's fields - on the customer's page, which opens with them ready to type in during the call | Jeel | 2026-12-14 |
 | The form's email box starts empty: the email we hold shows partly hidden (m•••@gmail.com) and the customer types theirs - an old customer's number may now be someone else's. Replaces "email filled in" above | Jeel | 2026-12-15 |
 | The form greets no one by name - "Please check your details" - since whoever holds an old customer's number now may not be the customer. Replaces the "Hi {first name}" greeting of 2026-12-14 | Jeel | 2026-12-15 |
@@ -698,6 +706,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · C28 walked on a real phone, seven lines of ten - 5, 6 and 8 to C29; a voicemail's first second of the message, and the busy line kept, decided ("An answering machine", Decisions) · C28
 - 2026-12-16 · The list pages plain: no green save boxes or chips; a confirmed email in words; "Not sent yet." ("The customer's page", Decisions) · Jeel, C28's walk
 - 2026-12-16 · Seri's name on every list's calls, no longer typed at upload; the default lines said as a person would say them ("The lines", Decisions) · Jeel, C28's walk
 - 2026-12-16 · The voice list calls speak in: the bucket's, "Leda" since migration 050 ("What a list call shares with Seri's") · Jeel, C28's walk

@@ -106,13 +106,13 @@ column decides what can start; "The order", below, is a suggested path through i
 | C20 | [The Lists page and the upload](C20-lists-page-and-upload.md) | C07, C08, C09 | M | Done |
 | C21 | [A list's page](C21-a-lists-page.md) | C20 | M | Done |
 | C22 | [The customer's page](C22-the-customers-page.md) | C03, C04, C21 | M | Done |
-| C23 | [The ring for a list customer](C23-the-ring-for-a-list-customer.md) | C14, C22 | M | Built - the real ring in C28 |
+| C23 | [The ring for a list customer](C23-the-ring-for-a-list-customer.md) | C14, C22 | M | Done |
 | C24 | [Status, email and details](C24-status-email-and-details.md) | C03, C22 | M | Done |
-| C25 | [The results download](C25-results-download.md) | C18, C21, C24 | S | Built - the spreadsheet in C28 |
+| C25 | [The results download](C25-results-download.md) | C18, C21, C24 | S | Built - the spreadsheet in C29 |
 | | **F. Proving it and shipping** | | | |
 | C26 | [The speed check at 100,000](C26-speed-check.md) | C10, C21, C25 | S | Done |
 | C27 | [The end-to-end script across a list](C27-end-to-end.md) | C16, C17, C18, C24, C25 | M | Done |
-| C28 | [Every path with a real phone](C28-real-phone.md) | C19, C23, C27 | M | To do |
+| C28 | [Every path with a real phone](C28-real-phone.md) | C19, C23, C27 | M | Walked - 5, 6, 8 to C29 |
 | C29 | [Deploy](C29-deploy.md) | C28 | S | To do |
 
 ## The order

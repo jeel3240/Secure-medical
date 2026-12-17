@@ -10,7 +10,7 @@ a lead (`incomingLead`, `frontend/src/lib/calling.ts`), accepting claims it and 
 `layout/IncomingCall.tsx`), and the after-call note posts to the lead's notes
 (survey, 2026-12-14).
 
-**Depends on:** C14, C22 · **Size:** M · **Status:** Built - the real ring waits for C28 · **Deploy note:** a
+**Depends on:** C14, C22 · **Size:** M · **Status:** Done · **Deploy note:** a
 lead's ring is unchanged, proved by its tests.
 
 ## Build
@@ -53,6 +53,9 @@ The status (C24).
 ## As built
 
 2026-12-16. As the ticket, and:
+
+- **The real ring, in C28's walk**: a 1 rang the browser as a list ring, and Accept
+  opened the customer's page and claimed no lead - 23 s from the 1 to Accept.
 
 - **The ring carries the call's id** (`callId`, `transferTwiml`, backend): no
   parameter gave it, and the page needs it as `?call=`. A lead's ring is
