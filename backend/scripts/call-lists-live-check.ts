@@ -92,10 +92,10 @@ async function main(): Promise<void> {
 
   console.log('\nthe settings rows');
   check(
-    'list_call_tries 5, call_lists_on false',
+    'list_call_tries 5, call_lists_on true - off from 047, on from 051 (C29)',
     (await pool.query(`SELECT key, value FROM settings WHERE key IN ('list_call_tries', 'call_lists_on') ORDER BY key`)).rows,
     [
-      { key: 'call_lists_on', value: 'false' },
+      { key: 'call_lists_on', value: 'true' },
       { key: 'list_call_tries', value: '5' },
     ]
   );
@@ -573,7 +573,8 @@ async function main(): Promise<void> {
 
     const list = await seedCallList(pool, { createdBy: agent });
     await seedListCustomer(pool, list, { phone: '+15555550301' });
-    check('list calls off - as on every server until the deploy: a start refused', await moveList(list, 'start', agent), { ok: false, reason: 'lists_off' });
+    await switchLists(false);
+    check('list calls off - as on every server before 051: a start refused', await moveList(list, 'start', agent), { ok: false, reason: 'lists_off' });
     check('nothing changed, nothing recorded', [await stateOf(list), await moves(list)], [{ state: 'draft', started: false }, []]);
 
     await switchLists(true);

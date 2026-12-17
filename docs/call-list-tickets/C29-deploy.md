@@ -6,7 +6,7 @@ first calls and texts watched.
 **Why:** Phase 9 reaches production in one deploy (the tracker's rules); until it,
 `call_lists_on` keeps list calls off whatever was deployed before.
 
-**Depends on:** C28 · **Size:** S · **Status:** To do · **Deploy note:** this is
+**Depends on:** C28 · **Size:** S · **Status:** In progress · **Deploy note:** this is
 the deploy: Jeel merges `dev` into `main` and runs it.
 
 ## Build
@@ -55,7 +55,26 @@ A list customer calling back (`CALL-LISTS.md`, "Not done").
 
 ## As built
 
-*Empty until the ticket is done.*
+**The build, 2026-12-17, on `dev`** (Jeel: "keep everything in dev and then main"):
+
+- `051_call_lists_on.sql`: `call_lists_on` set to `'true'` where it is not, with
+  `list_calls.switched` - `from`, the words it replaced, `to`, `via: 'migration'`, no
+  person - in the file's transaction (`AUDIT.md`). A server already on is left as it
+  is and nothing is recorded.
+- Proved by `call-lists-upgrade-check`: 051 over 050's shape, production's - off
+  before, on after, one record with what it replaced, every other setting and
+  activity row as it was; the file run again over a server already on, rolled
+  back, changes and records nothing. `call-lists-live-check` now finds the switch
+  on after the migrations, and switches it off itself to prove `lists_off`; the
+  e2e's step 28 reads it on rather than turning it on.
+- `DEPLOY.md`, "Phase 9's deploy": what the deploy brings, nothing to run by hand -
+  no new `.env` setting, no `twilio:configure` - what to watch, and how to stop list
+  calls: Pause on a list, or a migration setting the switch off.
+- `WORKFLOW.md`: 051 on `dev`, the next migration 052; `SCHEMA.md`, `CALL-LISTS.md`,
+  `AUDIT.md`, `POLLER.md` and `TESTING.md` say the switch is on from the deploy.
+
+**Still to do:** Jeel deploys `main`; then every box under *Done when*, seen on
+production.
 
 ---
 

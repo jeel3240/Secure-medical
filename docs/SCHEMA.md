@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `050`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `051`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -757,7 +757,7 @@ its own transaction, and records it; a file is never run twice.
 | `auto_calls_on` | Whether the worker last started with automated calls on | no migration: the worker writes it | `db/auto-dial.ts` |
 | `auto_calls_since` | When automated calls were last switched on: leads that arrived after it are called first (`AUTO-CALLS.md`, "Leads already waiting"). Each switch-on overwrites it; `auto_calls.switched_on` keeps the time it replaced | no migration: the worker writes it | `db/auto-dial.ts` |
 | `list_call_tries` | Tries per list customer; a value that is not a whole number from 1 to 10 is read as 5 (`CALL-LISTS.md`, "Tries") | `5` (047) | `readListCallTries` (`db/call-script.ts`): who is due, who is stopped, and each settling (`db/list-dial.ts`, C10) |
-| `call_lists_on` | The server's switch for list calls: only the word `true` is on. Off, no list starts and no list call is placed - so a deploy before Phase 9's own rings nobody | `false` (047) | `readCallListsOn` (`db/call-script.ts`): the Lists route says whether list calls are on (C07); a list's start and resume are refused while it is off (`moveList`, C08) |
+| `call_lists_on` | The server's switch for list calls: only the word `true` is on. Off, no list starts and no list call is placed - so a deploy before Phase 9's own rang nobody | `false` (047); `true` from 051, Phase 9's deploy (C29), recorded `list_calls.switched` | `readCallListsOn` (`db/call-script.ts`): the Lists route says whether list calls are on (C07); a list's start and resume are refused while it is off (`moveList`, C08) |
 
 ## Seeded rows
 
@@ -803,6 +803,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-17 · Migration 051: `call_lists_on` turned on with Phase 9's deploy, recorded (`list_calls.switched`); `001` to `051` · C29
 - 2026-12-17 · `001` to `050`; `settleListTry` in `db/list-tries.ts`; the four `ai_*` columns' checks; `call_scripts` 015 and 026, its `bucket_id` row in the table; `list_removed`; `schema_migrations.applied_at` once; a few not-null and default constraints · audit
 - 2026-12-16 · Migration 050: every bucket on Google's "Kore" voice moved to "Leda", each move recorded (`bucket.voice_changed`) - chosen by ear in C28's walk · Jeel
 - 2026-12-16 · `dnc_list.reason` `list_removed`; a rep's details versions written (C24) · C24

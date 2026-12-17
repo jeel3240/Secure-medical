@@ -117,6 +117,9 @@ async function main(): Promise<void> {
   const maya = await person('maya@example.com', false);
   // C02: a list customer's call beside the leads', with no lead - every read below gives the leads the same answer.
   await seedListCallBeside(pool, maya);
+  // List calls off, as before 051 (C29) turned them on: the room below is the
+  // leads' alone, its lists switched on only where the lists' own part says so.
+  await pool.query(`UPDATE settings SET value = 'false' WHERE key = 'call_lists_on'`);
   // Conversation ids far from lead ids: in a fresh database each lead's one
   // conversation would share its lead's id, and a call naming the one for the
   // other would pass unseen (B15).
@@ -717,7 +720,7 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE script_result = 'not_placed'`);
     const calling = (await pool.query(`SELECT count(*)::int AS n FROM call_lists WHERE state = 'calling'`)).rows[0].n;
     check('lists calling - the ones seeded beside the leads', calling > 0, true);
-    check('list calls off on this server - every server until the deploy: no list calling, as the room reads it', (await room()).listsCalling, false);
+    check('list calls off on this server - as every server before 051: no list calling, as the room reads it', (await room()).listsCalling, false);
     await pool.query(`UPDATE settings SET value = 'true' WHERE key = 'call_lists_on'`);
     check('on: lists calling', (await room()).listsCalling, true);
     // Seri off: no bucket's calls on.
