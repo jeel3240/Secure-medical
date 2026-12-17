@@ -10,7 +10,7 @@ Jeel the voicemail in the same words, "I'll call you back tomorrow". The caller'
 name is a person's, so it is typed at upload and kept in the database, never in the
 defaults (CLAUDE.md, rule 8).
 
-**Depends on:** C01 · **Size:** S · **Status:** Done · **Deploy note:** none.
+**Depends on:** C01 · **Size:** S · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** none.
 
 ## Build
 

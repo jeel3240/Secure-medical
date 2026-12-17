@@ -7,7 +7,7 @@ results file are quick, and the leads' reads are as before.
 **Why:** the client's lists hold up to 100,000 people, twice the speed check's
 50,000 leads (`TESTING.md`, "The speed check").
 
-**Depends on:** C10, C21, C25 · **Size:** S · **Status:** Done · **Deploy note:**
+**Depends on:** C10, C21, C25 · **Size:** S · **Status:** Done 2026-12-16 - proved under As built · **Deploy note:**
 none.
 
 ## Build

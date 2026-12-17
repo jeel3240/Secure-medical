@@ -83,8 +83,7 @@ function withPlaceholders(text: string): ReactNode {
 
 /**
  * A list's page - `/lists/:id`, docs/CALL-LISTS.md, "The Lists page" (C21). Its
- * numbers and its moves, polled every 30 seconds; its caller's name and lines,
- * with Edit; and its customers, 50 a page, by Result and status and searched by
+ * numbers and its moves, polled every 30 seconds; its lines, with Edit; and its customers, 50 a page, by Result and status and searched by
  * first name or Customer ID - the view in the address, so Back from a customer
  * returns to it. A customer's row opens their page (C22). Download results gives
  * the results file, at any state (C25).
@@ -316,7 +315,7 @@ function BackToLists() {
 }
 
 /**
- * A list's caller's name and lines - read once, not polled, so an edit is never
+ * A list's lines - read once, not polled, so an edit is never
  * written over - with Edit: saved through the same check as at upload, any
  * state (C09), then read back as stored.
  */

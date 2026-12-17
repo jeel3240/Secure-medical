@@ -37,9 +37,10 @@ import { namesBuckets } from '../lib/buckets';
  * that could disagree with what the page is showing.
  *
  * **Two rows of the brief's sidebar are missing and cannot be filled:** Consent
- * ref and the duplicate check. No data reaches us for either - the partner
- * sends no consent reference, and repeat-lead handling is not built
- * (BUCKETS.md plans it). They are shown with what is actually known rather than left
+ * ref and the duplicate check. The partner sends no consent reference, and the
+ * duplicate check always reads "not seen before" - a returning person is taken
+ * in since B24, but their arrivals and the Buckets row are what say it
+ * (TIMELINE.md, "Not done"). They are shown with what is known rather than left
  * off, so nobody wonders whether the page forgot them.
  */
 

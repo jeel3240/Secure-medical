@@ -6,7 +6,7 @@ The build of `docs/AI-AGENT.md`, split into small tickets. Each is one PR into `
 
 ## The rules every ticket keeps
 
-- **Production keeps working.** With her switch off - or no `OPENAI_API_KEY` - nothing changes: the script takes every robot call and OpenAI is never asked (`docs/AI-AGENT.md`, "Rules").
+- **Production keeps working.** With a bucket's calls switch off - or no `OPENAI_API_KEY` - nobody is called for it and OpenAI is never asked (`docs/AI-AGENT.md`, "Rules"); until B54 the script took the robot's calls instead.
 - **All AI code lives in `backend/src/ai/`**, apart from the hooks `docs/AI-AGENT.md`, "Code", lists.
 - **The database in order:** migrations 022, 023 and 024 are this phase's; a change to a table is a new migration, never an edit (`docs/WORKFLOW.md`).
 - **Only our own phones:** every real call on the dev number, (480) 530-8582 - outside production the robot rings only `AUTO_CALL_TEST_NUMBERS`.
@@ -77,7 +77,7 @@ Tickets with nothing in *Depends on* can start any time. The path taken:
 
 | What | Blocks |
 |---|---|
-| Jeel: her card on Admin > Configuration seen saying Off with the key set, then Seri switched on in the calling hours and the first real calls watched | A22 |
+| Seri's first real calls on production watched - she is live since 2026-12-02, but no new leads are arriving for now | A22 |
 | A22 done - the main AI agent work first (Jeel, 2026-11-16) | A23 |
 
 ## The decisions these tickets build on

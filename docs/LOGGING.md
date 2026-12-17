@@ -74,7 +74,7 @@ database, never here.
 | `bucket.groups_check_failed` | error | The look at the groups failed - EZ Texting not read, or the database: `err`. Nothing changed; the next cycle looks again, and the poll goes on meanwhile | `worker/index.ts` |
 | `poll.tick` | info | One line per bucket read (B24) - none with no bucket to read, and none for a bucket with its texts off (B26): `bucketId`, `fetched` (listed for its main group's name), `inserted` (new people, started), `returned` (people we hold, started again - B23), `noted` (an arrival and nothing more: held, a wrong number, mid-flow - B23), `skipped` (not in the group by its id, or listed twice), `lagging` (listed in the main group but moved out of it - the list lags behind a move: out of it read alone; B56), `suppressed` (blocked), `openers` (first questions sent), `moved` (to the in-app group - just taken in, or a move retried), `settled` (unmoved arrivals of people no longer in the group), `failed` (people not taken in or not moved), `whole` (every page read), `ms` - `POLLER.md`, "Reading the log" | `worker/index.ts` |
 | `poll.contact_failed` | error | One person could not be taken in; the rest of the poll goes on, and they are read again next poll, still in the group (`POLLER.md`, "Why each piece is there"): `bucketId`, `createdAt` - when EZ Texting listed them - and `err`. Never their phone or name | `worker/poller.ts` |
-| `poll.move_failed` | error | A person taken in could not be moved to the in-app group - EZ Texting refused the move: `bucketId`, `leadId`, `err`. Their arrival stays unmoved, so the next poll retries the move alone - no second arrival or text (B24). In a switch-over, for someone from before - most the app never took in: `bucketId`, `createdAt`, `err`, and the switch-over does not finish until a later cycle moves them (B25) | `worker/poller.ts` |
+| `poll.move_failed` | error | A person taken in could not be moved to the in-app group - EZ Texting refused the move: `bucketId`, `leadId`, `err`. Their arrival stays unmoved, so the next poll retries the move alone - no second arrival or text (B24) | `worker/poller.ts` |
 | `poll.bucket_failed` | error | One bucket could not be read - its group's read failed, or its in-app group could not be found or made: `bucketId`, `err`. Its people wait in its group; the next bucket is read | `worker/poller.ts` |
 | `poll.rate_limited` | warn | A 429 stopped the poll - the account's 200 requests for the minute spent: `ms`. The buckets after the last `poll.tick` were not read this cycle; a person whose move was refused has it retried next cycle (B24) | `worker/index.ts` |
 | `poll.failed` | error | A poll failed as a whole, with no `poll.tick` - the database would not give the buckets to read, or the read could not be recorded (`ezt_last_read_at`): `err`. Everyone waits in their group; the next cycle reads them | `worker/index.ts` |
@@ -171,7 +171,7 @@ The robot's calls and voicemail are `AUTO-CALLS.md`'s; Seri's part `AI-AGENT.md`
 | `auto_call.holder_not_taken` | info | That agent let it ring out or declined (`agentId`, `dialStatus`); the others are rung next | `api/twilio-webhooks.ts` |
 | `auto_call.transfer_missed` | info | Nobody took it: `reason` - `nobody_free`, `not_taken` or `hung_up` (the lead hung up while it rang), the last two with `dialStatus` | `api/twilio-webhooks.ts` |
 | `auto_call.ring_not_taken` | warn | A transfer ring Twilio said `completed` that nobody took - its only accept refused; it ends as one nobody took. `dialStatus` | `api/twilio-webhooks.ts` |
-| `auto_call.transferred` | info | Who took it: `agentId`, `leadId`, `tookOverFrom` | `api/twilio-webhooks.ts` |
+| `auto_call.transferred` | info | Who took it: `callId`, `agentId`, `leadId`, `tookOverFrom`, and `listCustomerId` for a list customer's (C15) | `api/twilio-webhooks.ts` |
 | `auto_call.transfer_refused` | warn | A person's accept refused: `reason` - `taken`, `inactive`, `not_found` | `api/twilio-webhooks.ts` |
 | `auto_call.claim_failed`, `auto_call.after_failed` | error | The database failed as a person accepted (they are connected anyway), or as the ringing ended | `api/twilio-webhooks.ts` |
 | `auto_call.ring_missed` | info | A person let it ring out: `agentId`, and `switchedOff` - false when the switch was already off, or they were on a call by then | `api/twilio-webhooks.ts` |
@@ -216,7 +216,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `ai_relay.failed` | error | The relay itself failed: once she is on the call, her part ends with the fallback (`relay_failed`); before that, the socket is closed (code 1011) | `ai/relay.ts` |
 | `ai_relay.socket_error` | warn | Her part ends with the fallback (`socket_error`) | `ai/relay.ts` |
 | `ai_relay.no_lines` | error | No lines for the call at `setup` - only a row that is not the robot's call; the session closed before she started. `ai_relay.no_script` until B53, when she needed a script | `ai/relay.ts` |
-| `ai_relay.no_pack` | error | No knowledge pack for the call: `pack` - the key its bucket names, null for none, or, picked back up, the one it started with - not in this build. The session closed (1011) before she took the call - or, picked back up, before she went on. A fault: a call in a bucket with no pack goes to the script (`seriGreeting`), and the api refuses to start on a bucket naming a pack it lacks (B40) | `ai/relay.ts` |
+| `ai_relay.no_pack` | error | No knowledge pack for the call: `pack` - the key its bucket names, null for none, or, picked back up, the one it started with - not in this build. The session closed (1011) before she took the call - or, picked back up, before she went on. A fault: a bucket with no pack is never sent to her - `seriGreeting` gives the goodbye, `auto_call.seri_unavailable` - and the api refuses to start on a bucket naming a pack it lacks (B40) | `ai/relay.ts` |
 | `ai_relay.end_not_saved` | error | Her action could not be recorded on the call: `action`. The call ends as she chose all the same | `ai/relay.ts` |
 | `ai_relay.who_failed` | error | Who is there could not be read; taken as nobody | `ai/relay.ts`, `ai/conversation.ts` |
 | `ai_relay.resumed` | info | Twilio reconnected and the call was picked back up: `leadId`, `attempt` (Twilio's count, or null), `turns` (kept so far), and `answering` - the lead had said something she then answered at once - or `ended`, the action she had already chosen, carried out | `ai/relay.ts` |
@@ -242,7 +242,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `list_call.stuck` | warn | List calls open past the left-open sweep's wait, each holding its customer until the sweep closes it from Twilio's record: `count`. Logged when the number changes, read only when the lists' pick runs (C11) | `worker/index.ts` |
 | `list_call.key` | info | A list customer's key, or none: `callId`, `key` (a digit, or null), `asking` (1, 2, or `wait`), and on a wait `waits`, the waits done (C16) | `api/twilio-webhooks.ts` |
 | `list_call.wait` | info | The goodbye waiting for Twilio's verdict (C16, `AUTO-CALLS.md`, "Voicemail"): `callId`, `wait` (its number), `verdict` (`none` or `machine`) | `api/twilio-webhooks.ts` |
-| `list_call.key_ignored` | info | A 1 not acted on: the voicemail had the call (`takenByVerdict`), or a key was kept already - Twilio asking again | `api/twilio-webhooks.ts` |
+| `list_call.key_ignored` | info | A 1 or a 2 not acted on: the voicemail had the call (`takenByVerdict`), or a key was kept already - Twilio asking again | `api/twilio-webhooks.ts` |
 | `list_call.key_failed` | error | The key route failed - the call hung up quietly: `callId`, `err` | `api/twilio-webhooks.ts` |
 | `list_text.sent` | info | A 2's form text sent: `callId`, `listCustomerId`, `textId`, `eztMessageId` - never its words, which hold the link (C17) | `db/list-texts.ts` |
 | `list_text.unconfirmed` | warn | No answer from EZ Texting in time: the text may have gone, left `sending` and counted as sent - `callId`, `listCustomerId`, `textId`, `err` | `db/list-texts.ts` |
@@ -258,7 +258,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `call_list.uploaded` | info | A file stored as a list, a draft (`CALL-LISTS.md`, "A list's life"): `listId`, `rows`, `toCall`, `userId` - never a value from the file | `api/call-lists.ts` |
 | `call_list.moved` | info | A person moved a list: `listId`, `action` (`start`, `pause`, `resume`, `cancel`), `from`, `to`, `setAside`, `userId` | `api/call-lists.ts` |
 | `call_list.downloaded` | info | A list's results file downloaded (C25): `listId`, `rows`, `userId` - never a value from it | `api/call-lists.ts` |
-| `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, `callerName` among them, never their words - and `userId` | `api/call-lists.ts` |
+| `call_list.lines_changed` | info | A list's lines saved (`CALL-LISTS.md`, "The lines"): `listId`, `lines` - the names of those that changed, never their words - and `userId`. The caller's name is not changed here: every list's is Seri's (`LIST_CALLER_NAME`) | `api/call-lists.ts` |
 
 ### Transcripts and errors
 
@@ -301,7 +301,7 @@ see a hard failure for a slightly late poll.
 | `poller` | EZ Texting was last read over 6 minutes ago, or never has been |
 | `webhook` | Never - its status is `info`: a quiet night is not a broken webhook. It reports the last inbound reply we stored, for a person to read - not every webhook: a request we ignored, and Twilio's, do not move it |
 | `expiry` | An open conversation is more than 10 minutes past its `expires_at`. The worker sweeps every cycle, every 30 seconds by default, so that is many missed sweeps, not one slow one. It also reports how many are due but not yet swept |
-| `groups` | A bucket has no main EZ Texting group set, or one of its groups is gone from the account (`*_missing_since`, set by the worker's look - B21). Read from the bucket rows, never from EZ Texting: the api spends none of the account's requests on it. An in-app group not made yet is no fault - the switch-over makes it (B25). The message names each bucket and group; `detail.buckets`, every bucket's two groups. Right after a deploy, until the worker's first cycle fills antibiotics' group, it is degraded |
+| `groups` | A bucket has no main EZ Texting group set, or one of its groups is gone from the account (`*_missing_since`, set by the worker's look - B21). Read from the bucket rows, never from EZ Texting: the api spends none of the account's requests on it. An in-app group not made yet is no fault - the poller makes it before a bucket's first move (`ensureInAppGroup`). The message names each bucket and group; `detail.buckets`, every bucket's two groups |
 | `sending` | `EZT_SEND_GROUP` is unset, so `sendMessage` refuses every send - or the newest send attempt of the last day was refused by EZ Texting. It reports the day's failures and the last successful send; a refused send is kept, marked failed (`db/failed-sends.ts`) |
 | `calling` | The phone number or the TwiML App does not point at this server, the number is not on the account, or Twilio could not be asked. With calling not set up it is `info` |
 
@@ -356,6 +356,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-17 · `call_list.lines_changed` has no caller's name; `list_call.key_ignored` for a 2 too; `auto_call.transferred`'s `listCustomerId`; `ai_relay.no_pack` without the script; `poll.move_failed` and the `groups` check without the switch-over · audit
 - 2026-12-16 · `call_list.downloaded` · C25
 - 2026-12-16 · `list_customer.status_set`, `list_customer.email_checked`, `list_customer.details_saved` · C24
 - 2026-12-15 · `list_form.saved`, `list_form.refused`; the form's path as `/api/form/:code` · C18

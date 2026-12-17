@@ -9,7 +9,7 @@ customer - nothing reads them yet.
 overwritten, lists and customers never deleted (rule 7). The switch keeps a deploy
 of `dev` before C29 from ringing anyone (the tracker's rules).
 
-**Depends on:** - · **Size:** S · **Status:** Done · **Deploy note:** additive - new
+**Depends on:** - · **Size:** S · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** additive - new
 tables, a new nullable column, two new settings rows; the code before it reads none.
 
 ## Build

@@ -12,7 +12,7 @@ that shares +1 is refused by Twilio with 21215, which is not among the refusals
 that count against a number (`NUMBER_REFUSALS`, `backend/src/core/auto-dial.ts`) -
 so each such call would pause the robot for 15 minutes.
 
-**Depends on:** - · **Size:** S · **Status:** Done · **Deploy note:** none - nothing
+**Depends on:** - · **Size:** S · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** none - nothing
 calls it yet.
 
 ## Build

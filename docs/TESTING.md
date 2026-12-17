@@ -307,12 +307,16 @@ production.
 docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE e2e'
 docker compose cp backend/scripts/end-to-end.ts api:/app/scripts/
 docker compose cp backend/scripts/fake-ezt.ts api:/app/scripts/
+docker compose cp backend/scripts/check.ts api:/app/scripts/
+docker compose cp backend/scripts/seed.ts api:/app/scripts/
 docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e api node scripts/migrate.js
 docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e -e EZT_SEND_GROUP=stub api npm run e2e
 ```
 
 The api container must be on the current image - `docker compose up -d --no-deps
-api` after a build - or it lacks newer packages. The script writes rows, so it
+api` after a build - or it lacks newer packages. Only `src/` is mounted into it, so
+the script and the three files it imports are copied in: an older copy of
+`seed.ts` would seed by last build's rules. The script writes rows, so it
 refuses a database that holds any; it sets that database's calling hours to every
 hour of every day, so it passes whenever it is run. Its header gives the same run
 from the laptop's shell.
@@ -355,8 +359,9 @@ committed - to the real brain, and exits 1 when a replay breaks a rule.
 ## Testing a flow with one phone
 
 A real walk needs a real phone, and every path of a flow is several walks. The
-poller skips a number it already holds (`POLLER.md`, "Not done"), so a second walk
-would need a second phone or an emptied database. Instead, locally:
+poller takes a phone it already holds in again only once the contact is back in the
+main group, and not while its questions are still open (`POLLER.md`, "A cycle"), so
+each walk would mean moving the contact back by hand. Instead, locally:
 
 ```bash
 docker compose exec api npm run dev:ask-again -- +16025550123
@@ -392,9 +397,10 @@ robot's, `auto-call-tickets/T26-real-phone-then-live.md`; Seri's,
 `ai-agent-tickets/A34-a21-walked-again.md`; a call list's,
 `call-list-tickets/C28-real-phone.md`.
 
-A call list on a real phone (C28): one tunnel to Vite on 5173 - its `/api` proxy, with
-`ws: true` for Seri's stream, reaches the API - as `PUBLIC_URL`, its host in Vite's
-`server.allowedHosts` through a scratch config, never committed; `call_lists_on`
+A call list on a real phone (C28): one tunnel to Vite on 5173 - its `/api` proxy
+reaches the API - as `PUBLIC_URL`, through a scratch config, never committed, that
+adds the tunnel's host to Vite's `server.allowedHosts` and `ws: true` to the proxy
+for Seri's stream; `call_lists_on`
 turned on in the laptop's database; a one-row list of a test phone for each line - a
 phone is in one calling list at a time, and a reached customer's list is done; and
 `list_call_tries` lowered for the night, so a last try is one call. Its As built
@@ -427,12 +433,13 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-17 · The e2e copies `check.ts` and `seed.ts` too; a one-phone walk's reason as the poller has it; C28's scratch config, never committed; History in date order · audit
 - 2026-12-16 · "Real calls": a call list's walk, C28, and how its laptop was set up · C28
 - 2026-12-16 · The speed check loads a call list of 100,000 customers beside the leads and times its reads · C26
+- 2026-12-16 · The end-to-end script walks a call list beside a lead's call with Seri, upload to results; Twilio's stand-in answers a call's update - 254 checks · C27
 - 2026-12-15 · `seedListCall` and `seedListCallBeside`; `list-calls-upgrade-check`, new; `calls-live-check` holds a list call's checks and its end, `auto-calls-live-check` runs the robot's paths over one, and five checks run with one beside the leads' calls; `one-calls-switch-upgrade-check` no longer counts the migrations after 044 · C02
 - 2026-12-15 · `seedCallList` and `seedListCustomer`; `call-lists-live-check` and `call-lists-upgrade-check`, new; `one-calls-switch-upgrade-check` counts 045 to 047 after it · C01
 - 2026-12-12 · Two lines that spoke of B24 and B31 as still to come · audit
-- 2026-12-16 · The end-to-end script walks a call list beside a lead's call with Seri, upload to results; Twilio's stand-in answers a call's update - 254 checks · C27
 - 2026-12-12 · `retire-checkpoint-upgrade-check`, new; the switch-over's part of `poller-live-check`, its unit tests and core/switch-over.test.ts gone with its code; the health and "Synced" checks read `ezt_last_read_at` alone; the e2e sets antibiotics' group by the command - 219 checks; `harness` and `packs` stop at 045 · B55
 - 2026-12-12 · `remove-moved-upgrade-check`, new; the seed writes a lead's source and createdAt on its arrival only, holding a source for a lead seeded with no conversation; the upgrade checks whose rows hold what production never had stop at 044; every check that closed a lead without a reason gives one (B52) · B13
 - 2026-12-12 · `dashboard-live-check`, new; the speed check times the dashboard, its three periods and its queue part · `DASHBOARD.md`

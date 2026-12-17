@@ -8,8 +8,9 @@ to the next person who comes free, and a lead calling back. Part of the robot's 
 `backend/src/db/presence.ts` with `frontend/src/lib/presence.ts`; the switch is
 `backend/src/api/taking-calls.ts` and `frontend/src/layout/TakingCalls.tsx`; the
 transfer and the hold line are pure rules in `backend/src/core/call-script.ts`,
-carried out by `/auto/ai-after`, `/auto/claim`, `/auto/after`, `/auto/hold` and
-`/auto/offer` in `backend/src/api/twilio-webhooks.ts`, with the hold watcher in
+carried out by `/auto/ai-after`, `/auto/list-key` (a list customer's 1,
+`planListYes`), `/auto/claim`, `/auto/after`, `/auto/hold` and `/auto/offer` in
+`backend/src/api/twilio-webhooks.ts`, with the hold watcher in
 `backend/src/api/hold-watch.ts`.
 
 ## How it works
@@ -174,7 +175,8 @@ section 3); the rules are pure, `planTransfer` and `planAfterHolder` in
 lead and who holds them are `transferContext`'s, and the ring after the lead's own
 agent let it ring out shows the same.
 
-**A list customer's 1** (`CALL-LISTS.md`, C13, C14) is put through the same way, on
+**A list customer's 1** (`CALL-LISTS.md`, C13, C14) is put through the same way - by
+`/auto/list-key` (`planListYes`) - on
 the same data: `transferContext` says which party the call is for - `kind: 'lead'`,
 the lead and who holds them, or `kind: 'list'`, the customer, their list, and
 nobody holding them. Taking it (`takeTransfer`) makes the call the rep's and
@@ -279,7 +281,7 @@ writing its note, and so will be free soon; otherwise the busy line at once. The
 rules are pure, in `core/call-script.ts`: `planNobodyTook`, `holdGoesOn`,
 `placeLine`, `pickOffer`.
 
-1. **On hold** (`/auto/ai-after` or `/auto/after`): the bucket's `hold_body` (B53) - "All our agents are on other calls. Please stay on
+1. **On hold** (`/auto/ai-after`, `/auto/list-key` or `/auto/after`): the bucket's `hold_body` (B53) - "All our agents are on other calls. Please stay on
    the line." - and on to `/auto/hold`. A yes put on hold before any ring also hears
    the recording notice here: whoever takes them later is recorded from the moment
    they answer, and the ring from hold says nothing. The call's `held_at` is set, the
@@ -324,7 +326,8 @@ first rings everyone free - their browsers say busy and no call is theirs yet, s
 they are neither free nor on a call, and the second lead would hear the busy line
 though someone will be free in seconds. The call asking leaves itself out. Such a
 call is one whose part of Seri's ended with `transfer_to_agent`
-(`calls.ai_ended_with`) - the only "yes" there is.
+(`calls.ai_ended_with`), or a list call whose key was 1 (`calls.key_pressed`, C13)
+- the two kinds of "yes" there are (`TRANSFER_RINGING_SQL`).
 
 **The music is Twilio's own classical hold music** - six tracks in a list in
 `integrations/twilio.ts` (`HOLD_MUSIC`), more to be added there if wanted. Each runs 5
@@ -496,6 +499,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-17 · A list customer's 1 put through by `/auto/list-key` (`planListYes`), and counted as a "yes" ringing · audit
 - 2026-12-15 · "The transfer" and "The hold line": the webhooks and the ring for a list customer - `reason=list`, their name and list · C14
 - 2026-12-15 · "The transfer" and "The hold line": a list customer's transfer - its data, taken with no claim, its lines its list's bucket's, counted while it rings; held leads offered before list customers · C13
 - 2026-12-15 · "Who is free": a rep on a list customer's call is not free · C05

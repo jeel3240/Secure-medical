@@ -10,7 +10,7 @@ needed, SMS or Email; Jeel, 2026-12-15: the email only as a hint, the box left t
 type in, and no name. The form is the app's first page for someone who is not signed
 in, and it is read on a phone.
 
-**Depends on:** C18 · **Size:** M · **Status:** Built - the look on a real phone waits for C28 · **Deploy note:** a new route
+**Depends on:** C18 · **Size:** M · **Status:** Done 2026-12-16 - seen on a real phone in C28's walk, lines 2 and 9 · **Deploy note:** a new route
 outside sign-in; Caddy already serves `index.html` for any path but `/api` and
 `/assets` (`caddy/Caddyfile`).
 
@@ -46,7 +46,8 @@ outside sign-in; Caddy already serves `index.html` for any path but `/api` and
       anywhere on the page.
 - [x] The type-system test passes; the page seen in Chrome at phone width
       (screenshots under As built).
-- [ ] The page seen on a real phone - in C28's walk, which opens it from a real text.
+- [x] The page seen on a real phone - in C28's walk, which opens it from a real text
+      (C28, lines 2 and 9).
 
 ## Tests
 

@@ -39,11 +39,11 @@ table of the doc that owns it.
 |---|---|
 | `backend/src/api/` | Routes and webhooks; `auth/`, `users/` and `admin/`; `app.ts` builds the app, `index.ts` starts it, `deps.ts` and `http.ts` are shared plumbing |
 | `backend/src/worker/` | The loop (`index.ts`) and its tasks |
-| `backend/src/core/` | The pure rules, with no database: the SMS state machine and answer matching, message rendering, the automated call's lines, transfer and voicemail rules, the robot's timing and pace, call and disposition rules, the queue's tags |
+| `backend/src/core/` | The pure rules, with no database: the SMS state machine and answer matching, message rendering, the automated call's lines, transfer and voicemail rules, the robot's timing and pace, call and disposition rules, the queue's tags, the call lists' rules - the file, the lines, the form, the tries |
 | `backend/src/db/` | The SQL, a file per area; `migrations/`; `pool.ts` |
 | `backend/src/integrations/` | EZ Texting's client; everything asked of Twilio |
 | `backend/src/ai/` | Seri, every AI file (`AI-AGENT.md`) |
-| `backend/src/cli/` | The server's commands: `create-superadmin`, `twilio-configure`, `send-waiting-openers`, `ai-agent`, `bucket` |
+| `backend/src/cli/` | The server's commands: `create-superadmin`, `twilio-configure`, `send-waiting-openers`, `bucket` |
 | `backend/src/lib/` | `log.ts`, structured logging (`LOGGING.md`) |
 | `backend/src/` | `config.ts`, `twilio-settings.ts`, `auto-calls-settings.ts` - the environment, read (`ENVIRONMENT.md`) |
 | `backend/scripts/` | `migrate.js`; the live checks, the end-to-end script, the speed check and the replays (`TESTING.md`); local-only dev scripts |
@@ -74,8 +74,8 @@ What leaves the server, and from where:
 
 | From | To | What |
 |---|---|---|
-| worker | EZ Texting | Lists new contacts every 30 seconds; sends each new lead's first question, and retries one that failed (`POLLER.md`) |
-| api | EZ Texting | Every other text: the next question after a reply, an agent's text, the missed-call text, the link a lead said yes to (`STATE-MACHINE.md`, "Sending") |
+| worker | EZ Texting | Every 30 seconds lists the groups, then each bucket's main group whole; moves each person taken in to the bucket's in-app group, making that group the first time; sends each new lead's first question, and retries one that failed (`POLLER.md`) |
+| api | EZ Texting | Every other text: the next question after a reply, an agent's text, the missed-call text, the link a lead said yes to (`STATE-MACHINE.md`, "Sending"), a list customer's form link after a 2 (`CALL-LISTS.md`) |
 | worker | Twilio | Places the robot's calls (`AUTO-CALLS.md`); fetches recordings' transcripts (`TWILIO.md`) |
 | api | Twilio | Moves a live call - to the hold line, to a person who came free, to the voicemail message; asks how a call ended; checks where the number points. A browser's call token is signed here, with no request to Twilio |
 | api | OpenAI | Seri's understand and speak steps, only on a call she takes (`AI-BRAIN.md`) |
@@ -106,7 +106,7 @@ Every status the lead passes through, drawn, is `LEAD-FLOW.md`.
 
 | Service | What for | How | Owner doc |
 |---|---|---|---|
-| EZ Texting | Leads and texts | REST API at `https://a.eztexting.com/v1` with Basic Auth: the worker polls the contacts of one group and both processes send; replies come in by webhook. The account behind the development credentials is a test account | `EZTEXTING-API.md` |
+| EZ Texting | Leads and texts | REST API at `https://a.eztexting.com/v1` with Basic Auth: the worker polls each bucket's main group and both processes send; replies come in by webhook. The account behind the development credentials is a test account | `EZTEXTING-API.md` |
 | Twilio | Every call | Voice JS SDK (`@twilio/voice-sdk`) in the browser, and the `twilio` library on the server: Programmable Voice, voicemail detection, recordings and transcripts, and ConversationRelay for Seri. Through Twilio, Deepgram listens to Seri's calls and ElevenLabs is her voice; the call's own lines - the voicemail, hold, busy - are said in the bucket's voice, antibiotics' Google Chirp3-HD | `TWILIO.md`, `TWILIO-SETUP.md`, `AUTO-CALLS.md`, `AI-RELAY.md` |
 | OpenAI | Seri's brain | The `openai` library: `gpt-5.4-mini` understands what the lead said, `gpt-4.1-mini` words her reply, and what she does next is decided in code between them | `AI-BRAIN.md` |
 | AWS | Hosting | One EC2 instance running Docker Compose; RDS Postgres; CloudWatch for the logs, log group `/leads-app` in `us-east-2`, one stream per service (`DEPLOY.md`); S3 for optional extra `pg_dump` copies | `DEPLOY.md` |
@@ -182,6 +182,7 @@ opposite:
 
 ## History
 
+- 2026-12-17 · `cli/` without `ai-agent` (B58); the worker reads each bucket's main group and moves people; the form text after a 2; the call lists' rules in `core/` · audit
 - 2026-12-03 · The worker's loop looks at the buckets' EZ Texting groups first · B21
 - 2026-12-02 · Every automated call is Seri's: the robot's script, which Deepgram listened to and which spoke in Chirp3-HD, removed; `core/` holds the call's lines, transfer and voicemail rules, not a call script · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · `cli/bucket.ts`, a bucket's robot calls switched on the server · B34

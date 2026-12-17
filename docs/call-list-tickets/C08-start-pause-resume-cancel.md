@@ -9,7 +9,7 @@ Jeel, 2026-12-14: anyone signed in starts and pauses a list. The review of
 2026-12-14 found two lists started at the same moment could each miss the other's
 customers, and call one number twice.
 
-**Depends on:** C07 · **Size:** S · **Status:** Done · **Deploy note:** none -
+**Depends on:** C07 · **Size:** S · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** none -
 `call_lists_on` is off until C29.
 
 ## Build

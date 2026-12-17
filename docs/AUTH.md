@@ -41,8 +41,9 @@ there; a 401 would put a red network error in the browser console on every
 visit to the sign-in page.
 
 **Routes that need no session.** Beside the webhooks - Twilio's signed, EZ
-Texting's behind a secret path segment (`WEBHOOKS.md`) - one route under `/api`
-needs no session: **a list customer's form**, `GET` and `POST /api/form/:code`
+Texting's behind a secret path segment (`WEBHOOKS.md`) - and sign-in itself, two
+routes under `/api` need no session: the health check, `GET /api/health`
+(`LOGGING.md`, "Health endpoint"), and **a list customer's form**, `GET` and `POST /api/form/:code`
 (C18, `CALL-LISTS.md`, "The form"). Whoever holds the link texted after a
 customer pressed 2 opens it - an old customer has no account, and the phone that
 got the link is all we know of them - so the link's code, 16 random bytes, is the
@@ -82,12 +83,13 @@ token expires:
 ### On the frontend
 
 - On load the app asks `/api/auth/me` and routes from the answer.
-- Signed out: everything but `/login` sends the browser to `/login`.
+- Signed out: everything but `/login` and a customer's form, `/f/:code`, sends the
+  browser to `/login`.
 - On a temporary password: everything but `/change-password` sends it there.
 - Admin routes send agents to `/`. The API enforces the same rule on its own;
   the redirect only spares agents a page that would fail.
-- Everything else - the queue, a lead, My Callbacks, the dashboard - is every
-  signed-in person's. The dashboard shows agents each other's sold, talked to and
+- Everything else - the queue, a lead, My Callbacks, the dashboard, the call lists
+  and a list customer's page - is every signed-in person's. The dashboard shows agents each other's sold, talked to and
   calls made, and nothing more of each other's work (`DASHBOARD.md`, rule 2).
 - A 401 in the middle of use - deactivated, reset, expired - drops the app to
   `/login` with "Your session ended. Sign in again to continue."
@@ -179,7 +181,7 @@ database.
 | `backend/src/db/users.ts` | `pgUserStore`, the users table's SQL |
 | `backend/src/api/startup-checks.ts` | `startupProblems`: the weak-secret refusal and the others |
 | `backend/src/cli/create-superadmin.ts` | The first account |
-| `backend/src/api/list-form.ts` | A list customer's form, the one `/api` route but the webhooks that needs no session; its limit per address (C18) |
+| `backend/src/api/list-form.ts` | A list customer's form - with the health check, the `/api` routes but the webhooks and sign-in that need no session; its limit per address (C18) |
 | `frontend/src/auth/store.ts`, `frontend/src/auth/guards.tsx` | The session store and the route guards |
 | `frontend/src/components/OneTimeSecret.tsx` | A temporary password, shown once |
 
@@ -214,6 +216,7 @@ database.
 
 ## History
 
+- 2026-12-17 · The health check and the form page are the other routes with no sign-in; the call lists are every signed-in person's · audit
 - 2026-12-15 · Routes that need no session: a list customer's form beside the webhooks; rule 6, its limit per address · C18
 - 2026-12-12 · The dashboard, every signed-in person's: agents see each other's sold, talked to and calls made · Jeel · `DASHBOARD.md`
 - 2026-11-27 · Rewritten to the area template: the decisions in a table, the

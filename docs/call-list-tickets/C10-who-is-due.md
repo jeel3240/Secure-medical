@@ -13,7 +13,7 @@ checked again before every call. The review of 2026-12-14 found:
 - a try settled from two paths would count twice;
 - a customer whose call Twilio never places would be picked again every look.
 
-**Depends on:** C02, C04, C08 · **Size:** M · **Status:** Done · **Deploy note:**
+**Depends on:** C02, C04, C08 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:**
 none - nothing calls it until C11.
 
 ## Build

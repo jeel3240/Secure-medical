@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C27 built and C28 walked: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`, and walked on a real phone; list calls stay off (`call_lists_on`); C29 to do ([the tracker](call-list-tickets/README.md)). List calls are off (`call_lists_on`) until the deploy, C29
+**Status:** In progress - C01-C28 done: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`, and walked on a real phone; list calls stay off (`call_lists_on`) until the deploy, C29, to do ([the tracker](call-list-tickets/README.md)).
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -11,8 +11,8 @@ can update their phone, email and mailing address. A customer who presses 2 gets
 text, opens the form on their phone and gives the same details themselves. The
 client downloads the results and cleans their own database with them. List
 customers are never leads, never in the queue, never Seri's, and get no text but the
-form's link. The database's tables are built (C01-C03), a list call's records name its customer (C04), and the leads' numbers leave list calls out while the robot's room counts them (C05); the rest is not yet. The code it
-changes is listed under "Code", and the build is
+form's link. All of it is built on `dev` (C01-C28), with list calls off until the
+deploy, C29. The code it changes is listed under "Code", and the build is
 [the tracker](call-list-tickets/README.md).
 
 ## How it works
@@ -29,9 +29,8 @@ the number goes on the DNC list ("The customer's page").
 ### A list's life
 
 1. **Upload.** On the Lists page, anyone signed in picks the CSV file, names the list,
-   picks its bucket ("What a list call shares with Seri's"), types the name the calls
-   give, and writes its lines
-   ("The lines"). The server reads the file, keeps every row - set aside or not - and
+   picks its bucket ("What a list call shares with Seri's") - asked only when there is
+   more than one - and checks its lines ("The lines"). The server reads the file, keeps every row - set aside or not - and
    checks each one ("Set aside"). The file is the body of `POST /api/call-lists`
    (`text/csv`, `text/plain` or Excel's `application/vnd.ms-excel`, at most 20 MB -
    else 413), with `name` (1 to 100 characters), `bucket` (its key) and `fileName`
@@ -115,8 +114,8 @@ At upload, before anything is called, each row is checked in this order:
 Each check names the list's rows by a join, and the upload refreshes the table's
 statistics once its rows are in: the rows are new to Postgres, and a check per row
 was planned as every row against every other - minutes for a full list. A file of
-100,000 rows is stored in one to two seconds on a laptop, checked against a calling
-list of as many (C26 measures it properly).
+100,000 rows is stored and checked against a calling list of as many in 0.6 s on a
+laptop ("How fast it is", C26).
 
 A list runs over days, and someone may text STOP, be marked DNC or become a lead in
 the meantime. So **every look of the dialler** stops the waiting customers whose
@@ -221,8 +220,9 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   **Form filled**; the submission recorded, with no person as the actor.
 - The form's requests are limited per address, as the sign-in's are.
 
-  How it is built (C18): `GET` and `POST /api/form/:code` (`api/list-form.ts`), the
-  one `/api` route but the webhooks with no sign-in (`AUTH.md`, rule 6: 60
+  How it is built (C18): `GET` and `POST /api/form/:code` (`api/list-form.ts`), one of
+  the few `/api` routes with no sign-in, beside the webhooks, the health check and
+  sign-in itself (`AUTH.md`, rule 6: 60
   requests an address in 15 minutes). A code not shaped as one is refused before
   any query. What a link shows is `formFor`'s (`db/list-form.ts`): the answers last
   sent through it, else the phone we called; the hint from the newest version that
@@ -278,8 +278,9 @@ fit one text (`SEGMENT_LIMIT`, `core/messages.ts`) for every customer.
 Saved (`PUT /api/call-lists/:id/lines`, anyone signed in, any state), the lines are
 checked first (`checkLines`, `core/list-lines.ts`): each 1 to 500 characters, the
 ask naming 1 and 2, no `{...}` but the five, `{link}` in the form text only, and the
-form text with its link inside one text - the link measured at `PUBLIC_URL`, or at
-an address of 60 characters where calling is not set up. A fault is 400
+form text with its link inside one text - the link measured at `FORM_PUBLIC_URL`, else
+`PUBLIC_URL` (`formLinkBase`), or at an address of 60 characters where calling is
+not set up. A fault is 400
 `invalid_lines`, naming the line and the fault. The caller's name is not changed
 here. Only what changed is written, and
 `list.lines_changed` keeps the words it replaced (`AUDIT.md`). The defaults and
@@ -657,8 +658,10 @@ tickets.
 | What | Where |
 |---|---|
 | Reading the file, reading a phone, the tries and the next calling day, the list's states, the lines filled in, the form's answers checked | unit tests in `core/` |
-| Every table, constraint and statement | a live check per area |
-| The schema change over production's shape | an upgrade check |
+| The routes: the upload, the moves, the lines, the customers, the results; a customer's page; the form | `api/__tests__/call-lists.test.ts`, `list-customers.test.ts`, `list-form.test.ts` |
+| The pages | `ListsPage.test.tsx`, `ListPage.test.tsx`, `ListCustomerPage.test.tsx`, `FormPage.test.tsx` |
+| Every table, constraint and statement | `call-lists-live-check`, `list-dial-live-check`, `list-calls-live-check` |
+| The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check` |
 | 100,000 customers uploaded, listed and picked | the speed check |
 | A list from upload to results - a person pressing 1, pressing 2 and filling in the form, a machine, silence, five tries - beside a lead's call | the end-to-end script |
 | Every path with a real phone on the dev number, the form's text and the form on a phone | a walk, written up in its ticket |
@@ -713,6 +716,7 @@ tickets.
 
 ## History
 
+- 2026-12-17 · C01-C28 done; the upload asks no name; the upload's 0.6 s from "How fast it is"; the form link measured at `FORM_PUBLIC_URL` first; the other routes with no sign-in; the test files named · audit
 - 2026-12-17 · The results file's phones in one shape, `(602) 555-0105`, whatever shape the client's file gave them in (`readablePhone`; "The results", Decisions) · Jeel
 - 2026-12-16 · C28 walked on a real phone, seven lines of ten - 5, 6 and 8 to C29; a voicemail's first second of the message, and the busy line kept, decided ("An answering machine", Decisions) · C28
 - 2026-12-16 · The list pages plain: no green save boxes or chips; a confirmed email in words; "Not sent yet." ("The customer's page", Decisions) · Jeel, C28's walk

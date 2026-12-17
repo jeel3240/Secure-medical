@@ -7,7 +7,7 @@ takes a new note.
 **Why:** `CALL-LISTS.md`, "The customer's page". A list customer has no lead page
 and no lead notes (survey, 2026-12-14).
 
-**Depends on:** C03, C04, C21 · **Size:** M · **Status:** Done · **Deploy note:**
+**Depends on:** C03, C04, C21 · **Size:** M · **Status:** Done 2026-12-16 - proved under As built · **Deploy note:**
 none.
 
 ## Build

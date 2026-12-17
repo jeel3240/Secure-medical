@@ -7,7 +7,7 @@ with Seri.
 text, the form and the screens' routes; only the end-to-end script runs them
 together (`TESTING.md`, "The end-to-end script").
 
-**Depends on:** C16, C17, C18, C24, C25 · **Size:** M · **Status:** Done ·
+**Depends on:** C16, C17, C18, C24, C25 · **Size:** M · **Status:** Done 2026-12-16 - proved under As built ·
 **Deploy note:** none.
 
 ## Build

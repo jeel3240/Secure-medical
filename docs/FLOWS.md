@@ -293,13 +293,13 @@ Making another flow active changes what **new** leads get (rule 10).
 | File | What it does |
 |---|---|
 | `backend/src/db/flows.ts` | `loadFlow`; `startConversation`, a new lead on the first question of its bucket's active flow - the bucket is the caller's to say; `openingQuestion` |
-| `backend/src/db/buckets.ts` | `onlyBucket` - the bucket the poller and Admin > Configuration read, while there is one; `bucketByKey` |
+| `backend/src/db/buckets.ts` | `onlyBucket` - the one bucket, for a dev script's test lead; it refuses when there are two (`MoreThanOneBucket`); `bucketByKey` |
 | `backend/src/core/state-machine.ts` | `step` follows a flow; the `Ending` type and `NOT_FOR_AGENTS` |
 | `backend/src/core/answers.ts` | `matchChoice` - a reply against one question's choices |
 | `backend/src/api/reply-flow.ts` | Loads the conversation and its flow, runs `step`, saves the answer row |
 | `backend/src/core/questions.ts` | `questionShort` - "Q1", "Q1-a", or the heading |
 | `backend/src/core/score-breakdown.ts` | The breakdown from the saved answers and the flow's awards |
-| `backend/src/db/admin-config.ts` | Admin > Configuration's copy, scoring and maximum score, from the one bucket's active flow |
+| `backend/src/db/admin-config.ts` | Admin > Configuration's copy, scoring and maximum score, from the shown bucket's active flow - the first bucket unless the page picks another (B31) |
 | `backend/src/db/migrations/012_flows.sql` | The tables, the `wellness` flow carried over, the antibiotics flow |
 | `backend/src/core/flow-fixtures.ts` | The antibiotics flow as a constant, for tests only |
 
@@ -371,6 +371,7 @@ path - local only. How to use it is in `TESTING.md`.
 
 ## History
 
+- 2026-12-17 · `onlyBucket` is a dev script's; Configuration reads the shown bucket's flow (B31) · audit
 - 2026-12-12 · A second bucket's flow: the two-group read on production; `flows.ezt_group` gone (045) · B46, B13
 - 2026-12-03 · A second bucket's flow is used by the two-group read, on `dev` · B24
 - 2026-12-02 · "How to add one" points a new bucket's first flow to `BUCKETS.md`, "How to add a bucket", and its migration's template · B44

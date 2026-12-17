@@ -266,12 +266,13 @@ With calling not set up, every Twilio webhook route answers 404.
 
 **The automated call's webhooks** (`/auto/answer`,
 `/auto/status`, `/auto/amd`, `/auto/claim`, `/auto/after`, `/auto/hold`,
-`/auto/offer`, `/auto/ai-after`) are checked the same way, and name their
+`/auto/offer`, `/auto/ai-after`, and a list call's `/auto/list-answer` and
+`/auto/list-key`) are checked the same way, and name their
 call's row in the address (`?call=<id>`), which is part of what Twilio signs:
 the row cannot be swapped. `/auto/claim` takes the person from `To`, our own
 signed browser name, as the voice webhook does. They answer 404 while
-automated calls are off. What each does: `AUTO-CALLS.md`, "How a call is
-placed". Seri's relay WebSocket, `/api/ai/relay`, is checked against Twilio's
+automated calls are off. What each does: `AUTO-CALLS.md`, "The call's
+webhooks". Seri's relay WebSocket, `/api/ai/relay`, is checked against Twilio's
 signature too, before any socket opens (`relaySigned`, `AI-RELAY.md`).
 
 **`/incoming/claim`** - a person accepting a call back that rang everyone
@@ -448,6 +449,7 @@ in `LOGGING.md`.
 
 ## History
 
+- 2026-12-17 · The list call's two webhooks; "The call's webhooks" is where each is described · audit
 - 2026-12-02 · `/auto/gather` gone with the robot's script; the voicemail rule is `AUTO-CALLS.md`'s again · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · `WORKED_SQL` renamed: the traces are `workedSinceSql`'s · B19
 - 2026-11-27 · Rewritten to the area template: a lead calling us moved to `INCOMING-CALLS.md`; the account, settings, `twilio:configure`, local testing and deploying moved to `TWILIO-SETUP.md`; the browser's name given with its prefix (`identityFor`); the notice's own words, Twilio's prices and the legal reason for the notice taken out - they are the client's to state, and the words stay in `core/calls.ts` · the docs standard · D38, D39

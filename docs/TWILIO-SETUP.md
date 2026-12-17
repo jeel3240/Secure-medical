@@ -74,7 +74,7 @@ fails later, with a worse error:
 
 | State | When | Effect |
 |---|---|---|
-| **off** | None of the six `TWILIO_*` account variables is set - `PUBLIC_URL` and the two optional ones alone do not count | The app runs as before. The Call button is off: "Calling is not set up on this server." Every Twilio webhook answers 404 |
+| **off** | None of the six `TWILIO_*` account variables is set - `PUBLIC_URL` and the three optional ones alone do not count | The app runs as before. The Call button is off: "Calling is not set up on this server." Every Twilio webhook answers 404 |
 | **on** | All seven are set and well-formed, and the optional ones are empty or well-formed | Calling works |
 | **incomplete** | Some are set, or one is malformed - an optional one included: a malformed prefix is refused rather than used or dropped | Locally: calling is off and the API logs `calling.off` naming what is missing. **In production the API refuses to start** (`twilio_incomplete`, `backend/src/api/startup-checks.ts`), because a half-set configuration looks fine and fails every call |
 
@@ -193,6 +193,7 @@ runs `dev:twilio:configure` again. The robot's calls locally ring only
 
 ## History
 
+- 2026-12-17 · Three optional variables, not two · audit
 - 2026-12-16 · Two finds of C28's walk: quick tunnels not published - ngrok instead; `dev:twilio:configure` run from the laptop when the container runs out of memory · C28
 - 2026-12-15 · `FORM_PUBLIC_URL`, read with the Twilio settings · C17
 - 2026-11-27 · Written from `TWILIO.md`'s "What it needs on the Twilio account", "Settings", "Testing" and "Deploying it"; the variables linked to `ENVIRONMENT.md`; the production-number rule stated here once · how-to steps had sat in an area doc · D39

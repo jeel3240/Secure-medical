@@ -80,39 +80,39 @@ column decides what can start; "The order", below, is a suggested path through i
 | # | Ticket | Depends on | Size | Status |
 |---|---|---|---|---|
 | | **A. The database** | | | |
-| C01 | [Migration: lists and their customers](C01-migration-lists-and-customers.md) | - | S | Done |
-| C02 | [Migration: a call for a list customer](C02-migration-list-calls.md) | C01 | M | Done |
-| C03 | [Migration: a customer's details and texts](C03-migration-details-and-texts.md) | C01, C02 | S | Done |
-| C04 | [The activity log names a list customer](C04-activity-names-a-list-customer.md) | C01, C02 | M | Done |
-| C05 | [List calls kept out of the leads' numbers](C05-list-calls-out-of-lead-numbers.md) | C02 | S | Done |
+| C01 | [Migration: lists and their customers](C01-migration-lists-and-customers.md) | - | S | Done 2026-12-15 - proved under As built |
+| C02 | [Migration: a call for a list customer](C02-migration-list-calls.md) | C01 | M | Done 2026-12-15 - proved under As built |
+| C03 | [Migration: a customer's details and texts](C03-migration-details-and-texts.md) | C01, C02 | S | Done 2026-12-15 - proved under As built |
+| C04 | [The activity log names a list customer](C04-activity-names-a-list-customer.md) | C01, C02 | M | Done 2026-12-15 - proved under As built |
+| C05 | [List calls kept out of the leads' numbers](C05-list-calls-out-of-lead-numbers.md) | C02 | S | Done 2026-12-15 - proved under As built |
 | | **B. The upload** | | | |
-| C06 | [Reading the file](C06-reading-the-file.md) | - | S | Done |
-| C07 | [Upload and the check](C07-upload-and-the-check.md) | C01, C06, C09 | M | Done |
-| C08 | [Start, pause, resume, cancel](C08-start-pause-resume-cancel.md) | C07 | S | Done |
-| C09 | [The lines](C09-the-lines.md) | C01 | S | Done |
+| C06 | [Reading the file](C06-reading-the-file.md) | - | S | Done 2026-12-15 - proved under As built |
+| C07 | [Upload and the check](C07-upload-and-the-check.md) | C01, C06, C09 | M | Done 2026-12-15 - proved under As built |
+| C08 | [Start, pause, resume, cancel](C08-start-pause-resume-cancel.md) | C07 | S | Done 2026-12-15 - proved under As built |
+| C09 | [The lines](C09-the-lines.md) | C01 | S | Done 2026-12-15 - proved under As built |
 | | **C. The calls** | | | |
-| C10 | [Who is due](C10-who-is-due.md) | C02, C04, C08 | M | Done |
-| C11 | [The room and the worker](C11-room-and-worker.md) | C05, C10 | M | Done |
-| C12 | [Starting and placing a list call](C12-starting-and-placing-a-list-call.md) | C04, C10, C11 | M | Done |
-| C13 | [The transfer's data for a list customer](C13-the-transfers-data.md) | C02, C04, C05 | M | Done |
-| C14 | [The transfer's webhooks for a list customer](C14-the-transfers-webhooks.md) | C13 | M | Done |
-| C15 | [The answer and the keys](C15-the-answer-and-the-keys.md) | C09, C12, C14 | M | Done |
-| C16 | [Machines and the call's end](C16-machines-and-the-calls-end.md) | C15 | M | Done |
-| C17 | [Press 2: the form's text](C17-press-2-the-forms-text.md) | C03, C15 | M | Done |
+| C10 | [Who is due](C10-who-is-due.md) | C02, C04, C08 | M | Done 2026-12-15 - proved under As built |
+| C11 | [The room and the worker](C11-room-and-worker.md) | C05, C10 | M | Done 2026-12-15 - proved under As built |
+| C12 | [Starting and placing a list call](C12-starting-and-placing-a-list-call.md) | C04, C10, C11 | M | Done 2026-12-15 - proved under As built |
+| C13 | [The transfer's data for a list customer](C13-the-transfers-data.md) | C02, C04, C05 | M | Done 2026-12-15 - proved under As built |
+| C14 | [The transfer's webhooks for a list customer](C14-the-transfers-webhooks.md) | C13 | M | Done 2026-12-15 - proved under As built |
+| C15 | [The answer and the keys](C15-the-answer-and-the-keys.md) | C09, C12, C14 | M | Done 2026-12-15 - proved under As built |
+| C16 | [Machines and the call's end](C16-machines-and-the-calls-end.md) | C15 | M | Done 2026-12-15 - proved under As built |
+| C17 | [Press 2: the form's text](C17-press-2-the-forms-text.md) | C03, C15 | M | Done 2026-12-15 - proved under As built |
 | | **D. The form** | | | |
-| C18 | [The form's server side](C18-the-forms-server-side.md) | C03, C17 | M | Done |
-| C19 | [The form page](C19-the-form-page.md) | C18 | M | Built - the phone look in C28 |
+| C18 | [The form's server side](C18-the-forms-server-side.md) | C03, C17 | M | Done 2026-12-15 - proved under As built |
+| C19 | [The form page](C19-the-form-page.md) | C18 | M | Done 2026-12-16 - seen on a real phone in C28's walk, lines 2 and 9 |
 | | **E. The screens** | | | |
-| C20 | [The Lists page and the upload](C20-lists-page-and-upload.md) | C07, C08, C09 | M | Done |
-| C21 | [A list's page](C21-a-lists-page.md) | C20 | M | Done |
-| C22 | [The customer's page](C22-the-customers-page.md) | C03, C04, C21 | M | Done |
-| C23 | [The ring for a list customer](C23-the-ring-for-a-list-customer.md) | C14, C22 | M | Done |
-| C24 | [Status, email and details](C24-status-email-and-details.md) | C03, C22 | M | Done |
-| C25 | [The results download](C25-results-download.md) | C18, C21, C24 | S | Built - the spreadsheet in C29 |
+| C20 | [The Lists page and the upload](C20-lists-page-and-upload.md) | C07, C08, C09 | M | Done 2026-12-15 - proved under As built |
+| C21 | [A list's page](C21-a-lists-page.md) | C20 | M | Done 2026-12-16 - proved under As built |
+| C22 | [The customer's page](C22-the-customers-page.md) | C03, C04, C21 | M | Done 2026-12-16 - proved under As built |
+| C23 | [The ring for a list customer](C23-the-ring-for-a-list-customer.md) | C14, C22 | M | Done 2026-12-16 - the ring seen in C28's walk |
+| C24 | [Status, email and details](C24-status-email-and-details.md) | C03, C22 | M | Done 2026-12-16 - proved under As built |
+| C25 | [The results download](C25-results-download.md) | C18, C21, C24 | S | Done 2026-12-16 - the file read in C28's walk; a spreadsheet app's look moved to C29 |
 | | **F. Proving it and shipping** | | | |
-| C26 | [The speed check at 100,000](C26-speed-check.md) | C10, C21, C25 | S | Done |
-| C27 | [The end-to-end script across a list](C27-end-to-end.md) | C16, C17, C18, C24, C25 | M | Done |
-| C28 | [Every path with a real phone](C28-real-phone.md) | C19, C23, C27 | M | Walked - 5, 6, 8 to C29 |
+| C26 | [The speed check at 100,000](C26-speed-check.md) | C10, C21, C25 | S | Done 2026-12-16 - proved under As built |
+| C27 | [The end-to-end script across a list](C27-end-to-end.md) | C16, C17, C18, C24, C25 | M | Done 2026-12-16 - proved under As built |
+| C28 | [Every path with a real phone](C28-real-phone.md) | C19, C23, C27 | M | Done 2026-12-16 - seven lines walked; 5, 6 and 8 moved to C29 |
 | C29 | [Deploy](C29-deploy.md) | C28 | S | To do |
 
 ## The order
@@ -133,7 +133,7 @@ The suggested path:
 
 | What | Blocks |
 |---|---|
-| Nothing | The lines are decided (`CALL-LISTS.md`, "The lines"): the client's message, and the voicemail in the same words (Jeel, 2026-12-14); the caller's name is typed at each upload |
+| Nothing | The lines are decided (`CALL-LISTS.md`, "The lines"): the client's message, and the voicemail in the same words (Jeel, 2026-12-14); Seri's name on every list's calls (`LIST_CALLER_NAME`), not typed at upload (C28's walk) |
 
 ## The decisions these tickets build on
 

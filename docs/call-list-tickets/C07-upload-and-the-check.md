@@ -9,7 +9,7 @@ every row, each one set aside or to call; `GET /api/call-lists` and
 limit is 100 kB (`backend/src/api/app.ts`), far below a 100,000-row file, so the
 file comes as the raw body of its own route.
 
-**Depends on:** C01, C06, C09 · **Size:** M · **Status:** Done · **Deploy note:**
+**Depends on:** C01, C06, C09 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:**
 none - with `call_lists_on` off a list can be uploaded but never started (C08).
 
 ## Build

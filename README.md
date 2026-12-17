@@ -2,8 +2,8 @@
 
 A web app for a call center: it takes in leads from EZ Texting, texts them a short
 qualification flow, scores them into a priority queue, lets agents call them from
-the browser, and calls those who never reply with an automated call - the script,
-or Seri, the AI agent.
+the browser, and calls those who never reply - every such call is Seri's, the AI
+agent. It also calls uploaded lists of the client's past customers.
 
 Every doc is in [`docs/`](docs/):
 
@@ -17,4 +17,5 @@ Working in the repo - for a person or Claude - starts with [`CLAUDE.md`](CLAUDE.
 
 ## History
 
+- 2026-12-17 · Every automated call is Seri's since B54 - the script's mention gone; the call lists named · audit
 - 2026-11-27 · One screen pointing into `docs/`: it repeated the index and said the architecture and the plan were in `CLAUDE.md` · D07
