@@ -6,6 +6,7 @@ import {
   fillLine,
   linkLength,
   LINE_NAMES,
+  LIST_CALLER_NAME,
   LIST_WAITS_FOR_TAKEOVER,
   LIST_WAITS_FOR_VERDICT,
   MAX_LINE_LENGTH,
@@ -25,10 +26,14 @@ describe('the defaults', () => {
     expect(checkLines(DEFAULT_LIST_LINES, linkLength(`https://${'x'.repeat(52)}`))).toBeNull();
   });
 
-  it('are the client\'s words, the caller\'s name a placeholder - never a person\'s name', () => {
-    expect(DEFAULT_LIST_LINES.message).toMatch(/^Hi, this is \{caller_name\} with eDrugstore\. /);
-    expect(DEFAULT_LIST_LINES.ask).toBe('Press 1 to talk to someone now. Press 2 for an SMS link to fill out the form.');
-    expect(DEFAULT_LIST_LINES.voicemail).toContain("I'll call you back {next_call}.");
+  it('are the client\'s message said as a person would, in Seri\'s name - written out, as said (Jeel, 2026-12-16)', () => {
+    expect(LIST_CALLER_NAME).toBe('Seri');
+    for (const line of ['message', 'voicemail', 'lastVoicemail'] as const) {
+      expect(DEFAULT_LIST_LINES[line]).toMatch(/^Hey, this is Seri from eDrugstore\. We're updating our past customers' contact details/);
+    }
+    expect(Object.values(DEFAULT_LIST_LINES).some((line) => line.includes('{caller_name}'))).toBe(false);
+    expect(DEFAULT_LIST_LINES.ask).toBe("To talk to someone now, press 1. Or press 2, and I'll text you a quick link to update them yourself.");
+    expect(DEFAULT_LIST_LINES.voicemail).toContain("I'll give you a call back {next_call}.");
     expect(DEFAULT_LIST_LINES.lastVoicemail).not.toContain('{next_call}');
     expect(DEFAULT_LIST_LINES.formText).toBe('eDrugstore: please update your contact details here: {link}');
   });
@@ -57,7 +62,7 @@ describe('fillLine', () => {
 
   it('the default voicemail, said', () => {
     expect(fillLine(DEFAULT_LIST_LINES.voicemail, { ...values, nextCall: 'on Monday' })).toBe(
-      "Hi, this is Test caller from eDrugstore. We're updating contact details for our past customers - your phone, email, and mailing address. I'll call you back on Monday. Thank you."
+      "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, like your phone number, email and mailing address. I'll give you a call back on Monday. Thanks!"
     );
   });
 });

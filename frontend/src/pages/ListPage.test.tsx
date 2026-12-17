@@ -87,7 +87,7 @@ beforeEach(() => {
       customer(4, { firstName: null }),
     ])
   );
-  getListLines.mockReset().mockResolvedValue({ lines: LINES, callerName: 'Test caller' });
+  getListLines.mockReset().mockResolvedValue({ lines: LINES });
   changeLines.mockReset().mockResolvedValue({ changed: ['message'] });
   moveList.mockReset().mockResolvedValue(summary('paused'));
 });
@@ -324,13 +324,13 @@ describe('its customers', () => {
 });
 
 describe('its lines', () => {
-  it("the caller's name and the seven lines, each with when it is said", async () => {
+  it("the seven lines, each with when it is said - no caller's name: every list's is Seri's (Jeel, 2026-12-16)", async () => {
     open();
     const lines = within(await screen.findByRole('region', { name: 'Lines' }));
-    expect(await lines.findByText('Test caller')).toBeTruthy();
+    expect(await lines.findByText('Form text')).toBeTruthy();
     expect(getListLines).toHaveBeenCalledWith(7);
     const names = lines.getAllByText(/./, { selector: '.config-msg__name' }).map((n) => n.textContent);
-    expect(names).toEqual(["Caller's name", 'Message', 'Ask', 'Form sent', 'Voicemail', 'Last voicemail', 'Goodbye', 'Form text']);
+    expect(names).toEqual(['Message', 'Ask', 'Form sent', 'Voicemail', 'Last voicemail', 'Goodbye', 'Form text']);
     expect(lines.getByText('A machine answers on the last try')).toBeTruthy();
     // A placeholder marked where it sits.
     expect(lines.getByText('caller name', { selector: 'mark' })).toBeTruthy();
@@ -340,15 +340,13 @@ describe('its lines', () => {
     open();
     const card = await screen.findByRole('region', { name: 'Lines' });
     fireEvent.click(await within(card).findByRole('button', { name: 'Edit' }));
-    fireEvent.change(within(card).getByLabelText('Message'), { target: { value: 'Hi {first_name}, {caller_name} here.' } });
-    fireEvent.change(within(card).getByLabelText("Caller's name"), { target: { value: 'New caller' } });
-    getListLines.mockResolvedValue({ lines: { ...LINES, message: 'Hi {first_name}, {caller_name} here.' }, callerName: 'New caller' });
+    expect(within(card).queryByLabelText("Caller's name")).toBeNull();
+    fireEvent.change(within(card).getByLabelText('Message'), { target: { value: 'Hi {first_name}, Seri here.' } });
+    getListLines.mockResolvedValue({ lines: { ...LINES, message: 'Hi {first_name}, Seri here, again.' } });
     fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(changeLines).toHaveBeenCalledWith(7, { lines: { ...LINES, message: 'Hi {first_name}, {caller_name} here.' }, callerName: 'New caller' })
-    );
+    await waitFor(() => expect(changeLines).toHaveBeenCalledWith(7, { lines: { ...LINES, message: 'Hi {first_name}, Seri here.' } }));
     expect(await within(card).findByText('Lines saved.')).toBeTruthy();
-    expect(within(card).getByText('New caller')).toBeTruthy();
+    expect(within(card).getByText('Seri here, again.', { exact: false })).toBeTruthy();
     expect(within(card).queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
@@ -375,10 +373,11 @@ describe('its lines', () => {
     open();
     const card = await screen.findByRole('region', { name: 'Lines' });
     fireEvent.click(await within(card).findByRole('button', { name: 'Edit' }));
-    fireEvent.change(within(card).getByLabelText("Caller's name"), { target: { value: 'Someone else' } });
+    fireEvent.change(within(card).getByLabelText('Goodbye'), { target: { value: 'Something else.' } });
     fireEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
     expect(changeLines).not.toHaveBeenCalled();
-    expect(within(card).getByText('Test caller')).toBeTruthy();
+    expect(within(card).queryByText('Something else.')).toBeNull();
+    expect(within(card).getByText(LINES.goodbye)).toBeTruthy();
   });
 });
 

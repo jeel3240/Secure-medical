@@ -26,8 +26,9 @@ export function nameFromFile(fileName: string): string {
 
 /**
  * Uploading a list - docs/CALL-LISTS.md, "A list's life" (C20). Two steps: the
- * file, its name, its bucket - picked only when there is more than one - and the
- * name the calls give; then the check's numbers and the seven lines, editable,
+ * file, its name and its bucket - picked only when there is more than one; no
+ * caller's name, every list's calls give Seri's (Jeel, 2026-12-16) - then the
+ * check's numbers and the seven lines, editable,
  * and Start, Save as draft or Cancel list. The list is a draft from the upload
  * on: closing the window keeps it.
  */
@@ -37,7 +38,6 @@ export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDo
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [bucket, setBucket] = useState('');
-  const [callerName, setCallerName] = useState('');
   const [list, setList] = useState<ListSummary | null>(null);
   const [words, setWords] = useState<ListWords | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,11 +69,10 @@ export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDo
     setError(null);
     if (!file) return setError('Choose a CSV file.');
     if (!name.trim()) return setError(uploadFaultText('invalid_name'));
-    if (!callerName.trim()) return setError(uploadFaultText('invalid_caller_name'));
     if (!bucket) return setError(uploadFaultText('unknown_bucket'));
     setBusy('upload');
     try {
-      const stored = await uploadList(file, { name: name.trim(), bucket, callerName: callerName.trim() });
+      const stored = await uploadList(file, { name: name.trim(), bucket });
       setList(stored);
       setWords(await getListLines(stored.id));
     } catch (err) {
@@ -171,13 +170,6 @@ export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDo
               </select>
             </div>
           ) : null}
-          <TextField
-            label="Caller's name"
-            hint="The person's name the calls give: “Hi, this is …”."
-            value={callerName}
-            maxLength={50}
-            onChange={(e) => setCallerName(e.target.value)}
-          />
         </form>
       </Modal>
     );

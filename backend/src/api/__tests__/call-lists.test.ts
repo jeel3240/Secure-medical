@@ -96,7 +96,7 @@ async function setup(opts: Parameters<typeof buildApp>[0] = {}) {
   };
 }
 
-const good = { lines: { ...DEFAULT_LIST_LINES, message: '  Hello from {caller_name}.  ' }, callerName: '  Test caller ' };
+const good = { lines: { ...DEFAULT_LIST_LINES, message: '  Hello from {caller_name}.  ' } };
 
 describe('PUT /api/call-lists/:id/lines', () => {
   it('turns away anyone not signed in', async () => {
@@ -110,7 +110,7 @@ describe('PUT /api/call-lists/:id/lines', () => {
     const res = await agent.put('/api/call-lists/7/lines').send(good);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ changed: ['message'] });
-    expect(changeLines).toHaveBeenCalledWith(7, { ...DEFAULT_LIST_LINES, message: 'Hello from {caller_name}.' }, 'Test caller', mayaId);
+    expect(changeLines).toHaveBeenCalledWith(7, { ...DEFAULT_LIST_LINES, message: 'Hello from {caller_name}.' }, mayaId);
   });
 
   it('a superadmin too', async () => {
@@ -144,13 +144,11 @@ describe('PUT /api/call-lists/:id/lines', () => {
     expect((await longer.agent.put('/api/call-lists/7/lines').send(fits)).body).toMatchObject({ fault: 'form_text_too_long' });
   });
 
-  it('a caller\'s name empty or over 50 characters: 400 invalid_caller_name', async () => {
-    const { agent } = await setup();
-    for (const callerName of ['   ', 'x'.repeat(51), undefined]) {
-      const res = await agent.put('/api/call-lists/7/lines').send({ ...good, callerName });
-      expect([res.status, res.body.error]).toEqual([400, 'invalid_caller_name']);
-    }
-    expect(changeLines).not.toHaveBeenCalled();
+  it('a caller\'s name sent is not taken: every list\'s is Seri\'s (Jeel, 2026-12-16)', async () => {
+    const { agent, mayaId } = await setup();
+    const res = await agent.put('/api/call-lists/7/lines').send({ ...good, callerName: 'Chris' });
+    expect(res.status).toBe(200);
+    expect(changeLines).toHaveBeenCalledWith(7, { ...DEFAULT_LIST_LINES, message: 'Hello from {caller_name}.' }, mayaId);
   });
 
   it('no such list: 404', async () => {
@@ -170,7 +168,7 @@ describe('PUT /api/call-lists/:id/lines', () => {
 
 describe('POST /api/call-lists - the upload (C07)', () => {
   const FILE = 'Customer ID,First Name,Email,Phone,Product\nC-1,Ann,ann@example.com,(555) 555-0101,Amoxicillin\nC-2,Bo,,555.555.0102,\n';
-  const query = 'name=%20December%20&bucket=antibiotics&callerName=Test%20caller&fileName=december.csv';
+  const query = 'name=%20December%20&bucket=antibiotics&fileName=december.csv';
   const upload = (agent: Awaited<ReturnType<typeof setup>>['agent'], q = query, body = FILE, type = 'text/csv') =>
     agent.post(`/api/call-lists?${q}`).set('Content-Type', type).send(body);
 
@@ -188,7 +186,7 @@ describe('POST /api/call-lists - the upload (C07)', () => {
     expect(createList).toHaveBeenCalledWith({
       name: 'December',
       bucketId: 1,
-      callerName: 'Test caller',
+      callerName: 'Seri',
       fileName: 'december.csv',
       by: mayaId,
       rows: [
@@ -233,9 +231,10 @@ describe('POST /api/call-lists - the upload (C07)', () => {
     expect((await upload(agent, query.replace('name=%20December%20', `name=${'x'.repeat(101)}`))).body.error).toBe('invalid_name');
   });
 
-  it("a caller's name missing: 400 invalid_caller_name", async () => {
+  it("a caller's name is not asked for: Seri's, whatever is sent (Jeel, 2026-12-16)", async () => {
     const { agent } = await setup();
-    expect((await upload(agent, query.replace('&callerName=Test%20caller', ''))).body.error).toBe('invalid_caller_name');
+    expect((await upload(agent, `${query}&callerName=Chris`)).status).toBe(201);
+    expect(createList).toHaveBeenCalledWith(expect.objectContaining({ callerName: 'Seri' }));
   });
 
   it('a file over 20 MB: 413, nothing read', async () => {
@@ -332,11 +331,11 @@ describe('GET /api/call-lists/:id/lines (C20)', () => {
     expect((await request(app).get('/api/call-lists/7/lines')).status).toBe(401);
   });
 
-  it("a list's lines and caller's name, to edit", async () => {
+  it("a list's lines, to edit - no caller's name: not changed there", async () => {
     const { agent } = await setup();
     const res = await agent.get('/api/call-lists/7/lines');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ lines: DEFAULT_LIST_LINES, callerName: 'Test caller' });
+    expect(res.body).toEqual({ lines: DEFAULT_LIST_LINES });
     expect(readListWords).toHaveBeenCalledWith({ name: 'the pool' }, 7);
   });
 

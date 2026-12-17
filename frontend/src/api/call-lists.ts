@@ -71,10 +71,9 @@ export type LineFault =
   | 'link_elsewhere'
   | 'ask_keys';
 
-/** `GET /api/call-lists/:id/lines`: a list's words, to edit. */
+/** `GET /api/call-lists/:id/lines`: a list's words, to edit - its lines; the caller's name is Seri's on every list (Jeel, 2026-12-16). */
 export interface ListWords {
   lines: ListLines;
-  callerName: string;
 }
 
 export async function getLists(): Promise<ListsResponse> {
@@ -94,11 +93,11 @@ export async function getListBuckets(): Promise<{ key: string; name: string }[]>
  * the browser calls it - Excel on Windows says `application/vnd.ms-excel`, some
  * browsers nothing - and the rest is in the address.
  */
-export async function uploadList(file: File, opts: { name: string; bucket: string; callerName: string }): Promise<ListSummary> {
+export async function uploadList(file: File, opts: { name: string; bucket: string }): Promise<ListSummary> {
   return (
     await api.post<ListSummary>('/call-lists', file, {
       headers: { 'Content-Type': 'text/csv' },
-      params: { name: opts.name, bucket: opts.bucket, callerName: opts.callerName, fileName: file.name },
+      params: { name: opts.name, bucket: opts.bucket, fileName: file.name },
     })
   ).data;
 }

@@ -73,7 +73,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `list_customer.status_set` | A rep set a list customer's status - SMS, Email or Remove from list - in the transaction that writes it, the row locked; only when it changes. Remove's block is the same transaction's `dnc.blocked`, naming the customer | The rep | `listId`, `from`, `to`, and who set the one replaced, `fromWho` (`rep` or `form`) and `fromBy`; for Remove, `blocked` - false when the number was on the list already or there is none |
 | `list_customer.email_checked` | A rep confirmed a list customer's newest email - in its write's transaction; not when it was confirmed already | The rep | `listId`, `email`, and the confirmation it replaced under `previous` (`email`, `by`, `at`) |
 | `list_customer.details_saved` | A rep saved a version of a list customer's details - in the transaction that adds the version; none when nothing differs | The rep | `listId`, `detailsId`, and each field `changed`, `from` and `to` - from the newest version before |
-| `list.lines_changed` | A list's lines or the name its calls give changed (`CALL-LISTS.md`, "The lines"), in any state; only when something differs | The person | `listId`; each line that changed under `lines`, and `callerName`, each `from` and `to` - the words overwritten on the list |
+| `list.lines_changed` | A list's lines changed (`CALL-LISTS.md`, "The lines"), in any state; only when something differs | The person | `listId`; each line that changed under `lines`, each `from` and `to` - the words overwritten on the list; rows before 2026-12-16 may hold `callerName` too - the name was typed then, Seri's on every list since |
 | `list.downloaded` | A list's results file downloaded - every row, phone numbers included - in the transaction that reads it, so no download goes unrecorded | The person | `listId`, `rows` - how many |
 | `dev.test_reset` | A local test script changed a test lead's rows: `ask_again` (`dev-ask-again`: the open conversation expired, a new one started), `number_moved` (`dev-auto-call --again`: this lead's number given to a fresh test lead), `conversation_given` (`dev-auto-call`: a lead with none given one, nothing texted). The scripts refuse production, so this is only ever on a laptop | None | `what`; for `ask_again` the `expired` ids; for `number_moved` `phone` (the number it had), `now` (the one it has) and `freshLeadId` |
 | `auth.signed_in`, `auth.signed_out`, `auth.password_changed` | Sign-in, sign-out, a password changed | The person | - |
@@ -268,6 +268,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-16 · `list.lines_changed`: the lines alone - the caller's name is Seri's on every list, no longer changed · Jeel, C28's walk
 - 2026-12-16 · `bucket.voice_changed`: migration 050's move of every bucket on Kore to Leda, each with the voice it replaced · Jeel, C28's walk
 - 2026-12-16 · `list.downloaded`, in the read's transaction · C25
 - 2026-12-16 · `list_customer.status_set`, `list_customer.email_checked`, `list_customer.details_saved`; Remove's `dnc.blocked` names the list customer · C24
