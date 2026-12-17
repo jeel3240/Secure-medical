@@ -207,8 +207,8 @@ describe('its buttons, by state', () => {
     const reads = getList.mock.calls.length;
     fireEvent.click(within(confirm).getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(moveList).toHaveBeenCalledWith(7, 'start'));
-    expect(await screen.findByText('"December customers": start done.')).toBeTruthy();
-    expect(getList.mock.calls.length).toBeGreaterThan(reads);
+    await waitFor(() => expect(getList.mock.calls.length).toBeGreaterThan(reads));
+    expect(screen.queryByText(/start done/)).toBeNull();
   });
 
   it('Cancel list asks first too', async () => {
@@ -345,18 +345,19 @@ describe('its lines', () => {
     getListLines.mockResolvedValue({ lines: { ...LINES, message: 'Hi {first_name}, Seri here, again.' } });
     fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(changeLines).toHaveBeenCalledWith(7, { lines: { ...LINES, message: 'Hi {first_name}, Seri here.' } }));
-    expect(await within(card).findByText('Lines saved.')).toBeTruthy();
-    expect(within(card).getByText('Seri here, again.', { exact: false })).toBeTruthy();
+    expect(await within(card).findByText('Seri here, again.', { exact: false })).toBeTruthy();
     expect(within(card).queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(within(card).queryByText('Lines saved.')).toBeNull();
   });
 
-  it('Save with nothing changed: says so', async () => {
+  it('Save with nothing changed: the form closes, nothing said', async () => {
     changeLines.mockResolvedValue({ changed: [] });
     open();
     const card = await screen.findByRole('region', { name: 'Lines' });
     fireEvent.click(await within(card).findByRole('button', { name: 'Edit' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
-    expect(await within(card).findByText('Nothing changed.')).toBeTruthy();
+    await waitFor(() => expect(within(card).queryByRole('button', { name: 'Save' })).toBeNull());
+    expect(within(card).queryByText('Nothing changed.')).toBeNull();
   });
 
   it('lines the server refuses: the line and its fault in words, still editing', async () => {

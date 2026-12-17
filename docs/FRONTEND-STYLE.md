@@ -159,7 +159,7 @@ look as a chosen option.
 |---|---|
 | `Button.tsx` | Variants `primary`, `secondary`, `ghost`, `danger`, `danger-ghost`; sizes `sm`, `md`, `lg`; `loading` shows a spinner and disables it; `block` for full width |
 | `Badge.tsx` | A label-role badge; tones `neutral`, `navy`, `success`, `muted`, `warning`, with an optional dot |
-| `Banner.tsx` | An inline banner that does not block the page; tones `error`, `warning`, `info`, `success` |
+| `Banner.tsx` | An inline banner that does not block the page; tones `error`, `warning`, `info`, `success`. For what went wrong or needs attention - a save shows in place, not in a `success` box (the list pages since 2026-12-16; Agents still says one) |
 | `Spinner.tsx` | The loading state on every list but Admin > Agents, which draws skeleton rows (`.skeleton`) |
 | `TextField.tsx` | A labelled text input |
 | `Modal.tsx`, `Drawer.tsx` | A dialog, and a panel from the right (Add agent). Both take focus on opening - to a control that asked for it, else the first field, else the first control - keep Tab inside, close on Escape and give focus back to what opened them (`useDialogFocus`, `useEscape` in `useDismiss.ts`) |
@@ -277,6 +277,7 @@ tag"; `ADMIN-LEADS.md`, "Status". Bold is
 
 ## History
 
+- 2026-12-16 · `Banner`: a save shows in place, not in a green box - the list pages' removed · Jeel, C28's walk
 - 2026-12-16 · `lists.css` holds a list customer's page: two columns, one under 900px · C22
 - 2026-12-16 · `lists.css` holds a list's page too: its numbers wrap, Overview's totals otherwise · C21
 - 2026-12-15 · `lists.css` in the import order · C20

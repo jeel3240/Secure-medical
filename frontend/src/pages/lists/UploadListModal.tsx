@@ -32,7 +32,7 @@ export function nameFromFile(fileName: string): string {
  * and Start, Save as draft or Cancel list. The list is a draft from the upload
  * on: closing the window keeps it.
  */
-export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDone: (message: string) => void }) {
+export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [buckets, setBuckets] = useState<{ key: string; name: string }[] | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState('');
@@ -102,12 +102,12 @@ export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDo
     try {
       if (how === 'cancel') {
         await moveList(list.id, 'cancel');
-        return onDone(`"${list.name}" was cancelled. It is kept, and never called.`);
+        return onDone();
       }
       if (!(await saveWords())) return;
-      if (how === 'draft') return onDone(`"${list.name}" is saved as a draft.`);
+      if (how === 'draft') return onDone();
       await moveList(list.id, 'start');
-      onDone(`"${list.name}" has started.`);
+      onDone();
     } catch (err) {
       const r = refusal(err);
       setError(r.code === 'lists_off' ? 'List calls are off on this server, so the list cannot start. Save it as a draft.' : r.message);
@@ -179,7 +179,7 @@ export function UploadListModal({ onClose, onDone }: { onClose: () => void; onDo
   return (
     <Modal
       title={`Check "${list.name}"`}
-      onClose={busy ? undefined : () => onDone(`"${list.name}" is saved as a draft.`)}
+      onClose={busy ? undefined : onDone}
       footer={
         <>
           <Button variant="danger-ghost" onClick={() => void finish('cancel')} loading={busy === 'cancel'} disabled={busy !== null}>

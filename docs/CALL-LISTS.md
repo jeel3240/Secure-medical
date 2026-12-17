@@ -422,6 +422,13 @@ sent, filled or expired - and every text, the code in each link replaced by `•
 in the statement itself, so the code never leaves the database; every version of
 the details, newest first, with who saved each; the notes, newest first; and every
 record naming them (`activity_log.list_customer_id`), oldest first, in words.
+
+The list pages say a save the way a lead's page does: in place, with no green box
+(`FRONTEND.md`, "Differences from the brief"). Saved details show as the top
+version, a confirmed email as "Confirmed by <rep>" under it, as the status's "Set by
+<rep>" is, a list's saved lines and moves as the card and its state badge. No chip
+marks the newest version; a form not sent yet says "Not sent yet." (Jeel,
+2026-12-16, seen in C28's walk.) Boxes are for errors and warnings.
 `POST /api/list-customers/:id/notes` takes a note, checked as a lead's is
 (`parseBody`, `api/filters.ts`), and writes it and `list_customer.note_added` in one
 statement. Anyone signed in; read every 30 seconds and after a note. The notes read
@@ -681,6 +688,7 @@ tickets.
 | No "remove me" on the form and no key to stop the calls - the client's message has neither; a customer who wants off tells a rep, who sets Remove. Replaces the same day's "press 9 to stop" | Jeel | 2026-12-14 |
 | The voicemail in the message's words - "this is {caller_name} from eDrugstore … I'll call you back tomorrow" - decided by us, not waited on from the client; the caller's name typed at upload | Jeel | 2026-12-14 |
 | Every list's calls give Seri's name - not asked for at upload, not changeable: the voice is a woman's, and a name typed could be a man's. The default lines said as a person would say them - "Hey, this is Seri from eDrugstore. We're updating our past customers' contact details, so…" - in place of the client's words | Jeel | 2026-12-16 |
+| The list pages say a save in place, as a lead's page does - no green "saved" box, no green chips, no "Newest" chip - so they do not read as machine-made | Jeel | 2026-12-16 |
 | After a "1", the rep saves the customer's phone, email and mailing address - the form's fields - on the customer's page, which opens with them ready to type in during the call | Jeel | 2026-12-14 |
 | The form's email box starts empty: the email we hold shows partly hidden (m•••@gmail.com) and the customer types theirs - an old customer's number may now be someone else's. Replaces "email filled in" above | Jeel | 2026-12-15 |
 | The form greets no one by name - "Please check your details" - since whoever holds an old customer's number now may not be the customer. Replaces the "Hi {first name}" greeting of 2026-12-14 | Jeel | 2026-12-15 |
@@ -690,6 +698,7 @@ tickets.
 
 ## History
 
+- 2026-12-16 · The list pages plain: no green save boxes or chips; a confirmed email in words; "Not sent yet." ("The customer's page", Decisions) · Jeel, C28's walk
 - 2026-12-16 · Seri's name on every list's calls, no longer typed at upload; the default lines said as a person would say them ("The lines", Decisions) · Jeel, C28's walk
 - 2026-12-16 · The voice list calls speak in: the bucket's, "Leda" since migration 050 ("What a list call shares with Seri's") · Jeel, C28's walk
 - 2026-12-16 · The form: eDrugstore's logo at the top on a white bar, its name for a brand with no logo; no "Change my answers" on the thank-you - both asked for on a phone in C28's walk ("The form", Decisions) · Jeel

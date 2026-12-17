@@ -229,7 +229,8 @@ describe('the upload', () => {
     await waitFor(() => expect(moveList).toHaveBeenCalledWith(12, 'start'));
     expect(changeLines).toHaveBeenCalledWith(12, { lines: { ...LINES, goodbye: 'Thanks, goodbye.' } });
     expect(changeLines.mock.invocationCallOrder[0]).toBeLessThan(moveList.mock.invocationCallOrder[0]);
-    expect(await screen.findByText('"December customers" has started.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(/has started/)).toBeNull();
   });
 
   it('Save as draft saves the lines and does not start it', async () => {
@@ -237,7 +238,8 @@ describe('the upload', () => {
     const { dialog } = await pickFile();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText('"December customers" is saved as a draft.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(/saved as a draft/)).toBeNull();
     expect(changeLines).toHaveBeenCalledTimes(1);
     expect(moveList).not.toHaveBeenCalled();
   });
