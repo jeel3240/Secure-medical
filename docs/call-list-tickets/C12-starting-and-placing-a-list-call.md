@@ -9,7 +9,7 @@ customer's lock right before every call; rule 4: one call under way per customer
 The review of 2026-12-14 found a list paused between the pick and the start could
 still ring, unless the start holds the list's row.
 
-**Depends on:** C04, C10, C11 · **Size:** M · **Status:** Done · **Deploy note:**
+**Depends on:** C04, C10, C11 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:**
 none - `call_lists_on` is off until C29, so nothing is placed on production.
 
 ## Build

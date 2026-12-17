@@ -10,7 +10,7 @@ a second table every one of them would have to read. Today `calls.lead_id` is
 `NOT NULL` (001) and an automated call must have a conversation
 (`calls_automated_has_conversation`, 030).
 
-**Depends on:** C01 · **Size:** M · **Status:** Done · **Deploy note:** relaxes a
+**Depends on:** C01 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** relaxes a
 `NOT NULL` and adds columns and checks every existing row already meets; the code
 before it always writes a lead, so it runs unchanged.
 

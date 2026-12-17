@@ -12,7 +12,7 @@ pure and take no lead (`planTransfer`, `planNobodyTook`, `holdGoesOn` in
 and the ring's parameters (survey, 2026-12-14). The review of 2026-12-14 found
 `inCallLock` joins `leads`, so for a list call it finds nothing and does nothing.
 
-**Depends on:** C02, C04, C05 · **Size:** M · **Status:** Done · **Deploy note:**
+**Depends on:** C02, C04, C05 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:**
 the transfer's code is shared with Seri's: the e2e and the transfer's live checks
 prove hers unchanged.
 

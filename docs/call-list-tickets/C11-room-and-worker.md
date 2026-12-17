@@ -12,7 +12,7 @@ all unless Seri can call, so with her off a list would never be called. The revi
 of 2026-12-14 found the stops and the finish must run every look whatever the room
 or the hour, or a list waits forever on a customer nobody will call.
 
-**Depends on:** C05, C10 · **Size:** M · **Status:** Done · **Deploy note:** the
+**Depends on:** C05, C10 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** the
 dialler changes for Seri's leads too - the e2e and `auto-dial-live-check` prove her
 calls unchanged; on production watch the first look after the deploy (`auto_call.*`
 in the logs).

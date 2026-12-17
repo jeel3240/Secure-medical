@@ -8,7 +8,7 @@ newest details included - and records the download.
 included - the word `ADMIN.md` asks for before a file of phone numbers reaches a
 browser (`CALL-LISTS.md`, "The results").
 
-**Depends on:** C18, C21, C24 · **Size:** S · **Status:** Built - opened in a spreadsheet in C29 · **Deploy note:**
+**Depends on:** C18, C21, C24 · **Size:** S · **Status:** Done 2026-12-16 - the file read in C28's walk; a spreadsheet app's look moved to C29 · **Deploy note:**
 none.
 
 ## Build
@@ -39,7 +39,8 @@ none.
       email beside them, a confirmation shown only for the newest email, On DNC
       now for a number blocked after the form's text, the download recorded.
 - [x] `backend/src/api/__tests__/call-lists.test.ts`: the headers and the body.
-- [ ] The file opened in a spreadsheet (under As built).
+- [x] The file read - as text, in C28's walk; opened in a spreadsheet app with C29's
+      first list, one of C29's Done when.
 
 ## Tests
 

@@ -13,7 +13,7 @@ ends a call.
   (`backend/src/api/left-open.ts`, the hold watcher and the left-open sweep), so
   settling the try anywhere else would miss one of them.
 
-**Depends on:** C15 · **Size:** M · **Status:** Done · **Deploy note:** shared with
+**Depends on:** C15 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** shared with
 Seri's calls' end: the e2e proves hers unchanged.
 
 ## Build

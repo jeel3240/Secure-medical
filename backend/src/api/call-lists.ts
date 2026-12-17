@@ -8,8 +8,8 @@
  * - `POST /` - a CSV file as the body, stored as a draft (C07);
  * - `GET /`, `GET /:id` - every list, or one, with its numbers (C07);
  * - `POST /:id/start`, `/pause`, `/resume`, `/cancel` - a person moves a list (C08);
- * - `PUT /:id/lines` - a list's seven lines and the name its calls give, in any
- *   state (C09); `GET /:id/lines` - them, to edit (C20);
+ * - `PUT /:id/lines` - a list's seven lines, in any state (C09) - the name its
+ *   calls give is Seri's on every list (`LIST_CALLER_NAME`); `GET /:id/lines` - them, to edit (C20);
  * - `GET /buckets` - each bucket's key and name, for the upload's picker (C20):
  *   Admin > Configuration's read is a superadmin's;
  * - `GET /:id/customers` - a list's customers, 50 a page, filtered and searched (C21);

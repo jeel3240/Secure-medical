@@ -22,7 +22,7 @@ for calling. Plain CSS on design tokens - no UI framework; the components in
 | Route | Screen | Doc |
 |---|---|---|
 | `/login`, `/change-password` | Sign in, and the forced first password change | `AUTH.md` |
-| `/f/:code` | A list customer's form - outside sign-in and the app's shell, for a customer on a phone: the client's name at the top, nothing of the app's | `CALL-LISTS.md`, "The form" |
+| `/f/:code` | A list customer's form - outside sign-in and the app's shell, for a customer on a phone: the client's logo at the top - its name when none is held (`assets/brands/`) - nothing of the app's | `CALL-LISTS.md`, "The form" |
 | `/queue` | The priority queue - where an agent lands | `QUEUE.md` |
 | `/leads/:id` | The agent workspace, with the Call button and the call bar | `AGENT-WORKSPACE.md`, `TWILIO.md` |
 | `/leads/:id/timeline` | The lead timeline, read-only, with its summary sidebar | `TIMELINE.md` |
@@ -54,8 +54,8 @@ note box above all - carries over to the second.
 
 ### The app shell
 
-`layout/AppShell.tsx`: the navy app bar - the product mark, Queue, My
-Callbacks and, for a superadmin, Admin; on the right the "Taking calls" switch
+`layout/AppShell.tsx`: the navy app bar - the product mark, Queue,
+Dashboard, Lists, My Callbacks and, for a superadmin, Admin; on the right the "Taking calls" switch
 (shown only with automated calls on, `AUTO-CALL-TRANSFER.md`, "The \"Taking calls\" switch") and the
 user menu, `layout/UserMenu.tsx`, with the person's name and role. Under it the
 page, centred and capped at 1440px. Mounted once beside the page, so it is on
@@ -70,8 +70,9 @@ first click anywhere - the sign-in button included - lets an incoming call ring
 ### The polling hook
 
 `api/usePolling.ts`. Every live screen fetches through it: the queue, the
-workspace, the timeline, My Callbacks, the dashboard - every 30 seconds, not five
-(`DASHBOARD.md`) - and four admin pages (Leads, Overview, Configuration, DNC).
+workspace, the timeline, My Callbacks, the dashboard and the call-list pages - each
+every 30 seconds, not five (`DASHBOARD.md`, `CALL-LISTS.md`) - and four admin pages
+(Leads, Overview, Configuration, DNC).
 Admin > Agents loads once and does not poll.
 
 ```ts
@@ -79,8 +80,8 @@ const fetcher = useCallback(() => listQueue({ tier, source, since, q }), [tier, 
 const { data, loading, error, refresh, updatedAt, switching } = usePolling(fetcher, { keepPreviousData: true });
 ```
 
-**One place, so a push can replace it.** `POLL_MS` is 5000 and the interval lives
-here alone; swapping polling for websockets means rewriting this file and no
+**One place, so a push can replace it.** `POLL_MS`, 5000, is the default, and a
+page that polls slower passes `intervalMs` - the dashboard and the call-list pages; swapping polling for websockets means rewriting this file and no
 screen. Copying a `setInterval` to every screen is how a codebase ends up with
 five different refresh behaviours. **Refreshes do not pile up:** a screen asks
 again five seconds after the last answer arrived, not on a fixed timer, so a slow
@@ -95,7 +96,7 @@ server never has requests piling up on it, each holding a database connection.
 | The next request waits for the last answer | Never more than one request in flight from a screen |
 | The timer stops on unmount | Otherwise it polls forever and sets state on a dead component |
 | `refresh()` fetches now | A claim or a note appears at once, not up to five seconds later |
-| `keepPreviousData` keeps the old data through a switch | Opt-in: the queue's tier and search, Admin > Leads' status, the DNC list's state, My Callbacks' tab and Overview's period. The old rows stay while `switching` is true, faded and unclickable (`.is-switching`), so nobody acts on a row from the view they just left; only the table fades, so the switcher stays sharp |
+| `keepPreviousData` keeps the old data through a switch | Opt-in: the queue's tier and search, Admin > Leads' status, the DNC list's state, My Callbacks' tab, Overview's period, Configuration's bucket, the dashboard's switchers and a list's customers' filter. The old rows stay while `switching` is true, faded and unclickable (`.is-switching`), so nobody acts on a row from the view they just left; only the table fades, so the switcher stays sharp |
 | `enabled: false` fetches nothing | For a screen not ready yet - a lead id that is not a number |
 
 `usePolling.test.ts` covers every row. None of them is visible in a browser,
@@ -174,7 +175,7 @@ release").
 ### Types mirror the backend
 
 `api/leads.ts`, `api/workspace.ts`, `api/admin.ts`, `api/calls.ts`,
-`api/users.ts`, `api/list-form.ts`, `api/call-lists.ts` and `api/types.ts` hold interfaces that mirror backend ones, each
+`api/users.ts`, `api/list-form.ts`, `api/call-lists.ts`, `api/dashboard.ts` and `api/types.ts` hold interfaces that mirror backend ones, each
 naming the file it mirrors ("Mirrors LeadDetail in
 backend/src/db/lead-detail.ts"). They are written by hand, so they can drift,
 and a drifted one renders blanks rather than errors: **check a new type against
@@ -251,13 +252,14 @@ start over.
 | `frontend/src/auth/store.ts`, `auth/guards.tsx` | The session store; `RequireAuth` and `RequireRole` |
 | `frontend/src/api/client.ts` | axios on `/api`, `toApiError`, the 401 that ends a session, `viewerTimeZone` |
 | `frontend/src/api/usePolling.ts` | The polling hook |
-| `frontend/src/api/leads.ts`, `workspace.ts`, `admin.ts`, `calls.ts`, `users.ts`, `auth.ts`, `list-form.ts`, `call-lists.ts`, `types.ts` | One file per area: the requests and the mirrored types |
+| `frontend/src/api/leads.ts`, `workspace.ts`, `admin.ts`, `calls.ts`, `users.ts`, `auth.ts`, `list-form.ts`, `call-lists.ts`, `dashboard.ts`, `types.ts` | One file per area: the requests and the mirrored types |
 | `frontend/src/lib/lock.ts` | `rowAction`, `mayRelease` |
 | `frontend/src/lib/format.ts` | Phone, dates, ages, names, and `dayLabel` - one rule for naming a day on every screen |
 | `frontend/src/lib/useSecond.ts` | A clock that re-renders every second, for an age that ticks |
 | `frontend/src/layout/AppShell.tsx`, `UserMenu.tsx` | The app bar and the page |
+| `frontend/src/layout/IncomingCall.tsx`, `TakingCalls.tsx` | The incoming-call card (`INCOMING-CALLS.md`); the "Taking calls" switch (`AUTO-CALL-TRANSFER.md`) |
 | `frontend/src/pages/LeadWorkspaceRoute.tsx` | The lead's page, made afresh for each lead |
-| `frontend/src/pages/`, `pages/workspace/`, `pages/admin/` | One file per screen; the workspace's cards; the admin pages - each in its area's doc |
+| `frontend/src/pages/`, `pages/workspace/`, `pages/admin/`, `pages/lists/` | One file per screen; the workspace's cards; the admin pages; the call-list pages' parts - the upload, the moves, the lines, a customer's answer (`CALL-LISTS.md`) - each in its area's doc |
 | `frontend/src/components/`, `styles/` | The shared kit and the stylesheets - `FRONTEND-STYLE.md` |
 | `frontend/src/assets/brands/` | Clients' logos, by brand: the form's top bar (`CALL-LISTS.md`, "The form") |
 | `frontend/vite.config.ts` | The dev server's port and proxy, and the test setup |
@@ -328,7 +330,7 @@ its doc's Tests table; these are the shared parts':
 | Save, and Save & next lead | Save only | `AGENT-WORKSPACE.md` |
 | An unsaved-changes guard on leaving | Only on closing or reloading the tab; a move inside the app is not stopped | `AGENT-WORKSPACE.md` |
 | Lead Timeline header: name, tier and score, state, phone, source, Call and SMS buttons | No state, and no Call or SMS buttons - Pick up or Resume, or "Held by <name>" | this doc |
-| Timeline: earlier leads for the same phone in a "Previous lead" section; a duplicate check with a link | Not built - repeat leads are a future item; the check always reads "not seen before" | `TIMELINE.md` |
+| Timeline: earlier leads for the same phone in a "Previous lead" section; a duplicate check with a link | No "Previous lead" section - a returning person's earlier conversation is on the same lead's timeline; the check always reads "not seen before" | `TIMELINE.md` |
 | My Callbacks: three tabs, overdue rows tinted, Open / Call / Reschedule / Mark done | A card with four tabs; overdue in amber; Pick up / Resume / View beside a "⋯" | `CALLBACKS.md` |
 | An "Agent" filter for a superadmin's callbacks | Built, as a labelled Agent picker | `CALLBACKS.md` |
 | Admin sub-menu: Overview, Leads, Scoring, Messages, Agents, DNC list, Settings | Overview, Leads, Agents, Configuration, DNC list | `ADMIN.md` |
@@ -355,6 +357,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-17 · The form's logo; the app bar's Dashboard and Lists; the call-list pages poll every 30 s and `intervalMs` is a page's; every `keepPreviousData` page; `api/dashboard.ts`; `pages/lists/` and the incoming-call and Taking calls files · audit
 - 2026-12-16 · `assets/brands/`, the app's first image: eDrugstore's logo on the form's top bar · Jeel
 - 2026-12-16 · `/lists/customers/:id`, a list customer's page, opened from a list's page · C22
 - 2026-12-16 · `/lists/:id`, a list's page; a list's row on `/lists` opens it · C21

@@ -205,8 +205,8 @@ again.
 
 **One person is always one lead row.** The **newest** conversation is the one
 that drives the flow, the queue and the status on Admin > Leads; any earlier
-one is history, kept exactly as it ended. How a return will start a new
-conversation is the Phase 8 design: `BUCKETS.md`, "One person, one lead" and
+one is history, kept exactly as it ended. How a return starts a new
+conversation is Phase 8's: `BUCKETS.md`, "One person, one lead" and
 "Finding people: two groups per bucket".
 
 **What a return does is decided - `decideArrival`** (`core/arrivals.ts`, B22),
@@ -252,8 +252,8 @@ section 3).
 
 The lead row stays. What is blocked is the **phone number** - `dnc_list` is
 keyed on phone, so the block holds whatever lead or conversation the number
-later belongs to. No automated text goes to it; a re-delivery is skipped by the
-poller, and a blocked number we hold no lead for is saved as suppressed, with
+later belongs to. No automated text goes to it; a re-delivery gets nothing but its
+arrival (`blocked`) and the move to the in-app group, and a blocked number we hold no lead for is saved as suppressed, with
 nothing sent; agents cannot call or text it and the queue never shows it;
 Admin > Leads shows it as Opted out. START lifts the block, but the
 conversation stays suppressed and the questions do not restart ("Opting back
@@ -521,7 +521,7 @@ for past robot calls, `call_answers`. Every column is in `SCHEMA.md`.
 | `backend/src/core/answers.ts` | `matchChoice` and `normaliseReply` - a reply against one question's choices |
 | `backend/src/api/reply-flow.ts` | `applyReply`: loads and locks the newest conversation (`loadNewestConversation`) and its rules (`loadRules`), applies rule 2c (`repliedBeforeOurText`), runs `step`, saves the conversation and the answer, then sends and moves the reply window (`bumpExpiry`) |
 | `backend/src/api/webhooks.ts` | Receives the reply, decides whether it is an opt-out or opt-in, blocks or releases the number, flags the lead - `WEBHOOKS.md` |
-| `backend/src/db/flows.ts` | Reads a flow; starts a conversation on the active flow's first question (`startConversation`). The first question - the lowest position - is picked in SQL there and in `findOpenersNeverSent` |
+| `backend/src/db/flows.ts` | Reads a flow; starts a conversation on its bucket's active flow's first question (`startConversation`). The first question - the lowest position - is picked in SQL there and in `findOpenersNeverSent` |
 | `backend/src/db/lead-state.ts` | `phoneTookOverAtSql` and `phoneStoppedQuestionsAtSql` - rule 2d |
 | `backend/src/db/agent-sms.ts` | An agent's own SMS, and the 2b take-over time |
 | `backend/src/db/dnc.ts` | `blockNumber`, `releaseNumber`, `isBlockedNow` |
@@ -559,10 +559,9 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## Not done
 
-- **A returning number starts nothing** ("A number that comes back"). Planned in
-  `BUCKETS.md`; `POLLER.md`, "Not done", has what the poller would need.
 - **"Seen before"** - a queue tag for a lead with an earlier conversation - does
-  not exist: no lead has more than one conversation by that path.
+  not exist, though since B24 a returning person gets a new conversation on the
+  same lead ("A number that comes back").
 - **A reply sent just after our text left can still be miscounted** (rule 2c,
   "What it cannot catch").
 - **A first question that timed out is never sent again** ("Sending"): sending it
@@ -593,6 +592,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-12-17 · A return starts a new conversation, built (B24) - "Not done" and the blocked re-delivery said as the code does it · audit
 - 2026-12-12 · A returning number seen: the two-group read on production · B46
 - 2026-12-03 · A number that comes back is seen: the two-group read finds them back in the main group, on `dev` · B24
 - 2026-12-02 · Rule 2d: what counts as answering the robot's call is now only what the lead said or pressed to Seri - every call is hers; a choice kept on the robot's script (`call_answers`) still counts on a past call. It said "a choice kept: yes, no, or yes to the link", and "as a choice on the script does" · Jeel: no bucket keeps a robot script · B54

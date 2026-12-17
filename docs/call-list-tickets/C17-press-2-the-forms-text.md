@@ -9,7 +9,7 @@ the form; we build the form; the link works for one month; no more calls after 2
 (`CALL-LISTS.md`, "The call", "The form"). Rule 1: the form's link is the only text a
 list customer ever gets.
 
-**Depends on:** C03, C15 · **Size:** M · **Status:** Done · **Deploy note:** a text
+**Depends on:** C03, C15 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** a text
 goes through the EZ Texting account production shares, so the probe below runs once
 on a test phone before the ticket is merged.
 

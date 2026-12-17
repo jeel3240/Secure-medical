@@ -42,7 +42,8 @@ if (problems.length > 0) {
 // Seri's knowledge packs - AI-KNOWLEDGE.md, one per bucket (B36). A broken one
 // must never reach a call, so it stops the start, whether or not the AI agent is
 // on: the packs are in the repo, so a broken one is a bug, found here on the
-// first start rather than when she is switched on (decision 7, 2026-11-27).
+// first start rather than when she is switched on (BUCKETS.md, Decisions: a
+// broken knowledge pack stops the API, 2026-11-27).
 // The relay gets them all, and each call its bucket's (B40).
 let packs: ReadonlyMap<string, Knowledge>;
 try {

@@ -12,7 +12,7 @@ Dashboard counts every automated call as Seri's (`db/dashboard.ts`, its automate
 calls, or the robot would place more than `auto_call_calls_per_person` for each
 person free.
 
-**Depends on:** C02 · **Size:** S · **Status:** Done · **Deploy note:** none - with
+**Depends on:** C02 · **Size:** S · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** none - with
 no list call in the table every answer is as today.
 
 ## Build

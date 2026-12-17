@@ -7,7 +7,7 @@ cancel the list.
 **Why:** `CALL-LISTS.md`, "The Lists page" and "A list's life"; Jeel, 2026-12-14:
 anyone signed in uploads and starts.
 
-**Depends on:** C07, C08, C09 · **Size:** M · **Status:** Done · **Deploy note:**
+**Depends on:** C07, C08, C09 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:**
 Lists appears in the menu; with `call_lists_on` off until C29, the page says list
 calls are off and Start is refused, so a deploy of `dev` before then rings nobody.
 

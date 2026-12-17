@@ -395,11 +395,12 @@ absence of activity as well as on errors - the first three rows.
 | `self signed certificate in certificate chain` | The app connected to RDS without `NODE_ENV=production` | The compose override sets it; check the service runs with `docker-compose.prod.yml` |
 | Calls stopped and `auto_call.webhooks_silent` in the worker's log | Twilio's reports are not reaching the api: `PUBLIC_URL` wrong, the api down, or `AUTO_CALLS` changed for the worker only | Recreate both containers with the same `.env` (`up -d api worker`); check `PUBLIC_URL` |
 | `auto_call.twilio_refusing` | Twilio refused a call for our account's reasons - the key, the account, a limit; the robot pauses 15 minutes and tries one call again | Check the Twilio account; no lead's call is used up (`AUTO-CALLS.md`, "When Twilio refuses") |
-| Admin says automated calls are On, and nothing is called | Nobody has Taking calls on, it is outside the hours, nobody is due, the worker has them off, or Seri is off for every bucket whose calls are on (`auto_call.no_caller`) | The worker's `worker.started` line; someone switched on; the hours and Seri's card on Admin > Configuration > Calls |
+| Admin says automated calls are On, and nothing is called | Nobody has Taking calls on, it is outside the hours, nobody is due, the worker has them off, or Seri can call for none of the buckets whose calls are on - no `OPENAI_API_KEY`, or none of them has a knowledge pack (`auto_call.no_caller`) | The worker's `worker.started` line; someone switched on; the hours and each bucket's Calls switch on Admin > Configuration > Calls; the key |
 | Calling is Degraded on Admin > Overview, or leads who call ring nobody | The number or the TwiML App points elsewhere | `TWILIO-SETUP.md`, "When it goes wrong" |
 
 ## History
 
+- 2026-12-17 · `auto_call.no_caller`'s fault row: Seri's own card gone (B58) - each bucket's Calls switch, a pack, the key · audit
 - 2026-12-12 · Seri's switch: the warning for the deploy bringing 039-044 removed, that deploy done · B46
 - 2026-12-12 · The deploy after Phase 8's done: 045, 046 and the dashboard on production, `EZT_GROUP` out of the server's `.env` · release
 - 2026-12-12 · The deploy after Phase 8's brings the dashboard too: no migration, nothing to run · release

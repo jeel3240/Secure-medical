@@ -42,7 +42,8 @@ that a failure in one never stops the others:
    It runs last, so a slow poll delays it in the same cycle. With Seri, the AI
    agent, switched on, it first asks whether she can take calls - OpenAI
    answering, checked at most once a minute, and her last calls not all falling
-   back (`AI-AGENT.md` section 6).
+   back (`AI-AGENT.md` section 6). The same look places call-list customers' calls
+   in the room the leads leave (`CALL-LISTS.md`), on `dev` until C29.
 
 Then the worker reads `poll_interval_seconds` again - each time, so a change
 takes effect without a restart - and waits that long. **Every call to EZ
@@ -278,7 +279,7 @@ for a contact that arrives with the flag anyway.
 ### Reading the log
 
 ```
-{"ts":"2026-12-03T23:50:24.426Z","level":"info","event":"poll.tick","svc":"worker","bucketId":1,"fetched":3,"inserted":1,"returned":0,"noted":1,"skipped":0,"suppressed":0,"openers":1,"moved":2,"settled":0,"failed":1,"whole":true,"ms":352}
+{"ts":"2026-12-03T23:50:24.426Z","level":"info","event":"poll.tick","svc":"worker","bucketId":1,"fetched":3,"inserted":1,"returned":0,"noted":1,"skipped":0,"lagging":0,"suppressed":0,"openers":1,"moved":2,"settled":0,"failed":1,"whole":true,"ms":352}
 ```
 
 One JSON line per bucket read, event `poll.tick` (`LOGGING.md`) - none with no
@@ -331,9 +332,9 @@ last `poll.tick` were not read this cycle.
     poller or in SQL; `takeIn` gathers the facts and does what it says, and a
     person we hold who is not started gets the arrival only, never a conversation
     row (B23).
-11. **The switch-over first, once** (B25): everyone in antibiotics' group from
-    before the two-group read moved without a text, only a contact newer than the
-    old checkpoint taken in - then the ordinary read, for good.
+11. **The switch-over ran once**, on production on 2026-12-12 (B25): everyone in
+    antibiotics' group from before the two-group read moved without a text. Its
+    code is gone (B55) - "The switch-over - a record".
 12. **A bucket with its texts off is not read at all** (B26): its people wait in
     its group, and the read after it is switched on takes in and texts them all,
     however long they waited.
@@ -393,7 +394,7 @@ buckets' group columns and their `activity_log` rows.
 | The look at the buckets' groups: no group filled by itself (B55); a rename followed, a gone group marked and found, two swapping names; nothing written when it fails; the command's group and the in-app group | `backend/scripts/bucket-groups-live-check.ts`; the rules `backend/src/core/bucket-groups.test.ts`; which calls reach EZ Texting `backend/src/db/bucket-groups.test.ts`; its log lines `backend/src/worker/groups.test.ts` |
 | The last read as the health check and "Synced" see it: the `ezt_last_read_at` row - none before the first poll | `backend/scripts/health-live-check.ts`, `backend/scripts/admin-leads-live-check.ts` |
 | The real poll for an opted-out contact, one released by START, one already blocked - the block and its record | `backend/scripts/activity-live-check.ts` |
-| Antibiotics' group set by the command, a contact added, read, asked its first question and moved; a second bucket's group set and both read; each test-bucket person added to its group and read by the real poll - held, started, sold, a wrong number - and moved, one person in both in-app groups | `backend/scripts/end-to-end.ts`, steps 21-28 |
+| Antibiotics' group set by the command, a contact added, read, asked its first question and moved; a second bucket's group set and both read; each test-bucket person added to its group and read by the real poll - held, started, sold, a wrong number - and moved, one person in both in-app groups | `backend/scripts/end-to-end.ts`, steps 21-24 and 29 |
 
 ## Not done
 
@@ -408,9 +409,7 @@ buckets' group columns and their `activity_log` rows.
   and the rest go next cycle. Not tried at volume: the test account is production's
   too (`EZTEXTING-API.md`, "Rate limit").
 - **How long the list can lag is not known** - over a minute was seen, not watched
-  to its end (`EZTEXTING-API.md`, "The list lags behind a move"). Past the
-  switch-over's ten minutes, someone from before still listed is moved again: two
-  requests, never a text.
+  to its end (`EZTEXTING-API.md`, "The list lags behind a move").
 
 ## Decisions
 
@@ -422,6 +421,7 @@ buckets' group columns and their `activity_log` rows.
 
 ## History
 
+- 2026-12-17 · The look places list calls too; `lagging` in the sample line; rule 11 and the lag note without the switch-over; the e2e steps as numbered now · audit
 - 2026-12-12 · The switch-over a record: its code gone, the old checkpoint and overlap rows deleted (046) once it is finished and its record keeps the checkpoint; the look fills no group from `EZT_GROUP`, which is gone; `poll.tick` without `switchingOver` and `fromBefore` · B55
 - 2026-12-06 · Walked on the EZ Texting test account by B45, with a real phone - the switch-over, each bucket's read, holds, a renamed and a deleted group - so "Not done" loses its line · B45
 - 2026-12-05 · Each person the list gives read alone before they are taken in, left alone when that read has them out of the main group - `lagging` on `poll.tick`; the switch-over passing over for ten minutes those it moved. The list lags a minute or more behind a move: B45 found it, when the read after the switch-over texted the test phone it had just moved · B56

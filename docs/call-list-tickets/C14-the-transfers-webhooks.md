@@ -8,7 +8,7 @@ nobody is free, the busy line when nobody is there at all.
 carry Seri's transfer - `/auto/claim`, `/auto/after`, `/auto/hold`, `/auto/offer` -
 and `transferTwiml` build a lead's ring today.
 
-**Depends on:** C13 · **Size:** M · **Status:** Done · **Deploy note:** shared with
+**Depends on:** C13 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** shared with
 Seri's transfer: its route tests and the e2e prove hers unchanged.
 
 ## Build

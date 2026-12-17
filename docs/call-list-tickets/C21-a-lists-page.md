@@ -5,7 +5,7 @@ filtered by result or status and searched by name or Customer ID.
 
 **Why:** `CALL-LISTS.md`, "The Lists page".
 
-**Depends on:** C20 · **Size:** M · **Status:** Done · **Deploy note:** none.
+**Depends on:** C20 · **Size:** M · **Status:** Done 2026-12-16 - proved under As built · **Deploy note:** none.
 
 ## Build
 

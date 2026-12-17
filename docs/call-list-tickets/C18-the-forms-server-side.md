@@ -12,7 +12,7 @@ the app's first a stranger can reach with no token but the link, so they are
 limited per address as sign-in is (`backend/src/api/auth/routes.ts`,
 `express-rate-limit`).
 
-**Depends on:** C03, C17 · **Size:** M · **Status:** Done · **Deploy note:** a new
+**Depends on:** C03, C17 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** a new
 public route under `/api`, which Caddy already forwards.
 
 ## Build

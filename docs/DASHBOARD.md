@@ -5,7 +5,7 @@ leaderboard, each lead's way from arriving to being sold, leads per day, the que
 right now and Seri's calls. Read-only. `GET /api/dashboard`
 (`backend/src/api/dashboard.ts`, `backend/src/db/dashboard.ts`), on screen at
 `/dashboard` (`frontend/src/pages/DashboardPage.tsx`), in the top menu between Queue
-and My Callbacks. On production since 2026-12-12.
+and Lists. On production since 2026-12-12.
 
 ## How it works
 
@@ -142,6 +142,7 @@ Reads only: `leads` and `bucket_arrivals` (Received), `messages` (replied),
 
 ## History
 
+- 2026-12-17 · In the top menu between Queue and Lists · audit
 - 2026-12-15 · Seri's calls and the funnel are leads' calls only: a list customer's call is never counted · C05
 - 2026-12-12 · On production · release
 - 2026-12-12 · Built: the page, `GET /api/dashboard`, `queueByBucket`; Overview's

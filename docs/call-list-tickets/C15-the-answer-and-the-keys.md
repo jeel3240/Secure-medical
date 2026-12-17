@@ -10,7 +10,7 @@ stop the calls. The robot's speech script went with B54, so the keys-only call i
 new; the old `/auto/gather` (`git show 1a44838^:backend/src/api/twilio-webhooks.ts`)
 is its model for a `<Gather>` asked twice.
 
-**Depends on:** C09, C12, C14 · **Size:** M · **Status:** Done · **Deploy note:** new
+**Depends on:** C09, C12, C14 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** new
 routes only, behind `AUTO_CALLS` as every `/auto/*` route.
 
 ## Build

@@ -7,7 +7,7 @@ phone on the dev number, before production.
 keys, the text's arrival, the form on a phone and the browser's ring are only proved
 for real (`TESTING.md`, "Real calls").
 
-**Depends on:** C19, C23, C27 · **Size:** M · **Status:** Walked - lines 5, 6 and 8 left to C29 · **Deploy note:**
+**Depends on:** C19, C23, C27 · **Size:** M · **Status:** Done 2026-12-16 - seven lines walked; 5, 6 and 8 moved to C29 · **Deploy note:**
 none.
 
 ## Build
@@ -39,7 +39,7 @@ only, not committed. A list of the test phones uploaded, then:
 
 ## Done when
 
-- [ ] Every line walked and written under As built, with what was heard and seen,
+- [x] Every line walked and written under As built, with what was heard and seen,
       and the timings of line 5. Seven walked; 5, 6 and 8 to C29's first list.
 
 ## Tests

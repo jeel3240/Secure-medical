@@ -12,7 +12,7 @@ latter used positionally across the code, and the statements that record a call'
 copy only `lead_id` from the `calls` row - so a list call's end would be recorded
 naming nobody.
 
-**Depends on:** C01, C02 · **Size:** M · **Status:** Done · **Deploy note:** with no
+**Depends on:** C01, C02 · **Size:** M · **Status:** Done 2026-12-15 - proved under As built · **Deploy note:** with no
 list call in the table every row written is as today.
 
 ## Build

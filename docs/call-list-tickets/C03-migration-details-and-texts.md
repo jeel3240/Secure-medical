@@ -9,7 +9,7 @@ answers saved on the customer, every submission kept (`CALL-LISTS.md`, "The form
 (its `lead_id` is not null, and every lead's thread reads it).
 
 **Depends on:** C01, C02 - its number, 049, follows C02's 048 · **Size:** S ·
-**Status:** Done · **Deploy note:** additive - two new tables.
+**Status:** Done 2026-12-15 - proved under As built · **Deploy note:** additive - two new tables.
 
 ## Build
 

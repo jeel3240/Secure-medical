@@ -10,7 +10,7 @@ a lead (`incomingLead`, `frontend/src/lib/calling.ts`), accepting claims it and 
 `layout/IncomingCall.tsx`), and the after-call note posts to the lead's notes
 (survey, 2026-12-14).
 
-**Depends on:** C14, C22 · **Size:** M · **Status:** Done · **Deploy note:** a
+**Depends on:** C14, C22 · **Size:** M · **Status:** Done 2026-12-16 - the ring seen in C28's walk · **Deploy note:** a
 lead's ring is unchanged, proved by its tests.
 
 ## Build
@@ -36,7 +36,8 @@ lead's ring is unchanged, proved by its tests.
 - [x] A render test of `IncomingCall`: the card's line, facts and hint; Accept opens
       the customer's page and claims nothing; the after-call note posts to the
       customer.
-- [ ] Seen in Chrome with a ring from the dev number's test call.
+- [x] Seen with a ring from the dev number's test call - in C28's walk, under As
+      built.
 
 ## Tests
 

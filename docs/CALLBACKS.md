@@ -164,7 +164,8 @@ or everyone's, and may change any, which is how a callback left by someone off s
 gets moved. A refusal names the owner, so the screen can say who rather than just
 no - "This callback belongs to Maya. Only they or a superadmin can change it." A
 call back of Seri's that nobody has taken has no owner to name: the refusal says
-"Nobody has this callback yet: pick up the lead to take it."
+"Nobody has this callback yet: pick up the lead to take it. Only a superadmin can
+change it before then."
 
 Changing a callback does not need the caller to hold the lead: it is the agent's
 own callback, and they may not hold the lead at that moment. Booking one does.
@@ -282,6 +283,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-12-17 · The refusal for a call back nobody has taken quoted whole · audit
 - 2026-12-02 · The call back due now is booked in every bucket, when Seri fails and when she cannot take an answered call - before, only in a bucket with no robot script, and "in a bucket with a script, the script takes the call as before, and nothing is booked" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · The Seri live check waits for "due now" too: it failed every run once the database's clock was 14 ms behind · fix after B44
 - 2026-12-02 · "Due now" is the api's clock: with the database's behind, due a moment later - found by the end-to-end script · B43

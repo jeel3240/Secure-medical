@@ -153,7 +153,7 @@ chips, the score breakdown, the person's `buckets` and `bucketCount`, the holder
 - **A claim by a deactivated agent is not reported as a holder,** matching the
   queue and the claim endpoint. All three have to agree, or the card would show a
   lead as held by someone who cannot work it.
-- **`closed: { by, at }`** is set while the lead is closed - by the same rule as
+- **`closed: { by, at, reason }`** is set while the lead is closed - by the same rule as
   the queue and Admin > Leads (`ADMIN-LEADS.md`, "Closed") - so the page shows
   Closed as the selected outcome, "Closed by Maya · 7:01 PM" under it, and a Closed
   badge. Null for a lead someone holds, so the holder's buttons start clear.
@@ -329,7 +329,7 @@ exactly like one blocked another:
 | Path | Where | `dnc_list.reason` |
 |---|---|---|
 | A STOP reply, or EZ Texting's `optOut` flag on one | `api/webhooks.ts` (`STATE-MACHINE.md` rule 1) | `sms_stop` |
-| The poller finding a contact already opted out on EZ Texting's side | `worker/poller.ts` (`POLLER.md`) | `ezt_opt_out` |
+| The poller finding a contact already opted out on EZ Texting's side | `db/take-in.ts` (`takeIn`, the poller's - `POLLER.md`) | `ezt_opt_out` |
 | An agent's DNC outcome | `db/dispositions.ts` | `agent_disposition` |
 | A stop said, or 9 pressed, on the automated call - Seri's | `db/auto-calls.ts` (`AI-AGENT.md`, section 3) | `call_opt_out` |
 | A rep setting a list customer's status to Remove from list - not a lead's outcome, and usually a number with no lead | `db/list-customers.ts` (`CALL-LISTS.md`, "The customer's page", C24) | `list_removed` |
@@ -356,8 +356,9 @@ outcome, and a list customer's Remove from list (C24).
 - **The DNC outcome commits with the block,** in one transaction with the lead row
   locked. Write the row, then block, could leave a lead recorded as do-not-call
   whom we would still text - the failure that matters. It also suppresses an open
-  conversation, the same end state as an SMS STOP. It is the only way a number
-  reaches the list by hand: there is no add screen (`ADMIN.md`, rule 1). It cannot
+  conversation, the same end state as an SMS STOP. It is one of the two ways a number
+  reaches the list by hand - the other a list customer's Remove from list (C24);
+  there is no add screen (`ADMIN.md`, rule 1). It cannot
   be undone from the app.
 - **Nothing is sent to a blocked number.** `sendMessage` checks `dnc_list`
   immediately before every send, so the agent's text box is not shown on a DNC
@@ -536,9 +537,10 @@ Writes `leads.assigned_to`, `assigned_at` and `has_unread_inbound`; `notes`;
 `dispositions`; `dnc_list`; `messages` (an agent's text, `sent_by` set);
 `conversations.agent_took_over_at`, and `status = 'suppressed'` on a DNC outcome;
 `callbacks.done_at` when an outcome finishes them, and `callbacks.agent_id` when a
-pick-up takes one nobody has; and the `activity_log` row for each. Reads the newest
-`conversations` row, `conversation_answers`, `flows`, `flow_questions`, `users`,
-`calls` and `callbacks` for the card. `SCHEMA.md` has the tables; `AUDIT.md` every
+pick-up takes one nobody has; and the `activity_log` row for each. Reads `leads`, the newest
+`conversations` row, `conversation_answers`, `flows`, `flow_questions`, `buckets`,
+`bucket_arrivals`, `dispositions`, `dnc_list`, `users`, `calls` and `callbacks` for
+the card. `SCHEMA.md` has the tables; `AUDIT.md` every
 action recorded.
 
 ## Code
@@ -598,8 +600,9 @@ action recorded.
 
 - **State and Consent ref** on the lead card have no data: EZ Texting sends neither
   (`EZTEXTING-API.md`).
-- **"Seen before"** needs repeat-lead handling, not built (`STATE-MACHINE.md`, "A
-  number that comes back").
+- **"Seen before"** - no badge says a person came back: a return is taken in
+  (`STATE-MACHINE.md`, "A number that comes back") and shows only as the person's
+  bucket badges.
 - **Nothing releases a lead by itself** (rule 2) - a superadmin's Release is the way
   out.
 
@@ -624,6 +627,7 @@ action recorded.
 
 ## History
 
+- 2026-12-17 · `closed` carries its reason; the poller's block is `takeIn`'s; Remove from list the second way a number reaches the list by hand; the card's reads in full; "Seen before" as returns are now taken in · audit
 - 2026-12-16 · "Blocking a number": a fifth path, a list customer's Remove from list, `list_removed` · C24
 - 2026-12-16 · `parseBody` moved to `api/filters.ts` and `NotesList` split out of `LeadNotes.tsx`, both shared with a list customer's page; nothing changes on a lead's · C22
 - 2026-12-12 · A Closed needs its reason: none is 400 `reason_required`, nothing saved; `setDisposition` takes a Closed only with one. In the deploy after Phase 8's, so every page has reloaded onto the popup that always sends one · B52

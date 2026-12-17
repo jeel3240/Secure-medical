@@ -17,8 +17,8 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | **How it is built** | | | |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | architecture | The parts - Caddy, the api, the worker, Redis, Postgres, the frontend - how they connect, the outside services, where the code is, and why it is built this way | A part, an outside service or a top-level folder is added or changes, or an architectural decision |
 | **Steps to follow** | | | |
-| [`RUNNING.md`](RUNNING.md) | how-to | Running it on a laptop: starting and stopping, sending texts, the EZ Texting subscription, real replies through a tunnel, posting a reply by hand, the local faults | A local step, a dev command or a local fault changes |
-| [`TESTING.md`](TESTING.md) | how-to | Every test command: unit and route tests, lint, types, the live checks, the speed check, the end-to-end script, Seri's test sets, walking a flow with one phone, the docs check | A kind of test is added, or its command changes |
+| [`RUNNING.md`](RUNNING.md) | how-to | Running it on a laptop: starting and stopping, sending texts, the EZ Texting subscription, real replies through a tunnel, posting a reply by hand, calls locally, the local faults | A local step, a dev command or a local fault changes |
+| [`TESTING.md`](TESTING.md) | how-to | Every test command: unit and route tests, lint, types, the live checks, the upgrade checks, the speed check, the end-to-end script, Seri's test sets, walking a flow with one phone, real calls, the docs check | A kind of test is added, or its command changes |
 | [`WORKFLOW.md`](WORKFLOW.md) | how-to | Branches, commits, the checks before a PR, the definition of done, who holds which credentials, migrations and where the files stand | The process changes, or a migration reaches `main` |
 | [`DEPLOY.md`](DEPLOY.md) | how-to | The server: deploying, the images, the first account, what stops the api starting, `twilio:configure`, each bucket's switches, the resend after an outage, the logs in CloudWatch, connecting to RDS, the server's faults | A deploy step, a production command, a switch or a server fault changes |
 | [`TWILIO-SETUP.md`](TWILIO-SETUP.md) | how-to | What the Twilio account needs, calling's settings and their three states, `twilio:configure` and its guard, the never-from-a-laptop rule for production's number, testing on the dev number, deploying calling | The Twilio account, `twilio:configure`, or a calling setting changes |
@@ -74,6 +74,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 
 ## History
 
+- 2026-12-17 · RUNNING and TESTING own calls locally, the upgrade checks and real calls · audit
 - 2026-12-12 · `DASHBOARD.md`, new · Jeel
 - 2026-12-06 · `templates/` holds the form the client fills in for a new bucket, and its script · Jeel
 - 2026-12-06 · `DEPLOY.md` and `ADMIN.md` described by each bucket's switches - Seri's own joined into its calls switch; the tickets B01 to B58 · B58

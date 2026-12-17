@@ -87,6 +87,7 @@ list wins (`ADMIN-LEADS.md`, "Rules").
 | Status | In one line | Owned by |
 |---|---|---|
 | **Opted out** | The number is blocked - STOP, an agent's DNC, a stop said on the robot's call, or blocked when the lead arrived | `ADMIN-LEADS.md`, "Status"; `AGENT-WORKSPACE.md`, "Blocking a number" |
+| **Needs review · 2 buckets** | Held for a second bucket, and nobody holds them - above Closed and Working | `ADMIN-LEADS.md`, "A person held for a second bucket" |
 | **Closed** | An agent pressed Closed, and nothing has reopened it | `ADMIN-LEADS.md`, "Closed" |
 | **Working** | An agent holds it, or has left a trace on it | `ADMIN-LEADS.md`, "Working" |
 | **Needs review** | Two replies we could not understand | `STATE-MACHINE.md`, rule 4 |
@@ -143,6 +144,7 @@ order".
 
 ## History
 
+- 2026-12-17 · Needs review · 2 buckets, above Closed and Working, as the code ranks it · audit
 - 2026-12-12 · The two-group read on production · B46
 - 2026-12-03 · The two-group read reaches production in Phase 8's deploy, the switch-over first · B25
 - 2026-12-03 · How a lead arrives: read from its bucket's group, taken in, texted, moved to "- In app"; added back, read again · B24

@@ -1,8 +1,8 @@
 # AI agent on the automated call (Phase 7)
 
-**Status:** In progress - every part built (A01-A34) and live on production (A22; Jeel, 2026-12-02), her first real calls not yet seen - no new leads are arriving for now; then A23. Her switch per bucket since B35, joined into the bucket's one Calls switch since B58, both on `dev`. The build: [the tracker](ai-agent-tickets/README.md).
+**Status:** In progress - every part built (A01-A34) and live on production (A22; Jeel, 2026-12-02), her first real calls not yet seen - no new leads are arriving for now; then A23. Her switch per bucket since B35, joined into the bucket's one Calls switch since B58, both on production since 2026-12-12 (B46). The build: [the tracker](ai-agent-tickets/README.md).
 
-Seri, from eDrugstore, is an AI agent who runs every automated call (`AUTO-CALLS.md`) from the first word: a bucket's leads are called only while its calls are switched on - one switch, and a call is hers (B58). She opens the call, gives the offer, answers questions, handles objections, and ends every call with one of five actions - a person now, a call back at a time the lead picks, the link, an opt-out, or a goodbye. What follows that action - the transfer, the hold line, the link text, the block, voicemail - is the robot call's own code. There is no fixed script behind her (B54): when she cannot take a call, or fails, the lead hears a goodbye and a person calls them back. This doc is the call around her; how each reply is made is [AI-BRAIN.md](AI-BRAIN.md), what Twilio and the relay say to each other [AI-RELAY.md](AI-RELAY.md), and what she knows [AI-KNOWLEDGE.md](AI-KNOWLEDGE.md). All her code is in `backend/src/ai/`.
+Seri, from eDrugstore, is an AI agent who runs every lead's automated call (`AUTO-CALLS.md`) from the first word - a call-list customer's call (Phase 9) is never hers, it says the list's fixed lines (`CALL-LISTS.md`): a bucket's leads are called only while its calls are switched on - one switch, and a call is hers (B58). She opens the call, gives the offer, answers questions, handles objections, and ends every call with one of five actions - a person now, a call back at a time the lead picks, the link, an opt-out, or a goodbye. What follows that action - the transfer, the hold line, the link text, the block, voicemail - is the robot call's own code. There is no fixed script behind her (B54): when she cannot take a call, or fails, the lead hears a goodbye and a person calls them back. This doc is the call around her; how each reply is made is [AI-BRAIN.md](AI-BRAIN.md), what Twilio and the relay say to each other [AI-RELAY.md](AI-RELAY.md), and what she knows [AI-KNOWLEDGE.md](AI-KNOWLEDGE.md). All her code is in `backend/src/ai/`.
 
 ## How it works
 
@@ -186,7 +186,7 @@ A pack per bucket, four JSON files in `backend/src/ai/knowledge/<key>/` - the ap
 | OpenAI gives no first word in **4 seconds** | "One moment..."; still nothing 4 seconds later: `fallback`, `model_slow` - a goodbye and a call back due now (section 3) |
 | OpenAI errors, or the socket or the relay fails | `fallback` - `model_failed`, `socket_error`, `relay_failed` - a goodbye and a call back due now (section 3) |
 | The line drops - the api restarting, the network | Twilio reconnects and the call is picked back up (section 2, "When the line drops"); a fallback only when that fails |
-| **OpenAI down before calling** | The robot places no calls in the buckets whose calls go to her - every bucket it calls (below, B41, B54). Each conversation gets one robot call, so a lead's is never spent on a broken Seri |
+| **OpenAI down before calling** | The robot places no lead's call in the buckets whose calls go to her - every bucket it calls (below, B41, B54); call lists take the room (`CALL-LISTS.md`). Each conversation gets one robot call, so a lead's is never spent on a broken Seri |
 | A bucket's last **3 calls** of hers all fell back | That bucket's calls pause 15 minutes, as when Twilio refuses a call (`REFUSED_PAUSE_MINUTES`); every other bucket's go on (B41) |
 | A sentence holds a price, medical advice, a diagnosis or an offer we don't make | It is replaced before it is said (below) |
 | Someone else connects to the relay | Refused before any WebSocket opens (`AI-RELAY.md`, "Who may connect") |
@@ -206,7 +206,7 @@ A pack per bucket, four JSON files in `backend/src/ai/knowledge/<key>/` - the ap
 - **Its last three calls of hers did not all fall back** (`fallbackStreak`, the bucket's - a call's bucket is its conversation's): three whose part ended, all `fallback`, the latest started within 15 minutes - and that bucket is held back, OpenAI not asked for it meanwhile; logged once, `ai_agent.fallbacks_paused`, with its `bucketId`. After the pause its next call tells: another fallback pauses again, anything else ends the streak. A call the lead hung up on before she ended it has no `ai_ended_with`, and neither breaks nor adds to the streak. Fallbacks in different buckets make no streak: a pack that sends her wrong in one bucket holds back that bucket alone.
 - **OpenAI answers** - asked once, for her buckets not already paused: a one-word request to each of her two models, together (`openAiProbe`): speak's with 1 token, understand's with 16, as its reasoning needs a few. 5 seconds at most, no retries; its answer, up or down, kept 60 seconds (`cachedProbe`). Down - an error, a refused key, no answer - and every one of them is held back that look, as OpenAI is the same for all; logged once per bucket, `ai_agent.openai_down`, with its `bucketId` and OpenAI's status and code.
 - **A hold ends** when she is next asked and the bucket is ready, or no longer hers - logged `auto_call.dialling_again` with the `bucketId` and what had held it. A look with no room does not ask about her, so it leaves a hold standing rather than ending it.
-- **Off** - no bucket with its calls on and a pack, or no key: none of this is asked, and nobody is called (`auto_call.no_caller`; every bucket's calls off is `auto_call.calls_off`).
+- **Off** - no bucket with its calls on and a pack, or no key: none of this is asked, and no lead is called - call lists still are (`auto_call.no_caller`; every bucket's calls off is `auto_call.calls_off`).
 
 ### 7. Switches and rollout
 
@@ -237,14 +237,14 @@ A pack per bucket, four JSON files in `backend/src/ai/knowledge/<key>/` - the ap
 6. **No action after a question in the same reply**, except a stop: the lead answers first.
 7. **A goodbye, the link or a call back waits for Twilio's verdict**, up to 15 seconds, so a voicemail still gets its message; a transfer and a stop do not wait.
 8. **With her off for a bucket, or no key, none of its leads is called**, and OpenAI is never asked for it; a call answered after she went off gets the goodbye and a call back due now (B54).
-9. **The robot places no call in a bucket of hers** while OpenAI does not answer, or for 15 minutes after that bucket's last three calls of hers all fell back - and every other bucket's go on (B41).
+9. **The robot places no lead's call in a bucket of hers** while OpenAI does not answer, or for 15 minutes after that bucket's last three calls of hers all fell back - and every other bucket's go on (B41).
 10. **Her words are never in the logs** - only in `call_ai_turns`; OpenAI's errors only as status and code.
 11. **No payment, personal details or prescriptions:** she has no action for them.
 12. **All AI code lives in `backend/src/ai/`**, apart from the hooks listed under "Code".
 
 ## Data
 
-Following `AUDIT.md`: nothing is lost, everything add-only. The columns and their constraints are `SCHEMA.md`'s (migrations 022 to 024).
+Following `AUDIT.md`: nothing is lost, everything add-only. The columns and their constraints are `SCHEMA.md`'s (migrations 022 to 024 and 037; her switch, each bucket's `calls_on`, 034, 039 and 044).
 
 | Where | What |
 |---|---|
@@ -315,7 +315,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 - **Not in this phase:** a self-improving AI that learns why leads hang up or say no - a future phase; Seri answering a lead calling back when nobody is free, or out of hours; languages other than English. Taking payment or personal details - never.
 - **Open:** "What is Medical Web?" (the caller ID's name) - until the client confirms it, she says only `medical_web`'s fallback, "We're calling on behalf of eDrugstore."
-- **Switching her on** on production, and watching the first calls - A22. **A voicemail's menu** ("press 1") taken for a "yes" and put through, seen twice on production on the script - A23, after A22.
+- **Watching her first real calls** on production - A22 (switched on 2026-12-02; no new leads are arriving for now). **A voicemail's menu** ("press 1") taken for a "yes" and put through, seen twice on production on the script - A23, after A22.
 - **What is said over her and does not stop her** is held by Twilio until she stops, and then reaches her as an answer to the question she ended on - "okay" during the offer taken as interest (A21's calls 99, 100). It cannot be told from an answer said after her question; the harm is small - she asks why, offers once, and a lead who says "no, I said okay" is answered - so nothing was changed.
 - **A lead who says "stop calling me" and hangs up at once**, before Twilio has passed the words to the relay: nothing blocks the number.
 - **OpenAI stalling partway through a reply**, after its first word: the 15-second request timeout does not cover a stream that stalls, so only the time limit ends such a call, three and a half minutes in at the latest. A reply with neither words nor an action says nothing, and the silence then asks "are you still there?" (`ai_relay.empty_reply`).
@@ -353,6 +353,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-17 · Her switches on production since 2026-12-12; a list call never hers, and list calls take the room when she cannot call; switching her on done - her first real calls still to watch; the migrations behind her columns · audit
 - 2026-12-12 · The Calls toggle on production · B46
 - 2026-12-12 · `settings.ai_agent` deleted by 045; a call picked back up takes the pack it names, every call she took naming one · B13
 - 2026-12-06 · Her switch joined into the bucket's Calls switch (044): on, she calls its leads; on refused without the key or a pack, by the command as by the toggle; `npm run ai-agent`, her route and the Seri card gone; `bucket.switches_joined` · Jeel · B58

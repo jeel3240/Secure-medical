@@ -11,7 +11,7 @@ mailing address (`CALL-LISTS.md`, "The customer's page"). A number that is not a
 can go on the DNC list today - `blockNumber` (`backend/src/db/dnc.ts`) needs no lead
 (survey, 2026-12-14).
 
-**Depends on:** C03, C22 · **Size:** M · **Status:** Done · **Deploy note:** none.
+**Depends on:** C03, C22 · **Size:** M · **Status:** Done 2026-12-16 - proved under As built · **Deploy note:** none.
 
 ## Build
 
