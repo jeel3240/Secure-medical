@@ -16,17 +16,25 @@ import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { Spinner } from '../components/Spinner';
 import { formatPhone } from '../lib/format';
+import edrugstoreLogo from '../assets/brands/edrugstore.png';
 
 /**
  * A list customer's form - `/f/:code`, docs/CALL-LISTS.md, "The form" (C19).
  *
  * The app's one page for someone who is not signed in, read on a phone: outside
  * `RequireAuth` and the app shell, with no menu and no name but the client's -
- * the brand the customer heard on the call (Jeel, 2026-12-15). Whoever holds an
- * old customer's number now may not be the customer, so the page greets no one
- * and fills each field only from what the server sends: the answers last sent
- * through this link, else the phone we called; the email we hold only as a hint.
+ * the brand the customer heard on the call (Jeel, 2026-12-15), as its logo where
+ * we hold one (Jeel, 2026-12-16). Whoever holds an old customer's number now may
+ * not be the customer, so the page greets no one and fills each field only from
+ * what the server sends: the answers last sent through this link, else the phone
+ * we called; the email we hold only as a hint.
  */
+
+/**
+ * Each client's logo, by the brand the server sends (its knowledge pack's
+ * `campaign.brand`). A brand with none here shows its name instead.
+ */
+const BRAND_LOGOS: ReadonlyMap<string, string> = new Map([['eDrugstore', edrugstoreLogo]]);
 
 type View = 'loading' | 'form' | 'thanks' | 'gone' | 'full' | 'busy' | 'error';
 
@@ -207,9 +215,6 @@ export function FormPage() {
       <>
         <h1 className="form-page__title">Thank you</h1>
         <p className="form-page__text">Your details are saved.</p>
-        <Button variant="secondary" size="lg" block className="form-page__again" onClick={() => setView('form')}>
-          Change my answers
-        </Button>
       </>
     );
   } else {
@@ -330,7 +335,11 @@ export function FormPage() {
 
   return (
     <main className="form-page">
-      {brand ? <header className="form-page__brand">{brand}</header> : null}
+      {brand ? (
+        <header className="form-page__brand">
+          {BRAND_LOGOS.has(brand) ? <img className="form-page__logo" src={BRAND_LOGOS.get(brand)} alt={brand} /> : brand}
+        </header>
+      ) : null}
       <div className="form-page__body">
         <div className="form-page__card">{content}</div>
       </div>

@@ -259,6 +259,7 @@ start over.
 | `frontend/src/pages/LeadWorkspaceRoute.tsx` | The lead's page, made afresh for each lead |
 | `frontend/src/pages/`, `pages/workspace/`, `pages/admin/` | One file per screen; the workspace's cards; the admin pages - each in its area's doc |
 | `frontend/src/components/`, `styles/` | The shared kit and the stylesheets - `FRONTEND-STYLE.md` |
+| `frontend/src/assets/brands/` | Clients' logos, by brand: the form's top bar (`CALL-LISTS.md`, "The form") |
 | `frontend/vite.config.ts` | The dev server's port and proxy, and the test setup |
 | `frontend/Dockerfile` | The production Caddy image with the built app |
 
@@ -354,6 +355,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-16 · `assets/brands/`, the app's first image: eDrugstore's logo on the form's top bar · Jeel
 - 2026-12-16 · `/lists/customers/:id`, a list customer's page, opened from a list's page · C22
 - 2026-12-16 · `/lists/:id`, a list's page; a list's row on `/lists` opens it · C21
 - 2026-12-15 · `/lists`, the Lists page, in the menu for everyone; `api/call-lists.ts` · C20
