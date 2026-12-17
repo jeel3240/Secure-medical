@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C28 done: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`, and walked on a real phone; list calls stay off (`call_lists_on`) until the deploy, C29, to do ([the tracker](call-list-tickets/README.md)).
+**Status:** In progress - C01-C28 done: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`, and walked on a real phone; C29, the deploy, in progress: its migration, 051, switching list calls on (`call_lists_on`) as the deploy runs, and its runbook (`DEPLOY.md`, "Phase 9's deploy") on `dev` - the deploy and what to watch after it to do ([the tracker](call-list-tickets/README.md)).
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -11,8 +11,8 @@ can update their phone, email and mailing address. A customer who presses 2 gets
 text, opens the form on their phone and gives the same details themselves. The
 client downloads the results and cleans their own database with them. List
 customers are never leads, never in the queue, never Seri's, and get no text but the
-form's link. All of it is built on `dev` (C01-C28), with list calls off until the
-deploy, C29. The code it changes is listed under "Code", and the build is
+form's link. All of it is built (C01-C28), and switched on by the deploy's own
+migration (C29). The code it changes is listed under "Code", and the build is
 [the tracker](call-list-tickets/README.md).
 
 ## How it works
@@ -335,9 +335,11 @@ outside the calling hours, and none with `AUTO_CALLS` off. A list call Twilio
 refuses for our reasons pauses list calls only: old numbers are refused more often
 than new leads', and must not pause Seri.
 
-**And none until the server's switch is on** - the setting `call_lists_on`, off until
-the phase is deployed whole. Off, no list starts and the dialler places no list
-call; the Lists page shows that list calls are off.
+**And none while the server's switch is off** - the setting `call_lists_on`, off from
+047 until the phase was deployed whole, and turned on by that deploy's migration,
+051 (C29), recorded `list_calls.switched`. Off, no list starts and the dialler
+places no list call; the Lists page shows that list calls are off. Switching it off
+again is a migration (`DEPLOY.md`, "Phase 9's deploy").
 
 **Seri first.** In every look, the leads due for Seri's call take the room first; list
 calls take what is left, at most `auto_call_calls_per_person` a look. When no lead is
@@ -625,7 +627,8 @@ list customer (048, C02); `list_customer_details` and `list_texts` (049, C03).
   pressed and when, and when it settled its customer's try.
 - **`activity_log`:** a column naming the list customer, as `lead_id` names a lead.
 - **`dnc_list`:** the reason `list_removed`.
-- **`settings`:** `list_call_tries`, 5; `call_lists_on`, off until the deploy.
+- **`settings`:** `list_call_tries`, 5; `call_lists_on`, off from 047, on from 051 -
+  the deploy (C29).
 
 ## Code
 
@@ -716,6 +719,7 @@ tickets.
 
 ## History
 
+- 2026-12-17 · List calls on with the deploy: migration 051 sets `call_lists_on`, recorded `list_calls.switched`; the deploy's runbook in `DEPLOY.md` · C29
 - 2026-12-17 · C01-C28 done; the upload asks no name; the upload's 0.6 s from "How fast it is"; the form link measured at `FORM_PUBLIC_URL` first; the other routes with no sign-in; the test files named · audit
 - 2026-12-17 · The results file's phones in one shape, `(602) 555-0105`, whatever shape the client's file gave them in (`readablePhone`; "The results", Decisions) · Jeel
 - 2026-12-16 · C28 walked on a real phone, seven lines of ten - 5, 6 and 8 to C29; a voicemail's first second of the message, and the busy line kept, decided ("An answering machine", Decisions) · C28

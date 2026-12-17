@@ -277,8 +277,8 @@ records the arrival and nothing more. Each is added to the test bucket's group o
 the stand-in account and read by the real poll, then moved - one person in both
 buckets' in-app groups.
 
-Then a call list (C27, `CALL-LISTS.md`), list calls switched on in its database as
-C29's migration will. A file is uploaded through the route the Lists page uses,
+Then a call list (C27, `CALL-LISTS.md`), list calls on in its database, as C29's
+migration, 051, leaves every database. A file is uploaded through the route the Lists page uses,
 holding a row for each reason set aside - a bad number, a duplicate, a lead's
 number, one on the DNC list, one waiting in another list calling - and started.
 One look, wired as the worker's, places a lead's call with Seri first, then the six
@@ -433,6 +433,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-17 · The e2e's call list finds list calls on from migration 051, rather than switching them on · C29
 - 2026-12-17 · The e2e copies `check.ts` and `seed.ts` too; a one-phone walk's reason as the poller has it; C28's scratch config, never committed; History in date order · audit
 - 2026-12-16 · "Real calls": a call list's walk, C28, and how its laptop was set up · C28
 - 2026-12-16 · The speed check loads a call list of 100,000 customers beside the leads and times its reads · C26

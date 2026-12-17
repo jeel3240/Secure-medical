@@ -5,13 +5,17 @@
  * tables, `activity_log.list_customer_id` and two settings rows, with every
  * existing row exactly as it was: list calls off, five tries. Then 049 (C03)
  * over 048's shape - a list, a customer called, its call, note and record - adds
- * the details and texts tables, every row as it was.
+ * the details and texts tables, every row as it was. Then 051 (C29) switches list
+ * calls on, recorded once with the value it replaced, every other setting and
+ * activity row as it was - and leaves a server already on alone.
  * The pattern: docs/TESTING.md, "Upgrade checks".
  *
  * It migrates the database itself, so it refuses one that has been migrated:
  *
  *   scripts/live-checks.sh call-lists-upgrade-check
  */
+import { readFileSync } from 'fs';
+import path from 'path';
 import { check, failureCount, verdict } from './check';
 import { asBefore, hasColumn, migrateTo, refuseUnlessEmpty, rowsOf } from './upgrade';
 import { pool } from '../src/db/pool';
@@ -124,6 +128,45 @@ async function main() {
     (await pool.query(`SELECT (SELECT count(*)::int FROM list_customer_details) AS details, (SELECT count(*)::int FROM list_texts) AS texts`)).rows[0],
     { details: 0, texts: 0 }
   );
+
+  console.log('\n051, list calls switched on (C29)');
+  check('050 applied', migrateTo('050'), 'applied 1 migration(s) up to 050');
+  const switchOf = async () =>
+    (await pool.query(`SELECT value FROM settings WHERE key = 'call_lists_on'`)).rows[0].value;
+  const switchedRecords = async () =>
+    (await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'list_calls.switched' ORDER BY id`)).rows;
+  check('off before it, as production holds it', await switchOf(), 'false');
+  const otherSettings = async () =>
+    (await pool.query(`SELECT key, value, updated_at FROM settings WHERE key <> 'call_lists_on' ORDER BY key`)).rows;
+  const settingsBefore051 = await otherSettings();
+  const activityBefore051 = await rowsOf('activity_log');
+  check('051 applied', migrateTo('051'), 'applied 1 migration(s) up to 051');
+  check('on', await switchOf(), 'true');
+  check('recorded once, with what it replaced, no person', await switchedRecords(), [
+    { actor_id: null, detail: { from: 'false', to: 'true', via: 'migration' } },
+  ]);
+  check('every other setting as it was', await otherSettings(), settingsBefore051);
+  check(
+    'every earlier activity row as it was',
+    asBefore(activityBefore051, await rowsOf('activity_log')),
+    activityBefore051
+  );
+  // A server already on - switched by hand - is left alone: the file run again
+  // over it, rolled back, changes and records nothing.
+  const sql = readFileSync(path.join(__dirname, '../src/db/migrations/051_call_lists_on.sql'), 'utf8');
+  const again = await pool.connect();
+  try {
+    await again.query('BEGIN');
+    await again.query(sql);
+    const { rows } = await again.query(
+      `SELECT (SELECT value FROM settings WHERE key = 'call_lists_on') AS value,
+              (SELECT count(*)::int FROM activity_log WHERE action = 'list_calls.switched') AS records`
+    );
+    check('already on: left on, nothing more recorded', rows[0], { value: 'true', records: 1 });
+  } finally {
+    await again.query('ROLLBACK');
+    again.release();
+  }
 
   // Every later migration over these rows too, so one that cannot run over them fails here.
   migrateTo();

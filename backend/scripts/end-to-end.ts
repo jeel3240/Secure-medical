@@ -1541,7 +1541,7 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------- 28. a call list (C27)
   step('28. A call list: uploaded, checked, started, and called beside a lead\'s call with Seri - to the end, and its results');
-  check('list calls switched on, as C29\'s migration does', (await pool.query(`UPDATE settings SET value = 'true' WHERE key = 'call_lists_on'`)).rowCount, 1);
+  check('list calls on - by migration 051 (C29), as the deploy leaves them', (await pool.query(`SELECT value FROM settings WHERE key = 'call_lists_on'`)).rows[0].value, 'true');
   // One number on the DNC list, one waiting in another list that is calling.
   await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ($1, 'sms_stop')`, [LIST_BLOCKED]);
   await seedListCustomer(pool, await seedCallList(pool, { name: 'Another list', state: 'calling', createdBy: maya }), { phone: LIST_ELSEWHERE });

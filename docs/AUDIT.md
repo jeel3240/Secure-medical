@@ -49,6 +49,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `bucket.switched` | A bucket's switch changed - its texts, `npm run bucket -- texts <key> on\|off` (`BUCKETS.md`, "Switching a bucket on", B26), or its calls, `npm run bucket -- calls <key> on\|off` (`AUTO-CALLS.md`, "A bucket's switch", B34) - Seri's calls, the one switch for them since B58 - on the server, or its Texts or Calls card on Admin > Configuration (`ADMIN.md`, B32). Only when it really changed. Switching calls on overwrites `buckets.calls_since`, so the time it replaced is kept here | The superadmin who clicked, from Admin (B32); none from the command | `bucketId`, `which` (`texts` or `calls`), `from`, `to`, `via: 'command'` or `'website'`; calls switched on, `since` and `previousSince` (null when never) |
 | `bucket.switches_joined` | A bucket's calls switch and Seri's own for it joined into one, by migration 044 (B58; `AI-AGENT.md` section 7) - once per bucket, before her column, `buckets.ai_agent_on`, was dropped: its last record. Its calls stay on only where both were on | None - the system's | `bucketId`, `callsOn` and `seriOn` as they were, `callsOnNow` |
 | `bucket.voice_changed` | A bucket's voice - the one its calls' own lines are said in, not Seri's - changed, by migration 050: Google's "Kore" to "Leda", chosen by ear (Jeel, 2026-12-16). Once per bucket moved; the only record of the voice it replaced | None - the system's | `bucketId`, `from`, `to`, `via`: `migration` |
+| `list_calls.switched` | The server's switch for list calls, `settings.call_lists_on`, changed - by migration 051, Phase 9's deploy (C29), off to on; a later migration switching it off records the same. Only when it really changed: a server already on records nothing. The only record of the value it replaced | None - the system's | `from` and `to`, the setting's words as written (`'false'`, `'true'`), `via`: `migration` |
 | `bucket.group_set` | One of a bucket's EZ Texting groups set (`BUCKETS.md`, "Finding people", B21): any bucket's by `npm run bucket -- group <key> "<name>"`; the in-app group found on the account under its name - and, once, at production's first cycle after Phase 8's deploy, antibiotics' main group filled from `EZT_GROUP` by the worker (`via: environment`, until B55). It overwrites the group the bucket held, so that is kept here. Only when it really changed | None: the worker, or the command on the server | `bucketId`, `which` (`main` or `in_app`), `groupId`, `groupName`, `from` (`{ id, name }`, null when none), `via`: `environment`, `command` or `found` |
 | `bucket.in_app_group_created` | The app created a bucket's in-app group, "<main group> - In app", on the client's EZ Texting account, with a note - once per bucket, first by the switch-over (B25) | None | `bucketId`, `groupId`, `groupName`, `from` (a gone in-app group it replaced, else null) |
 | `bucket.group_renamed` | The worker's look found one of a bucket's groups under a new name on the account, matched by id, and the bucket follows it - the old name overwritten, so kept here | None | `bucketId`, `which`, `groupId`, `from`, `to` |
@@ -227,6 +228,7 @@ reset possible. It needs the table owner's rights. Never run it on production.
 | `list_customer.status_set` with what it replaced - and no status or block kept when its record fails; Remove's `dnc.blocked` naming the customer; `list_customer.email_checked`, `list_customer.details_saved` | `scripts/call-lists-live-check.ts` |
 | `list.lines_changed` | `scripts/call-lists-live-check.ts` |
 | `list.downloaded`, with who and how many rows; none for no such list | `scripts/call-lists-live-check.ts` |
+| `list_calls.switched` by 051 over production's shape, once, every other setting and record as it was; none for a server already on | `scripts/call-lists-upgrade-check.ts` |
 | `dev.test_reset` | No test: the scripts that write it run only on a laptop |
 
 ## Reading the log
@@ -268,6 +270,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-17 · `list_calls.switched`: migration 051 turning list calls on with Phase 9's deploy, with the value it replaced · C29
 - 2026-12-17 · `dnc.blocked`: a rep's Remove from list (`list_removed`) and its actor; the switch-over's section named as it is now · audit
 - 2026-12-16 · `list.lines_changed`: the lines alone - the caller's name is Seri's on every list, no longer changed · Jeel, C28's walk
 - 2026-12-16 · `bucket.voice_changed`: migration 050's move of every bucket on Kore to Leda, each with the voice it replaced · Jeel, C28's walk

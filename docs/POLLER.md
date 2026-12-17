@@ -43,7 +43,7 @@ that a failure in one never stops the others:
    agent, switched on, it first asks whether she can take calls - OpenAI
    answering, checked at most once a minute, and her last calls not all falling
    back (`AI-AGENT.md` section 6). The same look places call-list customers' calls
-   in the room the leads leave (`CALL-LISTS.md`), on `dev` until C29.
+   in the room the leads leave (`CALL-LISTS.md`), from Phase 9's deploy (C29).
 
 Then the worker reads `poll_interval_seconds` again - each time, so a change
 takes effect without a restart - and waits that long. **Every call to EZ
@@ -421,6 +421,7 @@ buckets' group columns and their `activity_log` rows.
 
 ## History
 
+- 2026-12-17 · List calls in the look from Phase 9's deploy, not "on `dev`" · C29
 - 2026-12-17 · The look places list calls too; `lagging` in the sample line; rule 11 and the lag note without the switch-over; the e2e steps as numbered now · audit
 - 2026-12-12 · The switch-over a record: its code gone, the old checkpoint and overlap rows deleted (046) once it is finished and its record keeps the checkpoint; the look fills no group from `EZT_GROUP`, which is gone; `poll.tick` without `switchingOver` and `fromBefore` · B55
 - 2026-12-06 · Walked on the EZ Texting test account by B45, with a real phone - the switch-over, each bucket's read, holds, a renamed and a deleted group - so "Not done" loses its line · B45
