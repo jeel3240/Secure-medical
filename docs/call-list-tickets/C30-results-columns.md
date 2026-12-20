@@ -78,7 +78,10 @@ kept on the server, per person - the browser's is enough for now.
 ticked the first time, the ticks kept in that browser, any list's. Proved: backend
 2,554 tests, every live check - the lists' at 254 - the frontend's 693 tests and its
 build, and a download of four columns through the running app - `Customer ID, Result, Last Call
-(America/Phoenix), On DNC Now` - with `?columns=salary` refused 400.
+(America/Phoenix), On DNC Now` - with `?columns=salary` refused 400. Seen
+after, in the guide's screenshots: the window's Download - a link drawn as a button -
+was underlined, as a browser draws a link; `.btn` now has no underline
+(`controls.css`).
 
 ---
 
