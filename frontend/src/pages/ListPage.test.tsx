@@ -161,12 +161,17 @@ describe('the list', () => {
     expect(getListCustomers).not.toHaveBeenCalled();
   });
 
-  it('Download results: the results file, in any state (C25)', async () => {
+  it('Download results: the columns picked first, then the results file, in any state (C25, C30)', async () => {
+    window.localStorage.clear();
     getList.mockResolvedValue(summary('done'));
     open();
-    const link = await screen.findByRole('link', { name: 'Download results' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Download results' }));
+    const dialog = screen.getByRole('dialog', { name: 'Download results' });
+    const link = within(dialog).getByRole('link', { name: 'Download' });
     expect(link.getAttribute('href')).toBe('/api/call-lists/7/results.csv');
     expect(link.hasAttribute('download')).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('Back to lists', async () => {
@@ -189,12 +194,12 @@ describe('its buttons, by state', () => {
     return names;
   };
 
-  it('a draft: Start and Cancel list; calling: Pause; paused: Resume; done and cancelled: none', async () => {
-    expect(await buttonsFor('draft')).toEqual(['Start', 'Cancel list']);
-    expect(await buttonsFor('calling')).toEqual(['Pause']);
-    expect(await buttonsFor('paused')).toEqual(['Resume']);
-    expect(await buttonsFor('done')).toEqual([]);
-    expect(await buttonsFor('cancelled')).toEqual([]);
+  it('a draft: Start and Cancel list; calling: Pause; paused: Resume; done and cancelled: none - Download results in every state', async () => {
+    expect(await buttonsFor('draft')).toEqual(['Download results', 'Start', 'Cancel list']);
+    expect(await buttonsFor('calling')).toEqual(['Download results', 'Pause']);
+    expect(await buttonsFor('paused')).toEqual(['Download results', 'Resume']);
+    expect(await buttonsFor('done')).toEqual(['Download results']);
+    expect(await buttonsFor('cancelled')).toEqual(['Download results']);
   });
 
   it('Start asks first, then starts the list and reads it again', async () => {

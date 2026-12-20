@@ -23,6 +23,7 @@ import { Spinner } from '../components/Spinner';
 import { formatDateTime, formatPhone } from '../lib/format';
 import { readListView, writeListView, type ListView } from '../lib/list-view';
 import { LISTS_POLL_MS } from './ListsPage';
+import { DownloadResults } from './lists/DownloadResults';
 import { LinesFields, linesRefusalText } from './lists/LinesFields';
 import { useListMoves } from './lists/useListMoves';
 import {
@@ -129,6 +130,7 @@ export function ListPage() {
       await Promise.all([refreshSummary(), refreshCustomers()]);
     }, [refreshSummary, refreshCustomers])
   );
+  const [downloading, setDownloading] = useState(false);
 
   if (!known) {
     return (
@@ -163,10 +165,10 @@ export function ListPage() {
           <div className="page-header__status">
             <LiveStatus updatedAt={summary.updatedAt} paused={Boolean(summary.error)} />
             <div className="list-page__actions">
-              {/* The results file (C25): a plain link, so the browser downloads it with the session's cookie. */}
-              <a className="btn btn--secondary" href={`/api/call-lists/${list.id}/results.csv`} download>
+              {/* The results file (C25), its columns picked first (C30). */}
+              <Button variant="secondary" onClick={() => setDownloading(true)}>
                 Download results
-              </a>
+              </Button>
               {MOVES_FROM[list.state].map((action) => (
                 <Button key={action} variant={MOVE_VARIANT[action]} onClick={() => moves.choose(list, action)}>
                   {ACTION_LABEL[action]}
@@ -301,6 +303,7 @@ export function ListPage() {
       ) : null}
 
       {moves.dialog}
+      {downloading && list ? <DownloadResults listId={list.id} onClose={() => setDownloading(false)} /> : null}
     </div>
   );
 }

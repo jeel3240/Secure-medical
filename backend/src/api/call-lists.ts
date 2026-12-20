@@ -13,11 +13,12 @@
  * - `GET /buckets` - each bucket's key and name, for the upload's picker (C20):
  *   Admin > Configuration's read is a superadmin's;
  * - `GET /:id/customers` - a list's customers, 50 a page, filtered and searched (C21);
- * - `GET /:id/results.csv` - the results file, recorded (C25).
+ * - `GET /:id/results.csv` - the results file, recorded (C25); `?columns=` - some of
+ *   its columns, by key (C30).
  */
 
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
-import { readCustomerCsv, writeResultsCsv } from '../core/call-list-file';
+import { ALL_RESULT_COLUMNS, readCustomerCsv, readResultColumns, writeResultsCsv, type ResultColumn } from '../core/call-list-file';
 import { CUSTOMER_STATUSES, LIST_ACTIONS, RESULT_FILTERS, type CustomerStatus, type ResultFilter } from '../core/call-lists';
 import { checkLines, LINE_NAMES, LIST_CALLER_NAME, linkLength, type ListLines } from '../core/list-lines';
 import { log } from '../lib/log';
@@ -79,6 +80,18 @@ export function statusFilterOf(raw: unknown): CustomerStatus | undefined {
     throw new HttpError(400, 'invalid_status', `Status must be one of: ${CUSTOMER_STATUSES.join(', ')}.`);
   }
   return raw as CustomerStatus;
+}
+
+/**
+ * The columns a download asked for (C30): none asked, every one; else the keys,
+ * separated by commas (`readResultColumns`) - a key that is no column, none, or the
+ * parameter given twice is 400 `invalid_columns`, before anything is read.
+ */
+function resultColumnsOf(raw: unknown): readonly ResultColumn[] {
+  if (raw === undefined) return ALL_RESULT_COLUMNS;
+  const columns = typeof raw === 'string' ? readResultColumns(raw) : null;
+  if (!columns) throw new HttpError(400, 'invalid_columns', "Pick at least one of the results file's columns.");
+  return columns;
 }
 
 /**
@@ -196,14 +209,16 @@ export function callListsRouter(deps: AppDeps): Router {
   );
 
   // The results file (C25): every column, phone numbers included - Jeel,
-  // 2026-12-14 - to anyone signed in, each download recorded.
+  // 2026-12-14 - to anyone signed in, each download recorded; or the columns the
+  // download picked (C30, Jeel, 2026-12-20).
   router.get(
     '/:id/results.csv',
     asyncHandler(async (req, res) => {
       const listId = listIdOf(req);
+      const columns = resultColumnsOf(req.query.columns);
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const db = require('../db/call-lists') as typeof import('../db/call-lists');
-      const results = await db.listResults(listId, req.user!.id);
+      const results = await db.listResults(listId, req.user!.id, columns);
       if (!results) throw new HttpError(404, 'not_found', 'No such list.');
       log.info('call_list.downloaded', { listId, rows: results.rows.length, userId: req.user!.id });
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');

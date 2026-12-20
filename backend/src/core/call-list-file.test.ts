@@ -1,4 +1,16 @@
-import { csvValue, type FileRow, MAX_LIST_ROWS, NOT_US_AREA_CODES, readablePhone, readCustomerCsv, readPhone, writeResultsCsv } from './call-list-file';
+import {
+  ALL_RESULT_COLUMNS,
+  csvValue,
+  type FileRow,
+  MAX_LIST_ROWS,
+  NOT_US_AREA_CODES,
+  readablePhone,
+  readCustomerCsv,
+  readPhone,
+  readResultColumns,
+  RESULT_COLUMNS,
+  writeResultsCsv,
+} from './call-list-file';
 
 const HEADER = 'Customer ID,First Name,Email,Phone,Product';
 
@@ -246,5 +258,29 @@ describe('writing the results file (C25)', () => {
     expect(writeResultsCsv(['Customer ID', 'Phone'], [['C-1', '+15555550101'], [null, '=1+1']])).toBe(
       "﻿Customer ID,Phone\r\nC-1,+15555550101\r\n,'=1+1\r\n"
     );
+  });
+});
+
+describe('readResultColumns (C30)', () => {
+  it('the keys asked for, in the file\'s order, each once', () => {
+    expect(readResultColumns('result,customer_id')).toEqual(['customer_id', 'result']);
+    expect(readResultColumns(' phone , phone,on_dnc')).toEqual(['phone', 'on_dnc']);
+  });
+
+  it('every key: every column', () => {
+    expect(readResultColumns(ALL_RESULT_COLUMNS.join(','))).toEqual(ALL_RESULT_COLUMNS);
+  });
+
+  it('a key that is no column, or none at all: null', () => {
+    expect(readResultColumns('customer_id,salary')).toBeNull();
+    expect(readResultColumns('Customer ID')).toBeNull();
+    expect(readResultColumns('')).toBeNull();
+    expect(readResultColumns(',')).toBeNull();
+  });
+
+  it('25 columns, each key once, six of them dates', () => {
+    expect(RESULT_COLUMNS).toHaveLength(25);
+    expect(new Set(ALL_RESULT_COLUMNS).size).toBe(25);
+    expect(RESULT_COLUMNS.filter((c) => c.dated).map((c) => c.key)).toEqual(['last_call', 'form_sent', 'form_filled', 'status_at', 'details_at', 'email_confirmed_at']);
   });
 });
