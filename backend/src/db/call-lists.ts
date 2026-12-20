@@ -7,7 +7,7 @@
  * overwritten on its row, so the record is where the old ones survive.
  */
 import type { Pool, PoolClient } from 'pg';
-import { type FileRow, readablePhone } from '../core/call-list-file';
+import { ALL_RESULT_COLUMNS, type FileRow, readablePhone, RESULT_COLUMNS, type ResultColumn } from '../core/call-list-file';
 import {
   CUSTOMERS_PAGE_SIZE,
   isSetAside,
@@ -542,36 +542,13 @@ export async function listCustomers(listId: number, query: ListCustomersQuery = 
   };
 }
 
-/** The results file's columns, in its order (`CALL-LISTS.md`, "The results"); each date in `zone`, the calling time zone. */
-export function resultsHeader(zone: string): string[] {
-  const at = (name: string) => `${name} (${zone})`;
-  return [
-    'Customer ID',
-    'First Name',
-    'Phone',
-    'Email',
-    'Product',
-    'Result',
-    'Tries',
-    at('Last Call'),
-    at('Form Sent'),
-    at('Form Filled'),
-    'Status',
-    'Status Set By',
-    at('Status Set At'),
-    'Details Phone',
-    'Details Email',
-    'Street',
-    'Apt',
-    'City',
-    'State',
-    'ZIP',
-    'Details From',
-    at('Details At'),
-    'Email Confirmed By',
-    at('Email Confirmed At'),
-    'On DNC Now',
-  ];
+/**
+ * The results file's header (`CALL-LISTS.md`, "The results"): the columns given -
+ * every one unless a download picked some out (C30) - in the file's order, each
+ * date named with `zone`, the calling time zone.
+ */
+export function resultsHeader(zone: string, columns: readonly ResultColumn[] = ALL_RESULT_COLUMNS): string[] {
+  return RESULT_COLUMNS.filter((c) => columns.includes(c.key)).map((c) => (c.dated ? `${c.name} (${zone})` : c.name));
 }
 
 /** A date as the results file writes it: in the zone given, to the minute. */
@@ -588,8 +565,16 @@ const RESULT_DATE = `'YYYY-MM-DD HH24:MI'`;
  * details, from whom and when; who confirmed the email and when, only while that
  * email is the newest; and whether the phone is on the DNC list now, by a join.
  * Dates in the calling time zone (`auto_call_time_zone`). Null for no such list.
+ *
+ * `columns`: the ones a download picked (C30) - every one when not given - each
+ * row and the header holding those alone, in the file's order; the record names
+ * them only when some were left out.
  */
-export async function listResults(listId: number, by: number): Promise<{ name: string; header: string[]; rows: (string | number | null)[][] } | null> {
+export async function listResults(
+  listId: number,
+  by: number,
+  columns: readonly ResultColumn[] = ALL_RESULT_COLUMNS
+): Promise<{ name: string; header: string[]; rows: (string | number | null)[][] } | null> {
   // Its own transaction, as `moveList`'s: `inTransaction` is `db/list-dial.ts`'s,
   // which imports this file.
   const q = await pool.connect();
@@ -637,38 +622,43 @@ export async function listResults(listId: number, by: number): Promise<{ name: s
        ORDER BY lc.row_number`,
       [listId, zone]
     );
-    await recordActivity(q, { action: 'list.downloaded', actorId: by, detail: { listId, rows: rows.length } });
+    const picked = ALL_RESULT_COLUMNS.filter((k) => columns.includes(k));
+    const some = picked.length < ALL_RESULT_COLUMNS.length;
+    await recordActivity(q, { action: 'list.downloaded', actorId: by, detail: { listId, rows: rows.length, ...(some ? { columns: picked } : {}) } });
     await q.query('COMMIT');
     return {
       name: list.name,
-      header: resultsHeader(zone),
-      rows: rows.map((r) => [
-        r.customer_id,
-        r.first_name,
-        r.phone ? readablePhone(r.phone) : r.phone_given,
-        r.email,
-        r.product,
-        resultWord(r.result, r.set_aside),
-        r.tries,
-        r.last_call,
-        r.form_sent,
-        r.form_filled,
-        r.status ? STATUS_WORDS[r.status as keyof typeof STATUS_WORDS] : null,
-        r.status_by,
-        r.status_at,
-        r.d_phone ? readablePhone(r.d_phone) : null,
-        r.d_email,
-        r.street,
-        r.apt,
-        r.city,
-        r.state,
-        r.zip,
-        r.details_by,
-        r.details_at,
-        r.checked_by,
-        r.checked_at,
-        r.on_dnc ? 'yes' : 'no',
-      ]),
+      header: resultsHeader(zone, picked),
+      rows: rows.map((r) => {
+        const all: Record<ResultColumn, string | number | null> = {
+          customer_id: r.customer_id,
+          first_name: r.first_name,
+          phone: r.phone ? readablePhone(r.phone) : r.phone_given,
+          email: r.email,
+          product: r.product,
+          result: resultWord(r.result, r.set_aside),
+          tries: r.tries,
+          last_call: r.last_call,
+          form_sent: r.form_sent,
+          form_filled: r.form_filled,
+          status: r.status ? STATUS_WORDS[r.status as keyof typeof STATUS_WORDS] : null,
+          status_by: r.status_by,
+          status_at: r.status_at,
+          details_phone: r.d_phone ? readablePhone(r.d_phone) : null,
+          details_email: r.d_email,
+          street: r.street,
+          apt: r.apt,
+          city: r.city,
+          state: r.state,
+          zip: r.zip,
+          details_from: r.details_by,
+          details_at: r.details_at,
+          email_confirmed_by: r.checked_by,
+          email_confirmed_at: r.checked_at,
+          on_dnc: r.on_dnc ? 'yes' : 'no',
+        };
+        return picked.map((k) => all[k]);
+      }),
     };
   } catch (err) {
     await q.query('ROLLBACK');

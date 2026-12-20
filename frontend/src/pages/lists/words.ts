@@ -16,6 +16,7 @@ import {
   type ListResult,
   type ListState,
   type ListSummary,
+  type ResultColumn,
   type ResultFilter,
   type SetAsideReason,
 } from '../../api/call-lists';
@@ -300,3 +301,15 @@ export function historyText(entry: { action: string; detail: Record<string, unkn
       return entry.action.replace(/[._]/g, ' ');
   }
 }
+
+/** The results file's columns, grouped as `CALL-LISTS.md`, "The results", lists them - the download's picker (C30). */
+export const RESULT_COLUMN_GROUPS: { title: string; columns: readonly ResultColumn[] }[] = [
+  { title: 'From the file', columns: ['customer_id', 'first_name', 'phone', 'email', 'product'] },
+  { title: 'The outcome', columns: ['result', 'tries', 'last_call', 'form_sent', 'form_filled'] },
+  { title: 'The answer', columns: ['status', 'status_by', 'status_at'] },
+  {
+    title: 'The newest details',
+    columns: ['details_phone', 'details_email', 'street', 'apt', 'city', 'state', 'zip', 'details_from', 'details_at', 'email_confirmed_by', 'email_confirmed_at'],
+  },
+  { title: 'DNC', columns: ['on_dnc'] },
+];

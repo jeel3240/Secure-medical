@@ -27,7 +27,7 @@ import type { FileRow } from '../src/core/call-list-file';
 import type { ResultFilter } from '../src/core/call-lists';
 import { DEFAULT_LIST_LINES } from '../src/core/list-lines';
 import { changeLines, createList, LIST_START_LOCK, listCustomers, listResults, lists, listSummary, moveList, readListWords, resultsHeader } from '../src/db/call-lists';
-import { writeResultsCsv } from '../src/core/call-list-file';
+import { ALL_RESULT_COLUMNS, writeResultsCsv } from '../src/core/call-list-file';
 import { FORM_MAX_SUBMISSIONS, newFormCode, type FormAnswers } from '../src/core/list-form';
 import { formFor, saveFormAnswers } from '../src/db/list-form';
 import { addListCustomerNote, confirmEmail, HIDDEN_CODE, listCustomerPage, saveDetails, setListStatus } from '../src/db/list-customers';
@@ -1476,6 +1476,20 @@ async function main(): Promise<void> {
     check('no such list: nothing, nothing recorded', [await listResults(999999, rep), (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list.downloaded'`)).rows[0].n - downloadsBefore], [null, 1]);
     check('a list with no customers: the header, no rows', (await listResults(await seedCallList(pool, { createdBy: rep }), rep))?.rows, []);
     check('the file written: guarded and quoted', writeResultsCsv(results!.header, results!.rows).split('\r\n')[4].slice(0, 25), "'=1+1,Test,(555) 555-1104");
+
+    // Some columns (C30): those alone, in the file's order, the record naming them.
+    const some = await listResults(listId, rep, ['customer_id', 'result', 'last_call', 'on_dnc']);
+    check('some columns: their headers alone, a date still named with the zone', some?.header, ['Customer ID', 'Result', `Last Call (${zone})`, 'On DNC Now']);
+    check('some columns: each row those values alone, the same as in the whole file', some?.rows, results!.rows.map((r) => [r[0], r[5], r[7], r[24]]));
+    check(
+      'some columns: the download recorded with the columns it held',
+      (await pool.query(`SELECT actor_id, detail FROM activity_log WHERE action = 'list.downloaded' ORDER BY id DESC LIMIT 1`)).rows[0],
+      { actor_id: rep, detail: { listId, rows: 5, columns: ['customer_id', 'result', 'last_call', 'on_dnc'] } }
+    );
+    check('every column asked for by name: the whole file, recorded as the whole file', [
+      (await listResults(listId, rep, [...ALL_RESULT_COLUMNS]))?.header,
+      (await pool.query(`SELECT detail FROM activity_log WHERE action = 'list.downloaded' ORDER BY id DESC LIMIT 1`)).rows[0].detail,
+    ], [resultsHeader(zone), { listId, rows: 5 }]);
   }
 
   console.log(verdict());

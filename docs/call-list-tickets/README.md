@@ -114,6 +114,8 @@ column decides what can start; "The order", below, is a suggested path through i
 | C27 | [The end-to-end script across a list](C27-end-to-end.md) | C16, C17, C18, C24, C25 | M | Done 2026-12-16 - proved under As built |
 | C28 | [Every path with a real phone](C28-real-phone.md) | C19, C23, C27 | M | Done 2026-12-16 - seven lines walked; 5, 6 and 8 moved to C29 |
 | C29 | [Deploy](C29-deploy.md) | C28 | S | In progress |
+| | **G. Asked for since** | | | |
+| C30 | [The results' columns picked at download](C30-results-columns.md) | C25 | S | Done 2026-12-20 - proved under As built |
 
 ## The order
 

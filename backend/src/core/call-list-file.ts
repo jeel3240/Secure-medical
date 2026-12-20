@@ -258,3 +258,53 @@ export function writeResultsCsv(header: readonly string[], rows: readonly (reado
   const line = (values: readonly (string | number | null)[]) => values.map(csvValue).join(',');
   return `\uFEFF${[line(header), ...rows.map(line)].join('\r\n')}\r\n`;
 }
+
+/**
+ * The results file's columns, in its order (`CALL-LISTS.md`, "The results"): each
+ * one's key - what a download names it by (C30) - its header, and whether it is a
+ * date, written in the calling time zone and named with it in its header.
+ */
+export const RESULT_COLUMNS = [
+  { key: 'customer_id', name: 'Customer ID', dated: false },
+  { key: 'first_name', name: 'First Name', dated: false },
+  { key: 'phone', name: 'Phone', dated: false },
+  { key: 'email', name: 'Email', dated: false },
+  { key: 'product', name: 'Product', dated: false },
+  { key: 'result', name: 'Result', dated: false },
+  { key: 'tries', name: 'Tries', dated: false },
+  { key: 'last_call', name: 'Last Call', dated: true },
+  { key: 'form_sent', name: 'Form Sent', dated: true },
+  { key: 'form_filled', name: 'Form Filled', dated: true },
+  { key: 'status', name: 'Status', dated: false },
+  { key: 'status_by', name: 'Status Set By', dated: false },
+  { key: 'status_at', name: 'Status Set At', dated: true },
+  { key: 'details_phone', name: 'Details Phone', dated: false },
+  { key: 'details_email', name: 'Details Email', dated: false },
+  { key: 'street', name: 'Street', dated: false },
+  { key: 'apt', name: 'Apt', dated: false },
+  { key: 'city', name: 'City', dated: false },
+  { key: 'state', name: 'State', dated: false },
+  { key: 'zip', name: 'ZIP', dated: false },
+  { key: 'details_from', name: 'Details From', dated: false },
+  { key: 'details_at', name: 'Details At', dated: true },
+  { key: 'email_confirmed_by', name: 'Email Confirmed By', dated: false },
+  { key: 'email_confirmed_at', name: 'Email Confirmed At', dated: true },
+  { key: 'on_dnc', name: 'On DNC Now', dated: false },
+] as const;
+
+export type ResultColumn = (typeof RESULT_COLUMNS)[number]['key'];
+
+/** Every column's key, in the file's order: a download that picks none of them out. */
+export const ALL_RESULT_COLUMNS: readonly ResultColumn[] = RESULT_COLUMNS.map((c) => c.key);
+
+/**
+ * The columns a download asked for (C30): keys separated by commas, in any order
+ * and any number of times, given back in the file's order. Null when one is not a
+ * column, or none is given - a file of no columns is no file.
+ */
+export function readResultColumns(raw: string): ResultColumn[] | null {
+  const asked = raw.split(',').map((k) => k.trim());
+  if (asked.some((k) => !(ALL_RESULT_COLUMNS as readonly string[]).includes(k))) return null;
+  const picked = ALL_RESULT_COLUMNS.filter((k) => asked.includes(k));
+  return picked.length > 0 ? picked : null;
+}

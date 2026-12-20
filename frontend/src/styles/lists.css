@@ -380,3 +380,66 @@
   line-height: 1.4;
   resize: vertical;
 }
+
+/* ---------- Download results: the columns picked (C30) ---------- */
+
+.results-columns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  margin-right: calc(-1 * var(--space-3));
+  padding-right: var(--space-3);
+}
+
+.results-columns__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.results-columns__count {
+  margin-right: auto;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.results-columns__group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.results-columns__items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+.results-columns__legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--color-text-muted);
+}
+
+.results-columns__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.results-columns__item input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}

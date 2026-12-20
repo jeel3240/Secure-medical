@@ -8,6 +8,7 @@ import { DEFAULT_LIST_LINES, linkLength } from '../../core/list-lines';
 import { SEGMENT_LIMIT } from '../../core/messages';
 import type { TwilioSettings } from '../../twilio-settings';
 import { resultsDisposition } from '../call-lists';
+import { ALL_RESULT_COLUMNS } from '../../core/call-list-file';
 import { buildApp, seedUser, signIn } from './helpers';
 
 const changeLines = jest.fn();
@@ -425,7 +426,23 @@ describe('GET /api/call-lists/:id/results.csv (C25)', () => {
     );
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.text).toBe("﻿Customer ID,Phone,Result\r\nC-1,(555) 555-0101,reached\r\nC-2,'=1+1,to call\r\n");
-    expect(listResults).toHaveBeenCalledWith(7, mayaId);
+    expect(listResults).toHaveBeenCalledWith(7, mayaId, ALL_RESULT_COLUMNS);
+  });
+
+  it('some columns (C30): the keys asked for, in the file\'s order, whatever order they came in', async () => {
+    const { agent, mayaId } = await setup();
+    const res = await agent.get('/api/call-lists/7/results.csv?columns=result,customer_id,on_dnc');
+    expect(res.status).toBe(200);
+    expect(listResults).toHaveBeenCalledWith(7, mayaId, ['customer_id', 'result', 'on_dnc']);
+  });
+
+  it('columns that are not the file\'s, none, or asked twice: 400 invalid_columns, nothing read or recorded', async () => {
+    const { agent } = await setup();
+    for (const query of ['columns=customer_id,salary', 'columns=', 'columns=,', 'columns=result&columns=tries']) {
+      const res = await agent.get(`/api/call-lists/7/results.csv?${query}`);
+      expect([query, res.status, res.body.error]).toEqual([query, 400, 'invalid_columns']);
+    }
+    expect(listResults).not.toHaveBeenCalled();
   });
 
   it('no such list: 404; an id that is not one: 404, nothing read', async () => {

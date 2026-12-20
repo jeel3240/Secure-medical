@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C28 done: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`, and walked on a real phone; C29, the deploy, in progress: its migration, 051, switching list calls on (`call_lists_on`) as the deploy runs, and its runbook (`DEPLOY.md`, "Phase 9's deploy") on `dev` - the deploy and what to watch after it to do ([the tracker](call-list-tickets/README.md)).
+**Status:** In progress - C01-C28 done: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`, and walked on a real phone; C30, the results' columns picked at download, on `dev`; C29, the deploy, in progress: its migration, 051, switching list calls on (`call_lists_on`) as the deploy runs, and its runbook (`DEPLOY.md`, "Phase 9's deploy") on `dev` - the deploy and what to watch after it to do ([the tracker](call-list-tickets/README.md)).
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -46,7 +46,8 @@ the number goes on the DNC list ("The customer's page").
    `to_call`, a result, or a reason set aside - `?status=`, `?q=` - in the first
    name or the Customer ID, case ignored - and `?page=`; an unknown filter is 400,
    `invalid_result` or `invalid_status` (C21); `GET /api/call-lists/:id/results.csv`
-   the results file, recorded (C25, "The results").
+   the results file, recorded (C25, "The results") - `?columns=` some of its
+   columns (C30).
 2. **The check.** The list is a **draft**: the page shows how many will be called and
    how many were set aside, and why. Nothing is called.
 3. **Start.** Anyone signed in presses Start. A draft can instead be **cancelled**: it
@@ -533,6 +534,14 @@ Result is one of: to call, reached, form sent, form filled, not reached, stopped
 DNC, stopped · became a lead, or the reason it was set aside. Anyone signed in can
 download it. Each download is recorded.
 
+**The columns are picked first** (C30, Jeel, 2026-12-20). Download results opens a
+window listing every column, ticked, grouped as above - from the file, the outcome,
+the answer, the newest details, DNC - with All and None. The file holds the columns
+ticked and no others, still in the file's order and named the same; at least one
+must be ticked. The window keeps the ticks in that browser for the next download,
+any list's - a convenience, nothing more: another computer, or a private window,
+starts with every column.
+
 How it is built (C25): **Download results** on a list's page, in any state, is a
 plain link to `GET /api/call-lists/:id/results.csv` - `text/csv`, an attachment named
 `<list> results.csv` (`resultsDisposition`), never cached. `listResults`
@@ -554,6 +563,24 @@ ten digits as it is; a bad number, which was never read, as the file gave it, an
 one starting `+` gets its `'`. `csvValue` still writes an E.164 value with its `+`
 and no `'`, for any phone written so. The file
 starts with a byte-order mark, so Excel reads it as UTF-8, and its lines end CRLF.
+
+How the columns are picked (C30): each column has a key - `customer_id`,
+`first_name`, `phone`, `email`, `product`, `result`, `tries`, `last_call`,
+`form_sent`, `form_filled`, `status`, `status_by`, `status_at`, `details_phone`,
+`details_email`, `street`, `apt`, `city`, `state`, `zip`, `details_from`,
+`details_at`, `email_confirmed_by`, `email_confirmed_at`, `on_dnc` - in
+`RESULT_COLUMNS` (`core/call-list-file.ts`), with its header and whether it is a
+date; the frontend's copy is `api/call-lists.ts`'s. `?columns=` takes keys separated
+by commas, in any order, each any number of times (`readResultColumns`), and the
+file writes them in its own order; none given is every column, as before. A key
+that is no column, none at all, or the parameter given twice is 400
+`invalid_columns`, before anything is read. `listResults` reads the same rows
+whatever the columns and keeps those asked for; `list.downloaded` names them,
+`columns`, only when some were left out. The window is `DownloadResults.tsx`
+(`pages/lists/`), its Download a plain link to the file's address with the columns
+(`resultsUrl`) - every column ticked, the plain address - and its ticks kept under
+`lists.resultsColumns` in the browser's own storage, read with care: a key that is
+no column dropped, nothing left or storage closed read as every column.
 
 ### How fast it is
 
@@ -716,9 +743,11 @@ tickets.
 | The form's page shows the client's name at the top - the list's bucket's brand, "eDrugstore" for antibiotics - not the app's "SM Call Center": the customer heard that name on the call and read it in the text, and a name they do not know could look like a scam | Jeel | 2026-12-15 |
 | The form's top bar shows the client's logo - eDrugstore's, the file Jeel gave - on white, as a logo is drawn for; a brand with no logo keeps its name. The thank-you has no "Change my answers": opening the link again still changes the answers | Jeel | 2026-12-16 |
 | The results file writes every phone in one shape, `(602) 555-0105` - the file's own and the newest details' - not as the client's file wrote it: a client file mixes `6025550105` and `602 555 0105`, and the results should come back clean. A bad number stays as written, so the client can find it | Jeel | 2026-12-17 |
+| The results' columns are picked when downloading: a window with every column ticked, All and None, at least one; the file holds those alone, in the file's order. Every column ticked the first time, the ticks kept in that browser for the next download - defaults chosen by us | Jeel | 2026-12-20 |
 
 ## History
 
+- 2026-12-20 · The results' columns picked at download - "The results", Decisions · C30
 - 2026-12-17 · List calls on with the deploy: migration 051 sets `call_lists_on`, recorded `list_calls.switched`; the deploy's runbook in `DEPLOY.md` · C29
 - 2026-12-17 · C01-C28 done; the upload asks no name; the upload's 0.6 s from "How fast it is"; the form link measured at `FORM_PUBLIC_URL` first; the other routes with no sign-in; the test files named · audit
 - 2026-12-17 · The results file's phones in one shape, `(602) 555-0105`, whatever shape the client's file gave them in (`readablePhone`; "The results", Decisions) · Jeel

@@ -55,6 +55,49 @@ export interface ListsResponse {
   listsOn: boolean;
 }
 
+/**
+ * Mirrors `RESULT_COLUMNS` in backend/src/core/call-list-file.ts, in its order:
+ * each column of the results file, its key and its header (C30).
+ */
+export const RESULT_COLUMNS = [
+  { key: 'customer_id', name: 'Customer ID' },
+  { key: 'first_name', name: 'First Name' },
+  { key: 'phone', name: 'Phone' },
+  { key: 'email', name: 'Email' },
+  { key: 'product', name: 'Product' },
+  { key: 'result', name: 'Result' },
+  { key: 'tries', name: 'Tries' },
+  { key: 'last_call', name: 'Last Call' },
+  { key: 'form_sent', name: 'Form Sent' },
+  { key: 'form_filled', name: 'Form Filled' },
+  { key: 'status', name: 'Status' },
+  { key: 'status_by', name: 'Status Set By' },
+  { key: 'status_at', name: 'Status Set At' },
+  { key: 'details_phone', name: 'Details Phone' },
+  { key: 'details_email', name: 'Details Email' },
+  { key: 'street', name: 'Street' },
+  { key: 'apt', name: 'Apt' },
+  { key: 'city', name: 'City' },
+  { key: 'state', name: 'State' },
+  { key: 'zip', name: 'ZIP' },
+  { key: 'details_from', name: 'Details From' },
+  { key: 'details_at', name: 'Details At' },
+  { key: 'email_confirmed_by', name: 'Email Confirmed By' },
+  { key: 'email_confirmed_at', name: 'Email Confirmed At' },
+  { key: 'on_dnc', name: 'On DNC Now' },
+] as const;
+export type ResultColumn = (typeof RESULT_COLUMNS)[number]['key'];
+export const ALL_RESULT_COLUMNS: readonly ResultColumn[] = RESULT_COLUMNS.map((c) => c.key);
+
+/**
+ * The results file's address (C25): every column as it always was, or the ones
+ * picked, by key (C30) - the server writes them in the file's order.
+ */
+export function resultsUrl(listId: number, columns: readonly ResultColumn[]): string {
+  const base = `/api/call-lists/${listId}/results.csv`;
+  return columns.length === ALL_RESULT_COLUMNS.length ? base : `${base}?columns=${columns.join(',')}`;
+}
+
 /** Mirrors `LINE_NAMES` in backend/src/core/list-lines.ts, in its order. */
 export const LINE_NAMES = ['message', 'ask', 'formSent', 'voicemail', 'lastVoicemail', 'goodbye', 'formText'] as const;
 export type LineName = (typeof LINE_NAMES)[number];
