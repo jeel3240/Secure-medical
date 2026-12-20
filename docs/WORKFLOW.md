@@ -75,6 +75,13 @@ The Docker build matters. TypeScript can pass locally while the image fails,
 because a stale `node_modules` may still hold a package that was never added to
 `package.json` - it happened once here, with `@types/pg`.
 
+On a laptop whose Docker has about 2 GB of memory, the two images built together
+can fail with `npm error signal SIGKILL` in `tsc` - two compilers at once run out of
+memory, and the kill can take the running `api` container down with it. That is
+not a fault in the code: build them one at a time, `docker compose build api`, then
+`docker compose build worker` (the second mostly from the first's layers), and start
+the containers again with `docker compose up -d`. Found twice on 2026-12-16 (C22).
+
 ## Opening the PR
 
 ```bash
@@ -162,7 +169,10 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 calls switch); then the one after it, 045 (B13, what moved removed - the lead's
 source, createdAt and group, the old index, the robot-call bridge, the two old
 settings rows, the script's copy of the call lines) and 046 (B55, the old poller's
-checkpoint and overlap rows). The next migration is 047.
+checkpoint and overlap rows). `dev` adds 047 (C01, the call lists' tables), 048
+(C02, a call for a list customer), 049 (C03, a customer's details and texts), 050
+(the buckets' voice, Leda, chosen in C28's walk) and 051 (C29, list calls switched
+on), for Phase 9's one deploy (C29). The next migration is 052.
 
 **A rule the old code would break gets a bridge.** 030 required a conversation on
 every automated call, which the code before it never wrote; a trigger filled one in
@@ -182,6 +192,12 @@ checked equal to its new home first, so nothing is lost (045).
 
 ## History
 
+- 2026-12-17 · Where the files stand: 051 on `dev`, list calls switched on with the deploy; the next is 052 · C29
+- 2026-12-16 · Where the files stand: 050 on `dev`, the buckets' voice; the next is 051 · C28's walk
+- 2026-12-16 · The images built one at a time when Docker has about 2 GB: together they can be killed for memory · C22
+- 2026-12-15 · Where the files stand: 049 on `dev`, a customer's details and texts; the next is 050 · C03
+- 2026-12-15 · Where the files stand: 048 on `dev`, a call for a list customer; the next is 049 · C02
+- 2026-12-15 · Where the files stand: 047 on `dev`, the call lists' tables; the next is 048 · C01
 - 2026-12-12 · Where the files stand: `main` and production hold 001 to 046 - the deploy after Phase 8's done · release
 - 2026-12-12 · Where the files stand: `main` holds 001 to 046, production 001 to 044 until the deploy after Phase 8's · release
 - 2026-12-12 · Where the files stand: 046 (B55) built beside 045; the next is 047 · B55

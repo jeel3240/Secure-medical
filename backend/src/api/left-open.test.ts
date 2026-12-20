@@ -23,6 +23,15 @@ describe('a call ended from Twilio\'s record', () => {
     expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA2', outcome: 'no_answer', durationSec: 0 });
   });
 
+  it("a list call closed late (C16): ended, then settled once - its result and its customer's try, one transaction in the database", async () => {
+    const settle = jest.fn(async () => ({ tries: 1, notPlaced: 0, nextTryAt: new Date(), result: null }));
+    const close = closeFromTwilio({ callEnd: async () => ({ status: 'no-answer', durationSec: 30 }), finishCall, settleAutomatedCall: settle });
+    expect(await close('CA4', 10)).toBe(true);
+    expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA4', outcome: 'no_answer', durationSec: 0 });
+    expect(settle.mock.calls).toEqual([[10]]);
+    expect(finishCall.mock.invocationCallOrder[0]).toBeLessThan(settle.mock.invocationCallOrder[0]);
+  });
+
   it('still going, or Twilio cannot say: left alone', async () => {
     const close = closeFromTwilio({ callEnd: async () => null, finishCall, settleAutomatedCall });
     expect(await close('CA3', 9)).toBe(false);

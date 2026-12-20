@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toApiError } from '../../api/client';
+import { addListCustomerNote } from '../../api/call-lists';
 import { addNote } from '../../api/workspace';
 import { useEscape } from '../../components/useDismiss';
 import { callClock, endedText, type CallState } from '../../lib/call-state';
@@ -33,6 +34,8 @@ import type { LeadCall } from './useLeadCall';
 export interface CallParty {
   /** The lead a note about the call is saved to. */
   leadId: number;
+  /** A list customer's call (C23): the note is saved to them, not to a lead. */
+  listCustomerId?: number;
   /** As shown; empty when the lead has no name. */
   name: string;
   phone: string;
@@ -78,7 +81,9 @@ export function CallBar({
         </div>
       </div>
 
-      {state.phase === 'ended' && <AfterCall leadId={who.leadId} onDone={call.dismiss} onSaved={onNoteSaved} />}
+      {state.phase === 'ended' && (
+        <AfterCall party={who} onDone={call.dismiss} onSaved={onNoteSaved} />
+      )}
 
       {state.phase === 'failed' && (
         <button type="button" className="call-bar__button call-bar__button--plain" onClick={call.dismiss}>
@@ -218,10 +223,11 @@ function Keypad({ onDigit }: { onDigit: (digit: string) => void }) {
 
 /**
  * The note box a finished call turns into. Saved straight to the lead's notes -
- * the same note Wrap up writes - so it shows in the Notes card at once. Skip
- * is always there: not every call needs a note.
+ * the same note Wrap up writes - so it shows in the Notes card at once; a list
+ * customer's call saves it to their notes instead (C23). Skip is always there:
+ * not every call needs a note.
  */
-function AfterCall({ leadId, onDone, onSaved }: { leadId: number; onDone: () => void; onSaved: () => void }) {
+function AfterCall({ party, onDone, onSaved }: { party: CallParty; onDone: () => void; onSaved: () => void }) {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -236,7 +242,8 @@ function AfterCall({ leadId, onDone, onSaved }: { leadId: number; onDone: () => 
     setSaving(true);
     setError(null);
     try {
-      await addNote(leadId, body);
+      if (party.listCustomerId) await addListCustomerNote(party.listCustomerId, body);
+      else await addNote(party.leadId, body);
       onSaved();
       onDone();
     } catch (err) {

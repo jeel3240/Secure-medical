@@ -1,4 +1,4 @@
-import { readTwilioSettings } from './twilio-settings';
+import { formAddress, readTwilioSettings } from './twilio-settings';
 
 const hex = (n: number) => 'a'.repeat(n);
 const FULL = {
@@ -82,5 +82,27 @@ describe('browser calling settings', () => {
 
   it('an identity prefix alone does not switch calling on', () => {
     expect(readTwilioSettings({ TWILIO_IDENTITY_PREFIX: 'dev-' })).toEqual({ status: 'off' });
+  });
+
+  describe("the form's address, FORM_PUBLIC_URL (C17)", () => {
+    it('unset: the form link opens at PUBLIC_URL, as in production', () => {
+      const result = readTwilioSettings(FULL);
+      expect(result.status === 'on' && result.settings).not.toHaveProperty('formPublicUrl');
+      if (result.status === 'on') expect(formAddress(result.settings)).toBe('https://calls.example.com');
+    });
+
+    it('set: its own address, without its trailing slash', () => {
+      const result = readTwilioSettings({ ...FULL, FORM_PUBLIC_URL: ' https://form.example.com/ ' });
+      expect(result.status).toBe('on');
+      if (result.status === 'on') expect(formAddress(result.settings)).toBe('https://form.example.com');
+    });
+
+    it('malformed - not https: named, like any other setting, never texted to a customer', () => {
+      expect(readTwilioSettings({ ...FULL, FORM_PUBLIC_URL: 'http://form.example.com' })).toEqual({ status: 'incomplete', missing: ['FORM_PUBLIC_URL'] });
+    });
+
+    it('alone does not switch calling on', () => {
+      expect(readTwilioSettings({ FORM_PUBLIC_URL: 'https://form.example.com' })).toEqual({ status: 'off' });
+    });
   });
 });

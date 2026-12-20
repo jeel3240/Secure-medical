@@ -23,8 +23,8 @@
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationId, callsOnFor, startRobotCall } from './robot-call';
-import { seedArrival, seedBucket, seedLead } from './seed';
-import { DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
+import { seedArrival, seedBucket, seedLead, seedListCallBeside } from './seed';
+import { callsToPlace, DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
 import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
 import {
@@ -37,6 +37,8 @@ import {
   withDialLock,
 } from '../src/db/auto-dial';
 import { pool } from '../src/db/pool';
+import { setRingable } from '../src/db/presence';
+import { pgUserStore } from '../src/db/users';
 import { dialDueLeads, type DialDeps } from '../src/worker/auto-calls';
 
 
@@ -113,6 +115,11 @@ async function main(): Promise<void> {
   // Antibiotics' calls on - Seri's, every call hers (B54): 044 joined them with her switch, off on a fresh database (039).
   await callsOnFor(pool);
   const maya = await person('maya@example.com', false);
+  // C02: a list customer's call beside the leads', with no lead - every read below gives the leads the same answer.
+  await seedListCallBeside(pool, maya);
+  // List calls off, as before 051 (C29) turned them on: the room below is the
+  // leads' alone, its lists switched on only where the lists' own part says so.
+  await pool.query(`UPDATE settings SET value = 'false' WHERE key = 'call_lists_on'`);
   // Conversation ids far from lead ids: in a fresh database each lead's one
   // conversation would share its lead's id, and a call naming the one for the
   // other would pass unseen (B15).
@@ -268,6 +275,8 @@ async function main(): Promise<void> {
       callsOn: true,
       callable: true,
       refused: false,
+      listsCalling: false,
+      listRefused: false,
     });
     await person('ann@example.com', true);
     await person('ben@example.com', true);
@@ -298,6 +307,8 @@ async function main(): Promise<void> {
       callsOn: true,
       callable: true,
       refused: false,
+      listsCalling: false,
+      listRefused: false,
     });
 
     // Twilio's reports not reaching us: a call placed a while ago, never heard of.
@@ -649,6 +660,81 @@ async function main(): Promise<void> {
     await switchCalls(pool, skin.bucketId, false);
     check('and its calls off - hers too: nobody, reachable or not', (await dialRoom(seri)).callable, false);
     for (const b of [antibiotics, weight.bucketId, hair.bucketId]) await switchCalls(pool, b, true);
+  }
+
+  console.log('\na list call Twilio never confirmed placing (C04)');
+  {
+    const unconfirmed = await seedListCallBeside(pool, maya, { callSid: undefined, outcome: undefined, scriptResult: undefined, startedAt: { ago: '11 minutes' } });
+    const customer: number = (await pool.query(`SELECT list_customer_id FROM calls WHERE id = $1`, [unconfirmed])).rows[0].list_customer_id;
+    await closeUnplacedCalls();
+    check(
+      'closed, not placed, its record naming the list customer and no lead',
+      (
+        await pool.query(
+          `SELECT c.script_result, a.lead_id, a.list_customer_id, a.detail->>'reason' AS reason
+           FROM calls c JOIN activity_log a ON a.action = 'call.ended' AND (a.detail->>'callId')::int = c.id WHERE c.id = $1`,
+          [unconfirmed]
+        )
+      ).rows,
+      [{ script_result: 'not_placed', lead_id: null, list_customer_id: customer, reason: 'no_webhook' }]
+    );
+    check(
+      "and every robot call it closed for a lead names its lead, as before",
+      (
+        await pool.query(
+          `SELECT count(*)::int AS n FROM activity_log a JOIN calls c ON c.id = (a.detail->>'callId')::int
+           WHERE a.action = 'call.ended' AND (a.lead_id IS DISTINCT FROM c.lead_id OR a.list_customer_id IS DISTINCT FROM c.list_customer_id)`
+        )
+      ).rows[0].n,
+      0
+    );
+  }
+
+  console.log('\nthe room counts list calls; a list call refused does not pause Seri (C05)');
+  {
+    const room = () => dialRoom();
+    const before = await room();
+    const underway = await seedListCallBeside(pool, maya, { callSid: 'LIST-UW', outcome: undefined, scriptResult: undefined, startedAt: 'now' });
+    check('a list call under way takes a place in the room', (await room()).underway, before.underway + 1);
+    check('nothing on hold yet', (await room()).onHold, false);
+    await pool.query(`UPDATE calls SET held_at = now() WHERE id = $1`, [underway]);
+    check('held - a "1" waiting for a rep: the robot stops, as for a held lead', (await room()).onHold, true);
+    await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now(), script_result = 'transfer_missed' WHERE id = $1`, [underway]);
+    check('its end frees the room and the hold', [(await room()).underway, (await room()).onHold], [before.underway, false]);
+
+    // Every refusal so far an hour old: nothing pausing.
+    await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE script_result = 'not_placed'`);
+    check('no refusal in the last 15 minutes: not paused', [(await room()).refused, (await room()).listRefused], [false, false]);
+    await seedListCallBeside(pool, maya, { outcome: 'failed', scriptResult: 'not_placed', startedAt: 'now' });
+    check('a list call Twilio refused for our reasons: Seri not paused - old numbers are refused more often', (await room()).refused, false);
+    check('the lists paused instead (C11)', (await room()).listRefused, true);
+    await pool.query(
+      `UPDATE calls SET ended_at = now() WHERE id = (SELECT min(id) FROM calls WHERE script_result = 'not_placed' AND lead_id IS NOT NULL)`
+    );
+    check('a lead\'s call refused: paused, as before', (await room()).refused, true);
+  }
+
+  console.log('\nthe room with Seri off, for the lists (C11)');
+  {
+    // Every refusal an hour old again: nothing pausing.
+    await pool.query(`UPDATE calls SET ended_at = now() - interval '1 hour' WHERE script_result = 'not_placed'`);
+    const calling = (await pool.query(`SELECT count(*)::int AS n FROM call_lists WHERE state = 'calling'`)).rows[0].n;
+    check('lists calling - the ones seeded beside the leads', calling > 0, true);
+    check('list calls off on this server - as every server before 051: no list calling, as the room reads it', (await room()).listsCalling, false);
+    await pool.query(`UPDATE settings SET value = 'true' WHERE key = 'call_lists_on'`);
+    check('on: lists calling', (await room()).listsCalling, true);
+    // Seri off: no bucket's calls on.
+    const on = (await pool.query(`SELECT id FROM buckets WHERE calls_on`)).rows.map((r) => r.id as number);
+    await pool.query(`UPDATE buckets SET calls_on = false`);
+    await pgUserStore.update(maya, { takingCalls: { on: true, why: 'by_hand' } });
+    await setRingable(pool, maya, true);
+    const off = await room();
+    check('Seri off - every bucket\'s calls off: her stops as before', [off.callsOn, off.callable], [false, false]);
+    check('and still room, for the lists: the free people\'s calls, less those going', [off.free > 0, callsToPlace(off)], [true, Math.max(0, off.free * off.perPerson - off.underway)]);
+    check('some room', callsToPlace(off) > 0, true);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE id = ANY($1)`, [on]);
+    await pool.query(`UPDATE settings SET value = 'false' WHERE key = 'call_lists_on'`);
+    await pgUserStore.update(maya, { takingCalls: { on: false, why: 'by_hand' } });
   }
 
   console.log(verdict());

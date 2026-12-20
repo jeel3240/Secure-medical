@@ -5,8 +5,9 @@
  * Loads fake leads into an empty scratch database - with their conversations,
  * answers, messages, calls - the robot's too, and the call backs Seri books -
  * notes, callbacks, outcomes, pick-ups and people held for a second bucket, in the proportions
- * a year or two of real use would leave - then times the function behind each
- * screen, and the reply path, the way the API calls them.
+ * a year or two of real use would leave - and a call list of 100,000 customers
+ * beside them, uploaded and worked for a few weeks (C26) - then times the
+ * function behind each screen, and the reply path, the way the API calls them.
  *
  *   docker compose exec postgres psql -U app -d postgres -c 'CREATE DATABASE speed'
  *   DATABASE_URL=postgres://app:app@localhost:5433/speed node scripts/migrate.js
@@ -17,8 +18,12 @@
  * is sent anywhere. The numbers depend on the machine: compare runs on the
  * same one, before and after a change.
  */
+import type { PoolClient } from 'pg';
 import { applyReply } from '../src/api/reply-flow';
+import { writeResultsCsv, type FileRow } from '../src/core/call-list-file';
 import { getAdminConfig } from '../src/db/admin-config';
+import { createList, finishDoneLists, listCustomers, listResults, lists, listSummary } from '../src/db/call-lists';
+import { listCustomersToCall, stopUnreachableListCustomers } from '../src/db/list-dial';
 import { leadsToCall } from '../src/db/auto-dial';
 import { getOverview } from '../src/db/admin-overview';
 import { listCallbacks } from '../src/db/callbacks';
@@ -195,6 +200,105 @@ async function loadSecondBucket(): Promise<void> {
   await q(`VACUUM ANALYZE`);
 }
 
+/** A call list's customers, as the client's lists hold at most (`CALL-LISTS.md`, "The file"). */
+const LIST_ROWS = 100_000;
+
+/**
+ * A file of `LIST_ROWS` customers - numbers in the 555 range, none a lead's but
+ * every hundredth (set aside as already a lead), every 250th the row before's
+ * number again (a duplicate), every 500th none at all (a bad number).
+ */
+function listFile(): FileRow[] {
+  const rows: FileRow[] = [];
+  for (let line = 1; line <= LIST_ROWS; line++) {
+    const own = `+1555${String(1_000_000 + line).padStart(7, '0')}`;
+    const phone =
+      line % 500 === 0
+        ? null
+        : line % 250 === 0
+          ? `+1555${String(1_000_000 + line - 1).padStart(7, '0')}`
+          : line % 100 === 0
+            ? `+1555${String(line / 100).padStart(7, '0')}`
+            : own;
+    rows.push({
+      line,
+      customerId: `C-${line}`,
+      firstName: `Customer${line % 997}`,
+      email: line % 3 === 0 ? null : `c${line}@example.com`,
+      phoneGiven: phone ?? 'not a phone',
+      phone,
+      product: line % 2 === 0 ? 'Amoxicillin' : 'Doxycycline',
+    });
+  }
+  return rows;
+}
+
+/**
+ * Where a list's customers stand after a few weeks of calls: started; of those
+ * still to call, a share tried, reached with a status, sent the form - its text
+ * and code - and filling it in, or not reached after five tries; each try a call.
+ */
+async function workTheList(listId: number, by: number): Promise<void> {
+  const q = (sql: string, values: unknown[] = []) => pool.query(sql, values);
+  await q(`UPDATE call_lists SET state = 'calling', started_at = now() - interval '20 days' WHERE id = $1`, [listId]);
+  const waiting = `list_id = $1 AND set_aside IS NULL`;
+  await q(`UPDATE list_customers SET tries = 1 + row_number % 4, next_try_at = now() + interval '1 day' WHERE ${waiting} AND row_number % 20 IN (1, 2)`, [listId]);
+  await q(
+    `UPDATE list_customers SET tries = 1, result = 'reached',
+            status = (ARRAY['sms', 'email', 'remove'])[1 + row_number % 3], status_from = 'rep', status_by = $2, status_at = now() - interval '5 days'
+     WHERE ${waiting} AND row_number % 20 IN (3, 4, 5, 6)`,
+    [listId, by]
+  );
+  await q(
+    `UPDATE list_customers SET tries = 1, result = 'form_sent', form_code = md5(id::text), form_expires_at = now() + interval '20 days'
+     WHERE ${waiting} AND row_number % 20 IN (7, 8, 9)`,
+    [listId]
+  );
+  await q(
+    `INSERT INTO list_texts (list_customer_id, body, state, created_at)
+     SELECT id, 'eDrugstore: https://example.com/f/' || form_code, 'sent', now() - interval '10 days' FROM list_customers WHERE list_id = $1 AND form_code IS NOT NULL`,
+    [listId]
+  );
+  // A third of those sent the form filled it in.
+  await q(
+    `INSERT INTO list_customer_details (list_customer_id, source, phone, email, street, city, state, zip, contact_by, created_at)
+     SELECT id, 'form', phone, 'new' || id || '@example.com', '1 Test St', 'Testville', 'AZ', '85001', 'email', now() - interval '9 days'
+     FROM list_customers WHERE list_id = $1 AND form_code IS NOT NULL AND row_number % 20 = 7`,
+    [listId]
+  );
+  await q(
+    `UPDATE list_customers SET result = 'form_filled', status = 'email', status_from = 'form', status_by = NULL, status_at = now() - interval '9 days'
+     WHERE list_id = $1 AND form_code IS NOT NULL AND row_number % 20 = 7`,
+    [listId]
+  );
+  await q(`UPDATE list_customers SET tries = 5, result = 'not_reached' WHERE ${waiting} AND row_number % 20 = 10`, [listId]);
+  // A call for each try: placed, ended, its try settled.
+  await q(
+    `INSERT INTO calls (list_customer_id, direction, twilio_call_sid, started_at, ended_at, outcome, duration_sec, script_result, try_settled_at)
+     SELECT lc.id, 'automated', 'CA-SPEED-' || lc.id || '-' || t, now() - make_interval(days => 15 - t), now() - make_interval(days => 15 - t),
+            CASE WHEN lc.result IN ('reached', 'form_sent', 'form_filled') AND t = lc.tries THEN 'answered' ELSE 'no_answer' END, 0,
+            CASE WHEN lc.result = 'reached' AND t = lc.tries THEN 'transferred'
+                 WHEN lc.result IN ('form_sent', 'form_filled') AND t = lc.tries THEN 'link_sent' ELSE 'unanswered' END,
+            now() - make_interval(days => 15 - t)
+     FROM list_customers lc CROSS JOIN generate_series(1, 5) t
+     WHERE lc.list_id = $1 AND t <= lc.tries`,
+    [listId]
+  );
+  await q(`VACUUM ANALYZE`);
+}
+
+/** Runs `fn` in a transaction it rolls back: a write timed without keeping what it wrote. */
+async function rolledBack(fn: (client: PoolClient) => Promise<unknown>): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await fn(client);
+    await client.query('ROLLBACK');
+  } finally {
+    client.release();
+  }
+}
+
 /** `fn`'s times over `runs` runs, fastest first. */
 async function measure(fn: () => Promise<unknown>, runs = 7): Promise<number[]> {
   const ms: number[] = [];
@@ -230,6 +334,32 @@ async function main(): Promise<void> {
   console.log(
     `  ${await count('leads')} leads, ${await count('conversation_answers')} answers, ${await count('messages')} messages, ` +
       `${await count('calls')} calls, ${await count('dispositions')} outcomes`
+  );
+
+  // The list, loaded before anything is timed, so every read below runs beside it (C26).
+  console.log(`loading a list of ${LIST_ROWS.toLocaleString()} customers...`);
+  const by: number = (await pool.query(`SELECT id FROM users ORDER BY id LIMIT 1`)).rows[0].id;
+  const bucketId: number = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id;
+  // One customer's own number in 400 blocked already: set aside as DNC. Not a
+  // multiple of 100, whose number is a lead's, or of 250, the row before's.
+  await pool.query(
+    `INSERT INTO dnc_list (phone, reason)
+     SELECT '+1555' || lpad((1000000 + g)::text, 7, '0'), 'sms_stop' FROM generate_series(7, ${LIST_ROWS}, 400) g ON CONFLICT DO NOTHING`
+  );
+  const file = listFile();
+  let listId = 0;
+  const upload = await measure(async () => {
+    listId = await createList({ name: 'Speed list', bucketId, callerName: 'Test caller', fileName: 'speed.csv', rows: file, by });
+  }, 1);
+  await workTheList(listId, by);
+  const standing = (await pool.query(
+    `SELECT count(*) FILTER (WHERE set_aside IS NOT NULL)::int AS aside, count(*) FILTER (WHERE result IS NOT NULL)::int AS results,
+            count(*) FILTER (WHERE set_aside IS NULL AND result IS NULL)::int AS to_call FROM list_customers WHERE list_id = $1`,
+    [listId]
+  )).rows[0];
+  console.log(
+    `  ${LIST_ROWS.toLocaleString()} customers: ${standing.aside.toLocaleString()} set aside, ${standing.results.toLocaleString()} with a result, ` +
+      `${standing.to_call.toLocaleString()} to call; ${await count('list_customer_details')} details, ${await count('list_texts')} texts, ${await count('calls')} calls in all`
   );
 
   const finished = (await pool.query(`SELECT lead_id FROM conversations WHERE end_outcome = 'completed' ORDER BY id DESC LIMIT 1`)).rows[0].lead_id;
@@ -273,6 +403,25 @@ async function main(): Promise<void> {
   console.log('\nthe robot - a look every half minute (AUTO-CALLS.md)');
   const now = new Date();
   await time('the leads due (B17)', () => leadsToCall({ now, since: new Date(now.getTime() - 864e5), waitMinutes: 60, only: null, limit: 50 }));
+
+  console.log('\na call list of 100,000 customers (CALL-LISTS.md, C26)');
+  report('the upload - createList, once', upload);
+  await time('every list - the Lists page', () => lists());
+  await time("one list's numbers", () => listSummary(listId));
+  await time('its customers, first page', () => listCustomers(listId));
+  await time('a Result filter', () => listCustomers(listId, { result: 'reached' }));
+  await time('a late page', () => listCustomers(listId, { page: 1500 }));
+  await time('a search', () => listCustomers(listId, { q: 'C-5000' }));
+  await time('the pick of who is due', () => listCustomersToCall(50, null));
+  await time("the look's stops (rolled back)", () => rolledBack((client) => stopUnreachableListCustomers(client)));
+  await time('finishing done lists (rolled back)', () => rolledBack((client) => finishDoneLists(client)));
+  report(
+    'the results file, read and written',
+    await measure(async () => {
+      const results = await listResults(listId, by);
+      writeResultsCsv(results!.header, results!.rows);
+    }, 3)
+  );
 
   console.log('\nthe dashboard - every person, every 30 seconds (DASHBOARD.md)');
   await time('today', () => getDashboard({ id: 3 }, 'today', 'America/Phoenix'));

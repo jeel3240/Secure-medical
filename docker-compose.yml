@@ -54,6 +54,8 @@ services:
       TWILIO_TRANSCRIPTION_SERVICE_SID: ${TWILIO_TRANSCRIPTION_SERVICE_SID:-}
       # Optional: empty in production; dev- on a laptop sharing the Twilio account.
       TWILIO_IDENTITY_PREFIX: ${TWILIO_IDENTITY_PREFIX:-}
+      # Optional: the form link's address where it is not PUBLIC_URL - docs/ENVIRONMENT.md.
+      FORM_PUBLIC_URL: ${FORM_PUBLIC_URL:-}
       # Automated calls, off unless exactly "on" - docs/AUTO-CALLS.md.
       AUTO_CALLS: ${AUTO_CALLS:-}
       # Outside production, the only numbers an automated call may ring.

@@ -38,6 +38,34 @@ describe('who is calling, from what the server attached to the call', () => {
     expect(incomingLead(params, '+15550100016')).toEqual({ id: 7, name: 'Priya Sharma', phone: '+15550100016' });
   });
 
+  it("a list customer's 1 (reason=list, C23): their id, first name, list and the call's id - no lead, no number", () => {
+    const params = new Map([
+      ['listCustomerId', '9'],
+      ['customerName', ' Cleo '],
+      ['listName', 'December customers'],
+      ['callId', '42'],
+      ['ring', 'group'],
+      ['reason', 'list'],
+    ]);
+    expect(incomingLead(params, '+14805308582')).toEqual({
+      id: 0,
+      name: 'Cleo',
+      phone: '',
+      list: { customerId: 9, listName: 'December customers', callId: 42 },
+    });
+    expect(ringKind(params)).toEqual({ group: true, transfer: null });
+  });
+
+  it('a list ring with no call id: none; with no customer id, or not reason=list, read as a lead\'s', () => {
+    const list = new Map([
+      ['listCustomerId', '9'],
+      ['reason', 'list'],
+    ]);
+    expect(incomingLead(list, undefined).list).toEqual({ customerId: 9, listName: '', callId: null });
+    expect(incomingLead(new Map([['reason', 'list']]), '+15550100016')).toEqual({ id: 0, name: '', phone: '+15550100016' });
+    expect(incomingLead(new Map([['listCustomerId', '9']]), '+15550100016')).toEqual({ id: 0, name: '', phone: '+15550100016' });
+  });
+
   it('with nothing attached: the number Twilio reports, and no lead to open', () => {
     expect(incomingLead(new Map(), '+15550100016')).toEqual({ id: 0, name: '', phone: '+15550100016' });
     expect(incomingLead(new Map([['leadId', 'x']]), undefined)).toEqual({ id: 0, name: '', phone: '' });

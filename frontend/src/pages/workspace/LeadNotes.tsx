@@ -16,11 +16,14 @@ import { formatReceived } from '../../lib/format';
  * from the timeline the workspace already polls, so there is no second
  * request, and a note saved in Wrap up shows at once - the page refreshes the
  * timeline after Save.
+ *
+ * The list itself, `NotesList`, is a list customer's notes too (C22), so a note
+ * reads the same on both pages.
  */
 
 const SHOWN = 3;
 
-interface NoteView {
+export interface NoteView {
   at: string;
   author: string | null;
   body: string;
@@ -35,11 +38,8 @@ export function notesNewestFirst(entries: TimelineEntry[]): NoteView[] {
 }
 
 export function LeadNotes({ entries }: { entries: TimelineEntry[] | null }) {
-  const [all, setAll] = useState(false);
-
   if (!entries) return null;
   const notes = notesNewestFirst(entries);
-  const shown = all ? notes : notes.slice(0, SHOWN);
 
   return (
     <article className="card notes-card">
@@ -47,9 +47,20 @@ export function LeadNotes({ entries }: { entries: TimelineEntry[] | null }) {
         Notes
         {notes.length > 0 && <span className="notes-card__count">{notes.length}</span>}
       </h2>
+      <NotesList notes={notes} empty="No notes yet. Add one in Wrap up." />
+    </article>
+  );
+}
 
+/** Notes, newest first as given: the three newest, the rest opened in place. */
+export function NotesList({ notes, empty }: { notes: NoteView[]; empty: string }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? notes : notes.slice(0, SHOWN);
+
+  return (
+    <>
       {notes.length === 0 ? (
-        <p className="notes-card__empty">No notes yet. Add one in Wrap up.</p>
+        <p className="notes-card__empty">{empty}</p>
       ) : (
         <ul className="notes-card__list">
           {shown.map((note) => (
@@ -68,6 +79,6 @@ export function LeadNotes({ entries }: { entries: TimelineEntry[] | null }) {
           {all ? 'Show fewer' : `Show all ${notes.length}`}
         </button>
       )}
-    </article>
+    </>
   );
 }

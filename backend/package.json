@@ -23,6 +23,7 @@
     "dev:ask-again": "ts-node --transpile-only scripts/dev-ask-again.ts",
     "dev:auto-call": "ts-node --transpile-only scripts/dev-auto-call.ts",
     "dev:ezt-groups": "ts-node --transpile-only scripts/dev-ezt-groups.ts",
+    "dev:form-text-probe": "ts-node --transpile-only scripts/dev-form-text-probe.ts",
     "speed": "ts-node --transpile-only scripts/speed-check.ts",
     "ai:eval:understand": "ts-node --transpile-only src/ai/evals/understand-run.ts",
     "ai:eval:speak": "ts-node --transpile-only src/ai/evals/speak-run.ts",

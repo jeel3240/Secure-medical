@@ -63,9 +63,10 @@ tunnel is set up for a test ("Testing locally, on the dev number").
 ## Settings
 
 Seven variables switch calling on - the six `TWILIO_*` account settings and
-`PUBLIC_URL` - all or none. Two more are optional and apart from the seven:
-`TWILIO_TRANSCRIPTION_SERVICE_SID` and `TWILIO_IDENTITY_PREFIX` (lower-case
-letters and digits ending in a hyphen). Each variable: `ENVIRONMENT.md`.
+`PUBLIC_URL` - all or none. Three more are optional and apart from the seven:
+`TWILIO_TRANSCRIPTION_SERVICE_SID`, `TWILIO_IDENTITY_PREFIX` (lower-case
+letters and digits ending in a hyphen) and `FORM_PUBLIC_URL` (`https://`, the form
+link's address, C17). Each variable: `ENVIRONMENT.md`.
 
 `backend/src/twilio-settings.ts` (`readTwilioSettings`) reads them into one of
 three states, and checks the shape of each value - a typo here is a call that
@@ -73,7 +74,7 @@ fails later, with a worse error:
 
 | State | When | Effect |
 |---|---|---|
-| **off** | None of the six `TWILIO_*` account variables is set - `PUBLIC_URL` and the two optional ones alone do not count | The app runs as before. The Call button is off: "Calling is not set up on this server." Every Twilio webhook answers 404 |
+| **off** | None of the six `TWILIO_*` account variables is set - `PUBLIC_URL` and the three optional ones alone do not count | The app runs as before. The Call button is off: "Calling is not set up on this server." Every Twilio webhook answers 404 |
 | **on** | All seven are set and well-formed, and the optional ones are empty or well-formed | Calling works |
 | **incomplete** | Some are set, or one is malformed - an optional one included: a malformed prefix is refused rather than used or dropped | Locally: calling is off and the API logs `calling.off` naming what is missing. **In production the API refuses to start** (`twilio_incomplete`, `backend/src/api/startup-checks.ts`), because a half-set configuration looks fine and fails every call |
 
@@ -179,6 +180,8 @@ runs `dev:twilio:configure` again. The robot's calls locally ring only
 
 | What you see | What it means | What to do |
 |---|---|---|
+| A quick tunnel prints its address, but the address never answers - `NXDOMAIN`, or Cloudflare's 530 | Cloudflare's account-less quick tunnels not publishing it - seen 2026-12-16, three tries, each connected | ngrok with your own token: `ngrok config add-authtoken <token>` once, then `ngrok http 3000` (or 5173 - `TESTING.md`, "Real calls") |
+| `docker compose exec api npm run dev:twilio:configure` ends and the api has stopped | A second ts-node in the api container ran Docker out of memory (about 2 GB); the kill takes the api with it | `docker compose up -d --no-deps api`, then run it from the laptop: `cd backend && node --env-file=../.env -r ts-node/register/transpile-only src/cli/twilio-configure.ts --dry-run` |
 | Admin > Overview shows **Calling** as Degraded | The number or the TwiML App does not point at this server - `twilio:configure` run elsewhere, or a change made by hand in the Twilio Console. Twilio is asked at most once a minute, so it shows within a minute | Run `npm run twilio:configure` on the server; the check clears within a minute |
 | Leads who call ring nobody, and agents' calls fail, with nothing in the logs | Production's number or TwiML App was moved to a laptop's tunnel | The same: `twilio:configure` on the server brings both back - an old tunnel is not a refusal |
 | `twilio.webhook_rejected` in the logs, and calls that end at once | `PUBLIC_URL` is not exactly the address Twilio calls, so every signature fails | Set it to the address Twilio uses, with no trailing slash, recreate the api, run `twilio:configure` |
@@ -190,6 +193,9 @@ runs `dev:twilio:configure` again. The robot's calls locally ring only
 
 ## History
 
+- 2026-12-17 · Three optional variables, not two · audit
+- 2026-12-16 · Two finds of C28's walk: quick tunnels not published - ngrok instead; `dev:twilio:configure` run from the laptop when the container runs out of memory · C28
+- 2026-12-15 · `FORM_PUBLIC_URL`, read with the Twilio settings · C17
 - 2026-11-27 · Written from `TWILIO.md`'s "What it needs on the Twilio account", "Settings", "Testing" and "Deploying it"; the variables linked to `ENVIRONMENT.md`; the production-number rule stated here once · how-to steps had sat in an area doc · D39
 - 2026-11-27 · ConversationRelay's onboarding added to what the account needs · it sat only in `AI-AGENT.md` and the A02 ticket · D41, D43
 - 2026-11-23 · Said plainly that `twilio:configure` does not check which number it is given, and that the pointing check is what stops a laptop · review R10

@@ -128,3 +128,20 @@ describe('events with nothing to act on change nothing', () => {
     }
   );
 });
+
+describe('a list customer who pressed 1 (C23)', () => {
+  const cleo = { id: 0, name: 'Cleo', phone: '', list: { customerId: 9, listName: 'December customers', callId: 42 } };
+  const group = { group: true, transfer: null };
+
+  it('rings as a group ring with the customer; answered, the call keeps them - their page and their note', () => {
+    const ringing = incomingReducer(NO_CALL, { type: 'ring', caller: cleo, at: 1000, kind: group });
+    expect(ringing).toEqual({ phase: 'ringing', caller: cleo, since: 1000, kind: group });
+    const answered = incomingReducer(ringing, { type: 'answer' });
+    expect(answered.phase === 'call' && answered.caller.list).toEqual({ customerId: 9, listName: 'December customers', callId: 42 });
+  });
+
+  it('not taken here: cleared quietly, never a missed call', () => {
+    const ringing = incomingReducer(NO_CALL, { type: 'ring', caller: cleo, at: 1000, kind: group });
+    expect(incomingReducer(ringing, { type: 'ring_over', at: 21_000 })).toEqual(NO_CALL);
+  });
+});

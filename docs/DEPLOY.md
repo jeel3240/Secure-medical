@@ -93,6 +93,49 @@ the four lead columns 045 removed: a contact arriving then fails to be taken in
 new worker's first read, a minute late. Nothing is lost. There is no way back past
 045: the columns are gone.
 
+### Phase 9's deploy
+
+It brings the call lists (`CALL-LISTS.md`, C01-C29) whole: migrations 047 (the
+lists' tables and their two settings), 048 (a call for a list customer), 049 (a
+customer's details and texts), 050 (the buckets' voice, Leda) and 051 (list calls
+switched on); the Lists pages, the form page at `/f/<code>`, and list calls in the
+worker's look. Deploy it in the usual order, after 5 PM Arizona time. **Nothing is
+run by hand**:
+
+- 047 to 050 only add, or change what the old code reads the same way: for the
+  minute between `migrate` and `up` the old code runs on, its calls' own lines
+  already in Leda's voice.
+- 051 turns the server's switch (`call_lists_on`) on and records it,
+  `list_calls.switched`. Nothing is called by it alone: a list is called only once
+  someone uploads it and presses Start.
+- No new setting in the server's `.env`: the form's link starts with `PUBLIC_URL`,
+  where Caddy serves both the page and the api, so `FORM_PUBLIC_URL` stays empty
+  (`ENVIRONMENT.md`). No `twilio:configure`: a list call's webhooks are named on
+  each call the worker places, as the robot's are.
+
+After `up`, everyone signed in sees **Lists** in the top menu.
+
+**What to watch** with the first real list (C29's *Done when*), in the logs
+("Logs", below):
+
+- each look with a list calling: Seri's leads placed first, list calls after,
+  `auto_call.placed` with `listCustomerId`;
+- the first list call's answer, key and end - `list_call.key`, then its try
+  settled, `list_customer.settled` in the activity log;
+- a 2: `list_text.sent`, and the form saved, `list_form.saved`;
+- a 1: `auto_call.transferred` with `listCustomerId`, the rep's page opened on the
+  customer;
+- the three lines C28 could not walk: a voicemail greeting that stays silent, a 1
+  while every rep is on a call (the hold line, then rung), a lead due for Seri
+  beside a list (hers placed first) - and how long a voicemail's first words take
+  to stop without a tunnel in between;
+- the first list's results file opened in a spreadsheet app.
+
+**To stop list calls:** **Pause** on a list stops it at once, for anyone signed in,
+whatever the switch says. To switch list calls off on the server - no list started
+or resumed, none called - a new migration sets `call_lists_on` to `'false'` the way
+051 set it on, recorded the same way, and deploys as any other.
+
 ### During a deploy
 
 **A call with Seri is picked back up.** As the api stops, it hands her line back
@@ -395,11 +438,13 @@ absence of activity as well as on errors - the first three rows.
 | `self signed certificate in certificate chain` | The app connected to RDS without `NODE_ENV=production` | The compose override sets it; check the service runs with `docker-compose.prod.yml` |
 | Calls stopped and `auto_call.webhooks_silent` in the worker's log | Twilio's reports are not reaching the api: `PUBLIC_URL` wrong, the api down, or `AUTO_CALLS` changed for the worker only | Recreate both containers with the same `.env` (`up -d api worker`); check `PUBLIC_URL` |
 | `auto_call.twilio_refusing` | Twilio refused a call for our account's reasons - the key, the account, a limit; the robot pauses 15 minutes and tries one call again | Check the Twilio account; no lead's call is used up (`AUTO-CALLS.md`, "When Twilio refuses") |
-| Admin says automated calls are On, and nothing is called | Nobody has Taking calls on, it is outside the hours, nobody is due, the worker has them off, or Seri is off for every bucket whose calls are on (`auto_call.no_caller`) | The worker's `worker.started` line; someone switched on; the hours and Seri's card on Admin > Configuration > Calls |
+| Admin says automated calls are On, and nothing is called | Nobody has Taking calls on, it is outside the hours, nobody is due, the worker has them off, or Seri can call for none of the buckets whose calls are on - no `OPENAI_API_KEY`, or none of them has a knowledge pack (`auto_call.no_caller`) | The worker's `worker.started` line; someone switched on; the hours and each bucket's Calls switch on Admin > Configuration > Calls; the key |
 | Calling is Degraded on Admin > Overview, or leads who call ring nobody | The number or the TwiML App points elsewhere | `TWILIO-SETUP.md`, "When it goes wrong" |
 
 ## History
 
+- 2026-12-17 · Phase 9's deploy: 047-051, nothing run by hand, what to watch, how to stop list calls · C29
+- 2026-12-17 · `auto_call.no_caller`'s fault row: Seri's own card gone (B58) - each bucket's Calls switch, a pack, the key · audit
 - 2026-12-12 · Seri's switch: the warning for the deploy bringing 039-044 removed, that deploy done · B46
 - 2026-12-12 · The deploy after Phase 8's done: 045, 046 and the dashboard on production, `EZT_GROUP` out of the server's `.env` · release
 - 2026-12-12 · The deploy after Phase 8's brings the dashboard too: no migration, nothing to run · release

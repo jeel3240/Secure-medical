@@ -71,6 +71,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 | The robot's calls | `docs/AUTO-CALLS.md`, `docs/AUTO-CALL-TRANSFER.md`; the script it said until B54, a record, `docs/AUTO-CALL-SCRIPT.md` |
 | Seri, the AI agent | `docs/AI-AGENT.md`, `docs/AI-BRAIN.md`, `docs/AI-RELAY.md`, `docs/AI-KNOWLEDGE.md` |
 | Several buckets (Phase 8) | `docs/BUCKETS.md` and its tickets; adding one, `docs/ADD-A-BUCKET.md` |
+| Uploaded call lists (Phase 9) | `docs/CALL-LISTS.md` and its tickets |
 | Anything a person or the system can do | `docs/AUDIT.md` |
 | A log line or the health check | `docs/LOGGING.md` |
 | An environment variable | `docs/ENVIRONMENT.md` |
@@ -95,6 +96,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 
 ## History
 
+- 2026-12-14 · `docs/CALL-LISTS.md` in the map: uploaded call lists, Phase 8's Part 2 as Phase 9 · Jeel
 - 2026-12-12 · `docs/DASHBOARD.md` in the map: the dashboard, every signed-in person's · Jeel
 - 2026-12-03 · `docs/OPENERS.md` and `docs/ADD-A-BUCKET.md` in the map: split from `POLLER.md` and `BUCKETS.md`, each past 600 lines · docs split
 - 2026-12-02 · Every automated call Seri's: the robot's script removed, its doc a record · Jeel: no bucket keeps a robot script · B54

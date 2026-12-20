@@ -71,7 +71,7 @@ export async function sendMissedCallText(leadId: number): Promise<boolean> {
 /**
  * The link the lead `leadId` said yes to on the robot's call `callId` - that
  * call's bucket's `link_text` (B18, B50): its conversation's, never another's.
- * None when the call is not the lead's.
+ * None when the call is not the lead's - a list customer's call never is (C05).
  */
 export async function sendCallLinkText(leadId: number, callId: number): Promise<boolean> {
   return sendWords(

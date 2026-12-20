@@ -17,7 +17,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { newestConversationOf, callsOnFor, startRobotCall } from './robot-call';
-import { seedLead } from './seed';
+import { seedCallList, seedLead, seedListCall, seedListCallBeside, seedListCustomer } from './seed';
 import { holdCall, linkAutomatedCall, missTransfer, takeTransfer } from '../src/db/auto-calls';
 import {
   endOffer,
@@ -89,6 +89,8 @@ async function main(): Promise<void> {
 
   const maya = await freePerson('maya@example.com');
   const sam = await freePerson('sam@example.com');
+  // C02: a list customer's call beside the leads', taken by Sam an hour ago, with no lead - every read below gives the leads the same answer.
+  await seedListCallBeside(pool, sam, { agentId: sam, outcome: 'answered', scriptResult: 'transferred' });
   const first = await onHold('+15550000701', 'CA-OFFER-1', 3);
   const second = await onHold('+15550000702', 'CA-OFFER-2', 1);
 
@@ -231,6 +233,23 @@ async function main(): Promise<void> {
     await missTransfer(fourth);
     const cara = await freePerson('cara@example.com');
     check('a lead no longer on hold - the busy line - is never offered', await startOffer(cara), null);
+
+    // C13: a list customer on hold, then a lead - the lead is offered first.
+    const list = await seedCallList(pool, { state: 'calling', createdBy: cara });
+    const customer = await seedListCustomer(pool, list, { phone: '+15555550831' });
+    const listCall = await seedListCall(pool, customer, { callSid: 'LIST-HOLD-1', answeredBy: 'human', keyPressed: '1', heldAt: { ago: '5 minutes' } });
+    const lateLead = await onHold('+15550000731', 'CA-OFFER-LATE', 1);
+    const first = await startOffer(cara);
+    check('a lead held after a list customer is offered first - Seri\'s first', first?.callId, lateLead);
+    const dan = await freePerson('dan@example.com');
+    const second = await startOffer(dan);
+    check('the held list customer, to the next person free', [second?.callId, second?.agentId], [listCall, dan]);
+    check('taken', await takeTransfer(listCall, dan), { ok: true, leadId: null, listCustomerId: customer, tookOverFrom: null });
+    check(
+      'that offer ended, taken',
+      (await pool.query(`SELECT outcome FROM call_offers WHERE call_id = $1 AND agent_id = $2`, [listCall, dan])).rows,
+      [{ outcome: 'taken' }]
+    );
   }
 
   console.log(verdict());

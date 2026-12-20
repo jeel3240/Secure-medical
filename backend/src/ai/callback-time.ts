@@ -11,7 +11,8 @@
  * the same moment, stored once.
  */
 
-import { insideCallHours, weekdayOfIndex, type CallHours, type Weekday } from '../core/auto-dial';
+import { insideCallHours, type CallHours } from '../core/auto-dial';
+import { addDays, instantAt, localTime, weekday } from '../core/wall-clock';
 import { isTimeZone } from '../db/sql';
 
 /** A call back is at least this far ahead: a real time, not "now". */
@@ -126,71 +127,11 @@ export function leadTimeZone(phone: string): LeadZone {
 // ---------------------------------------------------------------------------
 // Wall clocks and instants
 
-interface LocalDate {
-  year: number;
-  month: number; // 1-12
-  day: number;
-}
-
-interface LocalTime extends LocalDate {
-  /** Minutes after midnight. */
-  minute: number;
-}
-
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-/** What a wall clock in `zone` reads at `instant`. */
-function localTime(instant: number, zone: string): LocalTime {
-  let format = formatters.get(zone);
-  if (!format) {
-    format = new Intl.DateTimeFormat('en-US', {
-      timeZone: zone,
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      hourCycle: 'h23',
-    });
-    formatters.set(zone, format);
-  }
-  const parts = format.formatToParts(new Date(instant));
-  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  return { year: part('year'), month: part('month'), day: part('day'), minute: part('hour') * 60 + part('minute') };
-}
-
-/** How far `zone` is ahead of UTC at `instant`, to the minute. */
-function offset(instant: number, zone: string): number {
-  const t = localTime(instant, zone);
-  return Date.UTC(t.year, t.month - 1, t.day, 0, t.minute) - Math.floor(instant / MINUTE) * MINUTE;
-}
-
-/**
- * The instant a wall clock in `zone` reads `time`. A time the clocks skip
- * (2:30 AM the night they go forward) comes out an hour off - never inside
- * the agents' hours, so it is refused either way.
- */
-function instantAt(time: LocalTime, zone: string): number {
-  const asUtc = Date.UTC(time.year, time.month - 1, time.day, 0, time.minute);
-  const first = asUtc - offset(asUtc, zone);
-  return asUtc - offset(first, zone);
-}
-
-/** The calendar day `days` after `date`. */
-function addDays(date: LocalDate, days: number): LocalDate {
-  const d = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
-  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
-}
-
 /** The calendar day `days` after `date`, both "2026-11-12" - for the policy, which keeps dates so. */
 export function dateAfter(date: string, days: number): string {
   const [year, month, day] = date.split('-').map(Number);
   const next = addDays({ year, month, day }, days);
   return `${next.year}-${String(next.month).padStart(2, '0')}-${String(next.day).padStart(2, '0')}`;
-}
-
-function weekday(date: LocalDate): Weekday {
-  return weekdayOfIndex(new Date(Date.UTC(date.year, date.month - 1, date.day)).getUTCDay());
 }
 
 /**

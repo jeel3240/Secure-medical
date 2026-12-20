@@ -46,7 +46,8 @@ these exact headings; a section with nothing to say is left out, not left empty.
 | **How-to** | `WORKFLOW.md`, and running and testing | Steps to follow |
 | **Phase tickets** | `docs/<area>-tickets/` | The build of one phase: a tracker and one file per ticket |
 | **Review** | `REVIEW-YYYY-MM-DD.md` | One review's findings and what became of each |
-| **Brief** | `DESIGN-PROMPT.md`, the mockup PDF | The original brief - kept as it was, not updated |
+| **Brief** | `DESIGN-PROMPT.md`, the mockup PDF, `ORIGINAL-PLAN.md`, `AUTO-CALL-SCRIPT.md` | The original brief, the first plan, and the removed robot's script - kept as they were, not updated |
+| **Standard** | `DOCS.md`, `templates/` | How every doc is written, and the skeletons a new doc or ticket starts from |
 
 ### Map
 
@@ -114,9 +115,10 @@ table - id · what · where · status (fixed, decided, open) - and nothing else.
 
 ### Brief
 
-`DESIGN-PROMPT.md` and the mockup are the original brief. They are kept as they
-were, with one note at the top pointing to the docs that say what was built; they
-are not updated as the app changes.
+`DESIGN-PROMPT.md` and the mockup are the original brief, `ORIGINAL-PLAN.md` the
+plan the app was first built from, and `AUTO-CALL-SCRIPT.md` the robot's script B54
+removed. They are kept as they were, with one note at the top pointing to the docs
+that say what is true now; they are not updated as the app changes.
 
 ## Planning a phase
 
@@ -162,6 +164,7 @@ The `/new-phase` command (`.claude/skills/new-phase/`) walks through these steps
 | 6 · Automated calls | T | The server calls leads who never replied and puts a "yes" through to a person who is free | `AUTO-CALLS.md`, with `AUTO-CALL-TRANSFER.md`; the script it said, a record, `AUTO-CALL-SCRIPT.md` | `auto-call-tickets/` (moved out of `AUTO-CALLS.md`, 2026-11-27) |
 | 7 · AI agent | A | Seri runs every automated call: she answers questions and ends each call one of five ways - the robot's script her backup until B54 removed it | `AI-AGENT.md` | `ai-agent-tickets/` |
 | 8 · Several buckets | B | Several campaigns at once, each with its own group, questions, call lines and what Seri knows. Part 1 on production 2026-12-12, with antibiotics alone, its cleanup the same day; the second bucket waits on the client | `BUCKETS.md` | `bucket-tickets/` |
+| 9 · Call lists | C | Uploaded lists of the client's past customers: the robot plays a message - press 1 for a rep, who saves how they want to be contacted (SMS, Email or Remove from list) and their details; press 2 for a text with a link to our form, where they give the same themselves - for the client's results | `CALL-LISTS.md` | `call-list-tickets/` |
 | Docs to this standard | D | Every doc brought to this standard | this doc | `doc-tickets/` |
 
 Each phase's state is its design doc's Status line; Phases 1 to 5 came before
@@ -169,9 +172,11 @@ Status lines, so their state is here. A new phase takes the next free letter.
 
 ## Checking a doc
 
-`npm run docs:check` (from `backend/`; `scripts/docs-check.mjs`) checks the
-links, file paths, phone numbers, forbidden names, sections and dated asides of
-every doc - `--self-test` shows each rule catching its fault. Before a doc change
+`npm run docs:check` (from `backend/`; `scripts/docs-check.mjs`) checks every
+doc's links, file paths, phone numbers, forbidden names, sections and dated asides;
+each ticket's heading and sections; every section a doc or a code comment points
+at; and, with `--strict`, that every doc is in the index - `--self-test` shows each
+rule catching its fault. Before a doc change
 is merged, it passes, and:
 
 - [ ] its type, and its sections in the type's order;
@@ -184,6 +189,8 @@ is merged, it passes, and:
 
 ## History
 
+- 2026-12-17 · The Standard type, and the two other briefs; what the docs check checks, in full · audit
+- 2026-12-14 · "The phases": Phase 9, call lists - Phase 8's Part 2 as a phase of its own; its line given press 2 and the form, from the client's message · Jeel
 - 2026-12-12 · "The phases": Phase 8's cleanup on production · release
 - 2026-12-12 · "The phases": Phase 8's Part 1 on production · B46
 - 2026-12-02 · "The phases": Phase 7 no longer has the script as Seri's backup, Phase 8's buckets no robot script; `AUTO-CALL-SCRIPT.md` a record · Jeel: no bucket keeps a robot script · B54

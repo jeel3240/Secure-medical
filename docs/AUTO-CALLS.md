@@ -208,9 +208,16 @@ The robot slows down and stops by itself:
 The room (`callsToPlace`, `core/auto-dial.ts`; `dialRoom`, `db/auto-dial.ts`) is
 `auto_call_calls_per_person` calls for each person free (`FREE_SQL`,
 `AUTO-CALL-TRANSFER.md`, "Who is free") less the robot's calls still going with
-nobody on them - no end, started within 10 minutes (`UNDER_WAY_MINUTES`). A call
+nobody on them - no end, started within 10 minutes (`UNDER_WAY_MINUTES`). It does
+not depend on Seri (C11): every bucket's calls off, or nobody to answer, keeps her
+leads out of it - the look's `room` is then none - and leaves it to the call lists
+(`CALL-LISTS.md`, "When list calls go"). Her leads take it first; list customers
+what they leave (`listRoom`), at most `auto_call_calls_per_person` a look. A call
 taken by someone is theirs, so they are no longer free. With two people free and
-three calls going, seven more go out; with one free, five in all.
+three calls going, seven more go out; with one free, five in all. **A list
+customer's call** (`CALL-LISTS.md`) is an automated call like a lead's: it takes a
+place in the room while it goes, holds the robot while it waits on hold, and counts
+towards Twilio's reports not reaching us (C05).
 
 The setting is 5 (migration 021), read on every look (`readCallsPerPerson`); anything
 but a whole number from 1 to 10 is 5. It is shown on Admin > Configuration > Calls.
@@ -221,7 +228,9 @@ busy line (`AUTO-CALL-TRANSFER.md`, "The hold line"). Twilio places an account's
 calls at its own pace, one a second unless raised, and holds the rest in line for a
 moment rather than refusing them.
 
-Nothing at all is placed while:
+Nothing at all is placed while the first two, or the last, of these hold; the
+other two - every bucket's calls off, nobody to answer - are Seri's, and stop her
+leads only, leaving the room to the call lists (C11):
 
 - **a lead waits on hold** - counting only a hold younger than the safety stop and
   two minutes: no real one lasts longer, so an older one is a call whose end never
@@ -240,9 +249,11 @@ Nothing at all is placed while:
 - **nobody to answer in a bucket whose calls are on** - no pack for each, or her key
   not set - logged once, `auto_call.no_caller`; each call is held to its own
   bucket's switch when placed ("How a call is placed");
-- **Twilio refused one of its calls for our account's reasons, or never confirmed
-  placing it, in the last 15 minutes** - logged once, as an error,
-  `auto_call.twilio_refusing` ("When Twilio refuses").
+- **Twilio refused one of a lead's calls for our account's reasons, or never
+  confirmed placing it, in the last 15 minutes** - logged once, as an error,
+  `auto_call.twilio_refusing` ("When Twilio refuses"). A list customer's call
+  refused does not count: old numbers are refused more often than new leads', and
+  must not pause Seri - it pauses list calls only (C11).
 
 **And nothing is placed in a bucket** - its calls on, a pack, her key - while it is
 **held back** (B41):
@@ -254,7 +265,7 @@ back, the latest within the same 15 minutes (`ai_agent.fallbacks_paused`) -
 the bucket (`bucketId`), and `auto_call.dialling_again` with the `bucketId` when it
 ends. A bucket held for its fallbacks leaves the others' calls going - the look
 leaves only the held ones out (`leadsToCall`'s `held`); OpenAI down holds every one,
-so nothing is placed. A conversation's one call is never spent on a broken Seri. A
+so none of her leads is placed - list calls take the room (C11). A conversation's one call is never spent on a broken Seri. A
 bucket she is off for is not called at all, so neither is asked for it.
 
 **One look at a time.** The room and the leads are read holding an advisory lock
@@ -284,7 +295,8 @@ key, the account suspended, too many requests - must not use it up: otherwise, w
   code at all: **not the conversation's call**. The row is kept, ended `failed` with
   `script_result` `not_placed`, its `call.ended` saying `reason: not_placed` with
   Twilio's status and code (`failAutomatedCall`); `auto_call.not_placed` (error).
-  The lead stays due.
+  The lead stays due. A list call's try is settled in the same transaction (C16,
+  `CALL-LISTS.md`, "Tries").
 - **Never confirmed** - Twilio did not answer, and no webhook named the call within
   10 minutes (`closeUnplacedCalls`): `not_placed` too.
 - **The robot stops for the rest of that look** at such a refusal, or at a request
@@ -293,7 +305,7 @@ key, the account suspended, too many requests - must not use it up: otherwise, w
   Then it tries again: one call first, to a lead it has not tried, and carries on if
   Twilio takes it. A long outage costs one try every 15 minutes, never a lead.
 - **Three `not_placed` for one conversation and its call counts as used**
-  (`NOT_PLACED_LIMIT`, `automatedCallUsedSql`, `db/auto-calls.ts`) - so a refusal of
+  (`NOT_PLACED_LIMIT`, `core/auto-dial.ts`; `automatedCallUsedSql`, `db/auto-calls.ts`) - so a refusal of
   the lead's own that we take for ours cannot hold the robot on that lead for ever.
   Counted per conversation (B17): a person back for a new bucket starts from none.
 
@@ -346,6 +358,17 @@ command:
    message, which can quote the number - as the lead's call if Twilio refused their
    number, otherwise `not_placed` ("When Twilio refuses"). No answer, or a 5xx: the
    row is left as it is; if the call did go out, its first webhook fills in the id.
+
+**A list customer's call** (`CALL-LISTS.md`, C12) takes the same three steps through
+`placeListCall`: the row first - `startListCall` (`db/list-calls.ts`), the customer
+locked and their list read `FOR SHARE`, so a pause waits for the start or the start
+sees the pause; refused, with `call.refused` naming the customer, as `not_found`,
+`list_not_calling`, `blocked` (stopped `stopped_dnc`), `lead` (stopped
+`stopped_lead`), `not_due`, `under_way` (a call to them or their phone) or
+`not_test_number` - then Twilio once, answering at `/auto/list-answer` with its
+status and voicemail verdict at the lead's routes, then its answer kept as a lead's.
+The locks are taken in a statement of their own before the checks are read, so a
+call another start committed meanwhile is seen.
    A row whose call never went out is closed after 10 minutes ("Traffic").
 
 **Outside production, only our own phones are rung** - the numbers in
@@ -357,7 +380,9 @@ dialler both obey it.
 phone rings up to 60 seconds (`LEAD_RING_SECONDS`), long enough for a voicemail to
 answer; voicemail detection beside the call, not in front of it (`asyncAmd`,
 `DetectMessageEnd`), so the lead hears Seri at once and the verdict arrives later
-("Voicemail"). Nothing is recorded: the recording, and
+("Voicemail"). A list customer's call also sets `machineDetectionTimeout` to 25
+seconds (`LIST_AMD_TIMEOUT_SECONDS`, C16): its keys outlast it, so the verdict comes
+before the goodbye could; Seri's calls keep Twilio's own. Nothing is recorded: the recording, and
 its notice, start only with a transfer (`AUTO-CALL-TRANSFER.md`, "The transfer").
 
 ### The call's webhooks
@@ -365,19 +390,21 @@ its notice, start only with a transfer (`AUTO-CALL-TRANSFER.md`, "The transfer")
 Each names the call's row, `?call=<id>`, in the address Twilio signs, so the row
 cannot be swapped: a request for row 43 signed as row 42 is refused. A webhook whose
 row is not an automated call, or is linked to another Twilio call, is not acted on.
-All eight answer 404 while automated calls are off, and 403 unsigned (`TWILIO.md`,
+All ten answer 404 while automated calls are off, and 403 unsigned (`TWILIO.md`,
 "Why the webhooks can be trusted"). The paths are constants in
 `integrations/twilio.ts` (`AUTO_ANSWER_PATH` and the rest).
 
 | Webhook | What it does |
 |---|---|
 | `POST /api/webhooks/twilio/auto/answer` | The lead picked up: the call is connected to Seri (`seriTwiml`, `AI-AGENT.md`, section 2). She cannot take it - its bucket's calls switched off since the call was placed, her key gone, the bucket's pack unknown: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!" in the bucket's voice, the call ends `callback_booked`, and a call back due now, open to everyone, is booked with it, so the lead is first in the queue (`auto_call.seri_unavailable`; `CALLBACKS.md`, "Seri's call backs"). Anything wrong - no row, the database down - ends the call quietly, never Twilio's "application error" |
-| `POST /api/webhooks/twilio/auto/status` | How it ended, saved as every call's end is (`finishCall`): outcome, talk time, `call.ended`; then a call with no result yet given one (`settleAutomatedCall`). Never a missed-call text |
-| `POST /api/webhooks/twilio/auto/amd` | Who picked up, kept as `answered_by`, then acted on: a machine gets the voicemail message, a fax is hung up on - the beep decides ("Voicemail"). Twilio has its answer first |
+| `POST /api/webhooks/twilio/auto/status` | How it ended, saved as every call's end is (`finishCall`): outcome, talk time, `call.ended`; then a call with no result yet given one, and a list call's try settled in the same transaction (`settleAutomatedCall`, C16). Never a missed-call text |
+| `POST /api/webhooks/twilio/auto/amd` | Who picked up, kept as `answered_by`, then acted on: a machine gets the voicemail message - a list call's, its list's voicemail line (C16) - a fax is hung up on - the beep decides ("Voicemail"). Twilio has its answer first |
 | `POST /api/webhooks/twilio/auto/claim` | A person accepted the transfer: the call and the lead become theirs (`takeTransfer`), run on their leg before they are connected |
 | `POST /api/webhooks/twilio/auto/after` | The transfer's ringing is over: taken, nothing more; the lead's own agent did not take it, everyone else free rung; not taken, the hold line or the busy line; whoever let it ring out switched off. A ring from hold not taken: back on hold. The address names who was rung - `holder`, `rung` or `offer` (`AUTO-CALL-TRANSFER.md`) |
 | `POST /api/webhooks/twilio/auto/hold` | A lead waiting on hold: their place, a track of hold music, then back here; nobody coming any more, or the safety stop, the busy line. Asked when a track ends, and by the hold watcher (`via=watcher`) (`AUTO-CALL-TRANSFER.md`, "The hold line") |
 | `POST /api/webhooks/twilio/auto/offer` | A lead on hold ringing the one person who came free, for `auto_call_offer_ring_seconds` (`AUTO-CALL-TRANSFER.md`, "The next person who comes free gets the waiting lead") |
+| `POST /api/webhooks/twilio/auto/list-answer` | A list customer picked up (`CALL-LISTS.md`, C15): a second of quiet, then the list's message and ask, filled for them - caller's name, first name, product - in its bucket's voice, inside a keys-only `<Gather>`: one key, 8 seconds after the ask (`listCallTwiml`). Nothing found, or the database down, a quiet hang-up |
+| `POST /api/webhooks/twilio/auto/list-key` | Their key, or none, with which asking it was (`ask`). 1: kept with `list_call.pressed` (`listCallResult`), then "Connecting you now" and put through as Seri's "yes" (`planListYes`) - rung, on hold, or the busy line kept `transfer_missed`. 2 (C17): kept with the customer's link made ready, the form-sent line, the call ended `link_sent`, and the link texted once Twilio has its answer (`sendFormText`, `CALL-LISTS.md`, "The form"). Any other key, or nothing: the ask again; after the second, the goodbye line, kept `no_response` - unless Twilio's verdict is still to come, or a machine's voicemail is about to take the call: silent waits first, a key still heard (`ask=wait`, "Voicemail", C16). Each write reads Twilio's verdict in its transaction: once the voicemail has the call, nothing is done, and a 1 written first makes the verdict carry on |
 | `POST /api/webhooks/twilio/auto/ai-after` | Only on a call Seri took: her part is over, and her action is carried out with this phase's code - the transfer, the link, a stop's block, a goodbye's result - or, when she failed, the same goodbye and call back as `/auto/answer`'s (`AI-AGENT.md`, section 3) |
 
 `/incoming/claim`, a person taking a lead's call back that rang everyone free, is
@@ -421,7 +448,7 @@ newest conversation, lists it once an agent holds it after a transfer.
 | Lead timeline and workspace | "Automated call · voicemail left", "· said yes · Maya Chen took it · 2:14", "· said yes · nobody took it", "· link sent", "· not interested", "· opted out", "· no response", "· hung up", "· no answer", "· callback booked" (`TIMELINE.md`, "The robot's call") - with her conversation underneath, under **Seri** ("A call Seri took"); a past call of the robot's script, its answers under **Answers**. "Phone call - automated questions stopped" once the lead has talked to her (`STATE-MACHINE.md`, "2d") |
 | Agents' queue | A "yes" nobody took: first, the longest waiting on top, "Wants a call" - and a Wants a call badge on the lead's card - until an agent calls or texts them, answers when they ring, or saves an outcome. A call back Seri booked, once due, beside it at the top, "Callback · 3:00 PM" in bold (`QUEUE.md`, "Who is in it", "The order", "The tag"; `CALLBACKS.md`, "Seri's call backs") |
 | Admin > Leads | A **Call** column with the robot call's result - "Voicemail left", "Said yes · nobody took it", "Calling now" - and a filter on it. No new status or tab: a lead is on two tracks at once, "Awaiting reply" and "Voicemail left" (`ADMIN-LEADS.md`, "Call") |
-| Admin > Configuration | On its Calls tab, the bucket's call lines - what its calls say outside Seri's words - beside its Calls switch, Seri's, and the settings a call reads - on or off, hours, time zone, days, the wait, ring times, calls at once, the hold stop, the call-back number; the link text with the other texts, on Texts. Read-only but for Seri's switch (`ADMIN.md`, "The automated call") |
+| Admin > Configuration | On its Calls tab, the bucket's call lines - what its calls say outside Seri's words - beside its Calls switch, Seri's, and the settings a call reads - on or off, hours, time zone, days, the wait, ring times, calls at once, the hold stop, the call-back number; the link text with the other texts, on Texts. Read-only but for the bucket's Calls switch - Seri's since B58 - and, on Texts, its Texts switch (`ADMIN.md`, "The automated call") |
 | App bar | The "Taking calls" switch (`AUTO-CALL-TRANSFER.md`, "The "Taking calls" switch") |
 | Incoming-call card | "Transfer · said yes"; for a lead returning the robot's call, "Calling back · automated call, 28m ago" (`INCOMING-CALLS.md`) |
 
@@ -495,6 +522,30 @@ ignored - a person Twilio got wrong - stays `answered`. **A transfer does not ch
 for a machine itself:** a verdict acted on hands the call to the message, and one the
 call ignored is a person's, whose yes must ring.
 
+**A list customer's call** (`CALL-LISTS.md`, "The call", C16) leaves its list's
+voicemail line - on the customer's last try, its last voicemail line, which promises
+no other call - filled for them (`listSaid`, `listCallSpeech`'s `lastTry`) and said in
+its bucket's voice through `voicemailTwiml`. The same `onVerdict` decides. A list call
+has no turns, so nothing is an answer but a key: a machine with no beep gets the
+voicemail too - a person listening in silence may hear it, and is called the next
+calling day, accepted. A 1 is a key pressed (`calls.key_pressed`): a verdict after it
+carries on.
+
+**The goodbye waits for the verdict.** The keys take about 33 seconds - a pause, the
+message, the ask twice with 8 seconds after each - and Twilio listens up to 25 on a
+list call ("How a call is placed"). At the second silence the goodbye would end the
+call before a late verdict, so a machine would get no voicemail. Instead
+(`afterSilence`, `core/list-lines.ts`; `listCallVerdict`, `db/auto-calls.ts`):
+
+| Twilio's verdict at the second silence | What the call does |
+|---|---|
+| None yet | A silent wait - a keys-only `<Gather>`, 3 seconds (`LIST_WAIT_SECONDS`, `listWaitTwiml`), back to `/auto/list-key` with `ask=wait` - up to 3 times (`LIST_WAITS_FOR_VERDICT`), then the goodbye |
+| A machine or a fax, its voicemail or hang-up not yet begun - `/auto/amd` writes `answered_by` before it replaces the call | The same wait, up to 10 times (`LIST_WAITS_FOR_TAKEOVER`): the voicemail takes the call meanwhile |
+| A person, or not sure | The goodbye, kept `no_response` |
+| The voicemail has the call | Nothing |
+
+A 1 during a wait is put through as any 1 is; any other key counts as silence.
+
 ### The sections that moved
 
 Code comments quote this doc's sections by name. Those that moved are now:
@@ -517,10 +568,11 @@ Code comments quote this doc's sections by name. Those that moved are now:
    Friday, from `settings`. A lead whose hour ends outside them is called at the
    start of the next, before newer leads.
 3. **Never more calls than the people free can take** - five for each person free,
-   less the calls going - and none while a lead is on hold, nobody is free, Seri is
-   on for no bucket whose calls are on, or Twilio is silent or refusing; none in a
-   bucket of hers while OpenAI is down or that bucket's calls of hers keep falling
-   back (B41).
+   less the calls going - and none while a lead is on hold, nobody is free, or
+   Twilio is silent or refusing a lead's call; none of Seri's leads while she is on
+   for no bucket whose calls are on, nor in a bucket of hers while OpenAI is down or
+   that bucket's calls of hers keep falling back (B41) - list calls take that room,
+   and a refused list call pauses the lists alone (C11).
 4. **A Twilio refusal for our own account never spends a lead's call**; three such
    refusals do.
 5. **Outside production only `AUTO_CALL_TEST_NUMBERS` are rung**, and only they are
@@ -533,8 +585,8 @@ Code comments quote this doc's sections by name. Those that moved are now:
    not answer a missed call - until an agent takes the transfer.
 9. **Nothing is overwritten.** A call's result is saved once; every action is an
    `activity_log` row (`AUDIT.md`).
-10. **Every call is Seri's** (B54): a bucket is called only with its calls and her
-    switch on, a pack and her key. A call she cannot take, or fails on, ends with a
+10. **Every call is Seri's** (B54): a bucket's leads are called only with its Calls
+    switch on - hers since B58 - a pack and her key. A call she cannot take, or fails on, ends with a
     goodbye and a call back due now - never a fixed script.
 11. **The beep decides** on a machine; a key pressed, or a transfer taken, always
     means a person ("Voicemail").
@@ -545,13 +597,13 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 
 | What | Where |
 |---|---|
-| The call | `calls`, with `direction = 'automated'`; `conversation_id`, the conversation it was placed for (B15); `agent_id` empty until someone takes a transfer; `held_at`, when it went on hold; `outcome` is `voicemail` only when Twilio's verdict took the call over ("Voicemail") |
+| The call | `calls`, with `direction = 'automated'` - a lead's, or a list customer's (`CALL-LISTS.md`), never both (`calls_one_party`, 048); `conversation_id`, the conversation a lead's call was placed for (B15) - a list call has none; `agent_id` empty until someone takes a transfer; `held_at`, when it went on hold; `outcome` is `voicemail` only when Twilio's verdict took the call over ("Voicemail") |
 | How it ended | `calls.script_result`: `transferred`, `transfer_missed`, `link_sent`, `not_interested`, `opted_out`, `no_response`, `voicemail_left`, `hung_up`, `unanswered`; `not_placed`, a call Twilio never placed for our account's reasons - not the lead's call ("When Twilio refuses"); and `callback_booked` - a call back she booked, or one booked because she could not take the call or failed (`AI-AGENT.md`) |
 | What the lead said | `call_ai_turns`, her conversation (`AI-AGENT.md`, "Data"). A past robot call's answers stay in `call_answers`, which nothing writes since B54 |
 | What a call says outside her words | Its bucket's call lines: `buckets`' voice, stop words and line, voicemail, link text, hold, place-in-line and busy lines (B50, B53) |
 | The robot's old script | `call_scripts`, `call_steps`, `call_choices` - every script switched off by migration 040 and read by no call; kept as the record behind past calls' answers (`AUTO-CALL-SCRIPT.md`) |
 | Which buckets | `buckets.calls_on`, each bucket's switch, and `calls_since`, when it was last switched on ("A bucket's switch", B34) |
-| When it calls | `settings`: `auto_call_hours_start` 11:00, `auto_call_hours_end` 17:00, `auto_call_time_zone` America/Phoenix, `auto_call_days` mon,tue,wed,thu,fri, `auto_call_wait_minutes` 60, `auto_call_calls_per_person` 5 - and the call's own: `auto_call_ring_seconds` 25, `auto_call_hold_max_minutes` 10, `auto_call_offer_ring_seconds` 20; `ai_agent` `off`, Seri's switch (`AI-AGENT.md`). Written by the worker: `auto_calls_on` and `auto_calls_since` ("Leads already waiting") |
+| When it calls | `settings`: `auto_call_hours_start` 11:00, `auto_call_hours_end` 17:00, `auto_call_time_zone` America/Phoenix, `auto_call_days` mon,tue,wed,thu,fri, `auto_call_wait_minutes` 60, `auto_call_calls_per_person` 5 - and the call's own: `auto_call_ring_seconds` 25, `auto_call_hold_max_minutes` 10, `auto_call_offer_ring_seconds` 20. Written by the worker: `auto_calls_on` and `auto_calls_since` ("Leads already waiting") |
 | The link text | `messages`, like every text |
 | Who is free | `users.taking_calls`, `taking_calls_at`, `taking_calls_why`, `ringable_until` (`AUTO-CALL-TRANSFER.md`) |
 | Each ring from hold | `call_offers` - written once, ended once, never removed (`AUTO-CALL-TRANSFER.md`) |
@@ -567,13 +619,13 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 | `backend/src/db/buckets.ts` | A bucket's switch: `switchCalls`, `listBuckets`; `conversationCallsOnSql`, read under the lead's lock (B34) |
 | `backend/src/cli/bucket.ts`, `backend/src/core/bucket-args.ts` | `npm run bucket -- calls <key> on\|off` and its arguments (B34); the same command's `group`, a bucket's EZ Texting group, is `BUCKETS.md`'s (B21) |
 | `backend/src/db/lead-state.ts` | The rules' parts the look shares: `workedSinceSql`, `sinceConversationSql`, `isNewestConversationSql` |
-| `backend/src/core/auto-dial.ts` | Pure: `insideCallHours`, `callsToPlace`, `refusedForTheNumber`, `UNDER_WAY_MINUTES`; `DueCall`, a lead and the conversation its call is for |
+| `backend/src/core/auto-dial.ts` | Pure: `insideCallHours`, `callsToPlace`, `listRoom`, `refusedForTheNumber`, `UNDER_WAY_MINUTES`, `NOT_PLACED_LIMIT`; `DueCall`, a lead and the conversation its call is for |
 | `backend/src/worker/place-auto-call.ts` | `placeAutoCall` - the row, then Twilio, then its answer; whose refusal it is |
-| `backend/src/db/auto-calls.ts` | The call in the database: `startAutomatedCall`, `linkAutomatedCall`, `failAutomatedCall`, `settleAutomatedCall`, `automatedCallUsedSql`, `NOT_PLACED_LIMIT`; her result and voicemail's - `keepCallResult`, `actOnVerdict`, `takenByVerdict` - and the transfer's writes (`AUTO-CALL-TRANSFER.md`) |
+| `backend/src/db/auto-calls.ts` | The call in the database: `startAutomatedCall`, `linkAutomatedCall`, `failAutomatedCall`, `settleAutomatedCall` - each settling a list call's try in its transaction (`db/list-tries.ts`, C16) - `automatedCallUsedSql`; her result and voicemail's - `keepCallResult`, `actOnVerdict`, `takenByVerdict`, a list call's `listCallVerdict` - and the transfer's writes (`AUTO-CALL-TRANSFER.md`) |
 | `backend/src/db/call-script.ts` | The call's bucket's lines (`loadCallLines`) and the settings a call reads: `readCallHours`, `readCallsPerPerson`, `readRingSeconds`, `readHoldMaxSeconds`, `readOfferRingSeconds` |
 | `backend/src/core/call-script.ts` | Pure: the lines (`CallLines`), the results (`CallResult`), the transfer's plan; voicemail's `machineVerdict`, `onVerdict`, `voicemailLine`, `spokenNumber` |
 | `backend/src/db/calls.ts` | `TAKEN_BY_VERDICT_SQL`, `recordAnsweredBy` |
-| `backend/src/integrations/twilio-calls.ts` | The only file that asks Twilio to ring a phone - once, never retried (`automatedCallRequest`); and redirects or reads a live call |
+| `backend/src/integrations/twilio-calls.ts` | The only file that asks Twilio to ring a phone - once, never retried (`automatedCallRequest`; a list call's `LIST_AMD_TIMEOUT_SECONDS`); and redirects or reads a live call |
 | `backend/src/integrations/twilio.ts` | Every TwiML - `voicemailTwiml` among them - and the webhook paths (`AUTO_ANSWER_PATH` and the rest) |
 | `backend/src/api/twilio-webhooks.ts` | The `/auto/*` webhooks, answered only while automated calls are on |
 | `backend/src/auto-calls-settings.ts` | Reads `AUTO_CALLS` and `AUTO_CALL_TEST_NUMBERS` (`readAutoCalls`, `readAutoCallTestNumbers`, `mayRing`) - the variables are `ENVIRONMENT.md`'s |
@@ -636,6 +688,14 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-17 · What stops only Seri's leads and what stops the lists (C11); one Calls switch (B58); `ai_agent` gone from `settings` (045); `NOT_PLACED_LIMIT` and `listRoom` where the code has them · audit
+- 2026-12-15 · "The call's webhooks": a list customer's 2 - the form-sent line, then the form's text · C17
+- 2026-12-15 · "Voicemail": a list call's voicemail line, its shorter machine detection and the wait before its goodbye; "When Twilio refuses" and `/auto/status`: a list call's try settled with its end · C16
+- 2026-12-15 · "The call's webhooks": `/auto/list-answer` and `/auto/list-key`, a list customer's answer and key; a list call's 1 makes the machine verdict carry on · C15
+- 2026-12-15 · "How a call is placed": a list customer's call, through `placeListCall` and `startListCall` · C12
+- 2026-12-15 · "Traffic": the room no longer depends on Seri - her stops keep her leads out and leave it to the call lists, after her leads; a refused list call pauses the lists only · C11
+- 2026-12-15 · "Traffic": a list call takes a place in the room and holds it on hold; a list call refused does not pause Seri · C05
+- 2026-12-15 · "Data": a robot call is a lead's or a list customer's (048); a list call has no conversation · C02
 - 2026-12-06 · One switch for a bucket's calls, Seri's too: her own joined into it by migration 044, on only where both were; the dialler and `startAutomatedCall` read it with the bucket's pack (`SERI_CALLS_BUCKET_SQL`); on refused without her key or a pack by the command as by the website · B58
 - 2026-12-04 · A bucket's calls switch also on Admin > Configuration's Calls card, refused on for a bucket with no knowledge pack · B32
 - 2026-12-02 · Every call Seri's, the robot's script removed: a bucket is called only with Seri on for it (`callableBucketSql`, `no_caller`); `/auto/answer` connects every call to her, and one she cannot take gets the goodbye and a call back due now (`auto_call.seri_unavailable`); her failing, the same, never the script; `/auto/gather` gone, so eight webhooks; the ring says only "said yes"; Admin > Configuration shows the call lines and no confidence; "Voicemail" back here from `AUTO-CALL-SCRIPT.md`, its middle column what the lead said to Seri; OpenAI down holds every bucket called, all hers, so nothing is placed. Untrue since: the call said "a short script", the script her backup, "the script needs no OpenAI", a bucket with a script callable with her off, and `CALLABLE_BUCKET_SQL`, `CALLABLE_FLOWS_SQL` - `callableBucketSql`, `callableFlowsSql` in the code · Jeel: no bucket keeps a robot script · B54

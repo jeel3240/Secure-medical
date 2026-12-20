@@ -1,0 +1,136 @@
+/* A list customer's form - /f/:code, docs/CALL-LISTS.md, "The form" (C19).
+   Read on a phone, outside the app: one column, the client's logo - or its
+   name - in a white bar at the top, and boxes at 16px - a phone zooms into
+   anything smaller.
+   Loaded by global.css, in its order: a later file can override an earlier one. */
+
+.form-page {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+}
+
+/* White, not the app's navy: a client's logo is drawn for a light background. */
+.form-page__brand {
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-appbar);
+  font-size: var(--text-title);
+  font-weight: var(--weight-bold);
+  text-align: center;
+}
+
+/* 48px tall - the file twice that, for a phone's sharp screen - never wider than the bar. */
+.form-page__logo {
+  display: block;
+  height: 48px;
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.form-page__body {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) var(--space-8);
+}
+
+.form-page__card {
+  padding: var(--space-6) var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.form-page__status {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-6) 0;
+}
+
+.form-page__title {
+  font-size: var(--text-heading);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+}
+
+.form-page__text {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.form-page__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+/* Taller boxes than the app's, for a thumb; a select as wide as its column. */
+.form-page .field__input {
+  width: 100%;
+  height: 44px;
+}
+
+.form-page__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form-page__legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.form-page__optional {
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+}
+
+.form-page__options {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.form-page__option {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--text-title);
+  cursor: pointer;
+}
+
+.form-page__option:has(input:checked) {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring-field);
+}
+
+.form-page__option:focus-within {
+  box-shadow: var(--focus-ring);
+}
+
+.form-page__option input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}

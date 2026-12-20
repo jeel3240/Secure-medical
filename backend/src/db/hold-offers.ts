@@ -55,7 +55,8 @@ async function waitingLeads(): Promise<(WaitingLead & { callSid: string })[]> {
             EXISTS (SELECT 1 FROM call_offers o WHERE o.call_id = c.id AND o.ended_at IS NULL) AS live
      FROM calls c
      WHERE c.direction = 'automated' AND c.twilio_call_sid IS NOT NULL AND ${ON_HOLD_SQL}
-     ORDER BY c.held_at, c.id`
+     -- Every held lead before any list customer - Seri's first (C13) - then the longest waiting.
+     ORDER BY c.lead_id IS NULL, c.held_at, c.id`
   );
   return rows.map((r) => ({ callId: r.id, callSid: r.twilio_call_sid, offeredTo: r.offered_to, offerLive: r.live }));
 }

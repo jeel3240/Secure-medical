@@ -12,7 +12,7 @@
  */
 import { check, failureCount, verdict } from './check';
 import { callsOnFor, startRobotCall } from './robot-call';
-import { seedArrival, seedBucket, seedLead } from './seed';
+import { seedArrival, seedBucket, seedLead, seedListCallBeside } from './seed';
 import { pool } from '../src/db/pool';
 import { startFlow } from './live-flow';
 import { lastPollAt, listAdminLeads, listLeadBuckets, listLeadSources } from '../src/db/leads';
@@ -284,6 +284,19 @@ async function main(): Promise<void> {
   check('not called: every lead but the eight', [notCalled.total, withCalls.total], [27, 35]);
   check('the agent\'s call among them', notCalled.leads.some((l) => l.firstName === 'Called'), true);
   check('and the call Twilio never placed', notCalled.leads.some((l) => l.firstName === 'NotPlaced'), true);
+
+  // A list customer's robot calls beside them, one of each result the leads' have:
+  // never a lead's, so every filter as it was - the filter skips them before its
+  // join (C26).
+  const filters = ['callback_booked', 'voicemail_left', 'transferred', 'unknown', 'none'] as const;
+  const filteredNames = async () =>
+    Promise.all(filters.map(async (call) => (await listAdminLeads({ call, pageSize: 200 })).leads.map((l) => l.firstName).sort()));
+  const beforeList = await filteredNames();
+  for (const scriptResult of ['callback_booked', 'voicemail_left', 'transferred']) {
+    await seedListCallBeside(pool, maya, { outcome: 'answered', scriptResult, startedAt: 'now' });
+  }
+  await seedListCallBeside(pool, maya, { scriptResult: undefined, startedAt: { ago: '2 hours' } });
+  check("a list customer's calls beside them: every Call filter as it was", await filteredNames(), beforeList);
 
   // "Synced": when EZ Texting was last read (B06), else the checkpoint's time.
   console.log('\n"Synced"');

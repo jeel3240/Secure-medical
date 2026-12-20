@@ -252,6 +252,10 @@ export function hangupTwiml(): string {
  */
 export const AUTO_ANSWER_PATH = '/api/webhooks/twilio/auto/answer';
 export const AUTO_STATUS_PATH = '/api/webhooks/twilio/auto/status';
+/** A list customer's call answered: the list's message and its two keys (C12, C15). Its status and verdict are the lead's call's. */
+export const AUTO_LIST_ANSWER_PATH = '/api/webhooks/twilio/auto/list-answer';
+/** A list customer's key, or none after the ask (C15). */
+export const AUTO_LIST_KEY_PATH = '/api/webhooks/twilio/auto/list-key';
 /** Twilio's verdict on who picked up: a person or a machine. */
 export const AUTO_AMD_PATH = '/api/webhooks/twilio/auto/amd';
 /** A person accepted the transfer - run on their leg before they are connected (T15a). */
@@ -282,10 +286,62 @@ function lineVoice(lines: Pick<CallLines, 'voice'>): VoiceResponse.SayAttributes
   return { voice: lines.voice as VoiceResponse.SayAttributes['voice'] };
 }
 
+/** How long a list call waits for a key after the ask (C15). */
+export const LIST_KEY_SECONDS = 8;
+
+/**
+ * A list customer's call answered, or asked again - C15, CALL-LISTS.md "The
+ * call": a second of quiet the first time, then the message and the ask - the
+ * second time the ask alone - inside a keys-only `<Gather>`, one key, waiting
+ * `LIST_KEY_SECONDS` after; a key pressed while it speaks is taken at once.
+ * Twilio posts the key, or nothing, to `/auto/list-key`, told which asking this
+ * was (`ask`).
+ */
+export function listCallTwiml(
+  settings: TwilioSettings,
+  opts: { callId: number; lines: Pick<CallLines, 'voice'>; message: string | null; ask: string; asking: 1 | 2 }
+): string {
+  const voice = lineVoice(opts.lines);
+  const response = new twilio.twiml.VoiceResponse();
+  if (opts.asking === 1) response.pause({ length: 1 });
+  const gather = response.gather({
+    input: ['dtmf'],
+    numDigits: 1,
+    timeout: LIST_KEY_SECONDS,
+    actionOnEmptyResult: true,
+    action: autoCallUrl(settings, AUTO_LIST_KEY_PATH, opts.callId, { ask: opts.asking }),
+    method: 'POST',
+  });
+  if (opts.message) gather.say(voice, opts.message);
+  gather.say(voice, opts.ask);
+  return response.toString();
+}
+
+/** How long each wait before a list call's goodbye listens (C16). */
+export const LIST_WAIT_SECONDS = 3;
+
+/**
+ * A list call waiting, in silence, for Twilio's verdict before its goodbye (C16):
+ * a keys-only `<Gather>` of `LIST_WAIT_SECONDS`, nothing said, so a late 1 still
+ * counts; back to `/auto/list-key` as the `wait`th wait (`ask=wait`).
+ */
+export function listWaitTwiml(settings: TwilioSettings, opts: { callId: number; wait: number }): string {
+  const response = new twilio.twiml.VoiceResponse();
+  response.gather({
+    input: ['dtmf'],
+    numDigits: 1,
+    timeout: LIST_WAIT_SECONDS,
+    actionOnEmptyResult: true,
+    action: autoCallUrl(settings, AUTO_LIST_KEY_PATH, opts.callId, { ask: 'wait', wait: opts.wait }),
+    method: 'POST',
+  });
+  return response.toString();
+}
+
 /**
  * The lines said in the call's voice, then the call ends - a busy line, a
- * transfer nobody took, Seri's goodbye when she failed (B51). Nothing is
- * listened for.
+ * transfer nobody took, Seri's goodbye when she failed (B51), a list call's
+ * goodbye (C15). Nothing is listened for.
  */
 export function endTwiml(lines: Pick<CallLines, 'voice'>, action: EndAction): string {
   const response = new twilio.twiml.VoiceResponse();
@@ -325,13 +381,25 @@ export function seriTwiml(settings: TwilioSettings, opts: { callId: number; gree
 }
 
 /**
+ * Who a transfer's ring is for, as the browsers show it: a lead (T11), or a list
+ * customer who pressed 1 (C14) - their first name and their list, never their
+ * number, which a rep's screen reads from the customer's page (C23).
+ */
+export type RingParty =
+  | { kind: 'lead'; lead: { id: number; name: string; phone: string } }
+  | { kind: 'list'; customer: { id: number; firstName: string | null; listName: string } };
+
+/**
  * A "yes" put through to people - T15a, AUTO-CALL-TRANSFER.md "The transfer".
  *
  * The lines, then - on a transfer's first ring of a recorded call - the
  * recording notice, then every person in `agentIds` rung together for
  * `ringSeconds`. The first to accept is connected; Twilio stops ringing the
  * rest. Each ring carries the lead and marks itself a transfer - `ring=group`,
- * `reason=transfer` - so the browsers show it as one (T11). `ring=group` goes on the lead's own agent rung alone first (T15b) as
+ * `reason=transfer` - so the browsers show it as one (T11); a list customer's 1
+ * carries `listCustomerId`, `customerName` and `listName`, `reason=list`, and
+ * nothing of a lead (C14) - and the call's own id, `callId`, so the page the ring
+ * opens knows it was opened from a live call (C23). `ring=group` goes on the lead's own agent rung alone first (T15b) as
  * well: the ring goes on without them if they do not take it, so their browser
  * treats it as it does any shared ring - it clears quietly, and is declined
  * while they are busy.
@@ -361,7 +429,7 @@ export function transferTwiml(
     holderFirst: boolean;
     /** The ring is a lead on hold offered to whoever came free (T17): the end names the offer. */
     offerId?: number;
-    lead: { id: number; name: string; phone: string };
+    party: RingParty;
     ringSeconds: number;
   }
 ): string {
@@ -384,11 +452,18 @@ export function transferTwiml(
   for (const agentId of opts.agentIds) {
     const client = dial.client({ url: autoCallUrl(settings, AUTO_CLAIM_PATH, opts.callId), method: 'POST' });
     client.identity(identityFor(agentId, settings.identityPrefix));
-    client.parameter({ name: 'leadId', value: String(opts.lead.id) });
-    client.parameter({ name: 'leadName', value: opts.lead.name });
-    client.parameter({ name: 'leadPhone', value: opts.lead.phone });
+    if (opts.party.kind === 'lead') {
+      client.parameter({ name: 'leadId', value: String(opts.party.lead.id) });
+      client.parameter({ name: 'leadName', value: opts.party.lead.name });
+      client.parameter({ name: 'leadPhone', value: opts.party.lead.phone });
+    } else {
+      client.parameter({ name: 'listCustomerId', value: String(opts.party.customer.id) });
+      client.parameter({ name: 'customerName', value: opts.party.customer.firstName ?? '' });
+      client.parameter({ name: 'listName', value: opts.party.customer.listName });
+      client.parameter({ name: 'callId', value: String(opts.callId) });
+    }
     client.parameter({ name: 'ring', value: 'group' });
-    client.parameter({ name: 'reason', value: 'transfer' });
+    client.parameter({ name: 'reason', value: opts.party.kind === 'lead' ? 'transfer' : 'list' });
   }
   return response.toString();
 }

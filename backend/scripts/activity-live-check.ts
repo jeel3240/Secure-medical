@@ -14,7 +14,7 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/activity-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { bucketInsertSql, seedLead } from './seed';
+import { bucketInsertSql, seedCallList, seedLead, seedListCustomer } from './seed';
 import { pool } from '../src/db/pool';
 import { readSeriCallsAnywhere, seriBucketIds } from '../src/ai/settings';
 import { archiveWebhook, recordActivity } from '../src/db/activity';
@@ -462,6 +462,34 @@ async function main(): Promise<void> {
               (SELECT count(*) FROM activity_log WHERE lead_id = $1)::int AS log`,
       [lead.id]
     )).rows[0], { lead: 1, notes: 1, log: 1 });
+  }
+
+  console.log('\na record names a list customer (C04)');
+  {
+    const listId = await seedCallList(pool, { createdBy: maya });
+    const customer = await seedListCustomer(pool, listId, { phone: '+15555550851' });
+    const lead = await makeLead();
+    const row = async (action: string) =>
+      (await pool.query(`SELECT actor_id, lead_id, list_customer_id FROM activity_log WHERE action = $1 ORDER BY id DESC LIMIT 1`, [action])).rows[0];
+
+    // No list action exists before the tickets that add them; any action shows the column written.
+    await recordActivity(pool, { action: 'note.added', actorId: maya, listCustomerId: customer, detail: { noteId: 1 } });
+    check('recordActivity with a list customer names it, and no lead', await row('note.added'), {
+      actor_id: maya,
+      lead_id: null,
+      list_customer_id: customer,
+    });
+    await recordActivity(pool, { action: 'reply.read', actorId: maya, leadId: lead.id });
+    check('without one, as before: the lead, no list customer', await row('reply.read'), { actor_id: maya, lead_id: lead.id, list_customer_id: null });
+
+    await blockNumber(pool, '+15555550851', DNC_REASONS.smsStop, maya, customer);
+    check('blockNumber for a list customer names it - no lead holds the number', await row('dnc.blocked'), {
+      actor_id: maya,
+      lead_id: null,
+      list_customer_id: customer,
+    });
+    await blockNumber(pool, lead.phone, DNC_REASONS.agentDisposition, maya);
+    check('for a lead, as before', await row('dnc.blocked'), { actor_id: maya, lead_id: lead.id, list_customer_id: null });
   }
 
   console.log(verdict());

@@ -504,7 +504,7 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
   };
 }
 
-/** One bucket's part of the queue right now, for the dashboard (DASHBOARD.md, "The queue right now"). */
+/** One bucket's part of the queue right now, for the dashboard's "Queue right now" card (DASHBOARD.md, "How it works"). */
 export interface QueueBucketNow extends QueueBucketName {
   /** Every lead the queue shows for it - held ones and those with no tier included. */
   total: number;

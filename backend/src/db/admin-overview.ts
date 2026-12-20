@@ -169,8 +169,9 @@ export async function getOverview(period: OverviewPeriod, timeZone?: string): Pr
             -- system booked for a missed call, and a call that only rang them,
             -- are not their activity.
             UNION ALL SELECT max(created_at) FROM callbacks WHERE agent_id = u.id AND reason = 'booked'
+            -- A list customer's call is not lead work (C05): Overview is the leads'.
             UNION ALL SELECT max(started_at) FROM calls
-              WHERE agent_id = u.id AND (direction = 'outbound' OR outcome = 'answered')
+              WHERE agent_id = u.id AND lead_id IS NOT NULL AND (direction = 'outbound' OR outcome = 'answered')
             UNION ALL SELECT max(created_at) FROM messages
               WHERE sent_by = u.id AND delivery_status IS DISTINCT FROM 'failed'
           ) acts

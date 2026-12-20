@@ -357,6 +357,19 @@ lead whose conversation began with its row brought every reading to within 3%.
   B16): the robot's calls with that result whose conversation is their lead's
   newest - a few thousand rows - and the leads among them. Not called has no call
   to look through, so it is one look-up per lead.
+- **a list customer's robot calls are skipped before the join**
+  (`conversation_id IS NOT NULL` in `CALL_COLUMN_CALLS`): the index the filter
+  reads holds every robot call placed, a list's too, and the join that drops them
+  cannot tell the planner so. With a list of 100,000 customers' 84,000 calls
+  beside 50,000 leads, Seri's call backs took 16 ms and one call result 25 where
+  they had taken 10 and 21; said in the query, 11 and 20 (C26).
+
+**Not called with a DNC list** (found timing C26, not changed). With a few hundred
+numbers on the DNC list, Not called reads in about 290 ms at 50,000 leads: the
+planner expects few leads to have no call, and joins the DNC list by reading all of
+it for each of the 35,000 that do not. The speed check's database had held none,
+which is why "about 100" stood. Under any page's budget; a later ticket if it
+grows.
 
 **What held people and the bucket cost** (B29). Nothing measurable. Whether a
 person is held is worked out once per statement - the held arrivals and their
@@ -420,9 +433,8 @@ list, not new rows.
 
 **The EZ Texting sync line.** Under "Live · updated just now" sits "Synced with
 EZ Texting 1m ago": the last time the worker read EZ Texting for new leads - the
-`ezt_last_read_at` row the poller writes on every poll that read the account, else
-the poll checkpoint's time (`LAST_READ_AT_SQL`, `db/poll-state.ts`; `POLLER.md`, "A
-cycle").
+`ezt_last_read_at` row the poller writes on every poll that read the account
+(`LAST_READ_AT_SQL`, `db/poll-state.ts`; `POLLER.md`, "A cycle").
 The interval is read as the worker reads it (`pollIntervalSeconds`,
 `db/sql.ts`): 30 seconds unless the setting is above 0. After three poll
 intervals without a poll - the spec's signal that the worker has stopped - it
@@ -510,7 +522,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 | What | Where |
 |---|---|
-| Every SMS status, each kind of agent trace on its own, Closed and a lead closed under a retired value, reopening by a later callback or a text, the tab counts; the Call column - each result, two tracks at once, a "yes" taken reading Working, Calling now and No result by the call's age, a lead never called and an agent's own call reading nothing, the filter alone, with a tab and with the counts, and Not called; a call back Seri booked - Callback booked, not Working, and its filter; the newest conversation's call - a second conversation not called yet reading Not called and under its filter, not the first's voicemail; one called in its newest, its result (B16); one called in both, the second call's result and under its filter, under neither Not called nor the first's (B17); closed, then back for a new conversation - Awaiting reply, off the Closed tab, Working once worked in it, Closed once closed in it; the old code's outcome with no conversation, closed until a conversation begins after it; a lead with no conversation closed, and worked (B19); each row of the Step table; "Synced" - the last-read row, and the checkpoint's time without it | `scripts/admin-leads-live-check.ts` |
+| Every SMS status, each kind of agent trace on its own, Closed and a lead closed under a retired value, reopening by a later callback or a text, the tab counts; the Call column - each result, two tracks at once, a "yes" taken reading Working, Calling now and No result by the call's age, a lead never called and an agent's own call reading nothing, the filter alone, with a tab and with the counts, and Not called; a call back Seri booked - Callback booked, not Working, and its filter; the newest conversation's call - a second conversation not called yet reading Not called and under its filter, not the first's voicemail; one called in its newest, its result (B16); one called in both, the second call's result and under its filter, under neither Not called nor the first's (B17); closed, then back for a new conversation - Awaiting reply, off the Closed tab, Working once worked in it, Closed once closed in it; the old code's outcome with no conversation, closed until a conversation begins after it; a lead with no conversation closed, and worked (B19); each row of the Step table; "Synced" - the last-read row, and the old checkpoint never read (B55) | `scripts/admin-leads-live-check.ts` |
 | "Received" and "Source": someone back for a new arrival listed as new, with its new source; a mid-flow re-delivery not; no arrival, when its row was made; blocked when it arrived, that arrival's; the list newest first; the source filter and the dropdown by the newest arrival, nothing left over from an older one or a re-delivery; the window, and the tab counts under it | `scripts/admin-leads-live-check.ts`, "\"Received\" and \"Source\" from the newest arrival (B11)" |
 | Buckets and held people: each lead's bucket with its name - a person back for a second, that one; in one alone, it; none for no conversation; the filter, the tab counts under it, with a status, both buckets at once, the list in the order made; held, each taken in by the poller's own `takeIn` - partway, Needs review under its current bucket, on the tab and counted there, under that bucket's filter, Working once picked up, Answering once let go; held while an agent held them - Working, then Needs review once that agent closed the first bucket, as the queue tags them, Closed once picked up and closed again; noted and let go, then held - Needs review over Working, Working again after a pick-up; a deactivated agent's claim - still Needs review; then on the DNC list - Opted out | `scripts/admin-leads-live-check.ts`, "buckets, and a person held for a second bucket (B29)" |
 | A missed call reopening a closed lead, and an outcome settling it | `scripts/calls-live-check.ts` |
@@ -557,6 +569,8 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-17 · "Synced" reads the last-read row alone - the checkpoint fallback gone since B55, here and in its test row · audit
+- 2026-12-16 · A call result's filter skips list customers' robot calls before its join: with 100,000 list customers beside 50,000 leads, Seri's call backs 16.2 ms and one call result 25.1 before, 10.8 and 20.0 after (two rounds each, the same database) - 10.2 and 20.8 with no list. Not called found at about 290 ms once the DNC list holds a few hundred numbers - the plan, not the lists; written down, not changed · C26
 - 2026-12-12 · "Synced" reads `ezt_last_read_at` alone - the old checkpoint's time no longer its fallback · B55
 - 2026-12-02 · The Call column's words for Seri's calls: Link sent, Not interested, No response and Hung up said what the robot's script did - "said no, then yes to the link", "said no twice", "not understood twice, or silence", "hung up before the script ended" - and Callback booked is booked for now in every bucket · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · Callback booked also when Seri's call dropped in a bucket with no script and a call back was booked for now · B51

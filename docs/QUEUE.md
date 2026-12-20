@@ -33,7 +33,7 @@ closed lead in:
 | An active agent holds it | Being worked. A lead never vanishes from under the agent working it, whatever its conversation says. One picked up before it answered anything leaves again once let go, until it replies | the holder, joined through `users.is_active` |
 | An unread text | Texted something the questions cannot handle - after the conversation ended, to an agent who took it over, or after a phone call took it over. `STATE-MACHINE.md`, "Which replies need a person", rules 2b and 2d | `has_unread_inbound` |
 | An unreturned missed call | Rang our number and nobody answered. A lead who has never texted is in the queue for it. `INCOMING-CALLS.md`, "A missed call" | `MISSED_CALL_SQL` |
-| An unreturned missed "yes" | Said yes on the automated call, nobody took the transfer, and heard "An agent will call you back shortly" (`script_result = 'transfer_missed'`) | `MISSED_YES_SQL` |
+| An unreturned missed "yes" | Said yes on the automated call, nobody took the transfer, and heard "An agent will call you back shortly" (`script_result = 'transfer_missed'`). The lead's own calls: a list customer's "1" nobody took puts nobody here - they are never in the queue (`CALL-LISTS.md`, rule 2) | `MISSED_YES_SQL` |
 | A promised call back, due | A call back Seri booked whose time has come - one booked when her call dropped, or she could not take it, is due at once (B51, B54) - or any open call back whose agent has been deactivated - `CALLBACKS.md`, "A call back nobody has". Before its time it puts nothing in | `PROMISED_CALLBACK_DUE_SQL` |
 | Held for a second bucket, not picked up since | Arrived in a new bucket while active in another, so nothing was sent for it and only a person can take it on - `BUCKETS.md`, "Active in one bucket at a time". Often partway through the first bucket's questions | `TWO_BUCKETS_SQL` |
 
@@ -391,8 +391,9 @@ table's head a light grey band:
 ## Data
 
 Reads `leads`, the newest row of `conversations`, `conversation_answers`,
-`bucket_arrivals`, `dnc_list`, `users`, `callbacks`, `calls`, `messages` and
-`dispositions`; writes nothing - `SCHEMA.md`. `assigned_to` is written by claim and release
+`bucket_arrivals`, `buckets`, `flows`, `tiers`, `dnc_list`, `users`, `callbacks`,
+`calls`, `messages`, `dispositions` and `activity_log` (`lead.picked_up`, for the
+two-buckets tag); writes nothing - `SCHEMA.md`. `assigned_to` is written by claim and release
 (`AGENT-WORKSPACE.md`, "Claim and release"), and `has_unread_inbound` is
 cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
@@ -439,7 +440,9 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 - **No paging.** `limit` cuts the list and `total` says by how much; at 50-100
   leads a day the default of 100 holds several days of queue.
 - **"Seen before, stopped at Qn"** is in the mockup and not built: a returning
-  lead is not yet handled (`STATE-MACHINE.md`, "A number that comes back").
+  person is taken in - a new conversation, or held, Needs review · 2 buckets - but
+  no tag says they were seen before (`STATE-MACHINE.md`, "A number that comes
+  back").
 - **Membership is worked out, not stored**, so the read grows with every lead
   ("How fast it is").
 
@@ -466,6 +469,8 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-17 · Its reads in full; "Seen before" as returns are now taken in · audit
+- 2026-12-15 · A list customer's call puts nobody in the queue: every read is the lead's own calls · C05
 - 2026-12-12 · A returning person's second arrival: the two-group read on production · B46
 - 2026-12-12 · A lead with no arrival is one only a script makes: 045 gave the old code's theirs · B13
 - 2026-12-12 · `queueByBucket`: the queue's own set, by bucket and tier, for the dashboard's "Queue right now" - proved equal to `listQueue`'s counts · `DASHBOARD.md`

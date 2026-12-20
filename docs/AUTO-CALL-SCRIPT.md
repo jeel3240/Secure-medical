@@ -1,7 +1,8 @@
 # The robot's script
 
-**A record: B54 removed the robot's script** (Jeel, 2026-12-02). Every automated
-call, in every bucket, is Seri's (`AI-AGENT.md`, `AUTO-CALLS.md`); migration 040
+**A record: B54 removed the robot's script** (Jeel, 2026-12-02). Every lead's
+automated call, in every bucket, is Seri's (`AI-AGENT.md`, `AUTO-CALLS.md`) - a call
+list's (Phase 9) says the list's fixed lines in the bucket's voice (`CALL-LISTS.md`); migration 040
 switched every script off, and no code reads one. Its tables - `call_scripts`,
 `call_steps`, `call_choices`, `call_answers` - and every past call's answers are kept,
 as the record behind past robot calls on the timeline and Admin > Leads. The rest of
@@ -305,6 +306,7 @@ whole-reply matching, the endings the queue reads - do not fit a call.
 
 ## History
 
+- 2026-12-17 · The note at the top: every lead's automated call is Seri's - a list call says the list's lines · audit
 - 2026-12-12 · The script's copy of the call lines dropped by 045 - the bucket's the only one · B13
 - 2026-12-02 · A record, not updated: the robot's script removed, every call Seri's, every script switched off by migration 040, the tables and past answers kept; a note under the title says so and how to bring it back. "Voicemail" moved to `AUTO-CALLS.md`, still true for her calls; it said the message is "said in its script's voice" and the script "starts at once regardless" · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · The voice and the hold, place-in-line and busy lines are the bucket's too (migration 036); the script keeps its questions, their replies and the no-response line · B53
