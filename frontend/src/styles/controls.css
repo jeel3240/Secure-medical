@@ -15,6 +15,7 @@
   font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   white-space: nowrap;
+  text-decoration: none; /* a link drawn as a button - Download results' Download (C30) - is not underlined */
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
