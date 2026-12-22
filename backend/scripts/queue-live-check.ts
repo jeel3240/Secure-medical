@@ -609,6 +609,45 @@ async function main() {
     check('the queue as it was: nobody added, no tag changed', await queueNow(), before);
   }
 
+  console.log('\na stranger who rang a pay-per-call number - called_in (E03)');
+  {
+    const page = async () => (await listQueue({ limit: 500 })).leads;
+    const hot = await lead({ phone: '+15550000901', first: 'HotE03', source: 'API', ageMin: 1, status: 'completed', q1: '1', q2: '1', q3: '1', score: 95, tier: 'HOT' });
+    const caller = await lead({ phone: '+15550000902', first: 'CalledInE03', source: 'pay_per_call', ageMin: 3, status: 'called_in', score: 0, tier: null });
+    let rows = await page();
+    check('in the queue with no score - asked for us by calling', at(rows, caller) >= 0, true);
+    check('answered or not yet rung: no tier, so after every tiered lead', at(rows, caller) > at(rows, hot), true);
+
+    // They rang, and nobody answered: a missed call, as a ring to everyone free leaves it.
+    await pool.query(
+      `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, direction, outcome, duration_sec, started_at, ended_at, created_at)
+       VALUES ($1, NULL, 'IN-E03', 'inbound', 'missed', 0, now() - interval '2 minutes', now() - interval '2 minutes', now() - interval '2 minutes')`,
+      [caller]
+    );
+    rows = await page();
+    const row = rows.find((l) => l.id === caller);
+    check('missed: first, with the promised calls - above a HOT lead', at(rows, caller) < at(rows, hot), true);
+    check('tagged Missed call, as any missed call', row?.tag?.kind, 'missed_call');
+
+    // An agent calls them back: nobody waiting on us now - back to its place, still in.
+    await pool.query(
+      `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, direction, outcome, duration_sec, started_at, ended_at)
+       VALUES ($1, $2, 'CA-E03', 'outbound', 'no_answer', 0, now(), now())`,
+      [caller, michael]
+    );
+    rows = await page();
+    check('called back: back after the tiered leads, still in', [at(rows, caller) > at(rows, hot), at(rows, caller) >= 0], [true, true]);
+
+    // Closed: out, as any closed lead with nothing standing on its own.
+    await pool.query(`UPDATE leads SET assigned_to = NULL WHERE id = $1`, [caller]);
+    await pool.query(
+      `INSERT INTO dispositions (lead_id, agent_id, value, reason, conversation_id)
+       VALUES ($1, $2, 'closed', 'not_interested', (SELECT id FROM conversations WHERE lead_id = $1 ORDER BY id DESC LIMIT 1))`,
+      [caller, michael]
+    );
+    check('closed: out', at(await page(), caller), -1);
+  }
+
   console.log(verdict());
   await pool.end();
   process.exit(failureCount() === 0 ? 0 : 1);
