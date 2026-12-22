@@ -28,12 +28,12 @@ describe('a lead\'s answers in the queue', () => {
 });
 
 describe('the order, as the page states it', () => {
-  it('a "yes" nobody took and Seri\'s due call backs first, then the tiers, newest first - T22, A16, B01', () => {
-    expect(orderText(true)).toBe("Missed transfers and Seri's due call backs first, then Hot, Warm and Low, newest first.");
+  it('a "yes" nobody took, a new caller nobody answered and Seri\'s due call backs first, then the tiers, newest first - T22, A16, B01, E03', () => {
+    expect(orderText(true)).toBe("Missed transfers, missed new callers and Seri's due call backs first, then Hot, Warm and Low, newest first.");
   });
 
-  it('with automated calls off, only the tiers: there are no transfers to miss', () => {
-    expect(orderText(false)).toBe('Hot, Warm and Low, newest first.');
+  it('with automated calls off, no transfers to miss - a missed new caller still first', () => {
+    expect(orderText(false)).toBe('Missed new callers first, then Hot, Warm and Low, newest first.');
   });
 });
 

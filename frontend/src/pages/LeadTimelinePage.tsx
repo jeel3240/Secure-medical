@@ -22,6 +22,7 @@ import { formatPhone, formatRelative, leadName } from '../lib/format';
 import { toApiError } from '../api/client';
 import { questionsLabel } from './workspace/LeadHeader';
 import { namesBuckets } from '../lib/buckets';
+import { sourceLabel } from '../lib/source';
 
 /**
  * The read-only history of one lead: full width, with a summary sidebar.
@@ -199,7 +200,7 @@ export function LeadTimelinePage() {
           <p className="page-subtitle">
             <span className="tabular">{formatPhone(lead.phone)}</span>
             {' · '}
-            <span className="mono">{lead.source ?? 'no source'}</span>
+            <span className="mono">{sourceLabel(lead.source) ?? 'no source'}</span>
           </p>
         </div>
         <div className="timeline-page__head-actions">

@@ -42,7 +42,8 @@ keeps it instant.
 `freePeople` lists them, lowest ids first. A transfer rings them, at most ten ("The
 transfer"); a lead on hold rings one of them ("The next person who comes free gets
 the waiting lead"); a lead calling back whom nobody owns rings them, at most ten ("A
-lead calling back"); and the robot counts them for how many calls it places
+lead calling back") - as does someone we do not know, made a lead as they ring, and a
+call-list customer calling back (`PAY-PER-CALL.md`); and the robot counts them for how many calls it places
 (`AUTO-CALLS.md`, "Traffic"). A deactivated account is never free, whatever its
 switch says.
 
@@ -407,6 +408,10 @@ The incoming-call card says why they are calling - "Calling back · automated ca
 28m ago" when the robot is the only one who called them (`INCOMING-CALLS.md`, "On the
 screen").
 
+Someone we do not know rings the same way, made a lead as the call comes in - the card
+"New caller" - and so does a call-list customer calling back, rung as theirs - "List ·
+calling back" (`PAY-PER-CALL.md`, "Who is calling").
+
 A call from the lead, answered or not, also stops the text questions: their next text
 goes to a person (`STATE-MACHINE.md`, "2d").
 
@@ -499,6 +504,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-22 · A new caller and a call-list customer calling back ring everyone free as a lead nobody owns does · docs audit, Phase 10
 - 2026-12-17 · A list customer's 1 put through by `/auto/list-key` (`planListYes`), and counted as a "yes" ringing · audit
 - 2026-12-15 · "The transfer" and "The hold line": the webhooks and the ring for a list customer - `reason=list`, their name and list · C14
 - 2026-12-15 · "The transfer" and "The hold line": a list customer's transfer - its data, taken with no claim, its lines its list's bucket's, counted while it rings; held leads offered before list customers · C13

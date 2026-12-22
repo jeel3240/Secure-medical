@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C28 done: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`, and walked on a real phone; C30, the results' columns picked at download, on `dev`; C29, the deploy, in progress: its migration, 051, switching list calls on (`call_lists_on`) as the deploy runs, and its runbook (`DEPLOY.md`, "Phase 9's deploy") on `dev` - the deploy and what to watch after it to do ([the tracker](call-list-tickets/README.md)).
+**Status:** In progress - C01-C28 done: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, on `dev`, and walked on a real phone; C30, the results' columns picked at download, on `dev`; a customer calling us back rung as theirs (Phase 10's E09, migration 053) on `dev`; C29, the deploy, in progress: its migration, 051, switching list calls on (`call_lists_on`) as the deploy runs, and its runbook (`DEPLOY.md`, "Phase 9's deploy") on `dev` - the deploy and what to watch after it to do ([the tracker](call-list-tickets/README.md)).
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -653,7 +653,8 @@ list calls before its join (`ADMIN-LEADS.md`, "How fast it is").
 Each table and column, with its constraints and the migration that adds it, is
 `SCHEMA.md`'s. Built: `call_lists`, `list_customers`, `list_customer_notes`,
 `activity_log.list_customer_id` and the two settings rows (047, C01); `calls` for a
-list customer (048, C02); `list_customer_details` and `list_texts` (049, C03).
+list customer (048, C02); `list_customer_details` and `list_texts` (049, C03); a
+list customer's call inbound, a call back, never settling a try (053, E09).
 `dnc_list`'s reason `list_removed` needed no migration: the column has no check
 (C24).
 
@@ -703,6 +704,8 @@ tickets.
 | `frontend/src/App.tsx` | Lists, a list, a customer, and the form outside sign-in |
 | `frontend/src/layout/AppShell.tsx` | Lists in the menu |
 | `frontend/src/layout/IncomingCall.tsx`, `frontend/src/lib/calling.ts`, `frontend/src/lib/incoming-call.ts` | The ring and the after-call note for a list customer |
+| `backend/src/db/calls.ts` (`listCustomerCalling`, `startListCallBack`, `takeListCallBack`), `backend/src/integrations/twilio.ts` (`ringListCallBackTwiml`), `frontend/src/lib/caller-context.ts` (`listContext(callBack)`) | A customer calling us back - "A customer calling us back" (E09, `PAY-PER-CALL.md`) |
+| `backend/src/db/list-tries.ts`, `backend/src/db/list-dial.ts`, `backend/src/db/call-lists.ts` | A try, its sweep, the stuck count and the results' Last Call read only the robot's calls, so a call back is never a try (E09) |
 
 ## Tests
 
@@ -712,7 +715,8 @@ tickets.
 | The routes: the upload, the moves, the lines, the customers, the results; a customer's page; the form | `api/__tests__/call-lists.test.ts`, `list-customers.test.ts`, `list-form.test.ts` |
 | The pages | `ListsPage.test.tsx`, `ListPage.test.tsx`, `ListCustomerPage.test.tsx`, `FormPage.test.tsx` |
 | Every table, constraint and statement | `call-lists-live-check`, `list-dial-live-check`, `list-calls-live-check` |
-| The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check` |
+| The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check`, `list-call-backs-upgrade-check` (053) |
+| A customer calling us back: rung as theirs, the newest list's; taken once; missed with no text; never a lead or a try; the robot's call under way, the goodbye | `calls-live-check`, the end-to-end script (Cal rings back) |
 | 100,000 customers uploaded, listed and picked | the speed check |
 | A list from upload to results - a person pressing 1, pressing 2 and filling in the form, a machine, silence, five tries - beside a lead's call | the end-to-end script |
 | Every path with a real phone on the dev number, the form's text and the form on a phone | a walk, written up in its ticket |
@@ -765,6 +769,7 @@ tickets.
 
 ## History
 
+- 2026-12-22 · The Status line, Data, Code and Tests name a customer calling us back (E09, 053) · docs audit
 - 2026-12-22 · A customer calling us back rings everyone free as theirs - "List · calling back" - and is taken like a 1, never a lead, never texted, never a try; migration 053. Until then they were an unknown caller and heard the goodbye: "A list customer calling back is matched against leads only, so they are an unknown caller ... ringing reps for them is a later ticket if wanted" (Not done) · Jeel · E09
 - 2026-12-20 · The results' columns picked at download - "The results", Decisions · C30
 - 2026-12-17 · List calls on with the deploy: migration 051 sets `call_lists_on`, recorded `list_calls.switched`; the deploy's runbook in `DEPLOY.md` · C29

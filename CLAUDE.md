@@ -1,6 +1,7 @@
 # Secure Medical - working in this repo
 
-A web app for a call center: it takes in leads from EZ Texting, texts them a short
+A web app for a call center: it takes in leads from EZ Texting - and makes a lead of
+anyone we do not know who rings our number - texts them a short
 qualification flow, scores them into a priority queue (HOT / WARM / LOW), lets about
 ten agents call them from the browser through Twilio, and calls those who never
 reply - every such call is Seri's, the AI agent. 50-100 leads a day; no HIPAA.
@@ -72,6 +73,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 | Seri, the AI agent | `docs/AI-AGENT.md`, `docs/AI-BRAIN.md`, `docs/AI-RELAY.md`, `docs/AI-KNOWLEDGE.md` |
 | Several buckets (Phase 8) | `docs/BUCKETS.md` and its tickets; adding one, `docs/ADD-A-BUCKET.md` |
 | Uploaded call lists (Phase 9) | `docs/CALL-LISTS.md` and its tickets |
+| A caller we do not know, a pay-per-call lead, a list customer calling back (Phase 10) | `docs/PAY-PER-CALL.md` and its tickets |
 | Anything a person or the system can do | `docs/AUDIT.md` |
 | A log line or the health check | `docs/LOGGING.md` |
 | An environment variable | `docs/ENVIRONMENT.md` |
@@ -96,6 +98,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 
 ## History
 
+- 2026-12-22 · `docs/PAY-PER-CALL.md` in the map: callers we do not know, made leads, and list customers calling back, as Phase 10 · Jeel
 - 2026-12-14 · `docs/CALL-LISTS.md` in the map: uploaded call lists, Phase 8's Part 2 as Phase 9 · Jeel
 - 2026-12-12 · `docs/DASHBOARD.md` in the map: the dashboard, every signed-in person's · Jeel
 - 2026-12-03 · `docs/OPENERS.md` and `docs/ADD-A-BUCKET.md` in the map: split from `POLLER.md` and `BUCKETS.md`, each past 600 lines · docs split

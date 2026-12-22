@@ -6,11 +6,13 @@ automated calls on, a lead with no agent of its own - one returning the
 robot's voicemail, most often - rings everyone free together, and the first to
 accept takes the call and the lead. When nobody answers, the lead hears that we
 will call back, is texted the same, goes to the queue as a missed call, and the
-agent it rang gets a callback. There is no call queue. Code:
+agent it rang gets a callback. Someone we hold no lead for is made a lead as the
+call comes in and rings as a lead nobody owns, and a call-list customer calling
+back rings everyone free as theirs (`PAY-PER-CALL.md`). There is no call queue. Code:
 `backend/src/db/calls.ts` (`startIncomingCall`, `takeIncomingCall`),
 `backend/src/api/twilio-webhooks.ts` (`/incoming`, `/incoming/after`,
 `/incoming/claim`), `backend/src/integrations/twilio.ts` (`ringAgentTwiml`,
-`ringEveryoneTwiml`); on the screen `frontend/src/layout/IncomingCall.tsx` and
+`ringEveryoneTwiml`, `ringListCallBackTwiml`); on the screen `frontend/src/layout/IncomingCall.tsx` and
 the `frontend/src/lib/` files under "Code". Calls we place, the call bar,
 recordings and webhook signatures are `TWILIO.md`.
 
@@ -151,7 +153,7 @@ team member is not available right now. Goodbye."
 |---|---|
 | **The call is saved** | `calls` row with `direction = 'inbound'`, `outcome = 'missed'`, whatever Twilio called it (no-answer, busy, canceled). `agent_id` is the agent it rang, or null when it rang nobody or everyone free |
 | **The lead is texted** | Their bucket's text, `buckets.missed_call_text` (`sendMissedCallText`, `db/lead-texts.ts`, B33), sent through EZ Texting like every other text and saved in `messages` - for antibiotics: "eDrugstore: Sorry we missed your call. A team member will call you back shortly." Once per call; none for a lead with no conversation, and so no bucket. Not sent to a blocked number - the do-not-call check is inside the sender |
-| **The lead goes to the queue** | Tagged **Missed call**, in bold - unless an agent holds the lead, when the queue still says Working – name and the lead's page and the callback carry it. A closed lead is reopened by it; a lead with no score is in the queue for it too, at the bottom. `QUEUE.md`, "The tag" |
+| **The lead goes to the queue** | Tagged **Missed call**, in bold - unless an agent holds the lead, when the queue still says Working – name and the lead's page and the callback carry it. A closed lead is reopened by it; a lead with no score is in the queue for it too, at the bottom - but one its own call made (`called_in`), which is first, as a promised call (`PAY-PER-CALL.md`). `QUEUE.md`, "The tag" |
 | **The agent gets a callback** | One for the agent it rang, `callbacks.reason = 'missed_call'`, due at once (`finishCall`, `db/calls.ts`) - how My Callbacks shows it: `CALLBACKS.md`, "A missed call's callback". The queue tag says a lead needs calling; this says whose job it is. One per lead however many times they ring. Not booked when the call rang nobody, or everyone free - the lead waits in the queue for anyone - for a deactivated agent, or for a number on the do-not-call list. An agent who pressed Decline gets it too: the lead was still told we would call back |
 | **The agent is told** | The card on their screen becomes a notice: "Missed call · Leo M. · Rang for 20s", with **Call back** ("On the screen") |
 | **The lead's page says so** | A **Missed call** badge beside the lead's other states, in the queue's words, and a line on the timeline: "Missed call · told we will call back" (`TIMELINE.md`) |
@@ -291,10 +293,20 @@ under the name.
 - It is a group ring, so over without this person answering it clears quietly,
   as every shared ring does.
 
+**A list customer calling us back** (`callBack=1`, E09; `CALL-LISTS.md`, "A
+customer calling us back") rings with the same card, its line **List · calling
+back**; Accept opens their page the same way, and claims nothing.
+
+**Someone their own call made a lead** (`PAY-PER-CALL.md`) rings as a lead nobody
+owns: their number in place of a name, and the line **New caller** until someone
+calls them (`callerContext`, from the lead's source, `called_in`). The desktop
+notification names them by number.
+
 ### A ring that goes to several people
 
 The automated call's transfer, a lead on hold rung to the person who came
-free, and a lead calling back whom nobody owns all ring with markers: the
+free, a lead calling back whom nobody owns - someone their own call just made a
+lead among them - and a call-list customer calling back all ring with markers: the
 server adds `<Parameter>`s to each `<Client>`, beside `leadId`, `leadName` and
 `leadPhone`:
 
@@ -303,6 +315,7 @@ server adds `<Parameter>`s to each `<Client>`, beside `leadId`, `leadName` and
 | `ring=group` | The ring goes on without this person if they do not take it: several people rung at once, the first to accept taking it - or the lead's own agent rung alone first, the others next - or a lead waiting on hold rung to one person who came free - or a lead calling back whom nobody owns, everyone free rung |
 | `reason=transfer` | A lead who said yes on the automated call, being put through |
 | `reason=list` | A list customer who pressed 1 (`CALL-LISTS.md`, C14), being put through: the ring carries `listCustomerId`, `customerName` - their first name, or empty - `listName` and the call's own id, `callId` (C23), in place of the lead's three, and never their number. `ring=group` as for a lead's transfer. `incomingLead` reads it as a caller with `list` - no lead, no phone - and the card is a list customer's ("On the screen") |
+| `callBack=1` | With `reason=list`: the customer rang us, a call back, not a 1 pressed (`ringListCallBackTwiml`, E09) - the card reads "List · calling back". The ring is `/incoming`'s, claimed at `/incoming/claim` and ended at `/incoming/after`, as a lead's to everyone free |
 
 `ringKind` (`lib/calling.ts`) reads them; nothing attached is a ring to one
 person. On the screen:
@@ -396,8 +409,11 @@ while a ring to everyone rings, until one of them takes it; `twilio_call_sid`
 the lead's leg; `ended_at` when the agent's leg ended, at once for a call that
 rang nobody, or when the whole ring's end was reported for a ring to
 everyone), `callbacks`
-(`reason = 'missed_call'`) and `messages` (the text); it reads `leads`,
-`users` (who is active, who is free) and `dnc_list`. Columns: `SCHEMA.md`.
+(`reason = 'missed_call'`) and `messages` (the text); for someone we hold no
+lead for, `leads`, `conversations` (`called_in`) and `bucket_arrivals` (`source =
+'called_in'`); for a call-list customer calling back, `calls` with
+`list_customer_id` (053). It reads `leads`, `list_customers` (by phone), `users`
+(who is active, who is free) and `dnc_list`. Columns: `SCHEMA.md`.
 Every request is kept in `webhook_events`; `call.incoming`, `call.missed`,
 `call.ended`, `call.taken`, `callback.booked` and `callback.done` go to the
 activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
@@ -407,21 +423,22 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 | File | What it does |
 |---|---|
-| `backend/src/db/calls.ts` | `startIncomingCall` - who rings, and the row; `finishCall` - a missed call and its callback; `takeIncomingCall`, `incomingTakenBy` - a ring to everyone taken |
+| `backend/src/db/calls.ts` | `startIncomingCall` - who rings, and the row; a new caller made a lead (`newCallerBucket`), a call-list customer's call back (`listCustomerCalling`, `startListCallBack`); `finishCall` - a missed call and its callback; `takeIncomingCall`, `incomingTakenBy` - a ring to everyone taken, a list customer's call back among them (`takeListCallBack`) |
+| `backend/src/core/new-caller.ts` | `CALLED_IN_SOURCE`; `callerCanBeLead` - a number we could call back |
 | `backend/src/db/claims.ts` | `takeCallWithLead` - the lead follows the call |
 | `backend/src/db/presence.ts` | `freePeople`, `FREE_SQL` - who is free (`AUTO-CALL-TRANSFER.md`) |
 | `backend/src/db/lead-texts.ts` | `sendMissedCallText` |
 | `backend/src/db/callbacks.ts` | `finishMissedCallCallbacks` |
 | `backend/src/db/lead-state.ts` | `MISSED_CALL_SQL` |
 | `backend/src/core/calls.ts` | `INCOMING_RING_SECONDS`, `NEUTRAL_MISSED_CALL_SPEECH` |
-| `backend/src/integrations/twilio.ts` | `ringAgentTwiml`, `ringEveryoneTwiml`, `missedCallTwiml(speech)`; `INCOMING_PATH`, `INCOMING_AFTER_PATH`, `INCOMING_CLAIM_PATH` |
+| `backend/src/integrations/twilio.ts` | `ringAgentTwiml`, `ringEveryoneTwiml`, `ringListCallBackTwiml`, `missedCallTwiml(speech)`; `INCOMING_PATH`, `INCOMING_AFTER_PATH`, `INCOMING_CLAIM_PATH` |
 | `backend/src/api/twilio-webhooks.ts` | `/incoming`, `/incoming/after`, `/incoming/claim` |
 | `frontend/src/layout/IncomingCall.tsx`, `frontend/src/styles/incoming-call.css` | The card, the missed-call notice, "Call sound off", the tab title; mounted once in the app shell |
 | `frontend/src/lib/incoming-state.ts` | A lead calling in - none, ringing, call, missed - one call at a time, and each ring's `RingKind` (alone or shared, a transfer or not), pure |
 | `frontend/src/lib/incoming-call.ts` | The store (zustand) joining those states to Twilio: a store, not page state, because a call arrives on any screen and the lead's Call button must know one is under way. It declines a shared ring while the browser is busy |
 | `frontend/src/lib/calling.ts` | `listenForCalls`, `keepRegistered`; `ringKind` and `incomingLead` - how and for whom it rings, from the call's parameters, a lead or a list customer (`Caller.list`, C23); `RING_SAFETY_MS` |
 | `frontend/src/pages/workspace/CallBar.tsx` | Once accepted, the same call bar as a call we place - which is why it takes `who: { leadId, name, phone }` rather than a lead; `listCustomerId` too for a list customer's call, whose note is theirs (C23). The incoming call's bar lives in the shell, so it survives moving between pages (`TWILIO.md`, "The screen") |
-| `frontend/src/lib/caller-context.ts` | `callerContext`, `transferContext`, `listContext` - the card's "Calling back" line, a transfer's, a list customer's, pure |
+| `frontend/src/lib/caller-context.ts` | `callerContext`, `transferContext`, `listContext` - the card's "Calling back" line or "New caller", a transfer's, a list customer's - "pressed 1" or "calling back" - pure |
 | `frontend/src/lib/ringtone.ts` | The ringtone: `armRingtone`, `startRinging`, `canRing` |
 | `frontend/src/lib/call-notification.ts` | The desktop notification |
 | `frontend/src/main.tsx` | Arms the ringtone on the first click |
@@ -433,13 +450,14 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 | What | Where |
 |---|---|
 | Who an incoming call rings, a missed call, its effect on the queue and Admin > Leads, what settles it and what does not, its callback - booked once, finished by a call or an answer; everyone free for a lead nobody owns, taken once, refused, Twilio asking again | `backend/scripts/calls-live-check.ts` - against a real Postgres |
+| Someone we hold no lead for made a lead and rung, taken, missed, asked again, two calls at once, blocked, a failure part-way; a hidden number not; a call-list customer calling back rung as theirs, taken, missed, never a lead, a text or a try | `backend/scripts/calls-live-check.ts`, `backend/scripts/list-call-backs-upgrade-check.ts`, `npm run e2e` (`PAY-PER-CALL.md`) |
 | A text back finishes the missed call's callback, and not one the agent booked | `backend/scripts/agent-sms-live-check.ts` |
 | The routes: who is rung and how it is marked, the missed-call text sent once, taking a ring to everyone, refusals, the whole ring's end | `backend/src/api/__tests__/calls.test.ts` |
 | The TwiML of a ring to one and to everyone | `backend/src/integrations/twilio.test.ts` |
 | Being rung through the SDK, against a stand-in for it: accept, decline, sign-out. Added after Accept failed on the first real incoming call - the function joining a call's events to the screen called itself, and no test ran it | `frontend/src/lib/calling.device.test.ts` |
 | Ringing, answered, missed, declined, one call at a time; what the card shows; Call back; busy until the note box closes; a ring several people got - cleared quietly, declined while busy with the note kept as typed - a transfer's card, and a list customer's: its line, facts and hint, Accept opening their page and claiming nothing, the note after the call theirs | `frontend/src/lib/incoming-state.test.ts`, `frontend/src/layout/IncomingCall.test.tsx` |
-| A list customer's ring read from its parameters; a lead's unchanged | `frontend/src/lib/calling.test.ts` |
-| The "Calling back" line, a transfer's line, and a list customer's | `frontend/src/lib/caller-context.test.ts` |
+| A list customer's ring read from its parameters - a call back marked; a lead's unchanged | `frontend/src/lib/calling.test.ts` |
+| The "Calling back" line, "New caller", a transfer's line, and a list customer's - pressed 1 or calling back | `frontend/src/lib/caller-context.test.ts` |
 | The ring: starts, repeats, stops, stays silent while the browser blocks sound; the desktop notification | `frontend/src/lib/ringtone.test.ts`, `frontend/src/lib/call-notification.test.ts` |
 
 ## Not done
@@ -458,7 +476,8 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 - **A blocked number that rings.** No text, no callback, and it is not in the
   queue - but the lead's page still shows the Missed call badge.
 - **The lead's place in the queue.** A lead with no score who rings is in the
-  queue, at the bottom; past 100 rows it would be cut off (`QUEUE.md`).
+  queue, at the bottom; past 100 rows it would be cut off (`QUEUE.md`). One its own
+  call made is first instead (`PAY-PER-CALL.md`).
 - **The "Unknown caller" card.** The design shows a card for a number that is
   not in our leads, with "You can create one after the call". It is not built:
   a caller we hold no lead for is made a lead before anyone is rung, so the card
@@ -478,6 +497,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-22 · The lead paragraph, the queue's note, the card's two new lines - "New caller", "List · calling back" - and `callBack` among the markers · docs audit, Phase 10
 - 2026-12-22 · A call-list customer calling back rings everyone free as theirs, the card "List · calling back" · E09
 - 2026-12-22 · One number: anyone we hold no lead for is made a lead and rings everyone free, but a call-list customer or a hidden number; the card says "New caller"; `call.incoming` names no number dialled. The decision it replaced: "No 'Unknown caller' card: a number we hold no lead for rings nobody, and no lead is made by hand" (Jeel, 2026-10-01) · Jeel · E08
 - 2026-12-22 · The card says "New caller · Pay per call" for a stranger a pay-per-call number made a lead, until someone calls them · E05

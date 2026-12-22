@@ -71,6 +71,9 @@ Proved by:
 - the timeline's test;
 - the frontend's whole suite, lint and build.
 
+
+Since E08 (2026-12-22): the card says "New caller", the source "Called in" (`called_in`), the timeline "Called in · <bucket>" - one number cannot tell a pay-per-call caller from anyone else.
+
 ---
 
 Design: `docs/PAY-PER-CALL.md`. Tracker: [`README.md`](README.md). One branch off `dev`,

@@ -40,7 +40,7 @@ as often as the queue for no gain.
 
 | Number | Counts |
 |---|---|
-| Leads in | Overview's: leads received in the period, by "Received" (`QUEUE.md`, "When a lead was received") |
+| Leads in | Overview's: leads received in the period, by "Received" (`QUEUE.md`, "When a lead was received") - a lead its own call made among them, its arrival its "Received"; it never replies by text, so it adds to Leads in and not to replied (`PAY-PER-CALL.md`) |
 | Calls made | Calls an agent placed from the browser in the period (`direction = 'outbound'`), answered or not |
 | Talked to | **Different leads** a person spoke to on a call in the period: an answered call with a person on it - one they placed, one they took, or one they took over from Seri (`agent_id` set, `outcome = 'answered'`). A voicemail is not talking. A list customer is not a lead, so a rep's talk with one is not counted (`CALL-LISTS.md`, rule 2) |
 | Sold | Overview's: leads closed as sold in the period - a Closed with the reason Sold, or the retired `sold` (`soldSql`). Leads, not presses. An agent's is what they saved |
@@ -142,6 +142,7 @@ Reads only: `leads` and `bucket_arrivals` (Received), `messages` (replied),
 
 ## History
 
+- 2026-12-22 · Leads in counts a lead its own call made, which never replies by text · docs audit, Phase 10
 - 2026-12-17 · In the top menu between Queue and Lists · audit
 - 2026-12-15 · Seri's calls and the funnel are leads' calls only: a list customer's call is never counted · C05
 - 2026-12-12 · On production · release

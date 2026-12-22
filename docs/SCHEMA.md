@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `051`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `053`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -17,7 +17,7 @@ written.
 | Table | Holds | Owner doc |
 |---|---|---|
 | `users` | Agents and superadmins | `AUTH.md` |
-| `leads` | One person, pulled from EZ Texting | `POLLER.md` |
+| `leads` | One person, pulled from EZ Texting - or made by their own call (`PAY-PER-CALL.md`) | `POLLER.md` |
 | `conversations` | Where a lead is in its SMS flow | `STATE-MACHINE.md` |
 | `messages` | Every text in or out | `WEBHOOKS.md`, `STATE-MACHINE.md` |
 | `calls` | Every call: an agent's, a lead's, the robot's - to a lead or a list customer | `TWILIO.md`, `AUTO-CALLS.md`, `CALL-LISTS.md` |
@@ -39,7 +39,7 @@ written.
 | `call_offers` | Each ring of a lead on hold to someone who came free | `AUTO-CALL-TRANSFER.md`, "The hold line" |
 | `call_ai_turns` | Each turn of Seri's conversation - add-only | `AI-AGENT.md` |
 | `buckets` | One per campaign: antibiotics, so far. Every flow and call script is in one | `BUCKETS.md` |
-| `bucket_arrivals` | Each time a person is taken into a bucket - add-only | `BUCKETS.md`; written by `POLLER.md` |
+| `bucket_arrivals` | Each time a person is taken into a bucket - add-only | `BUCKETS.md`; written by `POLLER.md`, and by a call that makes a lead (`PAY-PER-CALL.md`) |
 | `call_lists` | An uploaded call list - never deleted | `CALL-LISTS.md` |
 | `list_customers` | Each row of a list's file: the file's values, kept, and where the customer stands - never deleted | `CALL-LISTS.md` |
 | `list_customer_notes` | A rep's notes on a list customer - add-only | `CALL-LISTS.md` |
@@ -72,7 +72,7 @@ written.
 |---|---|---|---|
 | `id` | | primary key | 001 |
 | `phone` | E.164, `+15551234567`. The only stable identity: EZ Texting's contacts have no id of their own, and send the number without the `+` (`EZTEXTING-API.md`) | not null, unique | 001 |
-| `first_name`, `last_name`, `email` | From the contact; may be empty | | 001 |
+| `first_name`, `last_name`, `email` | From the contact; may be empty. The agent holding the lead may type them, each change recorded with what it was (`lead.details_saved`, `AGENT-WORKSPACE.md`); the poller never overwrites them | | 001 |
 | `assigned_to`, `assigned_at` | Who has claimed the lead, and since when. Both cleared on release; a claim never expires (`AGENT-WORKSPACE.md`) | references `users` | 001 |
 | `has_unread_inbound` | A person has to read a reply - the queue's *Inbound reply* (`STATE-MACHINE.md`, "Which replies need a person"; `QUEUE.md`) | not null, default false | 001 |
 | `created_at`, `updated_at` | | not null, default now() | 001 |
@@ -149,7 +149,7 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `duration_sec` | Seconds of conversation: 0 unless answered (`talkSeconds`, `core/calls.ts`), and kept for a voicemail - how long the agent's message ran | | 001 |
 | `outcome` | How the call ended: `answered`, `no_answer`, `busy`, `failed`, `canceled` - mapped from Twilio's statuses - `voicemail` for a call we placed that a machine picked up (an automated one only when Twilio's verdict took it over, `TAKEN_BY_VERDICT_SQL`), and `missed` for an incoming call nobody answered. NULL while it is going (`CALL_OUTCOMES`, `core/calls.ts`) | no check | 001; `missed` 007; `voicemail` 010 |
 | `created_at` | | not null, default now() | 001 |
-| `direction` | `outbound` - an agent's, from the browser; `inbound` - a lead calling us; `automated` - placed by the server, to a lead or a list customer | not null, default `outbound`; check | 007, 014 |
+| `direction` | `outbound` - an agent's, from the browser; `inbound` - a lead calling us, or a call-list customer calling back (053); `automated` - placed by the server, to a lead or a list customer | not null, default `outbound`; check | 007, 014 |
 | `answered_by` | Twilio's verdict on who picked up a call we placed: `human`, `machine`, `fax`, `unknown`. NULL for an incoming call, one nobody picked up, or one with no verdict (`TWILIO.md`, "Voicemail") | check | 010 |
 | `script_result` | How an automated call ended - named for the robot's script, which wrote it until B54; Seri's calls write it now: `transferred`, `transfer_missed`, `link_sent`, `not_interested`, `opted_out`, `no_response`, `voicemail_left`, `hung_up`, `unanswered`, `not_placed`, `callback_booked`. Written once (`AUTO-CALLS.md`) | check; `calls_script_result_automated`: automated calls only | 014, 022 |
 | `held_at` | When an automated call's lead went on hold. A call is waiting while it has one, no result and no end (`AUTO-CALL-TRANSFER.md`, "The hold line") | `calls_held_is_automated` | 019 |
@@ -578,7 +578,9 @@ code's rule, the rows locked (`heldElsewhere`, `core/bucket-groups.ts`).
 One row each time a person is taken into a bucket - so which buckets a person is
 in, and since when. The poller writes one for each person it takes in, in the
 same transaction (`takeIn`, `db/take-in.ts`, B23; `POLLER.md`), with what
-`decideArrival` made of them; one already arrived in the bucket and not yet moved
+`decideArrival` made of them; an incoming call from someone we hold no lead for
+writes one too, `started` with `source = 'called_in'` (`startIncomingCall`,
+`PAY-PER-CALL.md`); one already arrived in the bucket and not yet moved
 is skipped - with one bucket, every phone it holds. What
 the results mean, and the moves, are `BUCKETS.md`'s. A lead's "Received" and
 "Source" are its newest arrival that made the person new (B11; `QUEUE.md`, "When a
@@ -593,7 +595,7 @@ Add-only (`AUDIT.md`): `bucket_arrivals_never_deleted` refuses every delete, and
 | `lead_id` | Who arrived | not null, references `leads` (`bucket_arrivals_lead_fk`) | 028 |
 | `bucket_id` | In which bucket | not null, references `buckets` (`bucket_arrivals_bucket_fk`) | 028 |
 | `arrived_at` | When we took them in - a lead from before 028, its "Received" then: `COALESCE(ezt_added_at, created_at)` | not null, default now() | 028 |
-| `ezt_added_at`, `source` | The contact's `createdAt` and `source` at EZ Texting, as they were then | | 028 |
+| `ezt_added_at`, `source` | The contact's `createdAt` and `source` at EZ Texting, as they were then. A lead its own call made: no `ezt_added_at`, and `source` our own `called_in` | | 028 |
 | `result` | `started`, `blocked` - the two written today - `held`, `wrong_number`, `mid_flow` | not null, `bucket_arrivals_result_known` | 028 |
 | `conversation_id` | The conversation it started: a `started` arrival's, and a new blocked lead's suppressed one. Its lead's, in its bucket - the trigger `bucket_arrivals_conversation_matches` refuses another's. The opener retry's day counts from it (`conversationArrivedSql`, B14) | references `conversations` (`bucket_arrivals_conversation_fk`); `bucket_arrivals_started_has_conversation` | 028 |
 | `moved_at` | When the person was moved to the bucket's in-app group, "<main group> - In app" (`markArrivalMoved`) - or, after a whole read of the main group without them, settled: no longer waiting to be moved (`settleArrivals`, B24). At the switch-over (B25, its code gone in B55) it was filled for each person from before as they were moved without a text, and for the rest when it finished. A lead its own call made (`source = 'called_in'`) has it filled as it is written: they never came from a group (E04, E08). Empty while they wait, and then the poller only moves them | | 028 |
@@ -803,6 +805,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-22 · `001` to `053`; a lead made by a call - its arrival, `source = 'called_in'`; a lead's name and email typed by its agent; `inbound` for a list customer's call back · docs audit, Phase 10
 - 2026-12-22 · `calls`: a list customer's call may be inbound, a call back (`calls_list_call_automated_or_inbound`); `calls_try_settled_only_list` keeps a settled try to the robot's calls · 053, E09
 - 2026-12-22 · A lead its own call made arrives with `source = 'called_in'`, where `pay_per_call` was - no row on any server had it · E08
 - 2026-12-22 · `bucket_arrivals.moved_at` filled as it is written for a pay-per-call caller's arrival · E04

@@ -255,6 +255,7 @@ start over.
 | `frontend/src/api/leads.ts`, `workspace.ts`, `admin.ts`, `calls.ts`, `users.ts`, `auth.ts`, `list-form.ts`, `call-lists.ts`, `dashboard.ts`, `types.ts` | One file per area: the requests and the mirrored types |
 | `frontend/src/lib/lock.ts` | `rowAction`, `mayRelease` |
 | `frontend/src/lib/format.ts` | Phone, dates, ages, names, and `dayLabel` - one rule for naming a day on every screen |
+| `frontend/src/lib/source.ts` | `sourceLabel` - a lead's source in words, "Called in", "Web interface", on every screen that shows one (`PAY-PER-CALL.md`) |
 | `frontend/src/lib/useSecond.ts` | A clock that re-renders every second, for an age that ticks |
 | `frontend/src/layout/AppShell.tsx`, `UserMenu.tsx` | The app bar and the page |
 | `frontend/src/layout/IncomingCall.tsx`, `TakingCalls.tsx` | The incoming-call card (`INCOMING-CALLS.md`); the "Taking calls" switch (`AUTO-CALL-TRANSFER.md`) |
@@ -357,6 +358,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-22 · `lib/source.ts` among the shared files · docs audit, E05
 - 2026-12-17 · The form's logo; the app bar's Dashboard and Lists; the call-list pages poll every 30 s and `intervalMs` is a page's; every `keepPreviousData` page; `api/dashboard.ts`; `pages/lists/` and the incoming-call and Taking calls files · audit
 - 2026-12-16 · `assets/brands/`, the app's first image: eDrugstore's logo on the form's top bar · Jeel
 - 2026-12-16 · `/lists/customers/:id`, a list customer's page, opened from a list's page · C22

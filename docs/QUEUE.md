@@ -151,8 +151,10 @@ usually out of the queue, as it never replied.
 An agent's own callback is not moved up: it is theirs, on My Callbacks, and
 keeps the lead in its tier's place.
 
-A lead with no tier and no promised call - held before it answered, or one who
-rang us and was missed - sorts to the bottom, newest first. The list stops at
+A lead with no tier and no promised call - held before it answered, one who rang
+us and was missed, or one their own call made a lead once someone has got back to
+them - sorts to the bottom, newest first. A new caller nobody answered is a promised
+call, first (`MISSED_CALLED_IN_AT_SQL`, `PAY-PER-CALL.md`). The list stops at
 100 rows by default, so in a queue that long it would not be shown; at 50-100
 leads a day the queue has not come close.
 
@@ -163,16 +165,18 @@ cannot drift apart. The rank is looked up for each queued lead
 join changed Postgres's plan for the whole statement and took the queue as it
 opens from 84 ms to 293 ms at 50,000 leads.
 
-**The page says the order** (`orderText`, `QueuePage.tsx`): "Missed transfers
-and Seri's due call backs first, then Hot, Warm and Low, newest first." while
-automated calls are on, and "Hot, Warm and Low, newest first." while they are
-off, when no transfers are made. A missed "yes" nobody got back to before
+**The page says the order** (`orderText`, `QueuePage.tsx`): "Missed transfers,
+missed new callers and Seri's due call backs first, then Hot, Warm and Low, newest
+first." while automated calls are on, and "Missed new callers first, then Hot,
+Warm and Low, newest first." while they are off, when no transfers are made - a
+new caller nobody answered is first either way. A missed "yes" nobody got back to before
 automated calls were switched off still sorts first, under the second line.
 "Missed a transfer" is already what the app bar says to the person who let one
 ring out (`AUTO-CALL-TRANSFER.md`, "Letting a transfer ring out turns it off").
 
-**Only under All.** A missed "yes" and a due call back of Seri's have no tier,
-so picking Hot, Warm or Low hides them, like any lead with no score. The tier
+**Only under All.** A missed "yes", a due call back of Seri's and a lead their own
+call made have no tier, so picking Hot, Warm or Low hides them, like any lead with
+no score. The tier
 switcher starts on All.
 
 ### The tag
@@ -229,7 +233,7 @@ queue does not repeat them.
 | Parameter | Takes | Refused with |
 |---|---|---|
 | `tier` | `HOT`, `WARM`, `LOW`, comma-separated or given more than once, any case | 400 `invalid_tier` |
-| `source` | How EZ Texting received the contact (`API` for every production lead - `ADMIN-LEADS.md`, "Not done"), comma-separated or given more than once, each matched exactly | 400 `invalid_list` only for a value that is not text |
+| `source` | How EZ Texting received the contact (`API` for every production lead - `ADMIN-LEADS.md`, "Not done"), or `called_in` for a lead its own call made (`PAY-PER-CALL.md`); comma-separated or given more than once, each matched exactly. The screen shows each in words - "Called in", "Web interface" (`sourceLabel`, `frontend/src/lib/source.ts`) - and sends the raw value | 400 `invalid_list` only for a value that is not text |
 | `bucket` | A bucket's key - `antibiotics` - comma-separated or given more than once, any case: the leads whose newest conversation is in it (B27) | 400 `invalid_bucket` for a key no bucket has - checked against the `buckets` table, since buckets are rows |
 | `since` | `1h`, `24h`, `7d`, `30d`, or `all` | 400 `invalid_since` |
 | `q` | Name, or phone in any punctuation | 400 `invalid_q` when given twice |
@@ -294,7 +298,8 @@ shows them in one **Answers** column, "Yes · No · Talk to an agent", with the
 headings on hover.
 
 `conversationStatus` can be `suppressed`: a lead who sent STOP, then START, and
-has written again.
+has written again; or `called_in`: a lead its own call made, never asked anything
+(`PAY-PER-CALL.md`).
 
 ### How fast it is
 
@@ -411,10 +416,11 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | `backend/src/api/leads.ts` | `GET /api/leads`: parses the filters, calls `listQueue`. Also claim and release |
 | `backend/src/api/filters.ts` | `parseList`, `parseSearch`, `parseSince`, `parseBuckets` - shared with Admin > Leads and the DNC list |
 | `backend/src/db/queue.ts` | `INCLUDED`, the order (`queueOrder`), `listQueue` - the page, the counts, the sources and the buckets in one statement; `bucketKeys`, what the bucket filter takes; `queueByBucket`, the same set counted by bucket and tier for the dashboard (`DASHBOARD.md`) |
-| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `TWO_BUCKETS_SQL`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
+| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `MISSED_CALLED_IN_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `TWO_BUCKETS_SQL`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
 | `backend/src/db/arrivals.ts` | `MAKES_NEW`, the arrivals that make a person new |
 | `backend/src/core/queue-tags.ts` | `queueTag`: which tag wins, pure |
 | `frontend/src/pages/QueuePage.tsx` | The screen; `orderText`, the line that says the order |
+| `frontend/src/lib/source.ts` | `sourceLabel`: a source in words, shared with Admin > Leads and the lead's page |
 | `frontend/src/components/QueueStatus.tsx` | A tag's icon and words, and which are bold |
 
 ## Tests
@@ -433,8 +439,9 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | Needs review · 2 buckets, each person taken in by the poller's own `takeIn`: partway through the questions and held - in on that alone, tagged, under its current bucket, received now, the one row so tagged; picked up, Working; let go, out - picked up since; held while an agent held them - Working, then tagged once let go, cleared by the next pick-up; someone else's pick-up leaves it tagged; on the DNC list, out (B28) | `scripts/queue-live-check.ts`, "Needs review · 2 buckets (B28)" |
 | The rule for each kind of history - one arrival, back, held, mid-flow, a wrong number, blocked only, blocked then back, back then blocked, none, two at one moment; the three forms agree for every lead and at every window's edge; each reads its index | `scripts/received-live-check.ts` |
 | The missed call: in with no score, reopening a closed lead, its tag, what settles it | `scripts/calls-live-check.ts` |
+| A lead its own call made (`called_in`): in with no score, after the tiered leads; missed, above a HOT lead, tagged Missed call; called back, back to its place; closed, out (E03) | `scripts/queue-live-check.ts`, "someone who rang us, made a lead - called_in (E03)" |
 | A read lead leaves the queue; a completed one stays | `scripts/read-flag-live-check.ts` |
-| The order line, and the Answers cell's tooltip - each question named on hover, nothing when nothing is answered; with one bucket no Bucket column or select, with two the column after Lead and a select of every bucket with its count, and a choice asking for that bucket (B27) | `pages/QueuePage.test.tsx` |
+| The order line - missed new callers first, with automated calls on or off; the Source in words, the select asking by the raw value (E05) - and the Answers cell's tooltip - each question named on hover, nothing when nothing is answered; with one bucket no Bucket column or select, with two the column after Lead and a select of every bucket with its count, and a choice asking for that bucket (B27) | `pages/QueuePage.test.tsx` |
 | A tag's words and its own icon, no dot drawn; a callback's time - one of Seri's with no name yet, bold once due; the tier bars | `components/QueueStatus.test.tsx` |
 | Speed with 50,000 leads | `npm run speed` - `backend/scripts/speed-check.ts` |
 
@@ -476,6 +483,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-22 · The order line names missed new callers, first with automated calls on or off; Source in words (`lib/source.ts`); a `called_in` lead in the tiers' notes, the filters and the tests · docs audit, Phase 10
 - 2026-12-22 · The source's words: "Called in" for a lead its own call made, where "Pay per call" was; the words for such a lead without a pay-per-call number · E08
 - 2026-12-22 · The Source column and select say a source in words - "Pay per call", "Web interface" - as the lead's header does (`frontend/src/lib/source.ts`); the select still asks by the raw value · E05
 - 2026-12-22 · A `called_in` lead - a stranger who rang a pay-per-call number - in with no score until closed; missed, first with the promised calls (`MISSED_CALLED_IN_AT_SQL`) · E03
