@@ -88,6 +88,9 @@ Proved by:
 - the e2e at 261;
 - the route and unit tests, and the rest of the gates, run before the merge.
 
+
+Since E08 (2026-12-22): no pay-per-call number - anyone we do not know on our one number is made a lead, in the first bucket; the source is `called_in`, and `core/pay-per-call.ts` is `core/new-caller.ts`.
+
 ---
 
 Design: `docs/PAY-PER-CALL.md`. Tracker: [`README.md`](README.md). One branch off `dev`,

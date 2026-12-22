@@ -131,7 +131,7 @@ a reply and the next question; the text after a missed call logs
 | `call.missed_not_recorded` | error | A missed call's end could not be saved | `api/twilio-webhooks.ts` |
 | `call.missed_line_failed` | error | The missed-call line could not be read, so the caller heard the neutral one: `leadId`, `callSid` (B33) | `api/twilio-webhooks.ts` |
 | `call.ring_not_taken` | warn | A ring to everyone free that Twilio said `completed` but nobody took - its only accept refused: a missed call. `dialStatus` | `api/twilio-webhooks.ts` |
-| `call.taken` | info | Someone accepted a call that rang everyone free: `agentId`, `leadId`, `tookOverFrom` when the lead was someone else's | `api/twilio-webhooks.ts` |
+| `call.taken` | info | Someone accepted a call that rang everyone free: `agentId`, `leadId`, `tookOverFrom` when the lead was someone else's - or `listCustomerId` for a call-list customer's call back (E09) | `api/twilio-webhooks.ts` |
 | `call.take_refused` | warn | A second accept, or an account deactivated: `reason` - `taken`, `inactive`, `not_found` | `api/twilio-webhooks.ts` |
 | `call.unknown_take` | warn | An accept naming no lead's call, or another server's browser: `parentSid`, and `toBrowser` - whether Twilio's `To` was a browser name at all, never its value, which can be a phone number | `api/twilio-webhooks.ts` |
 | `call.take_failed` | error | The database failed as someone accepted; they are connected anyway | `api/twilio-webhooks.ts` |

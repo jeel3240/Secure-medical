@@ -179,8 +179,8 @@ section 3) -
 both from `db/lead-texts.ts`. Only when and their words differ; the rest is one rule:
 
 - **To whom.** Any lead, whatever their conversation's status - `open`,
-  `completed`, `review`, `expired`, or `suppressed` with the block since
-  released. Only a live `dnc_list` row stops it, through the check every send
+  `completed`, `review`, `expired`, `called_in`, or `suppressed` with the block
+  since released. Only a live `dnc_list` row stops it, through the check every send
   makes.
 - **It changes nothing in the conversation.** Recorded like any automated text
   (`sent_by` null), it does not advance a question, take the conversation over,
@@ -262,7 +262,7 @@ in").
 
 #### 2. Conversation not `open`
 
-`completed`, `review`, `expired` or `suppressed`: store the message, set
+`completed`, `review`, `expired`, `suppressed` or `called_in`: store the message, set
 `leads.has_unread_inbound`, send nothing. A person sees it on the lead. The
 conversation itself is not written to, nor on any reply that changes nothing in
 it (2b, 2d): its `updated_at` keeps saying when it last moved
@@ -593,6 +593,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-12-22 · `called_in` in the missed-call text's "To whom" and rule 2's list · docs audit, E02
 - 2026-12-22 · `called_in`, a conversation begun by a call to a pay-per-call number: never asked anything, a reply to it for a person (rule 2) · E02
 - 2026-12-17 · A return starts a new conversation, built (B24) - "Not done" and the blocked re-delivery said as the code does it · audit
 - 2026-12-12 · A returning number seen: the two-group read on production · B46

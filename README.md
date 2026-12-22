@@ -3,7 +3,9 @@
 A web app for a call center: it takes in leads from EZ Texting, texts them a short
 qualification flow, scores them into a priority queue, lets agents call them from
 the browser, and calls those who never reply - every such call is Seri's, the AI
-agent. It also calls uploaded lists of the client's past customers.
+agent. It also calls uploaded lists of the client's past customers, and makes a
+lead of anyone we do not know who rings our number - a pay-per-call caller among
+them - ringing every agent who is free.
 
 Every doc is in [`docs/`](docs/):
 

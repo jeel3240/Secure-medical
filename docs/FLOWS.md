@@ -292,7 +292,7 @@ Making another flow active changes what **new** leads get (rule 10).
 
 | File | What it does |
 |---|---|
-| `backend/src/db/flows.ts` | `loadFlow`; `startConversation`, a new lead on the first question of its bucket's active flow - the bucket is the caller's to say; `openingQuestion` |
+| `backend/src/db/flows.ts` | `loadFlow`; `startConversation`, a new lead on the first question of its bucket's active flow - or on none, `suppressed` for a blocked number, `called_in` for a lead its own call made (`PAY-PER-CALL.md`); the bucket is the caller's to say; `openingQuestion` |
 | `backend/src/db/buckets.ts` | `onlyBucket` - the one bucket, for a dev script's test lead; it refuses when there are two (`MoreThanOneBucket`); `bucketByKey` |
 | `backend/src/core/state-machine.ts` | `step` follows a flow; the `Ending` type and `NOT_FOR_AGENTS` |
 | `backend/src/core/answers.ts` | `matchChoice` - a reply against one question's choices |
@@ -371,6 +371,7 @@ path - local only. How to use it is in `TESTING.md`.
 
 ## History
 
+- 2026-12-22 · `startConversation` starts on no question for `suppressed` and `called_in` · docs audit, E02
 - 2026-12-17 · `onlyBucket` is a dev script's; Configuration reads the shown bucket's flow (B31) · audit
 - 2026-12-12 · A second bucket's flow: the two-group read on production; `flows.ezt_group` gone (045) · B46, B13
 - 2026-12-03 · A second bucket's flow is used by the two-group read, on `dev` · B24

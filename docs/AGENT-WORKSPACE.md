@@ -107,8 +107,8 @@ outcome rather than being released.
 
 ### Every write needs the lead to be yours
 
-A note, a new callback, an agent's text, a disposition and marking a reply read are
-refused unless the caller holds the lead. `db/holder.ts` answers who holds it;
+A note, a new callback, an agent's text, a disposition, the lead's name and email,
+and marking a reply read are refused unless the caller holds the lead. `db/holder.ts` answers who holds it;
 `requireHolding` in `api/lead-workspace.ts` runs before each write, and before the
 body is validated, so a caller who may not act learns nothing from the shape of
 the request.
@@ -183,7 +183,8 @@ chips, the score breakdown, the person's `buckets` and `bucketCount`, the holder
   "Naming a question") - is which question the lead is on, or stopped at. The
   header's "On Q2", "Stopped at Q1-a" and the incoming-call card read it. A
   conversation whose question cannot be found says only "Open" or "Stopped": the
-  position is an order, not a number to print.
+  position is an order, not a number to print. A `called_in` conversation - a lead
+  its own call made, never asked anything - reads "Called in" (`PAY-PER-CALL.md`).
 - **`conversation.agentTookOverAt` and `phoneTookOverAt`** say when an agent's
   text or a phone call stopped the questions (`STATE-MACHINE.md` rules 2b and 2d).
   The page shows "Agent handling - questions stopped" or "Phone call - questions
@@ -418,8 +419,11 @@ raw messages below before acting."
 
 #### Layout
 
-A header card over three cards. **The header** (`LeadHeader.tsx`): the name; phone,
-source in words ("Web interface", "API") and age - and under them, with more than one
+A header card over three cards. **The header** (`LeadHeader.tsx`): the name - or the
+number, with none - and beside it **Edit** for the agent holding the lead, which
+opens the name-and-email form in its place (`LeadDetailsForm.tsx`; "Endpoints",
+`POST /api/leads/:id/details`); phone, email, source in words ("Web interface", "API",
+"Called in" - `lib/source.ts`) and age - and under them, with more than one
 bucket, the person's buckets as small badges (`BucketBadges.tsx`, B30): the current
 one plain and first, the others quieter, a held one "Weight loss · held" in the
 warning colour; **Score** "90 / 100"; **Questions**
@@ -465,7 +469,8 @@ one costs one awkward message, not every lead's. It counts down from 160 charact
   the first send, because it cannot be undone (`STATE-MACHINE.md` rule 2b) - and only
   while the questions are running and nobody has taken them over
   (`sendingStopsQuestions`): a completed, expired or review conversation, or one a
-  phone call already stopped (rule 2d), has none left to stop. With more than one
+  phone call already stopped (rule 2d), has none left to stop - nor a `called_in`
+  one, never asked anything. With more than one
   bucket it names whose (`stopsWhat`, B30): "Sending stops the automated Weight loss
   questions for this lead" - the current bucket's, as only its questions run; with
   one, it reads as it always did. The first send adds
@@ -534,7 +539,8 @@ The lead's merged history is `TIMELINE.md`.
 
 ## Data
 
-Writes `leads.assigned_to`, `assigned_at` and `has_unread_inbound`; `notes`;
+Writes `leads.assigned_to`, `assigned_at` and `has_unread_inbound`, and
+`first_name`, `last_name` and `email` when the agent types them; `notes`;
 `dispositions`; `dnc_list`; `messages` (an agent's text, `sent_by` set);
 `conversations.agent_took_over_at`, and `status = 'suppressed'` on a DNC outcome;
 `callbacks.done_at` when an outcome finishes them, and `callbacks.agent_id` when a
@@ -552,7 +558,9 @@ action recorded.
 | `backend/src/api/lead-workspace.ts` | Every route on one lead; `requireHolding`. A note's or a text's body is checked by `parseBody`, `api/filters.ts`, shared with a list customer's notes (C22) |
 | `backend/src/db/claims.ts` | `claimLead`, `releaseLead`, `takeCallWithLead` |
 | `backend/src/db/holder.ts` | `holding`: mine, free, someone else's |
-| `backend/src/db/lead-detail.ts` | `getLeadDetail`, the lead card |
+| `backend/src/db/lead-detail.ts` | `getLeadDetail`, the lead card; `saveLeadDetails`, the name and email typed, with `lead.details_saved` |
+| `backend/src/core/lead-details.ts` | `checkLeadDetails`, `detailsChanged` - the name and email checked, and what a save changes |
+| `frontend/src/pages/workspace/LeadDetailsForm.tsx` | The name-and-email form on the header |
 | `backend/src/core/score-breakdown.ts` | `answerChips`, `scoreBreakdown` - pure |
 | `backend/src/db/read-flag.ts` | `markLeadRead` |
 | `backend/src/db/notes.ts` | `addNote` |
@@ -562,7 +570,7 @@ action recorded.
 | `backend/src/db/agent-sms.ts` | `sendAgentSms`, `AGENT_SMS_LIMIT` |
 | `backend/src/db/failed-sends.ts` | `recordAgentFailedSend` |
 | `frontend/src/pages/WorkspacePage.tsx` | The page: the data, picking and releasing, the strips and badges, marking read, the layout |
-| `frontend/src/pages/workspace/LeadHeader.tsx` | The header card; `questionsLabel`, `aiCallbackLabel` |
+| `frontend/src/pages/workspace/LeadHeader.tsx` | The header card - the email, Edit; `questionsLabel`, `aiCallbackLabel` |
 | `frontend/src/pages/workspace/LeadAnswers.tsx`, `frontend/src/pages/workspace/LeadNotes.tsx` | The left column |
 | `frontend/src/pages/workspace/Conversation.tsx`, `frontend/src/pages/workspace/SmsCompose.tsx` | The conversation and the message box; `replyLabel`, `sendingStopsQuestions`, `stopsWhat` |
 | `frontend/src/components/BucketBadges.tsx`, `frontend/src/lib/buckets.ts` | The person's buckets as badges, on the header and the timeline page's summary; `namesBuckets`, the one rule for when a screen names buckets (B27, B30) |
@@ -577,6 +585,7 @@ action recorded.
 |---|---|
 | Two agents claiming in the same millisecond leave exactly one holder; re-claiming keeps `assigned_at`; a deactivated agent's claim is free; release and force-release | `scripts/claims-live-check.ts`, `api/__tests__/claims.test.ts` |
 | The write guard on every route: mine, free, someone else's, no such lead | `api/__tests__/holder-guard.test.ts` |
+| The name and email: checked by field, saved and recorded from and to, nothing written when nothing changed, the poller keeping a typed name; the route's refusals, the holding check first; the header's Edit, Save, a refusal under its box, Cancel | `core/lead-details.test.ts`, `scripts/lead-detail-live-check.ts`, `api/__tests__/lead-details.test.ts`, `pages/workspace/LeadDetailsForm.test.tsx` |
 | The card's SQL: which conversation wins, the released-DNC join, the deactivated holder; the person's buckets - one, two, a held one, held then back and started, the current one first, none, a conversation with no arrival - and how many there are (B30) | `scripts/lead-detail-live-check.ts`, `api/__tests__/lead-detail.test.ts` |
 | The buckets on screen: none with one bucket; with several, a badge each - the current plain and first, a held one marked - on the header and as the timeline page's Buckets row; the message box's warning naming the current bucket (B30) | `components/BucketBadges.test.tsx`, `pages/workspace/LeadHeader.render.test.tsx`, `pages/workspace/SmsCompose.test.ts` |
 | The chips and the breakdown | `core/score-breakdown.test.ts` |
@@ -628,6 +637,7 @@ action recorded.
 
 ## History
 
+- 2026-12-22 · The header's Edit and email, the write guard, a `called_in` conversation's words, and the name-and-email code and tests in their sections · docs audit, E06
 - 2026-12-22 · `POST /api/leads/:id/details` and the header's Edit: the agent holding a lead types its name and email, each change kept; the email on the header's line · E06
 - 2026-12-17 · `closed` carries its reason; the poller's block is `takeIn`'s; Remove from list the second way a number reaches the list by hand; the card's reads in full; "Seen before" as returns are now taken in · audit
 - 2026-12-16 · "Blocking a number": a fifth path, a list customer's Remove from list, `list_removed` · C24

@@ -1,7 +1,8 @@
 # Architecture
 
 The app takes in new leads from EZ Texting, the client's SMS platform, and texts
-each one a short qualification flow; it scores the answers and puts the leads who
+each one a short qualification flow - and makes a lead of anyone we do not know who
+rings our number (`PAY-PER-CALL.md`); it scores the answers and puts the leads who
 need a person in a priority queue, HOT, WARM or LOW. About ten call-center agents
 call those leads from the browser through Twilio. Leads who never reply get an
 automated call - Seri, the AI agent - which puts a "yes" through to a person who
@@ -93,7 +94,8 @@ What leaves the server, and from where:
    and presses Call: the browser takes a token from the api and calls through
    Twilio, and Twilio tells the api about the call by webhook (`TWILIO.md`). A lead
    who rings our number rings an agent's browser the same way
-   (`INCOMING-CALLS.md`).
+   (`INCOMING-CALLS.md`); someone we do not know is made a lead as the call comes
+   in, never texted, and rings everyone free (`PAY-PER-CALL.md`).
 4. A lead who never replied is called by the worker, an hour after the first text,
    inside the calling hours (`AUTO-CALLS.md`). Twilio asks the api what to say,
    through the `/api/webhooks/twilio/auto/*` webhooks, and opens Seri's WebSocket
@@ -182,6 +184,7 @@ opposite:
 
 ## History
 
+- 2026-12-22 · Leads made by a call, beside the EZ Texting ones · docs audit, Phase 10
 - 2026-12-17 · `cli/` without `ai-agent` (B58); the worker reads each bucket's main group and moves people; the form text after a 2; the call lists' rules in `core/` · audit
 - 2026-12-03 · The worker's loop looks at the buckets' EZ Texting groups first · B21
 - 2026-12-02 · Every automated call is Seri's: the robot's script, which Deepgram listened to and which spoke in Chirp3-HD, removed; `core/` holds the call's lines, transfer and voicemail rules, not a call script · Jeel: no bucket keeps a robot script · B54
