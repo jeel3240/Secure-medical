@@ -165,7 +165,7 @@ const STATUS_SQL = `
     WHEN c.status = 'completed' AND c.end_outcome = 'offers' THEN 'offers'
     WHEN c.status = 'completed' AND c.end_outcome = 'declined' THEN 'declined'
     WHEN c.status = 'completed' THEN 'ready'
-    -- A stranger who rang a pay-per-call number (E02): no questions, and they
+    -- Someone their own call made a lead (E02, E08): no questions, and they
     -- asked for us by calling - ready for an agent, until one touches them.
     WHEN c.status = 'called_in' THEN 'ready'
     WHEN c.status = 'expired' THEN 'expired'

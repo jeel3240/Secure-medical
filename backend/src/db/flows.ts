@@ -80,8 +80,8 @@ export async function loadFlow(q: Db, flowId: number): Promise<Flow | null> {
  * Starts a lead's conversation in the flow the bucket's new leads get - its one
  * active flow (B08): on its first question when `open`, on none when
  * `suppressed` (a blocked number is saved so its arrival is visible, and is
- * never asked anything) or `called_in` (a stranger who rang a pay-per-call
- * number, E02 - on the phone with us, so never asked anything either). The bucket is the caller's to say: never "the active
+ * never asked anything) or `called_in` (someone we did not know who rang us,
+ * E02 - on the phone with us, so never asked anything either). The bucket is the caller's to say: never "the active
  * flow", which a second bucket would make two.
  *
  * Throws when the bucket has no active flow. A lead with no conversation would

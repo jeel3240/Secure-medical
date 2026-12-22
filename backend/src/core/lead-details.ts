@@ -1,6 +1,6 @@
 /**
  * A lead's name and email as an agent types them - E06, docs/PAY-PER-CALL.md,
- * "Name and email". A lead made by a call to a pay-per-call number has only a
+ * "Name and email". A lead made by their own call (E08) has only a
  * phone; names otherwise come from EZ Texting, once.
  *
  * Pure: the body checked, and what a save changes worked out. The shapes are the

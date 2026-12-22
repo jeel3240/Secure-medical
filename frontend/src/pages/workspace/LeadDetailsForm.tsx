@@ -20,7 +20,7 @@ export function leadDetailsFaultText(field: LeadDetailsField, fault: 'invalid' |
 
 /**
  * The lead's name and email, typed by the agent holding it - E06,
- * PAY-PER-CALL.md, "Name and email". A pay-per-call caller arrives with a
+ * PAY-PER-CALL.md, "Name and email". A lead its own call made arrives with a
  * number alone. Save writes them, each change kept in the activity log; Cancel
  * keeps nothing. The save shows in place: the header reads the new name.
  */

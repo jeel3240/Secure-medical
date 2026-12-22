@@ -609,11 +609,11 @@ async function main() {
     check('the queue as it was: nobody added, no tag changed', await queueNow(), before);
   }
 
-  console.log('\na stranger who rang a pay-per-call number - called_in (E03)');
+  console.log('\nsomeone who rang us, made a lead - called_in (E03)');
   {
     const page = async () => (await listQueue({ limit: 500 })).leads;
     const hot = await lead({ phone: '+15550000901', first: 'HotE03', source: 'API', ageMin: 1, status: 'completed', q1: '1', q2: '1', q3: '1', score: 95, tier: 'HOT' });
-    const caller = await lead({ phone: '+15550000902', first: 'CalledInE03', source: 'pay_per_call', ageMin: 3, status: 'called_in', score: 0, tier: null });
+    const caller = await lead({ phone: '+15550000902', first: 'CalledInE03', source: 'called_in', ageMin: 3, status: 'called_in', score: 0, tier: null });
     let rows = await page();
     check('in the queue with no score - asked for us by calling', at(rows, caller) >= 0, true);
     check('answered or not yet rung: no tier, so after every tiered lead', at(rows, caller) > at(rows, hot), true);

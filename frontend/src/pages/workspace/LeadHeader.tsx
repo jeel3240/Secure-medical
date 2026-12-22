@@ -64,7 +64,7 @@ export function questionsLabel(conversation: LeadDetail['conversation']): string
     case 'suppressed':
       return 'Not sent - blocked';
     case 'called_in':
-      // Rang a pay-per-call number: never asked anything (PAY-PER-CALL.md).
+      // Rang us, someone we did not know: never asked anything (PAY-PER-CALL.md).
       return 'Called in';
     default:
       return conversation.status;

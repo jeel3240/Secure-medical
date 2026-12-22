@@ -26,7 +26,7 @@ const CALLER: LeadDetail = {
   firstName: null,
   lastName: null,
   email: null,
-  source: 'pay_per_call',
+  source: 'called_in',
   receivedAt: '2026-12-22T18:59:00Z',
   conversation: null,
   chips: [],
@@ -48,10 +48,10 @@ function refused(faults: Record<string, string>) {
 beforeEach(() => saveLeadDetails.mockReset());
 
 describe("a lead's name and email (E06)", () => {
-  it('a caller with a number alone: the number as the name, and "Pay per call"', () => {
+  it('a caller with a number alone: the number as the name, and "Called in"', () => {
     render(<LeadHeader lead={CALLER} mine now={NOW} call={CALL} />);
     expect(screen.getByRole('heading', { name: '(555) 000-0142' })).toBeDefined();
-    expect(screen.getByText('Pay per call')).toBeDefined();
+    expect(screen.getByText('Called in')).toBeDefined();
   });
 
   it('the email, once there is one, on the line under the name', () => {

@@ -206,8 +206,6 @@ const TWILIO: TwilioSettings = {
   callerId: '+14805550100',
   publicUrl: 'https://e2e.example.com',
   identityPrefix: '',
-  // The test bucket's pay-per-call number (E04): a stranger who dials it is made a lead there.
-  payPerCall: [{ bucketKey: 'e2e_test', number: '+14805550199' }],
 };
 
 /** Not a real key: OpenAI here is the local stand-in below. */
@@ -504,7 +502,7 @@ const CAL = '+15557000103';
 const DEE = '+15557000104';
 const EVE = '+15557000105';
 const FAY = '+15557000106';
-/** Strangers on the pay-per-call number (E04) - numbers no step has made a lead of. */
+/** Strangers on our number (E04, E08) - numbers no step has made a lead of. */
 const STRANGER = '+15557000201';
 const STRANGER_TWO = '+15557000202';
 const LIST_BLOCKED = '+15557000107';
@@ -1858,19 +1856,19 @@ async function main(): Promise<void> {
   ]);
   check('Quinn has one conversation, antibiotics\'', (await pool.query(`SELECT count(*)::int AS n FROM conversations WHERE lead_id = $1`, [quinn])).rows[0].n, 1);
 
-  // ------------------------------------------------ 29b. pay per call (E04)
-  step('29b. A stranger dials the test bucket\'s pay-per-call number: made a lead, Maya rung, she takes it; a second, nobody free, texted and first');
+  // ------------------------------------- 29b. someone we do not know (E04, E08)
+  step('29b. A stranger rings our number: made a lead in the first bucket, Maya rung, she takes it; a second, nobody free, texted and first');
   await browser.post('/api/calls/ringable').send({ available: true });
   const textsBeforeStranger = sent.length;
   const strangerRings = `CA${'e'.repeat(32)}`;
-  const strangerIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: strangerRings, From: STRANGER, To: '+14805550199', CallStatus: 'ringing' });
+  const strangerIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: strangerRings, From: STRANGER, To: TWILIO.callerId, CallStatus: 'ringing' });
   check('everyone free rings - Maya', strangerIn.twiml.includes(`<Identity>agent-${maya}</Identity>`), true);
   const stranger = await leadOf(STRANGER);
-  check('made a lead in the test bucket - called in, never asked anything', [
+  check('made a lead in the first bucket, antibiotics - called in, never asked anything', [
     (await pool.query(`SELECT c.status, b.key FROM conversations c JOIN flows f ON f.id = c.flow_id JOIN buckets b ON b.id = f.bucket_id WHERE c.lead_id = $1`, [stranger])).rows,
     (await pool.query(`SELECT source, result, moved_at IS NOT NULL AS moved FROM bucket_arrivals WHERE lead_id = $1`, [stranger])).rows,
     sent.length,
-  ], [[{ status: 'called_in', key: 'e2e_test' }], [{ source: 'pay_per_call', result: 'started', moved: true }], textsBeforeStranger]);
+  ], [[{ status: 'called_in', key: 'antibiotics' }], [{ source: 'called_in', result: 'started', moved: true }], textsBeforeStranger]);
   const strangerTaken = await twilioAsks(attribute(strangerIn.twiml, 'Client', 'url'), {
     CallSid: `CA${'f'.repeat(32)}`,
     ParentCallSid: strangerRings,
@@ -1883,10 +1881,10 @@ async function main(): Promise<void> {
 
   await browser.post('/api/calls/ringable').send({ available: false });
   const secondRings = `CA${'9'.repeat(31)}e`;
-  const secondIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: secondRings, From: STRANGER_TWO, To: '+14805550199', CallStatus: 'ringing' });
-  check('a second, nobody free: the test bucket\'s missed-call line at once', [secondIn.twiml.includes('<Dial'), secondIn.twiml.includes('E2E test: ')], [false, true]);
+  const secondIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: secondRings, From: STRANGER_TWO, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('a second, nobody free: antibiotics\' missed-call line at once', [secondIn.twiml.includes('<Dial'), secondIn.twiml.includes('Thank you for calling eDrugstore')], [false, true]);
   const secondText = await eventually(async () => sent.slice(textsBeforeStranger), (after) => after.length > 0);
-  check('and texted the test bucket\'s missed-call text, once', secondText.map((t) => [t.to, t.body.startsWith('E2E test: ')]), [[STRANGER_TWO.slice(1), true]]);
+  check('and texted antibiotics\' missed-call text, once', secondText.map((t) => [t.to, t.body.includes('missed your call')]), [[STRANGER_TWO.slice(1), true]]);
   const second = await leadOf(STRANGER_TWO);
   const queueAfterSecond = (await listQueue({})).leads;
   const secondAt = queueAfterSecond.findIndex((r) => r.id === second);

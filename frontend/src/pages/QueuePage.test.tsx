@@ -102,15 +102,15 @@ describe('buckets on the queue (B27)', () => {
 describe('the source in words (E05)', () => {
   beforeEach(() => listQueue.mockReset());
 
-  it('"Pay per call" in the row and the filter - the filter asking by the raw value', async () => {
+  it('"Called in" in the row and the filter - the filter asking by the raw value', async () => {
     listQueue.mockResolvedValue({
-      ...page([{ ...row(1, ANTIBIOTICS), source: 'pay_per_call', conversationStatus: 'called_in', score: 0, tier: null }], [{ ...ANTIBIOTICS, n: 1 }]),
-      sources: ['pay_per_call'],
+      ...page([{ ...row(1, ANTIBIOTICS), source: 'called_in', conversationStatus: 'called_in', score: 0, tier: null }], [{ ...ANTIBIOTICS, n: 1 }]),
+      sources: ['called_in'],
     });
     render(<MemoryRouter><QueuePage /></MemoryRouter>);
     const filter = await screen.findByRole('combobox', { name: 'Source' });
-    await waitFor(() => expect(screen.getAllByText('Pay per call').length).toBe(2));
-    fireEvent.change(filter, { target: { value: 'pay_per_call' } });
-    await waitFor(() => expect(listQueue.mock.calls[listQueue.mock.calls.length - 1][0]).toMatchObject({ source: ['pay_per_call'] }));
+    await waitFor(() => expect(screen.getAllByText('Called in').length).toBe(2));
+    fireEvent.change(filter, { target: { value: 'called_in' } });
+    await waitFor(() => expect(listQueue.mock.calls[listQueue.mock.calls.length - 1][0]).toMatchObject({ source: ['called_in'] }));
   });
 });

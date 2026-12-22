@@ -68,8 +68,8 @@ describe('arrivals, and the bucket on each marker (B12)', () => {
   it('names the bucket and the source of a new arrival - the questions that follow say the rest', () => {
     expect(arrived({ result: 'started' })).toBe('Arrived in Antibiotics · API');
     expect(arrived({ result: 'started', source: null })).toBe('Arrived in Antibiotics');
-    // A stranger who rang a pay-per-call number (E05).
-    expect(arrived({ result: 'started', source: 'pay_per_call' })).toBe('Called in · pay per call · Antibiotics');
+    // Someone their own call made a lead (E05, E08).
+    expect(arrived({ result: 'started', source: 'called_in' })).toBe('Called in · Antibiotics');
   });
 
   it('says a held person was active elsewhere, and where', () => {

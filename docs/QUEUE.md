@@ -62,9 +62,9 @@ starts at the first reply, so a score is the mark of a responder:
 | Newest conversation `review` | Replied, and we could not understand it |
 | A callback booked and not done | An agent promised a call. This is also what keeps an expired lead with a callback in reach |
 
-**A stranger who rang a pay-per-call number** is in with no score until closed:
-their newest conversation is `called_in`, never asked anything, and they asked for
-us by dialling (`PAY-PER-CALL.md`, "The lead it makes").
+**Someone their own call made a lead** is in with no score until closed: their
+newest conversation is `called_in`, never asked anything, and they asked for us by
+calling (`PAY-PER-CALL.md`, "The lead it makes").
 
 "Closed" is defined once, `CLOSED_SQL`, and Admin > Leads uses the same
 definition - `ADMIN-LEADS.md`, "Closed", has what closes a lead and what
@@ -85,11 +85,11 @@ completed a second conversation is not dragged back by the first having expired.
 ### The order
 
 1. **A promised call** - a missed "yes", a due promised call back, or a missed
-   pay-per-call caller - sorted together on when the call was promised for, the
+   new caller - sorted together on when the call was promised for, the
    earliest first: `promised_at`, the `LEAST` of `MISSED_YES_AT_SQL` (when the
    robot's call was made), `PROMISED_CALLBACK_DUE_AT_SQL` (the time the call back
-   was booked for) and `MISSED_CALLED_IN_AT_SQL` (when a stranger on a pay-per-call
-   number rang and nobody answered - they heard "we will call you back", and a
+   was booked for) and `MISSED_CALLED_IN_AT_SQL` (when someone their call made a lead
+   rang and nobody answered - they heard "we will call you back", and a
    ring to everyone books nobody's callback). An overdue one stays on top until
    someone calls.
 2. The tier: HOT, then WARM, then LOW - `tiers.sort_order`, as `tier_rank`.
@@ -476,6 +476,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-22 · The source's words: "Called in" for a lead its own call made, where "Pay per call" was; the words for such a lead without a pay-per-call number · E08
 - 2026-12-22 · The Source column and select say a source in words - "Pay per call", "Web interface" - as the lead's header does (`frontend/src/lib/source.ts`); the select still asks by the raw value · E05
 - 2026-12-22 · A `called_in` lead - a stranger who rang a pay-per-call number - in with no score until closed; missed, first with the promised calls (`MISSED_CALLED_IN_AT_SQL`) · E03
 - 2026-12-17 · Its reads in full; "Seen before" as returns are now taken in · audit

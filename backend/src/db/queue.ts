@@ -177,7 +177,7 @@ function queueOrder(t: string): string {
  * does one whose agent was deactivated** (D2, 2026-11-23): nobody's now, and
  * nobody else would make it.
  *
- * **And a stranger who rang a pay-per-call number, until closed** - E03,
+ * **And someone their own call made a lead, until closed** - E03, E08,
  * `PAY-PER-CALL.md`. Their conversation is `called_in`: never asked anything, so
  * no score; they asked for us by dialling. Missed, they are first, with the
  * promised calls (`MISSED_CALLED_IN_AT_SQL`).
@@ -202,7 +202,7 @@ const INCLUDED = `
     OR ${MISSED_YES_SQL}
     OR ${PROMISED_CALLBACK_DUE_SQL}
     OR ${TWO_BUCKETS_SQL}
-    -- A stranger who rang a pay-per-call number (E03): asked for us by calling,
+    -- Someone their own call made a lead (E03, E08): asked for us by calling,
     -- with no score to earn - in until closed.
     OR (c.status = 'called_in' AND NOT ${CLOSED_SQL})
     OR (
@@ -299,7 +299,7 @@ interface QueueDbRow {
   missed_call: boolean;
   /** When the robot's call that ended in a missed "yes" was made; null for none. */
   missed_yes_at: Date | null;
-  /** The earliest promised call: a missed "yes", a call back Seri booked that is due, or a missed pay-per-call caller (E03). */
+  /** The earliest promised call: a missed "yes", a call back Seri booked that is due, or a missed new caller (E03). */
   promised_at: Date | null;
   callback_agent_id: number | null;
   callback_agent_name: string | null;
@@ -383,7 +383,7 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
               u.id AS agent_id, u.name AS agent_name, l.has_unread_inbound,
               ${MISSED_YES_AT_SQL} AS missed_yes_at,
               -- LEAST skips a null: whichever promised call came first - a missed
-              -- pay-per-call caller's too (E03).
+              -- new caller's too (E03).
               LEAST(${MISSED_YES_AT_SQL}, ${PROMISED_CALLBACK_DUE_AT_SQL}, ${MISSED_CALLED_IN_AT_SQL}) AS promised_at
        ${BASE}
        ${inQueue}

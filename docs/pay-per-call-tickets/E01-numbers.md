@@ -7,8 +7,8 @@ and checks them at Twilio, and `/incoming` knows when a call came in on one.
 stranger on the main number stays an unknown caller (`PAY-PER-CALL.md`,
 Decisions).
 
-**Depends on:** - · **Size:** S · **Status:** Done 2026-12-22 - proved under As built ·
-**Deploy note:** none - empty, nothing changes.
+**Depends on:** - · **Size:** S · **Status:** Dropped 2026-12-22 - one number: E08
+removed what it built · **Deploy note:** none - never deployed.
 
 ## Build
 

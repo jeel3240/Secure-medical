@@ -46,7 +46,7 @@ ways the SMS part can end.
 | `needs_review` | Needs review | Conversation `review` |
 | `offers` | Offers | The flow ended with the lead asking for special offers only (`end_outcome = 'offers'`). Not Ready: there is no call to make |
 | `declined` | Not interested | The lead said No to the first question, then No thanks to the offers and to a rep (`end_outcome = 'declined'`). Nothing to do, and out of the queue. They have not opted out |
-| `ready` | Ready | Conversation `completed` - the questions are finished, or the lead asked to hear from a rep - or `called_in`, a stranger who rang a pay-per-call number (`PAY-PER-CALL.md`); and no agent has touched it |
+| `ready` | Ready | Conversation `completed` - the questions are finished, or the lead asked to hear from a rep - or `called_in`, someone their own call made a lead (`PAY-PER-CALL.md`); and no agent has touched it |
 | `expired` | Expired | Conversation `expired` |
 | `answering` | Answering | Conversation `open` and at least one question answered (a row in `conversation_answers`) |
 | `awaiting_reply` | Awaiting reply | Conversation `open`, nothing answered |
@@ -569,6 +569,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-22 · Source "Called in" for a lead its own call made, where "Pay per call" was · E08
 - 2026-12-22 · The Source column and select say a source in words - "Pay per call", "Web interface" - as the lead's header does (`frontend/src/lib/source.ts`); the select and the address keep the raw value · E05
 - 2026-12-22 · A `called_in` conversation reads Ready until an agent touches it, with no Step · E02
 - 2026-12-17 · "Synced" reads the last-read row alone - the checkpoint fallback gone since B55, here and in its test row · audit

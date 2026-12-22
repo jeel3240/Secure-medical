@@ -5,7 +5,7 @@ describe('a source in words', () => {
   it.each([
     ['WEBINTERFACE', 'Web interface'],
     ['API', 'API'],
-    ['pay_per_call', 'Pay per call'],
+    ['called_in', 'Called in'],
     ['CORE-G-27', 'CORE-G-27'],
   ])('%s -> %s', (raw, words) => {
     expect(sourceLabel(raw)).toBe(words);

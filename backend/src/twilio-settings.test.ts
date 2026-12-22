@@ -105,33 +105,4 @@ describe('browser calling settings', () => {
       expect(readTwilioSettings({ FORM_PUBLIC_URL: 'https://form.example.com' })).toEqual({ status: 'off' });
     });
   });
-
-  describe('the pay-per-call numbers, TWILIO_PAY_PER_CALL_NUMBERS (E01)', () => {
-    it('unset: none - a stranger on any number hears the goodbye, as before', () => {
-      const result = readTwilioSettings(FULL);
-      expect(result.status === 'on' && result.settings).not.toHaveProperty('payPerCall');
-    });
-
-    it('set: each number with its bucket', () => {
-      const result = readTwilioSettings({ ...FULL, TWILIO_PAY_PER_CALL_NUMBERS: 'antibiotics:+14805550100, weight-loss:+16025550101' });
-      expect(result.status === 'on' && result.settings.payPerCall).toEqual([
-        { bucketKey: 'antibiotics', number: '+14805550100' },
-        { bucketKey: 'weight-loss', number: '+16025550101' },
-      ]);
-    });
-
-    it.each([
-      ['a pair without its colon', 'antibiotics +14805550100'],
-      ['a number twice', 'antibiotics:+14805550100,weight-loss:+14805550100'],
-    ])('%s: named, like any other setting, never half used', (_, raw) => {
-      expect(readTwilioSettings({ ...FULL, TWILIO_PAY_PER_CALL_NUMBERS: raw })).toEqual({
-        status: 'incomplete',
-        missing: ['TWILIO_PAY_PER_CALL_NUMBERS'],
-      });
-    });
-
-    it('alone does not switch calling on', () => {
-      expect(readTwilioSettings({ TWILIO_PAY_PER_CALL_NUMBERS: 'antibiotics:+14805550100' })).toEqual({ status: 'off' });
-    });
-  });
 });

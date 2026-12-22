@@ -1,30 +1,34 @@
 # E07 · Proved on the dev number, and the deploy
 
-**Goal:** A real phone call to the dev number, set up as a pay-per-call number on a
-laptop, rings the browser as a new caller; and the production runbook is written.
+**Goal:** A real phone call to the dev number from a phone we hold no lead for rings
+the browser as a new caller, and a call-list customer's rings as theirs; and the
+production runbook is written.
 
-**Why:** A change that has not run is not done (CLAUDE.md, "The order of work"); the
-real number is bought on production's account and never in the repo.
+**Why:** A change that has not run is not done (CLAUDE.md, "The order of work").
 
-**Depends on:** E01-E06 · **Size:** S · **Status:** To do · **Deploy note:** the
-runbook below.
+**Depends on:** E02-E06, E08, E09 · **Size:** S · **Status:** To do · **Deploy note:**
+the runbook below.
 
 ## Build
 
 - A laptop walk on the dev number, (480) 530-8582 (`TWILIO-SETUP.md`, "Testing
-  locally, on the dev number"): `TWILIO_PAY_PER_CALL_NUMBERS=antibiotics:+14805308582`
-  in the local `.env`; a phone we hold no lead for calls; the card, Accept, the
-  lead's page, the name typed; again with nobody free - the line, the queue. A real
-  text only with Jeel's OK (the EZ Texting account is shared with production).
-- `docs/DEPLOY.md`: Phase 10's steps - the number bought and given to the vendor;
-  `TWILIO_PAY_PER_CALL_NUMBERS` set on the server; `twilio:configure --dry-run`,
-  then for real; the health check; one test call.
+  locally, on the dev number"):
+  - A phone we hold no lead for calls. Check the card, Accept, the lead's page and
+    typing the name. Call again with nobody free: the line, the queue.
+  - A list customer's number calls: the card names the list, and Accept opens
+    their page.
+  - A real text only with Jeel's OK: the EZ Texting account is shared with
+    production.
+- `docs/DEPLOY.md`: Phase 10's steps.
+  - Migrations 052 and 053, by the usual runbook. Nothing to set.
+  - After the deploy, one test call from a phone we hold no lead for.
 
 ## Done when
 
 - [ ] The walk on the dev number, written under *As built*.
 - [ ] `docs/DEPLOY.md`'s runbook, read against the code.
-- [ ] On production, after Jeel's deploy: a call to the number rings, recorded here.
+- [ ] On production, after Jeel's deploy: a call from a phone we hold no lead for
+      rings, recorded here.
 
 ## Tests
 

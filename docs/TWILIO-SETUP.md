@@ -32,7 +32,6 @@ deploying calling. How a call works once it is set up is `TWILIO.md` and
 |---|---|
 | A voice-capable phone number, on the same account | The caller ID leads see (`TWILIO_PHONE_NUMBER`, E.164); its Voice URL is `PUBLIC_URL/api/webhooks/twilio/incoming`, for a lead calling in, with no TwiML App on the number - an app on the number wins over its Voice URL |
 | A TwiML App | Its Voice URL is `PUBLIC_URL/api/webhooks/twilio/voice`: Twilio asks it how to connect each call a browser starts |
-| A pay-per-call number per bucket that takes pay-per-call callers - optional | Voice-capable, on the same account, its Voice URL the main number's, with no TwiML App; named with its bucket in `TWILIO_PAY_PER_CALL_NUMBERS` (`PAY-PER-CALL.md`, "The numbers") |
 | A **Standard** API key and its secret | They sign the browser's token. The secret is shown once |
 | The account SID and auth token | The token checks that webhooks are Twilio's (`TWILIO.md`, "Why the webhooks can be trusted") and lets `twilio:configure` change the account |
 | A transcription service - optional | Every call is recorded and transcribed while it is set (`TWILIO.md`, "Recordings and transcripts"). `npm run twilio:configure -- --transcription` makes it once - US English, `secure-medical-call-transcripts`, found again by that name rather than made twice - and prints its id for `.env`. Twilio's "data logging", using our calls to train its models, is left off; it cannot be switched on through the API anyway |
@@ -86,10 +85,8 @@ change is picked up by recreating both (`docker compose up -d`).
 
 `twilio:configure` (`backend/src/cli/twilio-configure.ts`) sets the TwiML App's
 Voice URL to `PUBLIC_URL/api/webhooks/twilio/voice` and the phone number's to
-`PUBLIC_URL/api/webhooks/twilio/incoming` - and each pay-per-call number's to the
-same, one that is the main number pointed once - and changes nothing else on the
-account. A pay-per-call number not on the account stops it before anything
-changes. It reads only the Twilio variables, so it runs without a database.
+`PUBLIC_URL/api/webhooks/twilio/incoming`, and changes nothing else on the
+account. It reads only the Twilio variables, so it runs without a database.
 Run it once `PUBLIC_URL` is set, again whenever `PUBLIC_URL` changes, and last
 at a deploy that changes a Twilio setting.
 
@@ -123,7 +120,7 @@ taking production's calls is the pointing check, `decidePointing` in
 | An address that is not this app - somebody's working phone line | **Refused** |
 | A number answered by another TwiML App | **Refused** |
 
-All are decided before any is changed, so a refusal leaves them as they
+Both are decided before either is changed, so a refusal leaves them as they
 were - "Nothing was changed." - never half-moved. `--take-over` overrides a
 refusal; use it only when moving that line here is really meant.
 
@@ -196,6 +193,7 @@ runs `dev:twilio:configure` again. The robot's calls locally ring only
 
 ## History
 
+- 2026-12-22 · The pay-per-call numbers gone from `twilio:configure` and the health check: one number (`PAY-PER-CALL.md`) · Jeel · E08
 - 2026-12-22 · `twilio:configure` and the health check take the pay-per-call numbers too · E01
 - 2026-12-17 · Three optional variables, not two · audit
 - 2026-12-16 · Two finds of C28's walk: quick tunnels not published - ngrok instead; `dev:twilio:configure` run from the laptop when the container runs out of memory · C28

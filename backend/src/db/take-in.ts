@@ -125,7 +125,7 @@ export async function arrivalFacts(
 
 /**
  * The lead holding `phone`, locked to this transaction - or a new one saved.
- * Shared with a call to a pay-per-call number (E04, `startIncomingCall`), so a
+ * Shared with a call from someone we do not know (E04, `startIncomingCall`), so a
  * call and the poller taking the same phone wait for each other and save it once.
  */
 export async function lockOrSaveLead(
