@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { api, viewerTimeZone } from './client';
 
 /**
@@ -327,4 +328,20 @@ export const SMS_LIMIT = 160;
 export async function sendAgentSms(id: number, body: string): Promise<AgentMessage> {
   const { data } = await api.post<{ message: AgentMessage }>(`/leads/${id}/messages`, { body });
   return data.message;
+}
+
+/** A lead's name and email, as the agent holding it types them (E06, PAY-PER-CALL.md "Name and email"). */
+export type LeadDetailsField = 'firstName' | 'lastName' | 'email';
+export type LeadDetailsFaults = Partial<Record<LeadDetailsField, 'invalid' | 'too_long'>>;
+
+/** Saves them - empty is none; every change is kept in the activity log. */
+export async function saveLeadDetails(id: number, details: Record<LeadDetailsField, string>): Promise<void> {
+  await api.post(`/leads/${id}/details`, details);
+}
+
+/** The faults of a 400 `invalid_details`, by field - or null for any other error. */
+export function leadDetailsFaults(err: unknown): LeadDetailsFaults | null {
+  if (!axios.isAxiosError(err) || err.response?.status !== 400) return null;
+  const body = err.response.data as { error?: string; faults?: LeadDetailsFaults } | undefined;
+  return body?.error === 'invalid_details' && body.faults ? body.faults : null;
 }

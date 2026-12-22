@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E01, the numbers read, pointed, checked and named on the call's record, E02, the `called_in` conversation (migration 052), E03, such a lead in the queue and first when missed, E04, a stranger on a pay-per-call number made a lead and rung, and E05, the card's and the source's words, on `dev`; name and email, and the deploy, to do ([the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E01, the numbers read, pointed, checked and named on the call's record, E02, the `called_in` conversation (migration 052), E03, such a lead in the queue and first when missed, E04, a stranger on a pay-per-call number made a lead and rung, E05, the card's and the source's words, and E06, name and email on the lead's page, on `dev`; E07, the walk on the dev number and the deploy, to do ([the tracker](pay-per-call-tickets/README.md)).
 
 A **pay-per-call number** is a Twilio number of our own that a pay-per-call vendor
 sends callers to, tied to one bucket. A caller we hold no lead for who dials it is
@@ -175,6 +175,7 @@ It writes `leads` (phone; later name and email), `conversations` (status
 
 ## History
 
+- 2026-12-22 · E06 built: the agent holding a lead types its name and email, each change kept · E06
 - 2026-12-22 · E05 built: "New caller · Pay per call" on the card; "Pay per call" as the source everywhere; the timeline's "Called in" · E05
 - 2026-12-22 · E04 built: a stranger on a pay-per-call number made a lead in its bucket and rung; a hidden number left unknown · E04
 - 2026-12-22 · E03 built: a `called_in` lead in the queue until closed, a missed one first · E03

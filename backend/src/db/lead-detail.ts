@@ -7,6 +7,8 @@
  */
 
 import { pool } from './pool';
+import { recordActivity } from './activity';
+import { detailsChanged, type LeadDetails, type LeadDetailsField } from '../core/lead-details';
 import { questionShort } from '../core/questions';
 import { CLOSED_SQL, MISSED_CALL_SQL, MISSED_YES_SQL, newestConversation, phoneStoppedQuestionsAtSql, RECEIVED_SQL, SOURCE_SQL } from './lead-state';
 import { answerChips, scoreBreakdown, type SavedAnswer } from '../core/score-breakdown';
@@ -264,4 +266,45 @@ export async function getLeadDetail(leadId: number): Promise<LeadDetail | null> 
       missedYes: r.missed_yes,
     },
   };
+}
+
+export type SaveLeadDetailsResult =
+  | { ok: true; details: LeadDetails; changed: LeadDetailsField[] }
+  | { ok: false; why: 'not_found' };
+
+/**
+ * Saves what an agent typed of the lead's name and email - E06, PAY-PER-CALL.md,
+ * "Name and email". The lead locked; nothing written when nothing changes;
+ * otherwise the lead's row and its `lead.details_saved` record - each changed
+ * field from and to - in one transaction, so the value replaced is never lost
+ * (AUDIT.md). The caller has checked the body (`checkLeadDetails`) and that the
+ * lead is the agent's.
+ */
+export async function saveLeadDetails(leadId: number, agentId: number, sent: Partial<LeadDetails>): Promise<SaveLeadDetailsResult> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query<{ first_name: string | null; last_name: string | null; email: string | null }>(
+      `SELECT first_name, last_name, email FROM leads WHERE id = $1 FOR UPDATE`,
+      [leadId]
+    );
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      return { ok: false, why: 'not_found' };
+    }
+    const was: LeadDetails = { firstName: rows[0].first_name, lastName: rows[0].last_name, email: rows[0].email };
+    const changed = detailsChanged(was, sent);
+    const now: LeadDetails = { ...was, ...sent };
+    if (Object.keys(changed).length > 0) {
+      await client.query(`UPDATE leads SET first_name = $2, last_name = $3, email = $4 WHERE id = $1`, [leadId, now.firstName, now.lastName, now.email]);
+      await recordActivity(client, { action: 'lead.details_saved', actorId: agentId, leadId, detail: { changed } });
+    }
+    await client.query('COMMIT');
+    return { ok: true, details: now, changed: Object.keys(changed) as LeadDetailsField[] };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }

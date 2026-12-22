@@ -16,7 +16,9 @@
 import { check, failureCount, verdict } from './check';
 import { seedArrival, seedBucket, seedConversation, seedLead } from './seed';
 import { pool } from '../src/db/pool';
-import { getLeadDetail } from '../src/db/lead-detail';
+import { getLeadDetail, saveLeadDetails } from '../src/db/lead-detail';
+import { takeIn } from '../src/db/take-in';
+import { antibiotics } from './live-flow';
 import { listQueue } from '../src/db/queue';
 import { replyAs, startFlow } from './live-flow';
 
@@ -298,6 +300,41 @@ async function main(): Promise<void> {
 
     const { leadId: noArrival } = await seedLead(pool, { phone: '+15550000407', conversation: open, arrival: false });
     check('a conversation with no arrival of its own: its bucket all the same, current', (await bucketsOf(noArrival)).buckets, [{ ...abx, current: true, held: false }]);
+  }
+
+  console.log('\na lead\'s name and email, as an agent types them (E06)');
+  {
+    const maya = (await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('maya.e06@example.com', 'x', 'Maya', 'agent') RETURNING id`)).rows[0].id as number;
+    const { leadId } = await seedLead(pool, { phone: '+15550000960', firstName: null, conversation: { status: 'called_in' } });
+    const records = async () =>
+      (await pool.query(`SELECT actor_id, detail->'changed' AS changed FROM activity_log WHERE action = 'lead.details_saved' AND lead_id = $1 ORDER BY id`, [leadId])).rows;
+
+    const saved = await saveLeadDetails(leadId, maya, { firstName: 'Priya', lastName: 'Sharma', email: 'priya@example.com' });
+    check('saved: the lead\'s row, and what changed', [saved.ok && saved.changed, (await getLeadDetail(leadId))?.firstName, (await getLeadDetail(leadId))?.email], [
+      ['firstName', 'lastName', 'email'],
+      'Priya',
+      'priya@example.com',
+    ]);
+    check('recorded by her, each field from and to', await records(), [
+      {
+        actor_id: maya,
+        changed: {
+          firstName: { from: null, to: 'Priya' },
+          lastName: { from: null, to: 'Sharma' },
+          email: { from: null, to: 'priya@example.com' },
+        },
+      },
+    ]);
+    const same = await saveLeadDetails(leadId, maya, { firstName: 'Priya' });
+    check('nothing changed: nothing written, nothing recorded', [same.ok && same.changed, (await records()).length], [[], 1]);
+    await saveLeadDetails(leadId, maya, { email: null });
+    check('cleared: the old email kept in the record', (await records())[1]?.changed, { email: { from: 'priya@example.com', to: null } });
+    check('a field not sent is left as it was', (await getLeadDetail(leadId))?.lastName, 'Sharma');
+    check('no such lead', await saveLeadDetails(999999, maya, { firstName: 'X' }), { ok: false, why: 'not_found' });
+
+    // The same phone arriving from EZ Texting with another name: the poller saves a person once, by phone.
+    await takeIn({ phone: '+15550000960', firstName: 'Pat', lastName: 'Other', email: 'pat@example.com', source: 'API', createdAt: new Date().toISOString(), optOut: false }, await antibiotics());
+    check('the poller taking the phone again keeps what she typed', [(await getLeadDetail(leadId))?.firstName, (await getLeadDetail(leadId))?.lastName], ['Priya', 'Sharma']);
   }
 
   console.log(verdict());

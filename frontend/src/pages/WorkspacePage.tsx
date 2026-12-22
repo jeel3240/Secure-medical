@@ -282,7 +282,7 @@ export function WorkspacePage() {
         </Banner>
       )}
 
-      <LeadHeader lead={lead} mine={mine} now={now} call={call} />
+      <LeadHeader lead={lead} mine={mine} now={now} call={call} onDetailsSaved={() => void refreshAll()} />
 
       <div className="workspace__flags">
         {/* "Closed · Sold": why, once it was asked (B04). */}

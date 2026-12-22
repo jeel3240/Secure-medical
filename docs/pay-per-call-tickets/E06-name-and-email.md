@@ -6,7 +6,8 @@ the lead's page; every change is kept.
 **Why:** Jeel, 2026-12-22. Names come only from EZ Texting today, so a pay-per-call
 lead would show only a number; no route writes a lead's name or email.
 
-**Depends on:** - · **Size:** M · **Status:** To do · **Deploy note:** none.
+**Depends on:** - · **Size:** M · **Status:** Done 2026-12-22 - proved under As built ·
+**Deploy note:** none.
 
 ## Build
 
@@ -28,11 +29,11 @@ lead would show only a number; no route writes a lead's name or email.
 
 ## Done when
 
-- [ ] `backend/scripts/lead-detail-live-check.ts`: saved and recorded with from and
+- [x] `backend/scripts/lead-detail-live-check.ts`: saved and recorded with from and
       to; nothing changed, nothing written; a lead not yours refused; the poller
       taking the phone again keeps the typed name.
-- [ ] The route's tests: each refusal, the body read with care.
-- [ ] `LeadHeader` tests: shown, edited, saved, refused, Cancel keeps nothing.
+- [x] The route's tests: each refusal, the body read with care.
+- [x] `LeadHeader` tests: shown, edited, saved, refused, Cancel keeps nothing.
 
 ## Tests
 
@@ -49,7 +50,29 @@ Changing a lead's phone - the phone is who the lead is.
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-22. As the ticket, with these differences:
+
+- **The rules are pure, in `backend/src/core/lead-details.ts`.** `checkLeadDetails`
+  and `detailsChanged` are unit-tested. A field not sent is left as it is; sent
+  empty, it is cleared.
+- **`saveLeadDetails` is in `backend/src/db/lead-detail.ts`.** It writes the lead's
+  row and `lead.details_saved` in one transaction, and nothing when nothing changed.
+- **The route answers 400 `invalid_details` with `faults`**, the list customer's
+  details' shape. The holding check comes first: a lead not yours is refused before
+  its body is read.
+- **On the screen** (`frontend/src/pages/workspace/LeadDetailsForm.tsx`):
+  - Edit sits beside the name, for the agent holding the lead only.
+  - The email is on the line under the name.
+  - A save closes the form and the page reads the lead again, so the new name is
+    the sign it saved. There is no green box.
+
+Proved by:
+- `lead-detail-live-check` at 47: saved and recorded from and to; nothing changed,
+  nothing written; cleared, the old value kept; the poller keeps the typed name;
+- the route's tests: each refusal, the holding check first;
+- `LeadDetailsForm.test.tsx`: shown, edited, saved, refused under its box, Cancel
+  keeps nothing;
+- the rest of the gates, run before the merge.
 
 ---
 
