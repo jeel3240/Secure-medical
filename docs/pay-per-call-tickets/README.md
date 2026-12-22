@@ -67,7 +67,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | E05 | [The card and the source's words](E05-card-and-source.md) | E04 | S | Done 2026-12-22 |
 | E06 | [Name and email on the lead's page](E06-name-and-email.md) | - | M | Done 2026-12-22 |
 | | **D. Shipping** | | | |
-| E07 | [Proved on the dev number, and the deploy](E07-proved-and-deployed.md) | E02-E06, E08, E09 | S | To do |
+| E07 | [Proved on the dev number, and the deploy](E07-proved-and-deployed.md) | E02-E06, E08, E09 | S | In progress - walked; the production call after Jeel's deploy |
 
 ## The order
 
