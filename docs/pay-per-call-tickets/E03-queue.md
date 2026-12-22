@@ -7,8 +7,8 @@ closed, with no score; missed, it is first, as a promised call.
 A missed call that rang everyone books nobody's callback, so today it would sort by
 tier - and a caller has none, so it would sink after LOW (`QUEUE.md`, "The order").
 
-**Depends on:** E02 · **Size:** S · **Status:** To do · **Deploy note:** none - no
-such lead until E04.
+**Depends on:** E02 · **Size:** S · **Status:** Done 2026-12-22 - proved under As built ·
+**Deploy note:** none - no such lead until E04.
 
 ## Build
 
@@ -21,10 +21,10 @@ such lead until E04.
 
 ## Done when
 
-- [ ] `backend/scripts/calls-live-check.ts` (or the queue's live check): a
+- [x] `backend/scripts/queue-live-check.ts`: a
       `called_in` lead in with score 0; closed, out; a missed one above a HOT lead;
       called back, back to its place.
-- [ ] `npm run speed`: the queue's timings within the last run's.
+- [x] `npm run speed`: the queue's timings within the last run's.
 
 ## Tests
 
@@ -42,7 +42,29 @@ Admin > Leads (E02); making the lead (E04).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-22. As the ticket, with these differences:
+
+- **The rule is `MISSED_CALLED_IN_AT_SQL` (`backend/src/db/lead-state.ts`)**, a third
+  term in the queue's `LEAST` for `promised_at`. It reads the missed call only when
+  the newest conversation is `called_in`, so every other lead pays nothing for it.
+- **The checks are in `queue-live-check`**, not `calls-live-check`. They cover:
+  - a `called_in` lead in with score 0, after the tiered leads;
+  - missed: above a HOT lead, tagged Missed call;
+  - called back: back to its place, still in;
+  - closed: out.
+- **The speed check:** 50,000 leads, the baseline (`dev` before this ticket) and
+  this ticket, each loaded fresh.
+  - The queue as it opens: 97.3 and 98.7 ms. One tier: 97.0 and 98.4. The last
+    7 days: 8.8 and 9.1. One bucket: 96.6 and 99.1.
+  - Admin > Leads within a millisecond or two of the baseline.
+  - The queue's name search read 10.5 ms, then 24.5. Both versions timed in turn
+    on the one database: 24.4 and 24.4 ms, twice. The difference was the two
+    loads' random data, not the change.
+
+Proved by:
+- `queue-live-check` at 153;
+- the backend's tests, lint and both typechecks;
+- every live check and `docker compose build api worker`, run before the merge.
 
 ---
 
