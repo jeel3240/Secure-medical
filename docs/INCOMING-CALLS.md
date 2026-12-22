@@ -228,7 +228,7 @@ Accepting opens Leo's workspace and assigns the lead to you.
 | Name, number | Sent with the call (`leadId`, `leadName`, `leadPhone` parameters), so they show the instant it rings |
 | How long it has rung | Counted in the browser |
 | Tier, score, the lead's last answer (under that question's heading), how far the questions got | The lead card, `GET /api/leads/:id`, fetched as it starts to ring - the same words as the lead's page |
-| "Calling back · you tried 2× today" | The lead's timeline: calls agents placed today, by this agent - matched by id - or, named, by another; otherwise when one last called. The server's automated call is not among them - "you tried" is about people. With no agent's call, the automated call is what they are returning - its voicemail asks them to: "Calling back · automated call, 28m ago". Nothing when we never called them. A transfer shows "Transfer · said yes" instead. `callerContext`, `lib/caller-context.ts` |
+| "Calling back · you tried 2× today" | The lead's timeline: calls agents placed today, by this agent - matched by id - or, named, by another; otherwise when one last called. The server's automated call is not among them - "you tried" is about people. With no agent's call, the automated call is what they are returning - its voicemail asks them to: "Calling back · automated call, 28m ago". Nothing when we never called them - except a stranger made a lead by a call to a pay-per-call number (source `pay_per_call`): "New caller · Pay per call" (`PAY-PER-CALL.md`). A transfer shows "Transfer · said yes" instead. `callerContext`, `lib/caller-context.ts` |
 | The last line | Drops "and assigns the lead to you" when the agent already holds it |
 
 The card is up at once and the details fill in a moment later; if they cannot
@@ -476,6 +476,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-22 · The card says "New caller · Pay per call" for a stranger a pay-per-call number made a lead, until someone calls them · E05
 - 2026-12-22 · A stranger on a pay-per-call number is made a lead in its bucket and rings as a lead nobody owns · E04
 - 2026-12-22 · `/incoming` reads the number dialled; a pay-per-call number's bucket named on the call's record · E01
 - 2026-12-16 · "On the screen": a list customer's ring - "List · pressed 1", their list, product and tries; Accept opens their page and claims nothing; the note after the call theirs; the ring carries `callId` · C23

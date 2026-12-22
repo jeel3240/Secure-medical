@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E01, the numbers read, pointed, checked and named on the call's record, E02, the `called_in` conversation (migration 052), E03, such a lead in the queue and first when missed, and E04, a stranger on a pay-per-call number made a lead and rung, on `dev`; the card's words, name and email, and the deploy to do ([the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E01, the numbers read, pointed, checked and named on the call's record, E02, the `called_in` conversation (migration 052), E03, such a lead in the queue and first when missed, E04, a stranger on a pay-per-call number made a lead and rung, and E05, the card's and the source's words, on `dev`; name and email, and the deploy, to do ([the tracker](pay-per-call-tickets/README.md)).
 
 A **pay-per-call number** is a Twilio number of our own that a pay-per-call vendor
 sends callers to, tied to one bucket. A caller we hold no lead for who dials it is
@@ -98,10 +98,11 @@ text, and the queue - first, as a promised call
 ### On the screen
 
 - **The card:** "New caller · Pay per call" while it rings, for a lead whose source
-  is pay-per-call and whom we have never called; the number in place of a name.
+  is pay-per-call and whom we have never called; the number in place of a name. The
+  desktop notification names them by number.
 - **The source:** "Pay per call" on the lead's page, the queue and Admin > Leads,
   where the raw value showed before.
-- **The timeline:** the arrival, "Called in · pay per call", then the call.
+- **The timeline:** the arrival, "Called in · pay per call · Antibiotics", then the call.
 
 ### Name and email
 
@@ -174,6 +175,7 @@ It writes `leads` (phone; later name and email), `conversations` (status
 
 ## History
 
+- 2026-12-22 · E05 built: "New caller · Pay per call" on the card; "Pay per call" as the source everywhere; the timeline's "Called in" · E05
 - 2026-12-22 · E04 built: a stranger on a pay-per-call number made a lead in its bucket and rung; a hidden number left unknown · E04
 - 2026-12-22 · E03 built: a `called_in` lead in the queue until closed, a missed one first · E03
 - 2026-12-22 · E02 built: the `called_in` conversation, migration 052 · E02

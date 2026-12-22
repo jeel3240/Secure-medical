@@ -43,6 +43,15 @@ describe('why a lead is probably calling', () => {
     expect(callerContext([call('', at(2), 'automated')], MAYA, NOW)).toBe('Calling back · automated call, 2d ago');
   });
 
+  it('a stranger who rang a pay-per-call number, never called by us: a new caller (E05)', () => {
+    expect(callerContext([], MAYA, NOW, 'pay_per_call')).toBe('New caller · Pay per call');
+    expect(callerContext([call('', at(0), 'inbound')], MAYA, NOW, 'pay_per_call')).toBe('New caller · Pay per call');
+  });
+
+  it('once we have called them, the lines of any lead', () => {
+    expect(callerContext([call('Maya Chen', at(0))], MAYA, NOW, 'pay_per_call')).toBe('Calling back · you tried 1× today');
+  });
+
   it('we never called them: says nothing', () => {
     expect(callerContext([], MAYA, NOW)).toBeNull();
     expect(callerContext([call('Maya Chen', at(0), 'inbound')], MAYA, NOW)).toBeNull();

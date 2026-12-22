@@ -569,6 +569,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-22 · The Source column and select say a source in words - "Pay per call", "Web interface" - as the lead's header does (`frontend/src/lib/source.ts`); the select and the address keep the raw value · E05
 - 2026-12-22 · A `called_in` conversation reads Ready until an agent touches it, with no Step · E02
 - 2026-12-17 · "Synced" reads the last-read row alone - the checkpoint fallback gone since B55, here and in its test row · audit
 - 2026-12-16 · A call result's filter skips list customers' robot calls before its join: with 100,000 list customers beside 50,000 leads, Seri's call backs 16.2 ms and one call result 25.1 before, 10.8 and 20.0 after (two rounds each, the same database) - 10.2 and 20.8 with no list. Not called found at about 290 ms once the DNC list holds a few hundred numbers - the plan, not the lists; written down, not changed · C26

@@ -7,7 +7,8 @@ and the source reads "Pay per call" wherever it is shown.
 (`INCOMING-CALLS.md`, Decisions); a caller has no name, and the source showed its raw
 value (`pay_per_call`) on the queue and Admin > Leads.
 
-**Depends on:** E04 · **Size:** S · **Status:** To do · **Deploy note:** none.
+**Depends on:** E04 · **Size:** S · **Status:** Done 2026-12-22 - proved under As built ·
+**Deploy note:** none.
 
 ## Build
 
@@ -24,13 +25,13 @@ value (`pay_per_call`) on the queue and Admin > Leads.
 
 ## Done when
 
-- [ ] `frontend/src/lib/caller-context.test.ts`: new caller; called once - today's
+- [x] `frontend/src/lib/caller-context.test.ts`: new caller; called once - today's
       line.
-- [ ] `frontend/src/layout/IncomingCall.test.tsx` and `call-notification.test.ts`:
+- [x] `frontend/src/layout/IncomingCall.test.tsx` and `call-notification.test.ts`:
       the line and the notification.
-- [ ] The queue's, Admin > Leads' and the header's tests: "Pay per call" shown, the
+- [x] The queue's, Admin > Leads' and the header's tests: "Pay per call" shown, the
       filter's value raw.
-- [ ] The timeline's test: the arrival's words.
+- [x] The timeline's test: the arrival's words.
 
 ## Tests
 
@@ -47,7 +48,28 @@ Name and email (E06).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-22. As the ticket, with these differences:
+
+- **The desktop notification is unchanged.** Its title names the caller by number:
+  "Incoming call · (602) 555-0147". It shows the moment the ring arrives, before
+  the lead's details load, and the ring carries nothing that says "new". So the
+  words "New caller · Pay per call" are on the card alone, which shows them as
+  soon as the lead loads. Saying it in the notification would take a new
+  parameter on the ring.
+- **`sourceLabel` lives in `frontend/src/lib/source.ts`**, with
+  `PAY_PER_CALL_SOURCE`, the backend's value repeated. The timeline and the card
+  read the constant.
+- **The timeline's line names the bucket** - "Called in · pay per call ·
+  Antibiotics" - as "Arrived in Antibiotics" does.
+
+Proved by:
+- `frontend/src/lib/source.test.ts`;
+- `caller-context.test.ts`: a new caller, then once called, today's line;
+- `IncomingCall.test.tsx`: the card's line, by number;
+- the queue's and Admin > Leads' page tests: the row and the select, the select
+  asking, and the address keeping, the raw value;
+- the timeline's test;
+- the frontend's whole suite, lint and build.
 
 ---
 

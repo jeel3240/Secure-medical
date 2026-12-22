@@ -17,6 +17,7 @@ import { formatAge, formatPhone, leadName } from '../lib/format';
 import { useSecond } from '../lib/useSecond';
 import { rowAction } from '../lib/lock';
 import { namesBuckets } from '../lib/buckets';
+import { sourceLabel } from '../lib/source';
 
 /**
  * The agents' landing screen: every lead that needs a person - the promised
@@ -234,7 +235,7 @@ export function QueuePage() {
             <option value="">All sources</option>
             {(data?.sources ?? []).map((s) => (
               <option key={s} value={s}>
-                {s}
+                {sourceLabel(s)}
               </option>
             ))}
           </select>
@@ -342,7 +343,7 @@ export function QueuePage() {
                       <td className="right mono">
                         {formatAge(lead.receivedAt, now)}
                       </td>
-                      <td className="mono cell-code">{lead.source ?? EMPTY}</td>
+                      <td className="mono cell-code">{sourceLabel(lead.source) ?? EMPTY}</td>
                       <td>{lead.tag ? <QueueStatus tag={lead.tag} /> : EMPTY}</td>
                       <td className="cell-action">
                         {locked ? (

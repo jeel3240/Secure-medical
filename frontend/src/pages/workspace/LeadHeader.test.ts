@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { LeadDetail } from '../../api/workspace';
 import { formatDay, formatTime } from '../../lib/format';
-import { aiCallbackLabel, questionsLabel, sourceLabel } from './LeadHeader';
+import { aiCallbackLabel, questionsLabel } from './LeadHeader';
+import { sourceLabel } from '../../lib/source';
 
 const convo = (over: Partial<NonNullable<LeadDetail['conversation']>>): LeadDetail['conversation'] => ({
   id: 1,
