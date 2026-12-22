@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E01, the numbers read, pointed, checked and named on the call's record, E02, the `called_in` conversation (migration 052), and E03, such a lead in the queue and first when missed, on `dev`; the rest to do ([the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E01, the numbers read, pointed, checked and named on the call's record, E02, the `called_in` conversation (migration 052), E03, such a lead in the queue and first when missed, and E04, a stranger on a pay-per-call number made a lead and rung, on `dev`; the card's words, name and email, and the deploy to do ([the tracker](pay-per-call-tickets/README.md)).
 
 A **pay-per-call number** is a Twilio number of our own that a pay-per-call vendor
 sends callers to, tied to one bucket. A caller we hold no lead for who dials it is
@@ -68,6 +68,9 @@ text, and the queue - first, as a promised call
   the call exist by then, and are not made twice.
 - A blocked number that dials it is made a lead and rings, since they called us,
   but is never texted (`INCOMING-CALLS.md`, "A missed call").
+- A caller who hides their number - Twilio's stand-in, `+266696687` or `anonymous`
+  - is not made a lead: nobody could call them back. Only a US or Canadian number
+  is; anyone else hears the neutral goodbye, recorded with the bucket.
 
 ### The lead it makes
 
@@ -171,6 +174,7 @@ It writes `leads` (phone; later name and email), `conversations` (status
 
 ## History
 
+- 2026-12-22 · E04 built: a stranger on a pay-per-call number made a lead in its bucket and rung; a hidden number left unknown · E04
 - 2026-12-22 · E03 built: a `called_in` lead in the queue until closed, a missed one first · E03
 - 2026-12-22 · E02 built: the `called_in` conversation, migration 052 · E02
 - 2026-12-22 · E01 built: the numbers read, pointed and checked; `/incoming` names the bucket of a pay-per-call number dialled · E01

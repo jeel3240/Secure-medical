@@ -48,6 +48,19 @@ export function readPayPerCallNumbers(raw: string | undefined): PayPerCallNumber
   return pairs;
 }
 
+/** A lead made by a call to a pay-per-call number arrives with this source (E04): "Pay per call" on the screens (E05). */
+export const PAY_PER_CALL_SOURCE = 'pay_per_call';
+
+/**
+ * Whether a caller's number can be made a lead (E04): a US or Canadian number,
+ * E.164. A caller who hides their number reaches us as Twilio's stand-in -
+ * `+266696687`, `anonymous` - which no one can call back or text: they are left
+ * an unknown caller, as on the main number.
+ */
+export function callerCanBeLead(from: string): boolean {
+  return /^\+1\d{10}$/.test(from.trim());
+}
+
 /** The bucket key of the number a call came in on - Twilio's `To` - or null when it is no pay-per-call number. */
 export function payPerCallKey(to: string, numbers: readonly PayPerCallNumber[]): string | null {
   const dialled = to.trim();

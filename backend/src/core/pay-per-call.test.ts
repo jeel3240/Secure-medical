@@ -1,4 +1,4 @@
-import { numbersBesideMain, payPerCallKey, readPayPerCallNumbers } from './pay-per-call';
+import { callerCanBeLead, numbersBesideMain, payPerCallKey, readPayPerCallNumbers } from './pay-per-call';
 
 const MAIN = '+14804708259';
 const PPC = '+14805550100';
@@ -63,5 +63,21 @@ describe('the numbers pointed and checked beside the main one', () => {
     ];
     expect(numbersBesideMain(MAIN, numbers)).toEqual([{ bucketKey: 'weight-loss', number: PPC }]);
     expect(numbersBesideMain(MAIN, [])).toEqual([]);
+  });
+});
+
+describe('who a call can make a lead of (E04)', () => {
+  it('a US or Canadian number', () => {
+    expect(callerCanBeLead('+16025550147')).toBe(true);
+    expect(callerCanBeLead(' +14165550187 ')).toBe(true);
+  });
+
+  it.each([
+    ['Twilio\'s stand-in for a hidden number', '+266696687'],
+    ['anonymous', 'anonymous'],
+    ['no number at all', ''],
+    ['abroad', '+442079460958'],
+  ])('not %s - nobody could call them back', (_, from) => {
+    expect(callerCanBeLead(from)).toBe(false);
   });
 });

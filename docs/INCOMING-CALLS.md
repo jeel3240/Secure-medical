@@ -29,6 +29,9 @@ Twilio ── POST /api/webhooks/twilio/incoming ──► who is this, and whos
    │        ├─ one accepts ──► theirs (/incoming/claim); saved as answered
    │        └─ nobody accepts, or the lead hangs up ──► missed
    └─ nobody to ring, or a number we hold no lead for ──► missed at once
+
+a number we hold no lead for, on a pay-per-call number ──► made a lead there,
+   then as a lead nobody owns (PAY-PER-CALL.md)
 ```
 
 On a recorded call the lead hears the recording notice first, then the ring
@@ -102,7 +105,10 @@ texted, and leaves no `calls` row - only a `call.incoming` entry in the
 activity log with the number (`known: false`), and Twilio's request in
 `webhook_events`. The caller is matched to a lead by phone number. When the
 number dialled is a pay-per-call number, the entry names its bucket
-(`payPerCall`), whoever is calling (`PAY-PER-CALL.md`, "The numbers").
+(`payPerCall`), whoever is calling (`PAY-PER-CALL.md`, "The numbers") - and a
+stranger there is made a lead in that bucket, in the same transaction, and rings
+as a lead nobody owns (`PAY-PER-CALL.md`, "A call on a pay-per-call number"). A
+caller who hides their number stays unknown.
 
 **Anything failing** while deciding who rings, the lead hears the missed-call
 message rather than Twilio's "application error" (`call.incoming_failed`).
@@ -470,6 +476,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-22 · A stranger on a pay-per-call number is made a lead in its bucket and rings as a lead nobody owns · E04
 - 2026-12-22 · `/incoming` reads the number dialled; a pay-per-call number's bucket named on the call's record · E01
 - 2026-12-16 · "On the screen": a list customer's ring - "List · pressed 1", their list, product and tries; Accept opens their page and claims nothing; the note after the call theirs; the ring carries `callId` · C23
 - 2026-12-15 · "A ring that goes to several people": a list customer's ring, `reason=list`, with its own three parameters · C14

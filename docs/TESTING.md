@@ -297,7 +297,12 @@ database, one look each: Cal, Dee and Eve called once a day until their fifth tr
 not reached. The next look finds nobody left to call - the list done - and the
 results file holds every row in the file's order, Ana's details by Maya with her
 email confirmed, Ben's newest form answers beside his file's email, each reason set
-aside in words and the number on the DNC list now. 254 checks.
+aside in words and the number on the DNC list now. Last, pay per call
+(`PAY-PER-CALL.md`): a stranger dials the test bucket's pay-per-call number, is made
+a lead there - called in, never texted - and rings Maya, who takes the call and the
+lead; a second, with nobody free, hears the test bucket's missed-call line, is
+texted its missed-call text once, and is in the queue with the promised calls. 261
+checks.
 
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
@@ -433,6 +438,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-22 · The end-to-end script dials a pay-per-call number: a stranger made a lead and taken, a second missed - 261 checks; `calls-live-check` makes, rings, retries, takes and misses a stranger on a pay-per-call number, two calls at once from one, a blocked one and a failure part-way · E04
 - 2026-12-22 · `called-in-upgrade-check`, new; `flows-live-check`, `arrivals-live-check` and `admin-leads-live-check` take a `called_in` conversation; `seedLead`'s conversation may be one · E02
 - 2026-12-17 · The e2e's call list finds list calls on from migration 051, rather than switching them on · C29
 - 2026-12-17 · The e2e copies `check.ts` and `seed.ts` too; a one-phone walk's reason as the poller has it; C28's scratch config, never committed; History in date order · audit

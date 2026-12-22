@@ -123,8 +123,15 @@ export async function arrivalFacts(
   };
 }
 
-/** The lead holding `phone`, locked to this transaction - or a new one saved. */
-async function lockOrSaveLead(client: PoolClient, contact: ArrivingContact): Promise<{ leadId: number; newPerson: boolean }> {
+/**
+ * The lead holding `phone`, locked to this transaction - or a new one saved.
+ * Shared with a call to a pay-per-call number (E04, `startIncomingCall`), so a
+ * call and the poller taking the same phone wait for each other and save it once.
+ */
+export async function lockOrSaveLead(
+  client: PoolClient,
+  contact: Pick<ArrivingContact, 'phone' | 'firstName' | 'lastName' | 'email'>
+): Promise<{ leadId: number; newPerson: boolean }> {
   const lock = () => client.query(`SELECT id FROM leads WHERE phone = $1 FOR UPDATE`, [contact.phone]);
   const held = await lock();
   if (held.rows[0]) return { leadId: held.rows[0].id, newPerson: false };

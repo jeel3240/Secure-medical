@@ -18,7 +18,7 @@
  */
 import { check, failureCount, refusedBy as refusal, verdict } from './check';
 import { newestConversationOf } from './robot-call';
-import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
+import { seedBucket, seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import { pool } from '../src/db/pool';
 import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
 import { markCompleted, markFailed, saveRecording } from '../src/db/transcripts';
@@ -360,18 +360,19 @@ async function main(): Promise<void> {
     check('in the activity log', log.rows, [{ phone: '+15559990001' }]);
     void stale;
 
-    // E01: a pay-per-call number dialled - recorded with its bucket; no lead made yet (E04 makes one).
+    // E01: a pay-per-call number dialled by a caller who hides their number - Twilio's
+    // stand-in, never made a lead (E04): recorded with its bucket, as an unknown caller.
     check(
-      'a stranger on a pay-per-call number',
-      await startIncomingCall({ callSid: 'IN-5P', fromPhone: '+15559990002', payPerCallKey: 'antibiotics' }),
+      'a hidden number on a pay-per-call number',
+      await startIncomingCall({ callSid: 'IN-5P', fromPhone: '+266696687', payPerCallKey: 'antibiotics' }),
       { kind: 'unknown' }
     );
     const ppc = await pool.query(
       `SELECT detail->>'payPerCall' AS bucket, detail->>'known' AS known FROM activity_log WHERE action = 'call.incoming' AND detail->>'callSid' = 'IN-5P'`
     );
     check('recorded with the bucket whose number was dialled', ppc.rows, [{ bucket: 'antibiotics', known: 'false' }]);
-    const noLead = await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+15559990002'`);
-    check('no lead made yet', noLead.rows[0].n, 0);
+    const noLead = await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+266696687'`);
+    check('never made a lead - nobody could call them back', noLead.rows[0].n, 0);
     check(
       'a key no bucket has is the main number - recorded without one',
       (await startIncomingCall({ callSid: 'IN-5Q', fromPhone: '+15559990003', payPerCallKey: 'no-such-bucket' })).kind,
@@ -959,6 +960,106 @@ async function main(): Promise<void> {
     ).rows[0].n,
     0
   );
+
+  console.log('\na stranger on a pay-per-call number - made a lead and rung (E04)');
+  {
+    const antibioticsId = (await pool.query(`SELECT id FROM buckets WHERE key = 'antibiotics'`)).rows[0].id as number;
+    /** Everything a call made of the phone: the lead, its conversations, arrivals and calls. */
+    const madeOf = async (phone: string) => {
+      const lead = (await pool.query(`SELECT id, first_name, last_name FROM leads WHERE phone = $1`, [phone])).rows;
+      if (lead.length !== 1) return { leads: lead.length };
+      const id = lead[0].id;
+      const conversations = (
+        await pool.query(
+          `SELECT c.status, b.key AS bucket, c.current_question_id, c.question_sent_at
+           FROM conversations c JOIN flows f ON f.id = c.flow_id JOIN buckets b ON b.id = f.bucket_id WHERE c.lead_id = $1`,
+          [id]
+        )
+      ).rows;
+      const arrivals = (
+        await pool.query(
+          `SELECT a.source, a.result, a.moved_at IS NOT NULL AS moved, a.conversation_id = c.id AS names_it
+           FROM bucket_arrivals a LEFT JOIN conversations c ON c.lead_id = a.lead_id WHERE a.lead_id = $1`,
+          [id]
+        )
+      ).rows;
+      const calls = (await pool.query(`SELECT direction, outcome, agent_id FROM calls WHERE lead_id = $1 ORDER BY id`, [id])).rows;
+      return { leads: 1, name: [lead[0].first_name, lead[0].last_name], conversations, arrivals, calls };
+    };
+
+    const eve = await makeUser('Eve');
+    const fay = await makeUser('Fay');
+    await pool.query(`UPDATE users SET taking_calls = true, ringable_until = now() + interval '2 minutes' WHERE id = ANY($1)`, [[eve, fay]]);
+
+    const rung = await startIncomingCall({ callSid: 'IN-E04-1', fromPhone: '+15559990010', ringFree: true, payPerCallKey: 'antibiotics' });
+    check('everyone free rings for them', rung.kind === 'group' && [eve, fay].every((a) => rung.agentIds.includes(a)), true);
+    check('the ring names the new lead - no name, the number', rung.kind === 'group' && { name: rung.lead.name, phone: rung.lead.phone }, { name: '', phone: '+15559990010' });
+    check('one transaction made the lead, its called_in conversation, its arrival - moved at once - and the call', await madeOf('+15559990010'), {
+      leads: 1,
+      name: [null, null],
+      conversations: [{ status: 'called_in', bucket: 'antibiotics', current_question_id: null, question_sent_at: null }],
+      arrivals: [{ source: 'pay_per_call', result: 'started', moved: true, names_it: true }],
+      calls: [{ direction: 'inbound', outcome: null, agent_id: null }],
+    });
+    const record = await pool.query(
+      `SELECT detail->>'payPerCall' AS bucket, detail->>'newLead' AS new_lead, detail->>'ring' AS ring FROM activity_log WHERE detail->>'callSid' = 'IN-E04-1'`
+    );
+    check('its record: the bucket, a new lead, everyone rung', record.rows, [{ bucket: 'antibiotics', new_lead: 'true', ring: 'group' }]);
+    const again = await startIncomingCall({ callSid: 'IN-E04-1', fromPhone: '+15559990010', ringFree: true, payPerCallKey: 'antibiotics' });
+    check('Twilio asking again: the same ring, nothing made twice', [again.kind, (await madeOf('+15559990010')).arrivals?.length, (await madeOf('+15559990010')).calls?.length], ['group', 1, 1]);
+    const newLeadId = rung.kind === 'group' ? rung.lead.id : 0;
+    const taken = await takeIncomingCall('IN-E04-1', eve);
+    check('the first to accept takes the call and the lead', [taken.ok, (await pool.query(`SELECT assigned_to FROM leads WHERE id = $1`, [newLeadId])).rows[0].assigned_to], [true, eve]);
+    check('the second is refused', (await takeIncomingCall('IN-E04-1', fay)).ok, false);
+
+    // Nobody free: missed at once - the bucket's line and text are the webhook's (calls.test.ts), found by this conversation.
+    await pool.query(`UPDATE users SET ringable_until = NULL WHERE id = ANY($1)`, [[eve, fay]]);
+    const missed = await startIncomingCall({ callSid: 'IN-E04-2', fromPhone: '+15559990011', ringFree: true, payPerCallKey: 'antibiotics' });
+    check('nobody free: missed at once, to be texted once', missed.kind === 'missed' && missed.firstReport, true);
+    const missedId = missed.kind === 'missed' ? missed.leadId : 0;
+    const bucketOf = await pool.query(
+      `SELECT b.key, b.missed_call_text IS NOT NULL AS has_text FROM buckets b WHERE b.id = (SELECT f.bucket_id FROM conversations c JOIN flows f ON f.id = c.flow_id WHERE c.lead_id = $1)`,
+      [missedId]
+    );
+    check('its bucket - for the line and the text - is the number\'s', bucketOf.rows, [{ key: 'antibiotics', has_text: true }]);
+    const queue = (await listQueue({ limit: 500 })).leads;
+    check('first in the queue, tagged Missed call', [queue[0]?.id === missedId, queue.find((l) => l.id === missedId)?.tag?.kind], [true, 'missed_call']);
+    const retried = await startIncomingCall({ callSid: 'IN-E04-2', fromPhone: '+15559990011', ringFree: true, payPerCallKey: 'antibiotics' });
+    check('asked again: not texted a second time, nothing made twice', [retried.kind === 'missed' && retried.firstReport, (await madeOf('+15559990011')).arrivals?.length], [false, 1]);
+
+    // Two calls from one new number at once: one lead, waited for.
+    const both = await Promise.all([
+      startIncomingCall({ callSid: 'IN-E04-3', fromPhone: '+15559990012', payPerCallKey: 'antibiotics' }),
+      startIncomingCall({ callSid: 'IN-E04-4', fromPhone: '+15559990012', payPerCallKey: 'antibiotics' }),
+    ]);
+    const twice = await madeOf('+15559990012');
+    check('two calls at once from one new number: one lead, one conversation, one arrival, two calls', [
+      both.map((b) => b.kind),
+      twice.leads,
+      twice.conversations?.length,
+      twice.arrivals?.length,
+      twice.calls?.length,
+    ], [['missed', 'missed'], 1, 1, 1, 2]);
+    const newLeads = await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE detail->>'callSid' IN ('IN-E04-3', 'IN-E04-4') AND detail ? 'newLead'`);
+    check('and only one of them says it made the lead', newLeads.rows[0].n, 1);
+
+    // A blocked number that dials it: they called us - made a lead and rung - but never in the queue (the DNC list).
+    await blockNumber(pool, '+15559990013', DNC_REASONS.agentDisposition);
+    const blocked = await startIncomingCall({ callSid: 'IN-E04-5', fromPhone: '+15559990013', payPerCallKey: 'antibiotics' });
+    check('a blocked number: made a lead, missed', [(await madeOf('+15559990013')).leads, blocked.kind], [1, 'missed']);
+    const blockedId = blocked.kind === 'missed' ? blocked.leadId : 0;
+    check('never in the queue', (await listQueue({ limit: 500 })).leads.some((l) => l.id === blockedId), false);
+
+    // A bucket with no flow to start in: the whole call taken back - nothing half made.
+    const empty = await seedBucket(pool, { key: 'noflow', name: 'No flow' });
+    await pool.query(`UPDATE flows SET is_active = false WHERE bucket_id = $1`, [empty.bucketId]);
+    const failed = await startIncomingCall({ callSid: 'IN-E04-6', fromPhone: '+15559990014', payPerCallKey: 'noflow' })
+      .then(() => 'went on')
+      .catch(() => 'failed');
+    check('a failure part-way leaves nothing: no lead, no arrival, no call', [failed, (await madeOf('+15559990014')).leads, (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE twilio_call_sid = 'IN-E04-6'`)).rows[0].n], ['failed', 0, 0]);
+    void empty;
+    void antibioticsId;
+  }
 
   console.log(verdict());
   await pool.end();
