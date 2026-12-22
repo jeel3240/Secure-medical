@@ -220,7 +220,13 @@ const CALL_OUTCOME: Record<string, string> = {
 };
 
 /** A list call in words: the key pressed and what came of it, else how it ended (C22). */
-export function listCallText(call: Pick<ListCustomerCall, 'keyPressed' | 'scriptResult' | 'outcome' | 'agent'>): string {
+export function listCallText(call: Pick<ListCustomerCall, 'keyPressed' | 'scriptResult' | 'outcome' | 'agent'> & { direction?: ListCustomerCall['direction'] }): string {
+  // They rang us (E09): rung to every rep who was free.
+  if (call.direction === 'inbound') {
+    if (call.outcome === null) return 'Called us · ringing';
+    if (call.outcome === 'missed') return 'Called us · nobody free';
+    return call.agent ? `Called us · taken by ${call.agent}` : 'Called us';
+  }
   if (call.keyPressed === '2') return 'Pressed 2 · form text';
   if (call.keyPressed === '1') {
     if (call.scriptResult === 'transferred') return `Pressed 1 · taken by ${call.agent ?? 'a rep'}`;
@@ -248,6 +254,13 @@ export function historyText(entry: { action: string; detail: Record<string, unkn
   switch (entry.action) {
     case 'call.started':
       return 'Call placed';
+    // Their call back (E09).
+    case 'call.incoming':
+      return d.because === 'list_call_under_way' ? 'Called us · while our call was under way' : 'Called us';
+    case 'call.missed':
+      return 'Called us · nobody free';
+    case 'call.taken':
+      return 'Called us · taken by a rep';
     case 'call.ended':
       if (d.reason === 'not_placed' || d.reason === 'no_webhook') return 'Call not placed';
       if (d.reason === 'twilio_refused') return 'Call refused by Twilio';

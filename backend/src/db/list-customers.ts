@@ -52,9 +52,11 @@ export interface ListCustomerPage {
   form: { state: FormLinkState; expiresAt: string } | null;
   /** The form's texts, oldest first - the code in each link hidden. */
   texts: { id: number; at: string; state: 'sending' | 'sent' | 'failed' | 'blocked'; body: string }[];
-  /** Every call placed to them, oldest first - one Twilio never placed is no try, and not here. */
+  /** Every call placed to them, and every call back of theirs (E09), oldest first - one Twilio never placed is no try, and not here. */
   calls: {
     id: number;
+    /** `automated` - the robot's; `inbound` - they rang us (E09). */
+    direction: 'automated' | 'inbound';
     at: string;
     outcome: string | null;
     durationSec: number | null;
@@ -132,7 +134,7 @@ export async function listCustomerPage(id: number): Promise<ListCustomerPage | n
       [id, HIDDEN_CODE]
     ),
     pool.query(
-      `SELECT c.id, COALESCE(c.started_at, c.created_at) AS at, c.outcome, c.duration_sec, c.script_result,
+      `SELECT c.id, c.direction, COALESCE(c.started_at, c.created_at) AS at, c.outcome, c.duration_sec, c.script_result,
               c.key_pressed, c.answered_by, u.name AS agent, t.status AS transcript_status, t.sentences AS transcript_lines
        FROM calls c
        LEFT JOIN users u ON u.id = c.agent_id
@@ -193,6 +195,7 @@ export async function listCustomerPage(id: number): Promise<ListCustomerPage | n
     texts: texts.rows.map((t) => ({ id: t.id, at: iso(t.created_at)!, state: t.state, body: t.body })),
     calls: calls.rows.map((r) => ({
       id: r.id,
+      direction: r.direction,
       at: iso(r.at)!,
       outcome: r.outcome,
       durationSec: r.duration_sec,

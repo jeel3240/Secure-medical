@@ -204,7 +204,13 @@ export function incomingLead(params: Map<string, string>, from: string | undefin
       id: 0,
       name: params.get('customerName')?.trim() ?? '',
       phone: '',
-      list: { customerId, listName: params.get('listName')?.trim() ?? '', callId: positive(params.get('callId')) },
+      list: {
+        customerId,
+        listName: params.get('listName')?.trim() ?? '',
+        callId: positive(params.get('callId')),
+        // A call back of theirs (E09, `ringListCallBackTwiml`), not a 1 pressed.
+        ...(params.get('callBack') === '1' ? { callBack: true } : {}),
+      },
     };
   }
   return {

@@ -419,6 +419,15 @@ describe('a list customer who pressed 1 rings (C23)', () => {
     expect(screen.queryByText(/Calling back|Score|assigns/)).toBeNull();
   });
 
+  it('calling us back (E09): "List · calling back", their name and list - nothing of a lead', async () => {
+    await show();
+    act(() => twilio!.onRing(aRing({ ...CLEO, list: { ...CLEO.list!, callBack: true } }, LIST_RING).ring));
+    expect(screen.getByText('List · calling back')).toBeDefined();
+    expect(screen.getByText('Cleo')).toBeDefined();
+    expect(screen.queryByText('List · pressed 1')).toBeNull();
+    expect(getLead).not.toHaveBeenCalled();
+  });
+
   it('with no first name: "List customer", and "their page"', async () => {
     await show();
     act(() => twilio!.onRing(aRing({ ...CLEO, name: '' }, LIST_RING).ring));

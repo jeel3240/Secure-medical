@@ -62,7 +62,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | E02 | [The `called_in` conversation](E02-called-in-conversation.md) | - | S | Done 2026-12-22 |
 | E03 | [Called-in leads in the queue](E03-queue.md) | E02 | S | Done 2026-12-22 |
 | E04 | [A stranger on the number made a lead and rung](E04-new-caller-lead.md) | E01, E02, E03 | M | Done 2026-12-22 |
-| E09 | [A call-list customer calling back](E09-list-customer-calls-back.md) | E08 | M | To do |
+| E09 | [A call-list customer calling back](E09-list-customer-calls-back.md) | E08 | M | Done 2026-12-22 |
 | | **C. The screen** | | | |
 | E05 | [The card and the source's words](E05-card-and-source.md) | E04 | S | Done 2026-12-22 |
 | E06 | [Name and email on the lead's page](E06-name-and-email.md) | - | M | Done 2026-12-22 |

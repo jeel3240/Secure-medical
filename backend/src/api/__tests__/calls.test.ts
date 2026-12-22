@@ -544,6 +544,48 @@ describe('a lead calling our number', () => {
     });
   });
 
+  describe('a call-list customer calling back (E09)', () => {
+    const CLAIM = '/api/webhooks/twilio/incoming/claim';
+    const listCall = { kind: 'list' as const, agentIds: [16, 19], callId: 55, customer: { id: 9, firstName: 'Cleo', listName: 'December customers' } };
+
+    it('rings everyone free as theirs: their id, name, list and the call - never their number - marked a call back', async () => {
+      startIncomingCall.mockResolvedValue(listCall);
+      const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
+      const res = await fromTwilio(app, INCOMING, A_RING);
+      expect(res.text.match(/<Client /g)).toHaveLength(2);
+      expect(res.text).toContain('<Parameter name="listCustomerId" value="9"/>');
+      expect(res.text).toContain('<Parameter name="customerName" value="Cleo"/>');
+      expect(res.text).toContain('<Parameter name="listName" value="December customers"/>');
+      expect(res.text).toContain('<Parameter name="callId" value="55"/>');
+      expect(res.text.match(/<Parameter name="reason" value="list"\/>/g)).toHaveLength(2);
+      expect(res.text.match(/<Parameter name="callBack" value="1"\/>/g)).toHaveLength(2);
+      expect(res.text).not.toContain('5550147');
+      expect(res.text).toContain(`url="https://calls.example.com${CLAIM}"`);
+      expect(res.text).toContain(`action="https://calls.example.com${AFTER}?ring=group"`);
+      expect(sendMissedCallText).not.toHaveBeenCalled();
+    });
+
+    it('nobody to ring them: the neutral line - no promise - and never a text', async () => {
+      startIncomingCall.mockResolvedValue({ kind: 'list_missed', listCustomerId: 9 });
+      const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
+      const res = await fromTwilio(app, INCOMING, A_RING);
+      expect(res.text).toContain(`<Say>${NEUTRAL_LINE}</Say>`);
+      expect(res.text).not.toContain('<Dial');
+      expect(missedCallSpeech).not.toHaveBeenCalled();
+      expect(sendMissedCallText).not.toHaveBeenCalled();
+    });
+
+    it('the first to accept takes it - logged by the customer, no lead', async () => {
+      takeIncomingCall.mockResolvedValue({ ok: true, listCustomerId: 9, tookOverFrom: null });
+      const info = jest.spyOn(logModule.log, 'info').mockImplementation(() => undefined);
+      const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
+      const res = await fromTwilio(app, CLAIM, { CallSid: 'CA301', ParentCallSid: 'CA300', To: 'client:agent-19' });
+      expect(res.text).toMatch(/<Response\/>$/);
+      expect(info.mock.calls.find(([event]) => event === 'call.taken')?.[1]).toMatchObject({ listCustomerId: 9 });
+      info.mockRestore();
+    });
+  });
+
   describe('a lead nobody holds or has called: everyone free rings (T19)', () => {
     const CLAIM = '/api/webhooks/twilio/incoming/claim';
     const GROUP_AFTER = `${AFTER}?ring=group`;

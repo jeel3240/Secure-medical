@@ -398,6 +398,27 @@ from their page as it rings; Accept opens `/lists/customers/:id?call=<callId>` a
 claims nothing, and the note box after the call saves to the customer. The card is
 `INCOMING-CALLS.md`'s, "On the screen".
 
+### A customer calling us back
+
+The robot's list calls show our number, and a customer who rings it wants to talk
+(`PAY-PER-CALL.md`, "Who is calling"). A number that is no lead's but is a list
+customer's - the newest list's, if it is in several - rings everyone free at once,
+as a lead nobody owns does (`INCOMING-CALLS.md`, "A ring that goes to several
+people"), carrying what a pressed 1's ring carries and `callBack`: the card reads
+**List · calling back**, with their name and list. The first to accept takes the
+call - `calls.agent_id`, `call.taken` naming the customer - and their page opens, as
+after a 1. The call is the customer's: an inbound `calls` row naming them (053), its
+records naming them, on their page as "Called us · taken by Maya" and in their
+history.
+
+- **Never a lead, never texted:** nobody free, they hear the neutral line - no
+  promise, no text - and the call is missed on their page.
+- **Never a try:** tries are the robot's. A call back settles none and sets no
+  result; the results file's Last Call is the robot's last (`settleListTry`,
+  `settleOpenListTries` and the results read only automated calls).
+- **One call at a time:** with the robot's call to them still under way, they hear
+  the goodbye (`calls_one_list_call_under_way`).
+
 ### The customer's page
 
 Opened by accepting the ring, or from the list's page. Anyone signed in can open it.
@@ -698,9 +719,6 @@ tickets.
 
 ## Not done
 
-- **A list customer calling back** is matched against leads only, so they are an
-  unknown caller (`INCOMING-CALLS.md`, "Who rings"). The voicemail promises our call,
-  so few should; ringing reps for them is a later ticket if wanted.
 - **A reply to the form's text** is ignored as any text from a number we hold no lead
   for (`WEBHOOKS.md`, "Replies from numbers we hold no lead for") - but a STOP puts
   the number on the DNC list there.
@@ -747,6 +765,7 @@ tickets.
 
 ## History
 
+- 2026-12-22 · A customer calling us back rings everyone free as theirs - "List · calling back" - and is taken like a 1, never a lead, never texted, never a try; migration 053. Until then they were an unknown caller and heard the goodbye: "A list customer calling back is matched against leads only, so they are an unknown caller ... ringing reps for them is a later ticket if wanted" (Not done) · Jeel · E09
 - 2026-12-20 · The results' columns picked at download - "The results", Decisions · C30
 - 2026-12-17 · List calls on with the deploy: migration 051 sets `call_lists_on`, recorded `list_calls.switched`; the deploy's runbook in `DEPLOY.md` · C29
 - 2026-12-17 · C01-C28 done; the upload asks no name; the upload's 0.6 s from "How fast it is"; the form link measured at `FORM_PUBLIC_URL` first; the other routes with no sign-in; the test files named · audit

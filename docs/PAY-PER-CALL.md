@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E02-E06 and E08 on `dev`: someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email; E09, a call-list customer calling back, and E07, the walk and the deploy, to do ([the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E02-E06, E08 and E09 on `dev`: someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); E07, the walk and the deploy, to do ([the tracker](pay-per-call-tickets/README.md)).
 
 The client wants to try pay-per-call leads: a vendor's ad sends callers to our
 number. Nothing in a call says where the caller saw the number, so the app answers
@@ -25,13 +25,16 @@ someone rings (480) 470-8259
    │
    ├─ a lead ──────────────────► as before: their agent, or everyone free
    │                             (INCOMING-CALLS.md, "Who rings")
-   ├─ a call-list customer ────► the goodbye, as before (E09: everyone free)
+   ├─ a call-list customer ────► everyone free, as theirs: "List · calling back"
    ├─ a hidden number ─────────► the goodbye: nobody could call them back
    └─ someone we do not know ──► made a lead, then everyone free (below)
 ```
 
 - A **call-list customer** is not a lead and never becomes one (`CALL-LISTS.md`,
-  rule 1): their number is in a list, so they are not made a lead.
+  rule 1). They rang back about our call, so they want to talk: everyone free rings,
+  the card naming them and their list, and the first to accept takes the call and
+  opens their page. Nobody free: the neutral line, no text. Never a try
+  (`CALL-LISTS.md`, "A customer calling us back").
 - A **hidden number** reaches us as Twilio's stand-in - `+266696687`, `anonymous`.
   Only a US or Canadian number is made a lead (`callerCanBeLead`).
 
@@ -122,14 +125,16 @@ It writes `leads` (phone; later name and email), `conversations` (status
 `called_in`), `bucket_arrivals` (`source = 'called_in'`, `moved_at` set), `calls`,
 `messages` (the missed-call text) and `activity_log` (`call.incoming` and
 `call.missed` with `newLead`, `lead.details_saved`). It reads `list_customers` by
-phone. Columns: `SCHEMA.md`.
+phone, and writes a call-list customer's call back as a `calls` row naming them
+(053). Columns: `SCHEMA.md`.
 
 ## Code
 
 | File | What it does |
 |---|---|
 | `backend/src/core/new-caller.ts` | `CALLED_IN_SOURCE`; `callerCanBeLead` (E04, E08) |
-| `backend/src/db/calls.ts` | `startIncomingCall` makes the lead - `newCallerBucket` (E04, E08) |
+| `backend/src/db/calls.ts` | `startIncomingCall` makes the lead - `newCallerBucket` (E04, E08); a list customer's call back - `listCustomerCalling`, `startListCallBack`, and its claim in `takeIncomingCall` (E09) |
+| `backend/src/integrations/twilio.ts` | `ringListCallBackTwiml`: the ring for a list customer calling back (E09) |
 | `backend/src/db/queue.ts`, `backend/src/db/lead-state.ts` | `called_in` in the queue, a missed one first (E03) |
 | `backend/src/core/lead-details.ts`, `backend/src/db/lead-detail.ts` | Name and email, checked and saved (E06) |
 | `frontend/src/lib/caller-context.ts`, `frontend/src/layout/IncomingCall.tsx` | The card's line (E05) |
@@ -141,13 +146,12 @@ phone. Columns: `SCHEMA.md`.
 | What | Where |
 |---|---|
 | Someone we do not know made a lead, rung, taken, missed, texted, queued; a hidden number and a call-list customer not | `backend/scripts/calls-live-check.ts`, `npm run e2e` (E04, E08) |
+| A call-list customer calling back: rung as theirs, taken, missed, never a lead, a text or a try | `backend/scripts/calls-live-check.ts`, `backend/scripts/list-call-backs-upgrade-check.ts`, `npm run e2e` (E09) |
 | `called_in` in the queue and first when missed | `backend/scripts/queue-live-check.ts`, `npm run speed` (E03) |
 | Name and email saved and recorded | `backend/scripts/lead-detail-live-check.ts` (E06) |
 
 ## Not done
 
-- **A call-list customer calling back** hears the goodbye - E09 rings everyone free
-  for them, the card naming their list.
 - **Hold music when everyone is busy.** A caller nobody can take now is a missed
   call; the robot's hold line (`AUTO-CALL-TRANSFER.md`, "The hold line") could be
   reused.
@@ -171,6 +175,7 @@ phone. Columns: `SCHEMA.md`.
 
 ## History
 
+- 2026-12-22 · E09 built: a call-list customer calling back rings everyone free as theirs, migration 053 · E09
 - 2026-12-22 · One number (E08): the pay-per-call numbers and `TWILIO_PAY_PER_CALL_NUMBERS` removed - nothing in a call says where the caller saw the number, so on the main number pay-per-call callers and everyone else look the same; anyone we do not know is made a lead in the first bucket, but a call-list customer or a hidden number. The card's "New caller · Pay per call" now "New caller", the source "Pay per call" now "Called in" (`pay_per_call` was its value), the timeline's "Called in · pay per call" now "Called in". The decisions it replaced: "A Twilio number of its own for pay-per-call; a stranger on the main number hears the goodbye, as today" and "The card says 'New caller · Pay per call'" (Jeel, 2026-12-22) · Jeel · E08
 - 2026-12-22 · E06 built: the agent holding a lead types its name and email, each change kept · E06
 - 2026-12-22 · E05 built: "New caller · Pay per call" on the card; "Pay per call" as the source everywhere; the timeline's "Called in" · E05

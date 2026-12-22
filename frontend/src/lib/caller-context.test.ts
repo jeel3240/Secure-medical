@@ -74,4 +74,8 @@ describe('a list customer put through (C23)', () => {
   it('reads "List · pressed 1" - never "Calling back"', () => {
     expect(listContext()).toBe('List · pressed 1');
   });
+
+  it('calling us back (E09): "List · calling back"', () => {
+    expect(listContext(true)).toBe('List · calling back');
+  });
 });
