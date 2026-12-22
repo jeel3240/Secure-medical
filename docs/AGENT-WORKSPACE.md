@@ -28,6 +28,7 @@ the lead to be yours.
 | `POST` | `/api/leads/:id/release` | Lets your own claim go; a superadmin may release anyone's. 204; 403 `not_yours` for an agent releasing someone else's |
 | `POST` | `/api/leads/:id/read` | Clears `has_unread_inbound`. 204, idempotent |
 | `POST` | `/api/leads/:id/notes` | `{ body }`. 201 with the note |
+| `POST` | `/api/leads/:id/details` | `{ firstName?, lastName?, email? }` - the lead's name and email as the agent holding it types them, each trimmed, empty none, a field not sent left as it was: a name up to 100 characters, an email up to 200 of the usual shape (`checkLeadDetails`, `backend/src/core/lead-details.ts`). 200 with the details and which changed; 400 `invalid_details` with `faults` by field. Nothing changed writes nothing; a change writes `lead.details_saved` with each field from and to (`PAY-PER-CALL.md`, "Name and email"). The poller never overwrites them: it saves a person once |
 | `POST` | `/api/leads/:id/messages` | `{ body }` - an agent's text, one segment (160). 201; 409 `number_blocked` on a blocked number, 502 `send_failed` when EZ Texting refuses it |
 | `POST` | `/api/leads/:id/dispositions` | `{ value, confirmDnc? }` - `closed` or `dnc`. `dnc` also blocks the number and needs `confirmDnc: true`. 201 with the row |
 | `GET` | `/api/leads/:id/timeline` | The lead's history - `TIMELINE.md` |
@@ -627,6 +628,7 @@ action recorded.
 
 ## History
 
+- 2026-12-22 · `POST /api/leads/:id/details` and the header's Edit: the agent holding a lead types its name and email, each change kept; the email on the header's line · E06
 - 2026-12-17 · `closed` carries its reason; the poller's block is `takeIn`'s; Remove from list the second way a number reaches the list by hand; the card's reads in full; "Seen before" as returns are now taken in · audit
 - 2026-12-16 · "Blocking a number": a fifth path, a list customer's Remove from list, `list_removed` · C24
 - 2026-12-16 · `parseBody` moved to `api/filters.ts` and `NotesList` split out of `LeadNotes.tsx`, both shared with a list customer's page; nothing changes on a lead's · C22

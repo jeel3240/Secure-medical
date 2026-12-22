@@ -23,6 +23,7 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `lead.released` | The Release button, a superadmin's force-release, or an outcome letting go of the lead | Who released it; subject, the holder | `heldSince`, `forced`, `because: 'outcome'` |
 | `reply.read` | An unread reply is opened - once, by whoever cleared it - or cleared by an outcome saved on the lead | The agent | `because: 'outcome'` when an outcome cleared it |
 | `note.added` | A note is saved | The agent | `noteId` - the text stays in `notes`, not copied |
+| `lead.details_saved` | The agent holding a lead saves its name or email, and something changed (`PAY-PER-CALL.md`, "Name and email") | The agent | `changed` - each field changed, `firstName`, `lastName` or `email`, with `from` and `to`: the value replaced is kept here, where the lead's row no longer has it |
 | `outcome.set` | Closed or DNC is saved | The agent | `value`, `reason` - why it was closed, null on DNC or a Closed with none (B04) - `dispositionId` |
 | `callback.booked` | A callback is booked, in the statement that books it. Seri's is for the lead's holder when an active agent holds the lead, otherwise open to everyone, with no subject | Who booked it; none for one the system booked for a missed call, or Seri's. Subject, whom it is for | `callbackId`, `scheduledAt`; a missed call's `because: 'missed_call'`; Seri's `via: 'seri'`, `callId`, `timeZone` - the lead's zone she agreed it in. Her one-line reason is on the callback (`note`), not here |
 | `callback.taken` | A call back nobody had became an agent's - one Seri booked, or one whose agent was deactivated: the first to pick the lead up takes it (`CALLBACKS.md`, "A call back nobody has"), in the same statement as the pick-up. On the lead's timeline | Actor and subject, that agent | `callbackId`, `scheduledAt`; `from`, the deactivated agent |
@@ -270,6 +271,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-22 · `lead.details_saved` · E06
 - 2026-12-22 · `call.incoming` and `call.missed`: `newLead` when a call to a pay-per-call number made the lead · E04
 - 2026-12-22 · `call.incoming` and `call.missed` name the bucket of a pay-per-call number dialled, `payPerCall` · E01
 - 2026-12-20 · `list.downloaded` names the columns when a download picked some · C30

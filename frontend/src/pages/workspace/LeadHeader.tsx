@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import type { LeadDetail } from '../../api/workspace';
+import { Button } from '../../components/Button';
 import { BucketBadges } from '../../components/BucketBadges';
 import { formatAge, formatDay, formatPhone, formatTime } from '../../lib/format';
 import { CallControl } from './CallControl';
+import { LeadDetailsForm } from './LeadDetailsForm';
 import type { LeadCall } from './useLeadCall';
 import { sourceLabel } from '../../lib/source';
 
@@ -89,29 +92,54 @@ export function LeadHeader({
   mine,
   now,
   call,
+  onDetailsSaved,
 }: {
   lead: LeadDetail;
-  /** The viewer holds the lead - only then may they call it. */
+  /** The viewer holds the lead - only then may they call it, or type its name and email. */
   mine: boolean;
   now: Date;
   /** This lead's call - owned by the page, which also shows it in the call bar. */
   call: LeadCall;
+  /** The name or email was saved (E06): the page reads the lead again. */
+  onDetailsSaved?: () => void;
 }) {
+  const [editing, setEditing] = useState(false);
   const score = lead.conversation?.score ?? 0;
   const source = sourceLabel(lead.source);
-  const facts = [formatPhone(lead.phone), source, lead.receivedAt ? `${formatAge(lead.receivedAt, now)} ago` : null];
+  const facts = [formatPhone(lead.phone), lead.email, source, lead.receivedAt ? `${formatAge(lead.receivedAt, now)} ago` : null];
 
   return (
     <article className="card lead-head">
       <div className="lead-head__who">
-        <h1 className="lead-head__name">{fullName(lead)}</h1>
-        <p className="lead-head__facts">
-          {facts.filter(Boolean).map((fact, i) => (
-            <span key={i} className={i === 0 ? 'tabular' : undefined}>
-              {fact}
-            </span>
-          ))}
-        </p>
+        {editing ? (
+          <LeadDetailsForm
+            lead={lead}
+            onCancel={() => setEditing(false)}
+            onDone={() => {
+              setEditing(false);
+              onDetailsSaved?.();
+            }}
+          />
+        ) : (
+          <>
+            <div className="lead-head__title">
+              <h1 className="lead-head__name">{fullName(lead)}</h1>
+              {/* Only the agent holding the lead may change it (AGENT-WORKSPACE.md). */}
+              {mine && (
+                <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
+              )}
+            </div>
+            <p className="lead-head__facts">
+              {facts.filter(Boolean).map((fact, i) => (
+                <span key={i} className={i === 0 ? 'tabular' : undefined}>
+                  {fact}
+                </span>
+              ))}
+            </p>
+          </>
+        )}
         <BucketBadges buckets={lead.buckets} bucketCount={lead.bucketCount} />
       </div>
 
