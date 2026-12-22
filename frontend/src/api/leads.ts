@@ -124,7 +124,8 @@ export interface QueueLead {
    * they answered. The word is the one saved with the answer. FLOWS.md.
    */
   answers: { key: string; heading: string; label: string }[];
-  conversationStatus: 'open' | 'completed' | 'review' | 'expired' | 'suppressed';
+  /** `called_in`: a stranger who rang a pay-per-call number, never asked anything (PAY-PER-CALL.md). */
+  conversationStatus: 'open' | 'completed' | 'review' | 'expired' | 'suppressed' | 'called_in';
   /** `null` when there is nothing to say: the lead is waiting to be picked up. */
   tag: QueueTag | null;
 }

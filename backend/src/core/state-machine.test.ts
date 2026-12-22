@@ -222,7 +222,7 @@ describe('STOP', () => {
 });
 
 describe('a text when no question is waiting for it', () => {
-  it.each(['completed', 'review', 'expired', 'suppressed'] as const)('%s: stored for a person, nothing sent or scored', (status) => {
+  it.each(['completed', 'review', 'expired', 'suppressed', 'called_in'] as const)('%s: stored for a person, nothing sent or scored', (status) => {
     const c = fresh({ status, currentQuestionId: null, score: 40 });
     expect(step(c, said('1'), RULES)).toEqual({ conversation: c, send: [], blockNumber: false, needsPerson: true, answer: null });
   });

@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E01, the numbers read, pointed, checked and named on the call's record, on `dev`; the rest to do ([the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E01, the numbers read, pointed, checked and named on the call's record, and E02, the `called_in` conversation (migration 052), on `dev`; the rest to do ([the tracker](pay-per-call-tickets/README.md)).
 
 A **pay-per-call number** is a Twilio number of our own that a pay-per-call vendor
 sends callers to, tied to one bucket. A caller we hold no lead for who dials it is
@@ -171,5 +171,6 @@ It writes `leads` (phone; later name and email), `conversations` (status
 
 ## History
 
+- 2026-12-22 · E02 built: the `called_in` conversation, migration 052 · E02
 - 2026-12-22 · E01 built: the numbers read, pointed and checked; `/incoming` names the bucket of a pay-per-call number dialled · E01
 - 2026-12-22 · Written: the design and the tickets E01-E07 · the client asked for pay-per-call leads to reach an agent · Phase 10

@@ -433,6 +433,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-22 · `called-in-upgrade-check`, new; `flows-live-check`, `arrivals-live-check` and `admin-leads-live-check` take a `called_in` conversation; `seedLead`'s conversation may be one · E02
 - 2026-12-17 · The e2e's call list finds list calls on from migration 051, rather than switching them on · C29
 - 2026-12-17 · The e2e copies `check.ts` and `seed.ts` too; a one-phone walk's reason as the poller has it; C28's scratch config, never committed; History in date order · audit
 - 2026-12-16 · "Real calls": a call list's walk, C28, and how its laptop was set up · C28

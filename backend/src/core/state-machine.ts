@@ -15,7 +15,12 @@
 
 import { matchChoice } from './answers';
 
-export type ConversationStatus = 'open' | 'completed' | 'expired' | 'suppressed' | 'review';
+/**
+ * `called_in` (E02): begun by the person calling a pay-per-call number - no
+ * question, never texted. Like the other statuses but `open`, final for the
+ * questions: a reply to it needs a person (rule 2).
+ */
+export type ConversationStatus = 'open' | 'completed' | 'expired' | 'suppressed' | 'review' | 'called_in';
 
 /**
  * How a flow ended, from the choice that ended it:
@@ -207,7 +212,7 @@ export function step(conversation: Conversation, reply: Reply, rules: Rules): St
     );
   }
 
-  // 2. Not open. completed, review, expired and suppressed are final for that
+  // 2. Not open. completed, review, expired, suppressed and called_in are final for that
   // conversation: the caller stores the message and flags the lead, and a
   // person picks it up.
   if (conversation.status !== 'open') {

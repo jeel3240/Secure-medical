@@ -9,8 +9,8 @@ no text and is left out of the queue (survey, 2026-12-22). None of the five stat
 fits a caller: `open` is texted, `completed` needs a score to be queued and counts as
 finished questions, `review`, `expired` and `suppressed` mean other things.
 
-**Depends on:** - · **Size:** S · **Status:** To do · **Deploy note:** none - nothing
-makes one until E04.
+**Depends on:** - · **Size:** S · **Status:** Done 2026-12-22 - proved under As built ·
+**Deploy note:** none - nothing makes one until E04.
 
 ## Build
 
@@ -31,15 +31,15 @@ makes one until E04.
 
 ## Done when
 
-- [ ] An upgrade check: 052 on a database at 051 - every row kept, the new value
+- [x] An upgrade check: 052 on a database at 051 - every row kept, the new value
       accepted, an unknown one still refused.
-- [ ] `backend/scripts/flows-live-check.ts`: `startConversation('called_in')` - its
+- [x] `backend/scripts/flows-live-check.ts`: `startConversation('called_in')` - its
       flow the bucket's, no question, and the opener retry, the resend, the expiry
       sweep and the dialler pass it by.
-- [ ] `backend/scripts/admin-leads-live-check.ts`: Ready, then Working once held.
-- [ ] `core/arrivals.test.ts` and `backend/scripts/arrivals-live-check.ts`: a
+- [x] `backend/scripts/admin-leads-live-check.ts`: Ready, then Working once held.
+- [x] `core/arrivals.test.ts` and `backend/scripts/arrivals-live-check.ts`: a
       `called_in` person arriving again - held by an agent mid-flow, idle started.
-- [ ] A reply from a `called_in` lead: unread, no question - the reply flow's tests.
+- [x] A reply from a `called_in` lead: unread, no question - the reply flow's tests.
 
 ## Tests
 
@@ -58,7 +58,29 @@ The queue (E03); anything making one (E04).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-22. As the ticket, with these differences:
+
+- **The timeline, the Step column and the lead card needed no change.** A
+  `called_in` conversation has no score, so no "scored" marker. It has no question,
+  so no step. The lead's header says "Called in" (`questionsLabel`,
+  `frontend/src/pages/workspace/LeadHeader.tsx`).
+- **The dialler is proved by its own reading of open conversations.**
+  `leadsToCall` never returns a `called_in` lead. Its live check runs with no
+  bucket's calls on, so it shows the conversation is left out, not why.
+- **A reply is proved twice:** in the state machine's unit test (rule 2, with the
+  other final statuses) and through the reply flow in `flows-live-check`.
+- **`decideArrival` is unchanged.** It sees a `called_in` newest conversation as
+  any conversation that is not suppressed. `arrivals-live-check` proves both cases:
+  started when nobody works them, mid-flow while an agent holds them.
+- **Admin > Leads' checks are a section of their own** at the end of
+  `admin-leads-live-check`, so the counts the earlier sections add up stay as they
+  were.
+
+Proved by:
+- backend tests and the frontend's;
+- `called-in-upgrade-check` (8 checks);
+- `flows-live-check` 50, `arrivals-live-check` 73 and `admin-leads-live-check` 124;
+- the rest of the gates, run before the merge.
 
 ---
 
