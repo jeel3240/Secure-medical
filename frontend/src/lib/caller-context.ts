@@ -1,5 +1,6 @@
 import type { TimelineEntry } from '../api/workspace';
 import { formatRelative } from './format';
+import { PAY_PER_CALL_SOURCE } from './source';
 
 /**
  * Why this lead is probably calling, in one line for the incoming-call card -
@@ -10,13 +11,15 @@ import { formatRelative } from './format';
  * tried" are about people. With none, the automated call is what they are
  * returning - its voicemail asks them to call back (T19): "Calling back ·
  * automated call, 2h ago". Null when we never called them: the card then says
- * nothing rather than guessing.
+ * nothing rather than guessing - unless the lead was made by a call to a
+ * pay-per-call number (`source`, E05, PAY-PER-CALL.md): "New caller · Pay per
+ * call", until someone calls them.
  */
-export function callerContext(entries: TimelineEntry[], me: { id: number }, now: Date): string | null {
+export function callerContext(entries: TimelineEntry[], me: { id: number }, now: Date, source: string | null = null): string | null {
   const placed = entries.filter((e) => e.kind === 'call' && e.detail.direction === 'outbound');
   if (placed.length === 0) {
     const robot = entries.filter((e) => e.kind === 'call' && e.detail.direction === 'automated');
-    if (robot.length === 0) return null;
+    if (robot.length === 0) return source === PAY_PER_CALL_SOURCE ? 'New caller · Pay per call' : null;
     const last = robot.reduce((a, b) => (a.at > b.at ? a : b));
     return `Calling back · automated call, ${formatRelative(last.at, now)}`;
   }

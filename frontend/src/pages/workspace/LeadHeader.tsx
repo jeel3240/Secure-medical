@@ -3,6 +3,7 @@ import { BucketBadges } from '../../components/BucketBadges';
 import { formatAge, formatDay, formatPhone, formatTime } from '../../lib/format';
 import { CallControl } from './CallControl';
 import type { LeadCall } from './useLeadCall';
+import { sourceLabel } from '../../lib/source';
 
 /**
  * The workspace's full-width header card: who the lead is, then the two facts
@@ -30,12 +31,6 @@ import type { LeadCall } from './useLeadCall';
  * bucket, so the card is as it was (`BucketBadges`).
  */
 
-/** "WEBINTERFACE" -> "Web interface". EZ Texting's own words for how a contact arrived. */
-export function sourceLabel(source: string | null): string | null {
-  if (!source) return null;
-  const known: Record<string, string> = { WEBINTERFACE: 'Web interface', API: 'API' };
-  return known[source.toUpperCase()] ?? source;
-}
 
 /**
  * How far the questions got, in the Step column's words (ADMIN-LEADS.md,

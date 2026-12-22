@@ -476,6 +476,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-22 · The Source column and select say a source in words - "Pay per call", "Web interface" - as the lead's header does (`frontend/src/lib/source.ts`); the select still asks by the raw value · E05
 - 2026-12-22 · A `called_in` lead - a stranger who rang a pay-per-call number - in with no score until closed; missed, first with the promised calls (`MISSED_CALLED_IN_AT_SQL`) · E03
 - 2026-12-17 · Its reads in full; "Seen before" as returns are now taken in · audit
 - 2026-12-15 · A list customer's call puts nobody in the queue: every read is the lead's own calls · C05
