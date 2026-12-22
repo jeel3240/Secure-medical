@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E02-E06, E08 and E09 on `dev`: someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); E07, the walk and the deploy, to do ([the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E02-E06, E08 and E09 on `dev`: someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
 
 The client wants to try pay-per-call leads: a vendor's ad sends callers to our
 number. Nothing in a call says where the caller saw the number, so the app answers
@@ -175,6 +175,7 @@ phone, and writes a call-list customer's call back as a `calls` row naming them
 
 ## History
 
+- 2026-12-22 · E07: walked on the dev number - a call-list customer calling back, missed then taken; a new caller made a lead, taken and named; the deploy's runbook written · E07
 - 2026-12-22 · E09 built: a call-list customer calling back rings everyone free as theirs, migration 053 · E09
 - 2026-12-22 · One number (E08): the pay-per-call numbers and `TWILIO_PAY_PER_CALL_NUMBERS` removed - nothing in a call says where the caller saw the number, so on the main number pay-per-call callers and everyone else look the same; anyone we do not know is made a lead in the first bucket, but a call-list customer or a hidden number. The card's "New caller · Pay per call" now "New caller", the source "Pay per call" now "Called in" (`pay_per_call` was its value), the timeline's "Called in · pay per call" now "Called in". The decisions it replaced: "A Twilio number of its own for pay-per-call; a stranger on the main number hears the goodbye, as today" and "The card says 'New caller · Pay per call'" (Jeel, 2026-12-22) · Jeel · E08
 - 2026-12-22 · E06 built: the agent holding a lead types its name and email, each change kept · E06

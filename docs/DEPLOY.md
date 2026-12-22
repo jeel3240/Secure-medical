@@ -136,6 +136,36 @@ whatever the switch says. To switch list calls off on the server - no list start
 or resumed, none called - a new migration sets `call_lists_on` to `'false'` the way
 051 set it on, recorded the same way, and deploys as any other.
 
+### Phase 10's deploy
+
+It brings Phase 10 (`PAY-PER-CALL.md`, E02-E09): migrations 052 (the `called_in`
+conversation) and 053 (a call-list customer's call back), and the code that answers
+anyone who rings (480) 470-8259. Deploy it in the usual order, after 5 PM Arizona
+time. **Nothing is run by hand, and nothing is set**:
+
+- 052 and 053 only widen checks: for the minute between `migrate` and `up` the old
+  code runs on, never writing what they allow.
+- No new setting in the server's `.env`, and no `twilio:configure`: the number is
+  the one it already answers. Phase 10 had a `TWILIO_PAY_PER_CALL_NUMBERS` setting
+  for one day, on `dev` only (E01, removed in E08); nothing to remove from the server.
+- From `up`, someone we hold no lead for who rings the number is made a lead and
+  rings everyone free; a call-list customer ringing back rings everyone free as
+  theirs. Both need someone with "Taking calls" on.
+
+After `up`, **one test call** (E07's last *Done when*), with someone on "Taking
+calls":
+
+- from a phone that is no lead and in no list: the card says **New caller**; Accept
+  opens a lead with Source "Called in"; Edit takes a name. In the logs ("Logs",
+  below) `call.incoming` with `ring: 'group'`; in the activity log `call.incoming`
+  with `newLead: true`.
+- Then decide what that lead is - closed, or kept: it is a real lead from then.
+
+**What to watch** with the first real callers: wrong numbers and spam are made leads
+too - one number cannot tell them apart (`PAY-PER-CALL.md`, "Not done"); Admin >
+Leads' Source filter, "Called in", lists every one. A missed new caller is first in
+the queue, tagged Missed call, and texted the bucket's missed-call text.
+
 ### During a deploy
 
 **A call with Seri is picked back up.** As the api stops, it hands her line back
@@ -443,6 +473,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-22 · Phase 10's deploy: 052 and 053, nothing to run or set, one test call after · E07
 - 2026-12-17 · Phase 9's deploy: 047-051, nothing run by hand, what to watch, how to stop list calls · C29
 - 2026-12-17 · `auto_call.no_caller`'s fault row: Seri's own card gone (B58) - each bucket's Calls switch, a pack, the key · audit
 - 2026-12-12 · Seri's switch: the warning for the deploy bringing 039-044 removed, that deploy done · B46
