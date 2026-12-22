@@ -44,6 +44,13 @@ export interface Arrival {
    * once written.
    */
   arrivedAt?: Date;
+  /**
+   * Moved as it is written (E04): a pay-per-call caller never came from an EZ
+   * Texting group, so the poller has nothing to move, and an unmoved arrival
+   * would make it skip the same person arriving from the group later
+   * (`bucket_arrivals_one_unmoved`).
+   */
+  moved?: boolean;
 }
 
 /**
@@ -54,10 +61,10 @@ export interface Arrival {
  */
 export async function recordArrival(q: Db, arrival: Arrival): Promise<number> {
   const { rows } = await q.query(
-    `INSERT INTO bucket_arrivals (lead_id, bucket_id, ezt_added_at, source, result, conversation_id, arrived_at)
-     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))
+    `INSERT INTO bucket_arrivals (lead_id, bucket_id, ezt_added_at, source, result, conversation_id, arrived_at, moved_at)
+     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()), CASE WHEN $8::boolean THEN COALESCE($7::timestamptz, now()) END)
      RETURNING id`,
-    [arrival.leadId, arrival.bucketId, arrival.eztAddedAt, arrival.source, arrival.result, arrival.conversationId, arrival.arrivedAt ?? null]
+    [arrival.leadId, arrival.bucketId, arrival.eztAddedAt, arrival.source, arrival.result, arrival.conversationId, arrival.arrivedAt ?? null, arrival.moved ?? false]
   );
   return Number(rows[0].id);
 }

@@ -14,13 +14,17 @@
 import type { PoolClient } from 'pg';
 import { log } from '../lib/log';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
+import { recordArrival } from './arrivals';
 import { leadBucketIdSql } from './buckets';
 import { finishMissedCallCallbacks } from './callbacks';
 import { takeCallWithLead, type TakeCallResult } from './claims';
+import { startConversation } from './flows';
 import { pool } from './pool';
 import { freePeople } from './presence';
+import { lockOrSaveLead } from './take-in';
 import type { AnsweredBy, CallOutcome, CallRefusal } from '../core/calls';
 import { MAX_RUNG_AT_ONCE } from '../core/call-script';
+import { callerCanBeLead, PAY_PER_CALL_SOURCE } from '../core/pay-per-call';
 
 /**
  * An automated call Twilio's verdict took over - T18, AUTO-CALLS.md
@@ -292,7 +296,10 @@ export type IncomingCall =
  *
  * **A pay-per-call number** (E01, PAY-PER-CALL.md): `payPerCallKey` is the key of
  * the bucket whose number was dialled. Its record names the bucket; a key with no
- * bucket is logged and treated as the main number.
+ * bucket is logged and treated as the main number. A caller we hold no lead for
+ * is made one there (E04) - the lead, a `called_in` conversation and its arrival
+ * - and goes on as a lead nobody owns: everyone free, or missed at once. A caller
+ * who hides their number stays unknown (`callerCanBeLead`).
  *
  * Idempotent like `startCall`: a retried webhook finds the row and keeps what
  * was decided the first time - see below.
@@ -312,7 +319,7 @@ export async function startIncomingCall(opts: {
     // What the call's record says of the number dialled - nothing for the main number.
     const dialled = payPerCall ? { payPerCall: payPerCall.key } : {};
 
-    const { rows } = await client.query<{
+    const findLead = () => client.query<{
       id: number;
       first_name: string | null;
       last_name: string | null;
@@ -333,7 +340,30 @@ export async function startIncomingCall(opts: {
        FOR UPDATE OF l`,
       [opts.fromPhone]
     );
-    const lead = rows[0];
+    let lead = (await findLead()).rows[0];
+
+    // E04: a stranger on a pay-per-call number is made a lead in its bucket, in
+    // this transaction - never texted the questions (a `called_in` conversation),
+    // its arrival moved at once. Another take of the same phone a moment ago - the
+    // poller's, or a second call - is waited for, and theirs is the lead.
+    let newLead = false;
+    if (!lead && payPerCall && callerCanBeLead(opts.fromPhone)) {
+      const saved = await lockOrSaveLead(client, { phone: opts.fromPhone, firstName: null, lastName: null, email: null });
+      if (saved.newPerson) {
+        const conversationId = await startConversation(client, saved.leadId, 'called_in', payPerCall.id);
+        await recordArrival(client, {
+          leadId: saved.leadId,
+          bucketId: payPerCall.id,
+          eztAddedAt: null,
+          source: PAY_PER_CALL_SOURCE,
+          result: 'started',
+          conversationId,
+          moved: true,
+        });
+        newLead = true;
+      }
+      lead = (await findLead()).rows[0];
+    }
 
     if (!lead) {
       await recordActivity(client, {
@@ -406,6 +436,7 @@ export async function startIncomingCall(opts: {
           ...(nobody ? { because: 'no_agent' } : {}),
           ...(free.length > 0 ? { ring: 'group', rung: free.length } : {}),
           ...dialled,
+          ...(newLead ? { newLead: true } : {}),
         },
       });
     }

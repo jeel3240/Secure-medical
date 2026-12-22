@@ -531,6 +531,15 @@ describe('a lead calling our number', () => {
       expect(res.text).toContain(`<Say>${NEUTRAL_LINE}</Say>`);
     });
 
+    it('a new caller nobody could take (E04): the bucket\'s line - found by the lead made for them - and the text', async () => {
+      startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 9, firstReport: true });
+      const { app } = await buildApp({ twilio: PAY_PER_CALL });
+      const res = await fromTwilio(app, INCOMING, { ...A_RING, To: '+14805550100' });
+      expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+      expect(missedCallSpeech).toHaveBeenCalledWith({ leadId: 9 });
+      expect(sendMissedCallText).toHaveBeenCalledWith(9);
+    });
+
     it('logged with its bucket, never the number', async () => {
       const info = jest.spyOn(logModule.log, 'info').mockImplementation(() => undefined);
       const { app } = await buildApp({ twilio: PAY_PER_CALL });

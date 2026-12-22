@@ -7,8 +7,8 @@ line and get its text.
 **Why:** The client asked, 2026-12-22, for pay-per-call callers to reach an agent;
 Jeel decided the shape (`PAY-PER-CALL.md`, Decisions).
 
-**Depends on:** E01, E02, E03 · **Size:** M · **Status:** To do · **Deploy note:**
-none - no number is set until E07.
+**Depends on:** E01, E02, E03 · **Size:** M · **Status:** Done 2026-12-22 - proved under
+As built · **Deploy note:** none - no number is set until E07.
 
 ## Build
 
@@ -29,16 +29,16 @@ none - no number is set until E07.
 
 ## Done when
 
-- [ ] `backend/scripts/calls-live-check.ts`: a stranger on a pay-per-call number -
+- [x] `backend/scripts/calls-live-check.ts`: a stranger on a pay-per-call number -
       lead, conversation, arrival and record in one transaction; everyone free in the
       TwiML; claimed by the first, refused for the second; missed - the bucket's line,
       one text, in the queue first; asked twice, one of each; a failure part-way
       leaves nothing; a blocked number rung, not texted.
-- [ ] Two calls from one new number at once: one lead (a live check with two
+- [x] Two calls from one new number at once: one lead (a live check with two
       clients).
-- [ ] `api/__tests__/calls.test.ts`: the missed new caller's TwiML has the bucket's
+- [x] `api/__tests__/calls.test.ts`: the missed new caller's TwiML has the bucket's
       line.
-- [ ] `npm run e2e`: a stranger dials the pay-per-call number, everyone free rings,
+- [x] `npm run e2e`: a stranger dials the pay-per-call number, everyone free rings,
       one accepts and holds the lead; a second stranger nobody takes is texted and
       first in the queue.
 
@@ -60,7 +60,31 @@ The card's words (E05); hold music and Seri (`PAY-PER-CALL.md`, "Not done").
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-22. As the ticket, with these differences:
+
+- **A caller who hides their number is not made a lead.** Twilio passes a stand-in
+  in place of a hidden number: `+266696687` or `anonymous`. Only a US or Canadian
+  number, E.164, is made a lead (`callerCanBeLead`, `backend/src/core/pay-per-call.ts`).
+  Anyone else stays an unknown caller, recorded with the bucket: nobody could call
+  them back or text them.
+- **`lockOrSaveLead` is exported from `backend/src/db/take-in.ts`, not moved.** It
+  takes the phone and the names, so a call and the poller share it.
+- **`recordArrival` takes `moved`**, which writes `moved_at` as the arrival is
+  written.
+- **A bucket with no active flow fails the call whole.** `startConversation`
+  throws, the transaction is taken back, and the caller hears the neutral line
+  (`call.incoming_failed`), as for any database failure. Live-checked.
+- **The e2e step is 29b**, after the two buckets' steps. Earlier, a missed caller
+  first in the queue would have sat above step 27's call back.
+- **The api container had stopped** before the e2e (SIGKILL, with no cause in its
+  log). It was started again; nothing in this ticket touched it.
+
+Proved by:
+- `calls-live-check` at 190: made, rung, asked again, taken and refused; missed
+  and first in the queue; two calls at once from one number; a blocked number; a
+  failure part-way;
+- the e2e at 261;
+- the route and unit tests, and the rest of the gates, run before the merge.
 
 ---
 
