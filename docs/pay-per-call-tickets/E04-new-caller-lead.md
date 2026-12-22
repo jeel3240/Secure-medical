@@ -76,8 +76,10 @@ The card's words (E05); hold music and Seri (`PAY-PER-CALL.md`, "Not done").
   (`call.incoming_failed`), as for any database failure. Live-checked.
 - **The e2e step is 29b**, after the two buckets' steps. Earlier, a missed caller
   first in the queue would have sat above step 27's call back.
-- **The api container had stopped** before the e2e (SIGKILL, with no cause in its
-  log). It was started again; nothing in this ticket touched it.
+- **The api container had stopped** before the e2e (SIGKILL). The cause, found
+  after: the e2e runs beside the api in its container, and Docker had 1.9 GB of
+  memory, so after an e2e run the api is killed. `TESTING.md`, "The end-to-end
+  script", now says so. Nothing in this ticket touched the api's memory.
 
 Proved by:
 - `calls-live-check` at 190: made, rung, asked again, taken and refused; missed

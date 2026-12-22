@@ -319,7 +319,10 @@ docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e -e EZT_
 ```
 
 The api container must be on the current image - `docker compose up -d --no-deps
-api` after a build - or it lacks newer packages. Only `src/` is mounted into it, so
+api` after a build - or it lacks newer packages. The script runs beside the api in
+its container: with Docker's memory at about 2 GB, the two together can leave the
+api killed afterwards (SIGKILL in `docker compose logs api`) - the laptop's app
+then answers 500 until `docker compose up -d --no-deps api` starts it again. Only `src/` is mounted into it, so
 the script and the three files it imports are copied in: an older copy of
 `seed.ts` would seed by last build's rules. The script writes rows, so it
 refuses a database that holds any; it sets that database's calling hours to every
@@ -438,6 +441,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-22 · The end-to-end script beside the api, in its container, can leave the api killed on a laptop with Docker at about 2 GB - found twice in E04's and E06's runs · E04
 - 2026-12-22 · The end-to-end script dials a pay-per-call number: a stranger made a lead and taken, a second missed - 261 checks; `calls-live-check` makes, rings, retries, takes and misses a stranger on a pay-per-call number, two calls at once from one, a blocked one and a failure part-way · E04
 - 2026-12-22 · `called-in-upgrade-check`, new; `flows-live-check`, `arrivals-live-check` and `admin-leads-live-check` take a `called_in` conversation; `seedLead`'s conversation may be one · E02
 - 2026-12-17 · The e2e's call list finds list calls on from migration 051, rather than switching them on · C29
