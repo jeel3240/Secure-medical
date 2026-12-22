@@ -126,7 +126,8 @@ a reply and the next question; the text after a missed call logs
 | `call.finished` | info | A call's end was saved: `outcome`, `durationSec`, `recorded`, `missed` | `api/twilio-webhooks.ts` |
 | `call.answered_by` | info | Twilio's verdict on who picked up: `answeredBy`, `recorded` | `api/twilio-webhooks.ts` |
 | `call.recorded` | info | A recording is ready: `recordingSid`, `durationSec`, `saved` | `api/twilio-webhooks.ts` |
-| `call.incoming` | info | A lead rang us: `leadId` and the `agentId` rung; or `ring: 'group'` and `rung`, how many, when everyone free rang for a lead nobody owns; or `missed: true` and `known` when nobody could be rung | `api/twilio-webhooks.ts` |
+| `call.incoming` | info | A lead rang us: `leadId` and the `agentId` rung; or `ring: 'group'` and `rung`, how many, when everyone free rang for a lead nobody owns; or `missed: true` and `known` when nobody could be rung. `payPerCall`, the bucket's key, when a pay-per-call number was dialled - never the number | `api/twilio-webhooks.ts` |
+| `call.pay_per_call_unknown_bucket` | error | `TWILIO_PAY_PER_CALL_NUMBERS` names a bucket key no bucket has: `callSid` and `bucket`. That number answers as the main one until the variable is fixed (`PAY-PER-CALL.md`, "The numbers") | `db/calls.ts` |
 | `call.incoming_failed` | error | The database failed on an incoming call | `api/twilio-webhooks.ts` |
 | `call.missed_not_recorded` | error | A missed call's end could not be saved | `api/twilio-webhooks.ts` |
 | `call.missed_line_failed` | error | The missed-call line could not be read, so the caller heard the neutral one: `leadId`, `callSid` (B33) | `api/twilio-webhooks.ts` |
@@ -356,6 +357,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-22 · `call.incoming`'s `payPerCall`; `call.pay_per_call_unknown_bucket` · E01
 - 2026-12-17 · `call_list.lines_changed` has no caller's name; `list_call.key_ignored` for a 2 too; `auto_call.transferred`'s `listCustomerId`; `ai_relay.no_pack` without the script; `poll.move_failed` and the `groups` check without the switch-over · audit
 - 2026-12-16 · `call_list.downloaded` · C25
 - 2026-12-16 · `list_customer.status_set`, `list_customer.email_checked`, `list_customer.details_saved` · C24

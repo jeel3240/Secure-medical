@@ -11,6 +11,8 @@
  * agent's activity on Admin > Overview; nothing here needs to know that.
  */
 
+import type { PoolClient } from 'pg';
+import { log } from '../lib/log';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { leadBucketIdSql } from './buckets';
 import { finishMissedCallCallbacks } from './callbacks';
@@ -288,6 +290,10 @@ export type IncomingCall =
  * A number we hold no lead for is `unknown`. `calls` needs a lead, so that call
  * is kept only in the activity log, by its phone number.
  *
+ * **A pay-per-call number** (E01, PAY-PER-CALL.md): `payPerCallKey` is the key of
+ * the bucket whose number was dialled. Its record names the bucket; a key with no
+ * bucket is logged and treated as the main number.
+ *
  * Idempotent like `startCall`: a retried webhook finds the row and keeps what
  * was decided the first time - see below.
  */
@@ -295,10 +301,16 @@ export async function startIncomingCall(opts: {
   callSid: string;
   fromPhone: string;
   ringFree?: boolean;
+  /** The bucket key of the pay-per-call number dialled, if it was one (E01). */
+  payPerCallKey?: string;
 }): Promise<IncomingCall> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    const payPerCall = opts.payPerCallKey ? await payPerCallBucket(client, opts.payPerCallKey, opts.callSid) : null;
+    // What the call's record says of the number dialled - nothing for the main number.
+    const dialled = payPerCall ? { payPerCall: payPerCall.key } : {};
 
     const { rows } = await client.query<{
       id: number;
@@ -327,7 +339,7 @@ export async function startIncomingCall(opts: {
       await recordActivity(client, {
         action: 'call.incoming',
         actorId: null,
-        detail: { callSid: opts.callSid, phone: opts.fromPhone, known: false },
+        detail: { callSid: opts.callSid, phone: opts.fromPhone, known: false, ...dialled },
       });
       await client.query('COMMIT');
       return { kind: 'unknown' };
@@ -393,6 +405,7 @@ export async function startIncomingCall(opts: {
           callSid: opts.callSid,
           ...(nobody ? { because: 'no_agent' } : {}),
           ...(free.length > 0 ? { ring: 'group', rung: free.length } : {}),
+          ...dialled,
         },
       });
     }
@@ -410,6 +423,18 @@ export async function startIncomingCall(opts: {
   } finally {
     client.release();
   }
+}
+
+/**
+ * The bucket a pay-per-call number belongs to, by its key - or null, logged, when
+ * `TWILIO_PAY_PER_CALL_NUMBERS` names a key no bucket has: the call is then
+ * treated as one to the main number, never refused (E01).
+ */
+async function payPerCallBucket(q: PoolClient, key: string, callSid: string): Promise<{ id: number; key: string } | null> {
+  const { rows } = await q.query<{ id: number }>(`SELECT id FROM buckets WHERE key = $1`, [key]);
+  if (rows[0]) return { id: rows[0].id, key };
+  log.error('call.pay_per_call_unknown_bucket', { callSid, bucket: key });
+  return null;
 }
 
 export type TakeIncomingResult = TakeCallResult;
