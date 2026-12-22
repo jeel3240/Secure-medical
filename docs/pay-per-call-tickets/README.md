@@ -14,10 +14,10 @@ merge.
 ## The rules every ticket keeps
 
 **Production keeps working.** Jeel deploys `dev` in batches, so every ticket, merged
-alone, leaves production working exactly as today. With
-`TWILIO_PAY_PER_CALL_NUMBERS` empty - as it is until E07 - no call makes a lead,
-and a stranger hears the neutral goodbye. Database changes only add: 052 widens a
-check, so the code before it runs on the database after it.
+alone, leaves production working. From E08 a deploy of `dev` turns the feature on
+by itself - anyone we do not know who rings our number is made a lead - with no
+setting to fill. Database changes only add: 052 and 053 widen checks, so the code
+before each runs on the database after it.
 
 **The gates.** Before a ticket is merged:
 
@@ -41,7 +41,7 @@ on the code before the change.
 - Nothing may be lost (`AUDIT.md`): every action writes its `activity_log` row in the
   same statement or transaction; a value that is replaced keeps what it was in that
   row.
-- No pay-per-call number in the repo, in a test or in a log line: tests use the 555
+- No real phone number in the repo, in a test or in a log line: tests use the 555
   range and the two Twilio numbers.
 - Every new log event is listed in `LOGGING.md`. No `any`, no new lint exception, no
   copy of shared SQL - extend the shared piece.
@@ -56,34 +56,40 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | # | Ticket | Depends on | Size | Status |
 |---|---|---|---|---|
 | | **A. The number** | | | |
-| E01 | [The pay-per-call numbers](E01-numbers.md) | - | S | Done 2026-12-22 |
+| E01 | [The pay-per-call numbers](E01-numbers.md) | - | S | Dropped 2026-12-22 - one number: E08 removed what it built |
+| E08 | [One number: anyone we do not know](E08-one-number.md) | E04 | M | Done 2026-12-22 |
 | | **B. The lead** | | | |
 | E02 | [The `called_in` conversation](E02-called-in-conversation.md) | - | S | Done 2026-12-22 |
 | E03 | [Called-in leads in the queue](E03-queue.md) | E02 | S | Done 2026-12-22 |
 | E04 | [A stranger on the number made a lead and rung](E04-new-caller-lead.md) | E01, E02, E03 | M | Done 2026-12-22 |
+| E09 | [A call-list customer calling back](E09-list-customer-calls-back.md) | E08 | M | To do |
 | | **C. The screen** | | | |
 | E05 | [The card and the source's words](E05-card-and-source.md) | E04 | S | Done 2026-12-22 |
 | E06 | [Name and email on the lead's page](E06-name-and-email.md) | - | M | Done 2026-12-22 |
 | | **D. Shipping** | | | |
-| E07 | [Proved on the dev number, and the deploy](E07-proved-and-deployed.md) | E01-E06 | S | To do |
+| E07 | [Proved on the dev number, and the deploy](E07-proved-and-deployed.md) | E02-E06, E08, E09 | S | To do |
 
 ## The order
 
 1. E01 and E02, either first.
 2. E03, then E04 - the lead made, rung and missed.
 3. E05 and E06, either order; E06 can start any time.
-4. E07 - a real phone on the dev number, then the production runbook.
+4. E08 - one number, as Jeel decided after E06: E01's setting removed, anyone we do
+   not know made a lead. Then E09 - a call-list customer calling back.
+5. E07 - a real phone on the dev number, then the production runbook.
 
 ## Waiting on
 
 | What | Blocks |
 |---|---|
-| A pay-per-call number bought on production's Twilio account, and given to the vendor | E07's production step only |
+| Nothing - the vendor sends callers to our main number, already ours | - |
 
 ## The decisions these tickets build on
 
-Taken with Jeel on 2026-12-22 and kept in `PAY-PER-CALL.md`'s Decisions table: a
-caller we hold no lead for, on a number of its own, made a lead in its bucket, never
-texted the questions; everyone free rung, the first to accept taking them; missed -
-the bucket's line, text, and first in the queue; the card "New caller · Pay per
-call"; an agent can type a lead's name and email.
+Taken with Jeel on 2026-12-22 and kept in `PAY-PER-CALL.md`'s Decisions table: one
+number, the main one, and no setting; a caller we hold no lead for, and no call-list
+customer, made a lead, never texted the questions; everyone free rung, the first to
+accept taking them; missed - the bucket's line, text, and first in the queue; a
+call-list customer calling back rung the same, the card naming their list; an agent
+can type a lead's name and email. A number of its own for pay-per-call was decided
+first, and E01 built it; Jeel chose one number the same day (E08).

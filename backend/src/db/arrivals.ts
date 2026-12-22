@@ -45,7 +45,7 @@ export interface Arrival {
    */
   arrivedAt?: Date;
   /**
-   * Moved as it is written (E04): a pay-per-call caller never came from an EZ
+   * Moved as it is written (E04): a lead its own call made never came from an EZ
    * Texting group, so the poller has nothing to move, and an unmoved arrival
    * would make it skip the same person arriving from the group later
    * (`bucket_arrivals_one_unmoved`).

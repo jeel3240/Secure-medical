@@ -138,13 +138,13 @@ describe('the source in words (E05)', () => {
     listAdminLeads.mockReset();
   });
 
-  it('"Pay per call" in the row and the filter - the filter asking, and the address keeping, the raw value', async () => {
-    listAdminLeads.mockResolvedValue({ ...answer([{ ...row(1, 'Jordan', ANTIBIOTICS), source: 'pay_per_call' }], [ANTIBIOTICS]), sources: ['pay_per_call'] });
+  it('"Called in" in the row and the filter - the filter asking, and the address keeping, the raw value', async () => {
+    listAdminLeads.mockResolvedValue({ ...answer([{ ...row(1, 'Jordan', ANTIBIOTICS), source: 'called_in' }], [ANTIBIOTICS]), sources: ['called_in'] });
     open();
     await screen.findByText('Jordan M.');
-    expect(screen.getAllByText('Pay per call').length).toBe(2);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Source' }), { target: { value: 'pay_per_call' } });
-    await waitFor(() => expect(lastAsked().source).toEqual(['pay_per_call']));
-    expect(screen.getByTestId('address').textContent).toContain('source=pay_per_call');
+    expect(screen.getAllByText('Called in').length).toBe(2);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Source' }), { target: { value: 'called_in' } });
+    await waitFor(() => expect(lastAsked().source).toEqual(['called_in']));
+    expect(screen.getByTestId('address').textContent).toContain('source=called_in');
   });
 });

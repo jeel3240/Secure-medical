@@ -57,7 +57,7 @@ names, or null.
 | `review` | Too many unclear replies; a person takes over | No |
 | `suppressed` | Opted out | Never |
 | `expired` | Went quiet past the expiry window | No |
-| `called_in` | Begun by the person ringing a pay-per-call number (`PAY-PER-CALL.md`): on no question, with no deadline - they are on the phone with us | Never |
+| `called_in` | Begun by someone we did not know ringing us (`PAY-PER-CALL.md`): on no question, with no deadline - they are on the phone with us | Never |
 
 Only `open` is ever advanced. The other five are final for that conversation.
 The column says questions, not messages, because two automated texts sit

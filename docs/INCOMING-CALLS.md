@@ -28,10 +28,10 @@ Twilio ── POST /api/webhooks/twilio/incoming ──► who is this, and whos
    ├─ nobody's, automated calls on ──► everyone free rings, 20 seconds
    │        ├─ one accepts ──► theirs (/incoming/claim); saved as answered
    │        └─ nobody accepts, or the lead hangs up ──► missed
-   └─ nobody to ring, or a number we hold no lead for ──► missed at once
+   └─ nobody to ring ──► missed at once
 
-a number we hold no lead for, on a pay-per-call number ──► made a lead there,
-   then as a lead nobody owns (PAY-PER-CALL.md)
+a number we hold no lead for ──► made a lead, then as a lead nobody owns
+   (PAY-PER-CALL.md) - but a call-list customer or a hidden number: missed at once
 ```
 
 On a recorded call the lead hears the recording notice first, then the ring
@@ -100,15 +100,13 @@ ringing.
 whoever took a call back holds the lead instead (step 1). Once they release
 it, the next call back rings everyone free again.
 
-**A number we hold no lead for** hears the same missed-call message, is not
-texted, and leaves no `calls` row - only a `call.incoming` entry in the
-activity log with the number (`known: false`), and Twilio's request in
-`webhook_events`. The caller is matched to a lead by phone number. When the
-number dialled is a pay-per-call number, the entry names its bucket
-(`payPerCall`), whoever is calling (`PAY-PER-CALL.md`, "The numbers") - and a
-stranger there is made a lead in that bucket, in the same transaction, and rings
-as a lead nobody owns (`PAY-PER-CALL.md`, "A call on a pay-per-call number"). A
-caller who hides their number stays unknown.
+**A number we hold no lead for** is made a lead as the call comes in, in the
+first bucket, and rings as a lead nobody owns (`PAY-PER-CALL.md`, "Someone we do
+not know"). The caller is matched to a lead by phone number. Two are not made
+leads: a call-list customer - never a lead (`CALL-LISTS.md`, rule 1) - and a
+caller who hides their number. They hear the neutral missed-call message, are not
+texted, and leave no `calls` row - only a `call.incoming` entry in the activity
+log with the number (`known: false`), and Twilio's request in `webhook_events`.
 
 **Anything failing** while deciding who rings, the lead hears the missed-call
 message rather than Twilio's "application error" (`call.incoming_failed`).
@@ -140,8 +138,8 @@ The lead hears their bucket's line - the bucket of their newest conversation
 (`buckets.missed_call_speech`, `missedCallSpeech`, `db/calls.ts`, B33). For
 antibiotics: "Thank you for calling eDrugstore. Our team member is not available
 right now, and will call you back shortly. Goodbye." The line is found by the lead,
-or by the call when the ring ran out. A number we hold no lead for, a lead with no
-conversation, or a line that cannot be read hears the neutral one - no brand, and no
+or by the call when the ring ran out. A call-list customer or a hidden number, a
+lead with no conversation, or a line that cannot be read hears the neutral one - no brand, and no
 promise to call back, since nothing books one for them: "Thank you for calling. Our
 team member is not available right now. Goodbye."
 (`NEUTRAL_MISSED_CALL_SPEECH`, `core/calls.ts`; a failure to read it is logged,
@@ -228,7 +226,7 @@ Accepting opens Leo's workspace and assigns the lead to you.
 | Name, number | Sent with the call (`leadId`, `leadName`, `leadPhone` parameters), so they show the instant it rings |
 | How long it has rung | Counted in the browser |
 | Tier, score, the lead's last answer (under that question's heading), how far the questions got | The lead card, `GET /api/leads/:id`, fetched as it starts to ring - the same words as the lead's page |
-| "Calling back · you tried 2× today" | The lead's timeline: calls agents placed today, by this agent - matched by id - or, named, by another; otherwise when one last called. The server's automated call is not among them - "you tried" is about people. With no agent's call, the automated call is what they are returning - its voicemail asks them to: "Calling back · automated call, 28m ago". Nothing when we never called them - except a stranger made a lead by a call to a pay-per-call number (source `pay_per_call`): "New caller · Pay per call" (`PAY-PER-CALL.md`). A transfer shows "Transfer · said yes" instead. `callerContext`, `lib/caller-context.ts` |
+| "Calling back · you tried 2× today" | The lead's timeline: calls agents placed today, by this agent - matched by id - or, named, by another; otherwise when one last called. The server's automated call is not among them - "you tried" is about people. With no agent's call, the automated call is what they are returning - its voicemail asks them to: "Calling back · automated call, 28m ago". Nothing when we never called them - except someone their own call made a lead (source `called_in`): "New caller" (`PAY-PER-CALL.md`). A transfer shows "Transfer · said yes" instead. `callerContext`, `lib/caller-context.ts` |
 | The last line | Drops "and assigns the lead to you" when the agent already holds it |
 
 The card is up at once and the details fill in a moment later; if they cannot
@@ -375,8 +373,9 @@ brings the app to the front.
    free**, at most ten; the first to accept takes the call and the lead, once.
    Off, it is a missed call.
 3. **A deactivated agent is never rung**, and cannot take a call.
-4. **A number we hold no lead for rings nobody**, is not texted, and leaves no
-   `calls` row - its record is the activity log.
+4. **A number we hold no lead for is made a lead and rings as one nobody owns**
+   (`PAY-PER-CALL.md`) - but a call-list customer or a hidden number: rung to
+   nobody, not texted, no `calls` row - its record is the activity log.
 5. **A missed call is texted once**, never to a blocked number, and books one
    callback for the agent it rang - none when it rang nobody or everyone free.
 6. **Twilio asking again keeps the first decision.**
@@ -459,8 +458,8 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
   queue, at the bottom; past 100 rows it would be cut off (`QUEUE.md`).
 - **The "Unknown caller" card.** The design shows a card for a number that is
   not in our leads, with "You can create one after the call". It is not built:
-  a caller we hold no lead for rings nobody - there is no agent whose call it
-  is - and the app cannot create a lead by hand; leads come from EZ Texting.
+  a caller we hold no lead for is made a lead before anyone is rung, so the card
+  is a lead's, saying "New caller" (`PAY-PER-CALL.md`).
 
 ## Decisions
 
@@ -471,11 +470,12 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 | A missed call is a badge on the lead's page, like Closed and Needs review - not a banner | Jeel | 2026-10-01 |
 | The incoming call is a card in the top right corner that says who it is before the agent picks up | Jeel | 2026-10-01 |
 | The ringtone is our own melody, not a phone line's ring | Jeel | 2026-10-01 |
-| No "Unknown caller" card: a number we hold no lead for rings nobody, and no lead is made by hand | Jeel | 2026-10-01 |
+| No "Unknown caller" card: a caller we hold no lead for is made a lead before the ring (`PAY-PER-CALL.md`) | Jeel | 2026-12-22 |
 | The card's line for a lead returning the robot's call: "Calling back · automated call, 28m ago" | Jeel | 2026-10-24 |
 
 ## History
 
+- 2026-12-22 · One number: anyone we hold no lead for is made a lead and rings everyone free, but a call-list customer or a hidden number; the card says "New caller"; `call.incoming` names no number dialled. The decision it replaced: "No 'Unknown caller' card: a number we hold no lead for rings nobody, and no lead is made by hand" (Jeel, 2026-10-01) · Jeel · E08
 - 2026-12-22 · The card says "New caller · Pay per call" for a stranger a pay-per-call number made a lead, until someone calls them · E05
 - 2026-12-22 · A stranger on a pay-per-call number is made a lead in its bucket and rings as a lead nobody owns · E04
 - 2026-12-22 · `/incoming` reads the number dialled; a pay-per-call number's bucket named on the call's record · E01

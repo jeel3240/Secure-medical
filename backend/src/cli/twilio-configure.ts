@@ -6,16 +6,13 @@
  *   - the TwiML App's Voice URL: how to connect a call a browser starts
  *   - our phone number's Voice URL: what to do when a lead calls that number
  *
- * and each pay-per-call number's Voice URL, the same as our number's (E01,
- * PAY-PER-CALL.md, "The numbers") - one that is the main number is pointed once.
- *
  * Run it once after setting PUBLIC_URL, and again whenever PUBLIC_URL changes
  * (a new tunnel address locally):
  *
  *   docker compose exec api npm run dev:twilio:configure
  *   (production: npm run twilio:configure)
  *
- * It changes those settings and nothing else on the account. Reads only
+ * It changes those two settings and nothing else on the account. Reads only
  * the Twilio variables, so it runs without a database.
  *
  * **It refuses to move what another server relies on** - core/twilio-pointing.ts
@@ -37,7 +34,6 @@
  * **One number, one deployment.** The number can ring only one address.
  */
 import twilio from 'twilio';
-import { numbersBesideMain } from '../core/pay-per-call';
 import { decidePointing, type Pointing } from '../core/twilio-pointing';
 import { INCOMING_PATH, VOICE_PATH } from '../integrations/twilio';
 import { readTwilioSettings } from '../twilio-settings';
@@ -58,24 +54,13 @@ async function main(): Promise<number> {
   const dryRun = process.argv.includes('--dry-run');
   const client = twilio(accountSid, authToken);
 
-  // Everything is looked at and decided first; nothing is changed unless all
+  // Everything is looked at and decided first; nothing is changed unless both
   // may be.
   const app = await client.applications(twimlAppSid).fetch();
   const [number] = await client.incomingPhoneNumbers.list({ phoneNumber: callerId, limit: 1 });
   if (!number) {
     console.error(`${callerId} is not a number on this Twilio account. Check TWILIO_PHONE_NUMBER.`);
     return 1;
-  }
-
-  // Each pay-per-call number beside the main one, found the same way (E01).
-  const payPerCall: { bucketKey: string; number: string; sid: string; voiceUrl: string; voiceMethod: string; voiceApplicationSid: string }[] = [];
-  for (const ppc of numbersBesideMain(callerId, result.settings.payPerCall ?? [])) {
-    const [found] = await client.incomingPhoneNumbers.list({ phoneNumber: ppc.number, limit: 1 });
-    if (!found) {
-      console.error(`${ppc.number}, ${ppc.bucketKey}'s pay-per-call number, is not a number on this Twilio account. Check TWILIO_PAY_PER_CALL_NUMBERS.`);
-      return 1;
-    }
-    payPerCall.push({ ...ppc, sid: found.sid, voiceUrl: found.voiceUrl, voiceMethod: found.voiceMethod, voiceApplicationSid: found.voiceApplicationSid });
   }
 
   const appUrl = publicUrl + VOICE_PATH;
@@ -101,22 +86,6 @@ async function main(): Promise<number> {
       apply: () =>
         client.incomingPhoneNumbers(number.sid).update({ voiceUrl: numberUrl, voiceMethod: 'POST', voiceApplicationSid: '' }),
     },
-    // A pay-per-call number answers as the main number does: a stranger on it is
-    // the app's to decide (PAY-PER-CALL.md), so the same address and refusals.
-    ...payPerCall.map(
-      (ppc): Plan => ({
-        what: `Pay-per-call number ${ppc.number} (${ppc.bucketKey})`,
-        was: ppc.voiceUrl,
-        target: numberUrl,
-        decision: decidePointing(
-          { voiceUrl: ppc.voiceUrl, voiceMethod: ppc.voiceMethod, applicationSid: ppc.voiceApplicationSid },
-          numberUrl,
-          takeOver
-        ),
-        apply: () =>
-          client.incomingPhoneNumbers(ppc.sid).update({ voiceUrl: numberUrl, voiceMethod: 'POST', voiceApplicationSid: '' }),
-      })
-    ),
   ];
 
   const refusals = plans.flatMap((plan) => (plan.decision.action === 'refuse' ? [refusal(plan.what, plan.decision)] : []));

@@ -362,7 +362,7 @@ async function main() {
     const calledBack = await known(done);
     await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at, reason) VALUES ($1, $2, now() + interval '1 day', 'booked')`, [calledBack.leadId, maya]);
     check('an open callback: held', outcome(await takeIn(contact(calledBack.p), weight.bucketId)), { result: 'held', newPerson: false, openerOwed: false });
-    // E02: a stranger who rang a pay-per-call number, the same phone arriving again from the group.
+    // E02: someone their own call made a lead, the same phone arriving again from the group.
     const calledIn = await known({ status: 'called_in' });
     check('called in, nobody on them: started - texted the questions, as any returning lead', [outcome(await takeIn(contact(calledIn.p), bucket)), (await rows(calledIn.p))?.conversations], [
       { result: 'started', newPerson: false, openerOwed: true },

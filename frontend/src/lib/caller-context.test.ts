@@ -43,13 +43,13 @@ describe('why a lead is probably calling', () => {
     expect(callerContext([call('', at(2), 'automated')], MAYA, NOW)).toBe('Calling back · automated call, 2d ago');
   });
 
-  it('a stranger who rang a pay-per-call number, never called by us: a new caller (E05)', () => {
-    expect(callerContext([], MAYA, NOW, 'pay_per_call')).toBe('New caller · Pay per call');
-    expect(callerContext([call('', at(0), 'inbound')], MAYA, NOW, 'pay_per_call')).toBe('New caller · Pay per call');
+  it('someone a call of their own made a lead, never called by us: a new caller (E05, E08)', () => {
+    expect(callerContext([], MAYA, NOW, 'called_in')).toBe('New caller');
+    expect(callerContext([call('', at(0), 'inbound')], MAYA, NOW, 'called_in')).toBe('New caller');
   });
 
   it('once we have called them, the lines of any lead', () => {
-    expect(callerContext([call('Maya Chen', at(0))], MAYA, NOW, 'pay_per_call')).toBe('Calling back · you tried 1× today');
+    expect(callerContext([call('Maya Chen', at(0))], MAYA, NOW, 'called_in')).toBe('Calling back · you tried 1× today');
   });
 
   it('we never called them: says nothing', () => {

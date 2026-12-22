@@ -317,8 +317,8 @@ export const MISSED_YES_AT_SQL = `(
 )`;
 
 /**
- * A pay-per-call caller nobody answered - E03, `PAY-PER-CALL.md`, "The lead it
- * makes". A stranger who rang a pay-per-call number heard the bucket's line -
+ * A new caller nobody answered - E03, `PAY-PER-CALL.md`, "The lead it
+ * makes". Someone their own call made a lead heard the bucket's line -
  * "... will call you back shortly" - and a ring to everyone free books nobody's
  * callback, so nothing else would put them first. When their newest conversation
  * is still `called_in`, the first missed call nobody has got back to since

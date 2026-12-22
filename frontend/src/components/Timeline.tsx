@@ -5,7 +5,7 @@ import { dayLabel, formatDay, formatTime, isSameDay } from '../lib/format';
 import { CallAnswers } from './CallAnswers';
 import { SeriConversation } from './SeriConversation';
 import { CallTranscript } from './CallTranscript';
-import { PAY_PER_CALL_SOURCE } from '../lib/source';
+import { CALLED_IN_SOURCE } from '../lib/source';
 
 /**
  * The lead's history: one ordered list built from messages, calls, notes,
@@ -199,8 +199,8 @@ export function systemText(detail: Record<string, unknown>): string {
   const inBucket = detail.bucket && detail.event !== 'arrived' ? ` · ${detail.bucket}` : '';
   switch (detail.event) {
     case 'arrived':
-      // A stranger who rang a pay-per-call number (E05): called in, not added to a group.
-      if (detail.source === PAY_PER_CALL_SOURCE) return [`Called in · pay per call · ${detail.bucket}`, arrivalNote(detail)].filter(Boolean).join(' · ');
+      // Someone their own call made a lead (E05, E08): called in, not added to a group.
+      if (detail.source === CALLED_IN_SOURCE) return [`Called in · ${detail.bucket}`, arrivalNote(detail)].filter(Boolean).join(' · ');
       return [`Arrived in ${detail.bucket}`, detail.source, arrivalNote(detail)].filter(Boolean).join(' · ');
     case 'lead_received':
       return `Lead received${detail.source ? ` from ${detail.source}` : ''}`;

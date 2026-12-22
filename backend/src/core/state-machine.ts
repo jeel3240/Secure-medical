@@ -16,7 +16,7 @@
 import { matchChoice } from './answers';
 
 /**
- * `called_in` (E02): begun by the person calling a pay-per-call number - no
+ * `called_in` (E02): begun by someone we did not know ringing us (E08) - no
  * question, never texted. Like the other statuses but `open`, final for the
  * questions: a reply to it needs a person (rule 2).
  */

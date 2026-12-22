@@ -92,7 +92,7 @@ Indexes: `idx_leads_assigned_to`, `idx_leads_created_at` (001). `idx_leads_recei
 |---|---|---|---|
 | `id` | | primary key | 001 |
 | `lead_id` | | not null, references `leads` | 001 |
-| `status` | `open`, `completed`, `expired`, `suppressed`, `review` or `called_in` - begun by a stranger ringing a pay-per-call number, never asked anything (`PAY-PER-CALL.md`) | not null; check `conversations_status_known` | 001; `called_in` and the check's name 052 |
+| `status` | `open`, `completed`, `expired`, `suppressed`, `review` or `called_in` - begun by someone we did not know ringing us, never asked anything (`PAY-PER-CALL.md`) | not null; check `conversations_status_known` | 001; `called_in` and the check's name 052 |
 | `step` | The current question's `position` - 10, 11, 20, 30 - for screens that say "On Q2". Screens name a question by its key (`FLOWS.md`) | no check | 001 |
 | `q1`, `q2`, `q3` | The first flow's answers, as numbers. Not read: answers are `conversation_answers` | | 001 |
 | `q1_label`, `q2_label`, `q3_label` | The word chosen, beside each number. Not read | | 009 |
@@ -596,7 +596,7 @@ Add-only (`AUDIT.md`): `bucket_arrivals_never_deleted` refuses every delete, and
 | `ezt_added_at`, `source` | The contact's `createdAt` and `source` at EZ Texting, as they were then | | 028 |
 | `result` | `started`, `blocked` - the two written today - `held`, `wrong_number`, `mid_flow` | not null, `bucket_arrivals_result_known` | 028 |
 | `conversation_id` | The conversation it started: a `started` arrival's, and a new blocked lead's suppressed one. Its lead's, in its bucket - the trigger `bucket_arrivals_conversation_matches` refuses another's. The opener retry's day counts from it (`conversationArrivedSql`, B14) | references `conversations` (`bucket_arrivals_conversation_fk`); `bucket_arrivals_started_has_conversation` | 028 |
-| `moved_at` | When the person was moved to the bucket's in-app group, "<main group> - In app" (`markArrivalMoved`) - or, after a whole read of the main group without them, settled: no longer waiting to be moved (`settleArrivals`, B24). At the switch-over (B25, its code gone in B55) it was filled for each person from before as they were moved without a text, and for the rest when it finished. A pay-per-call caller's (`source = 'pay_per_call'`) is filled as it is written: they never came from a group (E04). Empty while they wait, and then the poller only moves them | | 028 |
+| `moved_at` | When the person was moved to the bucket's in-app group, "<main group> - In app" (`markArrivalMoved`) - or, after a whole read of the main group without them, settled: no longer waiting to be moved (`settleArrivals`, B24). At the switch-over (B25, its code gone in B55) it was filled for each person from before as they were moved without a text, and for the rest when it finished. A lead its own call made (`source = 'called_in'`) has it filled as it is written: they never came from a group (E04, E08). Empty while they wait, and then the poller only moves them | | 028 |
 
 Indexes: `bucket_arrivals_one_unmoved`, unique on `(lead_id, bucket_id)` while
 `moved_at` is NULL - one arrival not yet moved per person and bucket (028);
@@ -803,6 +803,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-22 · A lead its own call made arrives with `source = 'called_in'`, where `pay_per_call` was - no row on any server had it · E08
 - 2026-12-22 · `bucket_arrivals.moved_at` filled as it is written for a pay-per-call caller's arrival · E04
 - 2026-12-22 · `conversations.status` takes `called_in`; its check named `conversations_status_known` · 052, E02
 - 2026-12-17 · Migration 051: `call_lists_on` turned on with Phase 9's deploy, recorded (`list_calls.switched`); `001` to `051` · C29

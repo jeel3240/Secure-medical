@@ -63,31 +63,4 @@ describe('is calling still wired to this server', () => {
     expect(text).not.toContain(SETTINGS.authToken);
     expect(text).not.toContain(SETTINGS.apiSecret);
   });
-
-  describe('the pay-per-call numbers (E01)', () => {
-    const POINTED = { bucketKey: 'antibiotics', found: true, voiceUrl: HERE.numberVoiceUrl, applicationSid: null };
-
-    it('ok when each points here, listed by bucket', () => {
-      const check = callingCheck(SETTINGS, { ...HERE, payPerCall: [POINTED] });
-      expect(check.status).toBe('ok');
-      expect(check.detail.payPerCall).toEqual([{ bucket: 'antibiotics', found: true, voiceUrl: HERE.numberVoiceUrl }]);
-    });
-
-    it('degraded when one is not on the account - named by its bucket, never the number', () => {
-      const check = callingCheck(SETTINGS, { ...HERE, payPerCall: [{ ...POINTED, found: false, voiceUrl: null }] });
-      expect(check).toMatchObject({ status: 'degraded' });
-      expect(check.message).toBe("antibiotics's pay-per-call number is not a number on the Twilio account. Check TWILIO_PAY_PER_CALL_NUMBERS.");
-    });
-
-    it('degraded when one points elsewhere, or has a TwiML App over it', () => {
-      const elsewhere = callingCheck(SETTINGS, { ...HERE, payPerCall: [{ ...POINTED, voiceUrl: 'https://vendor.example.com/route' }] });
-      expect(elsewhere.message).toMatch(/Pay-per-call calls for antibiotics are not reaching this server.*twilio:configure/);
-      const app = callingCheck(SETTINGS, { ...HERE, payPerCall: [{ ...POINTED, applicationSid: `AP${'9'.repeat(32)}` }] });
-      expect(app.status).toBe('degraded');
-    });
-
-    it('none: as before, no pay-per-call in the report', () => {
-      expect(callingCheck(SETTINGS, { ...HERE, payPerCall: [] }).detail).not.toHaveProperty('payPerCall');
-    });
-  });
 });

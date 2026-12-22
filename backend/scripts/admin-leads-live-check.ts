@@ -546,7 +546,7 @@ async function main(): Promise<void> {
     check('then on the DNC list: Opted out, held or not', await statusOf(stopped), 'opted_out');
   }
 
-  console.log('\ncalled in - a stranger who rang a pay-per-call number (E02)');
+  console.log('\ncalled in - someone their own call made a lead (E02)');
   {
     const calledIn = await lead('CalledIn', null);
     await startConversation(pool, calledIn, 'called_in', await antibiotics());

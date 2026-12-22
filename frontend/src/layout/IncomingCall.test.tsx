@@ -199,12 +199,12 @@ describe('a lead rings', () => {
     expect(screen.getByRole('button', { name: 'Accept' })).toBeDefined();
   });
 
-  it('a stranger who rang a pay-per-call number (E05): their number, and "New caller · Pay per call"', async () => {
-    getLead.mockResolvedValue({ ...LEAD, firstName: null, lastName: null, source: 'pay_per_call', conversation: { ...LEAD.conversation, status: 'called_in', step: null, question: null, score: 0, tier: null } });
+  it('someone their own call made a lead (E05, E08): their number, and "New caller"', async () => {
+    getLead.mockResolvedValue({ ...LEAD, firstName: null, lastName: null, source: 'called_in', conversation: { ...LEAD.conversation, status: 'called_in', step: null, question: null, score: 0, tier: null } });
     getTimeline.mockResolvedValue([]);
     await show();
     act(() => twilio!.onRing(aRing({ id: 7, name: '', phone: '+15550100016' }).ring));
-    await waitFor(() => expect(screen.getByText('New caller · Pay per call')).toBeDefined());
+    await waitFor(() => expect(screen.getByText('New caller')).toBeDefined());
     expect(screen.getByText('(555) 010-0016')).toBeDefined();
   });
 

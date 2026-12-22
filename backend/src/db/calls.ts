@@ -12,7 +12,6 @@
  */
 
 import type { PoolClient } from 'pg';
-import { log } from '../lib/log';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { recordArrival } from './arrivals';
 import { leadBucketIdSql } from './buckets';
@@ -24,7 +23,7 @@ import { freePeople } from './presence';
 import { lockOrSaveLead } from './take-in';
 import type { AnsweredBy, CallOutcome, CallRefusal } from '../core/calls';
 import { MAX_RUNG_AT_ONCE } from '../core/call-script';
-import { callerCanBeLead, PAY_PER_CALL_SOURCE } from '../core/pay-per-call';
+import { callerCanBeLead, CALLED_IN_SOURCE } from '../core/new-caller';
 
 /**
  * An automated call Twilio's verdict took over - T18, AUTO-CALLS.md
@@ -294,12 +293,12 @@ export type IncomingCall =
  * A number we hold no lead for is `unknown`. `calls` needs a lead, so that call
  * is kept only in the activity log, by its phone number.
  *
- * **A pay-per-call number** (E01, PAY-PER-CALL.md): `payPerCallKey` is the key of
- * the bucket whose number was dialled. Its record names the bucket; a key with no
- * bucket is logged and treated as the main number. A caller we hold no lead for
- * is made one there (E04) - the lead, a `called_in` conversation and its arrival
- * - and goes on as a lead nobody owns: everyone free, or missed at once. A caller
- * who hides their number stays unknown (`callerCanBeLead`).
+ * **A caller who is no one we know is made a lead** (E04, E08; PAY-PER-CALL.md):
+ * not a lead, not a call-list customer, and a number we could call back
+ * (`callerCanBeLead`). In the first bucket - antibiotics, the only one there is -
+ * in this transaction: the lead, a `called_in` conversation and its arrival.
+ * Then on as a lead nobody owns: everyone free, or missed at once. Anyone else we
+ * hold no lead for - a call-list customer, a hidden number - is `unknown`.
  *
  * Idempotent like `startCall`: a retried webhook finds the row and keeps what
  * was decided the first time - see below.
@@ -308,16 +307,10 @@ export async function startIncomingCall(opts: {
   callSid: string;
   fromPhone: string;
   ringFree?: boolean;
-  /** The bucket key of the pay-per-call number dialled, if it was one (E01). */
-  payPerCallKey?: string;
 }): Promise<IncomingCall> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-
-    const payPerCall = opts.payPerCallKey ? await payPerCallBucket(client, opts.payPerCallKey, opts.callSid) : null;
-    // What the call's record says of the number dialled - nothing for the main number.
-    const dialled = payPerCall ? { payPerCall: payPerCall.key } : {};
 
     const findLead = () => client.query<{
       id: number;
@@ -342,20 +335,21 @@ export async function startIncomingCall(opts: {
     );
     let lead = (await findLead()).rows[0];
 
-    // E04: a stranger on a pay-per-call number is made a lead in its bucket, in
-    // this transaction - never texted the questions (a `called_in` conversation),
-    // its arrival moved at once. Another take of the same phone a moment ago - the
-    // poller's, or a second call - is waited for, and theirs is the lead.
+    // E04, E08: someone we do not know is made a lead, in this transaction -
+    // never texted the questions (a `called_in` conversation), its arrival moved
+    // at once. Another take of the same phone a moment ago - the poller's, or a
+    // second call - is waited for, and theirs is the lead.
     let newLead = false;
-    if (!lead && payPerCall && callerCanBeLead(opts.fromPhone)) {
+    const newCaller = !lead && callerCanBeLead(opts.fromPhone) ? await newCallerBucket(client, opts.fromPhone) : null;
+    if (newCaller) {
       const saved = await lockOrSaveLead(client, { phone: opts.fromPhone, firstName: null, lastName: null, email: null });
       if (saved.newPerson) {
-        const conversationId = await startConversation(client, saved.leadId, 'called_in', payPerCall.id);
+        const conversationId = await startConversation(client, saved.leadId, 'called_in', newCaller);
         await recordArrival(client, {
           leadId: saved.leadId,
-          bucketId: payPerCall.id,
+          bucketId: newCaller,
           eztAddedAt: null,
-          source: PAY_PER_CALL_SOURCE,
+          source: CALLED_IN_SOURCE,
           result: 'started',
           conversationId,
           moved: true,
@@ -369,7 +363,7 @@ export async function startIncomingCall(opts: {
       await recordActivity(client, {
         action: 'call.incoming',
         actorId: null,
-        detail: { callSid: opts.callSid, phone: opts.fromPhone, known: false, ...dialled },
+        detail: { callSid: opts.callSid, phone: opts.fromPhone, known: false },
       });
       await client.query('COMMIT');
       return { kind: 'unknown' };
@@ -435,7 +429,6 @@ export async function startIncomingCall(opts: {
           callSid: opts.callSid,
           ...(nobody ? { because: 'no_agent' } : {}),
           ...(free.length > 0 ? { ring: 'group', rung: free.length } : {}),
-          ...dialled,
           ...(newLead ? { newLead: true } : {}),
         },
       });
@@ -457,15 +450,17 @@ export async function startIncomingCall(opts: {
 }
 
 /**
- * The bucket a pay-per-call number belongs to, by its key - or null, logged, when
- * `TWILIO_PAY_PER_CALL_NUMBERS` names a key no bucket has: the call is then
- * treated as one to the main number, never refused (E01).
+ * The bucket a new caller is made a lead in (E08) - the first, antibiotics, the
+ * only one there is - or null when `phone` is a call-list customer's: they are
+ * not a lead (CALL-LISTS.md, rule 1), and calling back is theirs to do (E09).
  */
-async function payPerCallBucket(q: PoolClient, key: string, callSid: string): Promise<{ id: number; key: string } | null> {
-  const { rows } = await q.query<{ id: number }>(`SELECT id FROM buckets WHERE key = $1`, [key]);
-  if (rows[0]) return { id: rows[0].id, key };
-  log.error('call.pay_per_call_unknown_bucket', { callSid, bucket: key });
-  return null;
+async function newCallerBucket(q: PoolClient, phone: string): Promise<number | null> {
+  const { rows } = await q.query<{ bucket: number | null; listed: boolean }>(
+    `SELECT (SELECT id FROM buckets ORDER BY id LIMIT 1) AS bucket,
+            EXISTS (SELECT 1 FROM list_customers WHERE phone = $1) AS listed`,
+    [phone]
+  );
+  return rows[0].listed ? null : rows[0].bucket;
 }
 
 export type TakeIncomingResult = TakeCallResult;
