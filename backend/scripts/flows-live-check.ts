@@ -16,7 +16,10 @@ import { check, failureCount, rolledBack, verdict } from './check';
 import { bucketInsertSql, seedLead } from './seed';
 import { getAdminConfig } from '../src/db/admin-config';
 import { bucketByKey, MoreThanOneBucket, onlyBucket } from '../src/db/buckets';
+import { leadsToCall } from '../src/db/auto-dial';
 import { loadFlow, startConversation } from '../src/db/flows';
+import { findOpenersNeverSent } from '../src/db/openers-never-sent';
+import { expireStaleConversations } from '../src/worker/expiry';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { pool } from '../src/db/pool';
 import { listQueue } from '../src/db/queue';
@@ -363,6 +366,38 @@ async function main(): Promise<void> {
     check('and its breakdown adds up to its score', card?.breakdown.reduce((n, l) => n + l.points, 0), 70);
     const config = await getAdminConfig();
     check('Configuration describes the flow new leads get', [config.flow?.key, config.scoring.questions.length], ['weight', 5]);
+  }
+
+  console.log('\na conversation begun by a call - called_in (E02)');
+  {
+    const caller = await makeLead('Caller');
+    const id = await startConversation(pool, caller, 'called_in', await antibiotics());
+    check(
+      "in the bucket's active flow, on no question, never sent one, no deadline",
+      (
+        await pool.query(
+          `SELECT b.key AS bucket, f.is_active AS active_flow, c.status, c.step, c.current_question_id, c.question_sent_at, c.expires_at
+           FROM conversations c JOIN flows f ON f.id = c.flow_id JOIN buckets b ON b.id = f.bucket_id WHERE c.id = $1`,
+          [id]
+        )
+      ).rows[0],
+      { bucket: 'antibiotics', active_flow: true, status: 'called_in', step: null, current_question_id: null, question_sent_at: null, expires_at: null }
+    );
+    check('no first question owed - the retry and the resend pass it by', (await findOpenersNeverSent(pool)).some((o) => o.leadId === caller), false);
+    // Old enough that any open conversation would be swept.
+    await pool.query(`UPDATE conversations SET created_at = now() - interval '60 days', updated_at = now() - interval '60 days' WHERE id = $1`, [id]);
+    await expireStaleConversations();
+    check('never expired: the sweep takes only open ones', (await conversationOf(caller)).status, 'called_in');
+    const due = await leadsToCall({ now: new Date(), since: new Date(0), waitMinutes: 0, only: null, limit: 100, seriOn: true });
+    check("never Seri's call: the dialler takes only open ones", due.some((d) => d.leadId === caller), false);
+    const reply = await replyAs(caller, 'hello, is this the pharmacy?');
+    check('a text from them is for a person - no answer, nothing sent', [reply?.result.needsPerson, reply?.result.answer, reply?.result.send], [true, null, []]);
+    check('and leaves it called in', (await conversationOf(caller)).status, 'called_in');
+    const refused = await pool
+      .query(`UPDATE conversations SET status = 'called-in' WHERE id = $1`, [id])
+      .then(() => 'accepted')
+      .catch((err: { constraint?: string }) => err.constraint);
+    check('a status the check does not know is still refused', refused, 'conversations_status_known');
   }
 
   console.log('\na lead stays in the flow it started in');

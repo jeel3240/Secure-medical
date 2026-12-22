@@ -57,8 +57,9 @@ names, or null.
 | `review` | Too many unclear replies; a person takes over | No |
 | `suppressed` | Opted out | Never |
 | `expired` | Went quiet past the expiry window | No |
+| `called_in` | Begun by the person ringing a pay-per-call number (`PAY-PER-CALL.md`): on no question, with no deadline - they are on the phone with us | Never |
 
-Only `open` is ever advanced. The other four are final for that conversation.
+Only `open` is ever advanced. The other five are final for that conversation.
 The column says questions, not messages, because two automated texts sit
 outside this flow ("The missed-call text", below).
 
@@ -592,6 +593,7 @@ Two things are deliberately not where the spec's sketch might suggest:
 
 ## History
 
+- 2026-12-22 · `called_in`, a conversation begun by a call to a pay-per-call number: never asked anything, a reply to it for a person (rule 2) · E02
 - 2026-12-17 · A return starts a new conversation, built (B24) - "Not done" and the blocked re-delivery said as the code does it · audit
 - 2026-12-12 · A returning number seen: the two-group read on production · B46
 - 2026-12-03 · A number that comes back is seen: the two-group read finds them back in the main group, on `dev` · B24

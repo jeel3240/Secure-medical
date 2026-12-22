@@ -92,7 +92,7 @@ Indexes: `idx_leads_assigned_to`, `idx_leads_created_at` (001). `idx_leads_recei
 |---|---|---|---|
 | `id` | | primary key | 001 |
 | `lead_id` | | not null, references `leads` | 001 |
-| `status` | `open`, `completed`, `expired`, `suppressed` or `review` | not null; check | 001 |
+| `status` | `open`, `completed`, `expired`, `suppressed`, `review` or `called_in` - begun by a stranger ringing a pay-per-call number, never asked anything (`PAY-PER-CALL.md`) | not null; check `conversations_status_known` | 001; `called_in` and the check's name 052 |
 | `step` | The current question's `position` - 10, 11, 20, 30 - for screens that say "On Q2". Screens name a question by its key (`FLOWS.md`) | no check | 001 |
 | `q1`, `q2`, `q3` | The first flow's answers, as numbers. Not read: answers are `conversation_answers` | | 001 |
 | `q1_label`, `q2_label`, `q3_label` | The word chosen, beside each number. Not read | | 009 |
@@ -803,6 +803,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-22 · `conversations.status` takes `called_in`; its check named `conversations_status_known` · 052, E02
 - 2026-12-17 · Migration 051: `call_lists_on` turned on with Phase 9's deploy, recorded (`list_calls.switched`); `001` to `051` · C29
 - 2026-12-17 · `001` to `050`; `settleListTry` in `db/list-tries.ts`; the four `ai_*` columns' checks; `call_scripts` 015 and 026, its `bucket_id` row in the table; `list_removed`; `schema_migrations.applied_at` once; a few not-null and default constraints · audit
 - 2026-12-16 · Migration 050: every bucket on Google's "Kore" voice moved to "Leda", each move recorded (`bucket.voice_changed`) - chosen by ear in C28's walk · Jeel

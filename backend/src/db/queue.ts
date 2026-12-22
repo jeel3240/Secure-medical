@@ -9,7 +9,7 @@
  */
 
 import { queueTag, type QueueTag } from '../core/queue-tags';
-import { NOT_FOR_AGENTS } from '../core/state-machine';
+import { NOT_FOR_AGENTS, type ConversationStatus } from '../core/state-machine';
 import {
   CLOSED_SQL,
   MISSED_CALL_SQL,
@@ -63,7 +63,7 @@ export interface QueueRow {
    */
   answers: QueueAnswer[];
   /** `suppressed`: a lead who sent STOP, then START, and has written again. */
-  conversationStatus: 'open' | 'completed' | 'review' | 'expired' | 'suppressed';
+  conversationStatus: ConversationStatus;
   /** `null` when there is nothing to say: the lead is waiting to be picked up. */
   tag: QueueTag | null;
 }

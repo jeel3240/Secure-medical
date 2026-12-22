@@ -46,7 +46,7 @@ ways the SMS part can end.
 | `needs_review` | Needs review | Conversation `review` |
 | `offers` | Offers | The flow ended with the lead asking for special offers only (`end_outcome = 'offers'`). Not Ready: there is no call to make |
 | `declined` | Not interested | The lead said No to the first question, then No thanks to the offers and to a rep (`end_outcome = 'declined'`). Nothing to do, and out of the queue. They have not opted out |
-| `ready` | Ready | Conversation `completed` - the questions are finished, or the lead asked to hear from a rep - and no agent has touched it |
+| `ready` | Ready | Conversation `completed` - the questions are finished, or the lead asked to hear from a rep - or `called_in`, a stranger who rang a pay-per-call number (`PAY-PER-CALL.md`); and no agent has touched it |
 | `expired` | Expired | Conversation `expired` |
 | `answering` | Answering | Conversation `open` and at least one question answered (a row in `conversation_answers`) |
 | `awaiting_reply` | Awaiting reply | Conversation `open`, nothing answered |
@@ -569,6 +569,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-22 · A `called_in` conversation reads Ready until an agent touches it, with no Step · E02
 - 2026-12-17 · "Synced" reads the last-read row alone - the checkpoint fallback gone since B55, here and in its test row · audit
 - 2026-12-16 · A call result's filter skips list customers' robot calls before its join: with 100,000 list customers beside 50,000 leads, Seri's call backs 16.2 ms and one call result 25.1 before, 10.8 and 20.0 after (two rounds each, the same database) - 10.2 and 20.8 with no list. Not called found at about 290 ms once the DNC list holds a few hundred numbers - the plan, not the lists; written down, not changed · C26
 - 2026-12-12 · "Synced" reads `ezt_last_read_at` alone - the old checkpoint's time no longer its fallback · B55

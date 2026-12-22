@@ -58,7 +58,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | | **A. The number** | | | |
 | E01 | [The pay-per-call numbers](E01-numbers.md) | - | S | Done 2026-12-22 |
 | | **B. The lead** | | | |
-| E02 | [The `called_in` conversation](E02-called-in-conversation.md) | - | S | To do |
+| E02 | [The `called_in` conversation](E02-called-in-conversation.md) | - | S | Done 2026-12-22 |
 | E03 | [Called-in leads in the queue](E03-queue.md) | E02 | S | To do |
 | E04 | [A stranger on the number made a lead and rung](E04-new-caller-lead.md) | E01, E02, E03 | M | To do |
 | | **C. The screen** | | | |
