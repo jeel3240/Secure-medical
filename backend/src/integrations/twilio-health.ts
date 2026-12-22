@@ -1,6 +1,6 @@
 /**
  * Is calling still wired up - the `calling` check on the deep health report,
- * LOGGING.md.
+ * LOGGING.md. The pay-per-call numbers too (E01), each checked as the main one.
  *
  * Calling fails silently in one particular way. Twilio asks two addresses how
  * to handle a call: the TwiML App's Voice URL for a call a browser places, and
@@ -18,6 +18,7 @@
 
 import twilio from 'twilio';
 import type { HealthCheck } from '../db/health';
+import { numbersBesideMain } from '../core/pay-per-call';
 import type { TwilioSettings } from '../twilio-settings';
 import { INCOMING_PATH, VOICE_PATH } from './twilio';
 
@@ -32,8 +33,21 @@ export type CallingSetup =
       numberVoiceUrl: string | null;
       /** A TwiML App set on the number overrides its Voice URL. */
       numberApplicationSid: string | null;
+      /**
+       * Each pay-per-call number beside the main one, the same three facts (E01,
+       * PAY-PER-CALL.md, "The numbers"). Absent or empty: none.
+       */
+      payPerCall?: readonly PayPerCallSetup[];
     }
   | { reached: false; error: string };
+
+/** A pay-per-call number as Twilio has it - named by its bucket, never by the number. */
+export interface PayPerCallSetup {
+  bucketKey: string;
+  found: boolean;
+  voiceUrl: string | null;
+  applicationSid: string | null;
+}
 
 const fix = 'Run `npm run twilio:configure` on this server.';
 
@@ -62,6 +76,19 @@ export function callingCheck(settings: TwilioSettings | null, setup: CallingSetu
   if (setup.numberApplicationSid || setup.numberVoiceUrl !== wantIncoming) {
     return degraded(`Incoming calls are not reaching this server: the phone number points somewhere else. ${fix}`);
   }
+  // Then the pay-per-call numbers: a caller lost there is a paid lead lost.
+  const payPerCall = setup.payPerCall ?? [];
+  if (payPerCall.length > 0) {
+    detail.payPerCall = payPerCall.map((p) => ({ bucket: p.bucketKey, found: p.found, voiceUrl: p.voiceUrl }));
+  }
+  for (const ppc of payPerCall) {
+    if (!ppc.found) {
+      return degraded(`${ppc.bucketKey}'s pay-per-call number is not a number on the Twilio account. Check TWILIO_PAY_PER_CALL_NUMBERS.`);
+    }
+    if (ppc.applicationSid || ppc.voiceUrl !== wantIncoming) {
+      return degraded(`Pay-per-call calls for ${ppc.bucketKey} are not reaching this server: its number points somewhere else. ${fix}`);
+    }
+  }
   if (setup.appVoiceUrl !== wantOutgoing) {
     return degraded(`Calls agents place will fail: the TwiML App points somewhere else. ${fix}`);
   }
@@ -72,9 +99,11 @@ export function callingCheck(settings: TwilioSettings | null, setup: CallingSetu
 export async function fetchCallingSetup(settings: TwilioSettings): Promise<CallingSetup> {
   try {
     const client = twilio(settings.accountSid, settings.authToken);
-    const [app, numbers] = await Promise.all([
+    const beside = numbersBesideMain(settings.callerId, settings.payPerCall ?? []);
+    const [app, numbers, ...payPerCall] = await Promise.all([
       client.applications(settings.twimlAppSid).fetch(),
       client.incomingPhoneNumbers.list({ phoneNumber: settings.callerId, limit: 1 }),
+      ...beside.map((ppc) => client.incomingPhoneNumbers.list({ phoneNumber: ppc.number, limit: 1 })),
     ]);
     const number = numbers[0];
     return {
@@ -83,6 +112,12 @@ export async function fetchCallingSetup(settings: TwilioSettings): Promise<Calli
       numberFound: Boolean(number),
       numberVoiceUrl: number?.voiceUrl || null,
       numberApplicationSid: number?.voiceApplicationSid || null,
+      payPerCall: payPerCall.map(([found], i) => ({
+        bucketKey: beside[i].bucketKey,
+        found: Boolean(found),
+        voiceUrl: found?.voiceUrl || null,
+        applicationSid: found?.voiceApplicationSid || null,
+      })),
     };
   } catch (err) {
     return { reached: false, error: err instanceof Error ? err.message : String(err) };

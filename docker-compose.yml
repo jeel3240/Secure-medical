@@ -56,6 +56,8 @@ services:
       TWILIO_IDENTITY_PREFIX: ${TWILIO_IDENTITY_PREFIX:-}
       # Optional: the form link's address where it is not PUBLIC_URL - docs/ENVIRONMENT.md.
       FORM_PUBLIC_URL: ${FORM_PUBLIC_URL:-}
+      # Optional: the pay-per-call numbers, bucketkey:+1XXXXXXXXXX - docs/PAY-PER-CALL.md.
+      TWILIO_PAY_PER_CALL_NUMBERS: ${TWILIO_PAY_PER_CALL_NUMBERS:-}
       # Automated calls, off unless exactly "on" - docs/AUTO-CALLS.md.
       AUTO_CALLS: ${AUTO_CALLS:-}
       # Outside production, the only numbers an automated call may ring.

@@ -11,6 +11,8 @@
  * exiting over some unrelated missing variable.
  */
 
+import { PAY_PER_CALL_VARIABLE, readPayPerCallNumbers, type PayPerCallNumber } from './core/pay-per-call';
+
 export interface TwilioSettings {
   accountSid: string;
   /** Checks that requests to our voice webhooks really come from Twilio. */
@@ -57,10 +59,17 @@ export interface TwilioSettings {
    * the seven. `formAddress` reads it.
    */
   formPublicUrl?: string;
+  /**
+   * The pay-per-call numbers, each with its bucket's key - Phase 10, E01,
+   * `TWILIO_PAY_PER_CALL_NUMBERS` (`core/pay-per-call.ts`). Absent, there are
+   * none: a stranger on any number hears the neutral goodbye. Optional, and
+   * apart from the seven.
+   */
+  payPerCall?: readonly PayPerCallNumber[];
 }
 
 /** The seven that switch calling on - all or none. */
-type RequiredKey = Exclude<keyof TwilioSettings, 'transcriptionServiceSid' | 'identityPrefix' | 'formPublicUrl'>;
+type RequiredKey = Exclude<keyof TwilioSettings, 'transcriptionServiceSid' | 'identityPrefix' | 'formPublicUrl' | 'payPerCall'>;
 
 export const FORM_PUBLIC_URL_VARIABLE = 'FORM_PUBLIC_URL';
 
@@ -126,6 +135,10 @@ export function readTwilioSettings(env: Record<string, string | undefined>): Twi
   // customer a link that opens nothing.
   const formPublicUrl = (env[FORM_PUBLIC_URL_VARIABLE] ?? '').trim();
   if (formPublicUrl !== '' && !SHAPES.publicUrl.test(formPublicUrl)) missing.push(FORM_PUBLIC_URL_VARIABLE);
+  // Optional too (E01). A malformed one is refused whole: half the numbers
+  // answered would be callers lost without a word.
+  const payPerCall = readPayPerCallNumbers(env[PAY_PER_CALL_VARIABLE]);
+  if (payPerCall === null) missing.push(PAY_PER_CALL_VARIABLE);
   if (missing.length > 0) return { status: 'incomplete', missing };
 
   return {
@@ -136,6 +149,7 @@ export function readTwilioSettings(env: Record<string, string | undefined>): Twi
       transcriptionServiceSid: transcription || null,
       identityPrefix,
       ...(formPublicUrl === '' ? {} : { formPublicUrl: formPublicUrl.replace(/\/+$/, '') }),
+      ...(payPerCall && payPerCall.length > 0 ? { payPerCall } : {}),
     },
   };
 }

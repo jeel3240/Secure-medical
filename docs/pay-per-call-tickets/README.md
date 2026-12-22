@@ -56,7 +56,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | # | Ticket | Depends on | Size | Status |
 |---|---|---|---|---|
 | | **A. The number** | | | |
-| E01 | [The pay-per-call numbers](E01-numbers.md) | - | S | To do |
+| E01 | [The pay-per-call numbers](E01-numbers.md) | - | S | Done 2026-12-22 |
 | | **B. The lead** | | | |
 | E02 | [The `called_in` conversation](E02-called-in-conversation.md) | - | S | To do |
 | E03 | [Called-in leads in the queue](E03-queue.md) | E02 | S | To do |

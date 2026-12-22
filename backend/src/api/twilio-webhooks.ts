@@ -57,6 +57,7 @@ import {
   talkSeconds,
 } from '../core/calls';
 import { afterSilence, fillLine, LIST_CONNECTING_LINE, nextCallWords, type ListAsking } from '../core/list-lines';
+import { payPerCallKey } from '../core/pay-per-call';
 import {
   dialTwiml,
   emptyTwiml,
@@ -376,6 +377,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const callSid = field(body, 'CallSid');
       const fromPhone = field(body, 'From');
+      // The number dialled: a pay-per-call number names its bucket (E01, PAY-PER-CALL.md, "The numbers").
+      const payPerCall = payPerCallKey(field(body, 'To'), deps.twilio?.payPerCall ?? []);
       res.type('text/xml');
 
       // Whatever goes wrong, the lead hears that we will call back rather than
@@ -384,25 +387,31 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       try {
         // With automated calls on, a lead nobody holds or has called rings
         // everyone free (T19) - a lead returning the robot's voicemail.
-        incoming = await db().startIncomingCall({ callSid, fromPhone, ringFree: deps.autoCalls });
+        incoming = await db().startIncomingCall({
+          callSid,
+          fromPhone,
+          ringFree: deps.autoCalls,
+          ...(payPerCall ? { payPerCallKey: payPerCall } : {}),
+        });
       } catch (err) {
         log.error('call.incoming_failed', { callSid, err: errText(err) });
         res.send(missedCallTwiml(NEUTRAL_MISSED_CALL_SPEECH));
         return;
       }
 
+      const via = payPerCall ? { payPerCall } : {};
       if (incoming.kind === 'ring') {
-        log.info('call.incoming', { callSid, leadId: incoming.lead.id, agentId: incoming.agentId });
+        log.info('call.incoming', { callSid, leadId: incoming.lead.id, agentId: incoming.agentId, ...via });
         res.send(ringAgentTwiml(deps.twilio!, incoming.agentId, incoming.lead, callSid));
         return;
       }
       if (incoming.kind === 'group') {
-        log.info('call.incoming', { callSid, leadId: incoming.lead.id, ring: 'group', rung: incoming.agentIds.length });
+        log.info('call.incoming', { callSid, leadId: incoming.lead.id, ring: 'group', rung: incoming.agentIds.length, ...via });
         res.send(ringEveryoneTwiml(deps.twilio!, incoming.agentIds, incoming.lead, callSid));
         return;
       }
 
-      log.info('call.incoming', { callSid, missed: true, known: incoming.kind === 'missed' });
+      log.info('call.incoming', { callSid, missed: true, known: incoming.kind === 'missed', ...via });
       if (incoming.kind === 'missed' && incoming.firstReport) {
         await leadTexts().sendMissedCallText(incoming.leadId);
       }

@@ -7,8 +7,8 @@ and checks them at Twilio, and `/incoming` knows when a call came in on one.
 stranger on the main number stays an unknown caller (`PAY-PER-CALL.md`,
 Decisions).
 
-**Depends on:** - · **Size:** S · **Status:** To do · **Deploy note:** none - empty,
-nothing changes.
+**Depends on:** - · **Size:** S · **Status:** Done 2026-12-22 - proved under As built ·
+**Deploy note:** none - empty, nothing changes.
 
 ## Build
 
@@ -36,16 +36,17 @@ nothing changes.
 
 ## Done when
 
-- [ ] `twilio-settings` tests: empty is none; one pair, two pairs; a bad key, a bad
+- [x] `twilio-settings` tests: empty is none; one pair, two pairs; a bad key, a bad
       number, a missing colon, a number twice - incomplete.
-- [ ] `core/pay-per-call.test.ts`: the dialled number's key; no match null; the main
+- [x] `core/pay-per-call.test.ts`: the dialled number's key; no match null; the main
       number as a pay-per-call number matches.
-- [ ] `api/__tests__/calls.test.ts`: `/incoming` passes the bucket for a match, none
+- [x] `api/__tests__/calls.test.ts`: `/incoming` passes the bucket for a match, none
       for the main number, none for a key with no bucket - logged.
-- [ ] `core/twilio-pointing` and `twilio-configure` tests: a second number pointed,
-      refused or unchanged as the first is; the main number listed once.
-- [ ] Health tests: a pay-per-call number missing or pointed elsewhere is degraded.
-- [ ] `backend/scripts/calls-live-check.ts`: a stranger on a pay-per-call number is
+- [x] `core/twilio-pointing` and `twilio-configure` tests: a second number pointed,
+      refused or unchanged as the first is; the main number listed once - see As
+      built.
+- [x] Health tests: a pay-per-call number missing or pointed elsewhere is degraded.
+- [x] `backend/scripts/calls-live-check.ts`: a stranger on a pay-per-call number is
       recorded with its bucket, no lead made.
 
 ## Tests
@@ -67,7 +68,28 @@ Making the lead (E04); buying the number and setting it on the server (E07).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-22. As the ticket, with these differences:
+
+- **The bucket is looked up inside `startIncomingCall`**, in its transaction, not in
+  the route. It takes `payPerCallKey`, and a key with no bucket is logged there, as
+  `call.pay_per_call_unknown_bucket` with `callSid` and `bucket`.
+- **`call.missed` names the bucket too.** A lead we hold, with nobody to ring, is
+  recorded as `call.missed` rather than `call.incoming`.
+- **`twilio:configure` has no tests of its own**, as before this ticket. Which
+  numbers it points beside the main one is `numbersBesideMain`, unit-tested. How
+  each is pointed, refused or left unchanged is `decidePointing`, already tested for
+  any number.
+- **The pair's key must look like a bucket key:** lower-case letters, digits, `_`
+  and `-`. An empty part, a stray comma, is malformed.
+
+Proved by:
+- backend: 2,579 tests, lint, both typechecks and the docs check;
+- the calls live check at 174, with the e2e and every other live check run as gates;
+- `docker compose build api worker`;
+- the new route tests, seen to fail on the code before the change.
+
+Not yet run: `twilio:configure` against Twilio with a second number. That is E07's
+walk on the dev number.
 
 ---
 

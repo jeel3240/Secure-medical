@@ -504,6 +504,44 @@ describe('a lead calling our number', () => {
     expect(startIncomingCall).not.toHaveBeenCalled();
   });
 
+  describe('a pay-per-call number dialled (E01)', () => {
+    const PAY_PER_CALL: TwilioSettings = {
+      ...SETTINGS,
+      payPerCall: [
+        { bucketKey: 'antibiotics', number: '+14805550100' },
+        { bucketKey: 'weight-loss', number: '+16025550101' },
+      ],
+    };
+
+    it('names the bucket whose number was dialled', async () => {
+      const { app } = await buildApp({ twilio: PAY_PER_CALL });
+      await fromTwilio(app, INCOMING, { ...A_RING, To: '+16025550101' });
+      expect(startIncomingCall).toHaveBeenCalledWith({
+        callSid: 'CA300',
+        fromPhone: '+16025550147',
+        ringFree: false,
+        payPerCallKey: 'weight-loss',
+      });
+    });
+
+    it('the main number names none - a stranger on it hears the goodbye, as before', async () => {
+      const { app } = await buildApp({ twilio: PAY_PER_CALL });
+      const res = await fromTwilio(app, INCOMING, A_RING);
+      expect(startIncomingCall).toHaveBeenCalledWith({ callSid: 'CA300', fromPhone: '+16025550147', ringFree: false });
+      expect(res.text).toContain(`<Say>${NEUTRAL_LINE}</Say>`);
+    });
+
+    it('logged with its bucket, never the number', async () => {
+      const info = jest.spyOn(logModule.log, 'info').mockImplementation(() => undefined);
+      const { app } = await buildApp({ twilio: PAY_PER_CALL });
+      await fromTwilio(app, INCOMING, { ...A_RING, To: '+14805550100' });
+      const fields = info.mock.calls.find(([event]) => event === 'call.incoming')?.[1];
+      expect(fields).toMatchObject({ payPerCall: 'antibiotics' });
+      expect(JSON.stringify(fields)).not.toContain('5550100');
+      info.mockRestore();
+    });
+  });
+
   describe('once ringing the agent is over', () => {
     it.each(['no-answer', 'busy', 'failed', 'canceled'])('%s: the lead hears that we will call back', async (status) => {
       const { app } = await buildApp({ twilio: SETTINGS });

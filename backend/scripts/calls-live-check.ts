@@ -359,6 +359,35 @@ async function main(): Promise<void> {
     const log = await pool.query(`SELECT detail->>'phone' AS phone FROM activity_log WHERE action = 'call.incoming' AND detail->>'callSid' = 'IN-5'`);
     check('in the activity log', log.rows, [{ phone: '+15559990001' }]);
     void stale;
+
+    // E01: a pay-per-call number dialled - recorded with its bucket; no lead made yet (E04 makes one).
+    check(
+      'a stranger on a pay-per-call number',
+      await startIncomingCall({ callSid: 'IN-5P', fromPhone: '+15559990002', payPerCallKey: 'antibiotics' }),
+      { kind: 'unknown' }
+    );
+    const ppc = await pool.query(
+      `SELECT detail->>'payPerCall' AS bucket, detail->>'known' AS known FROM activity_log WHERE action = 'call.incoming' AND detail->>'callSid' = 'IN-5P'`
+    );
+    check('recorded with the bucket whose number was dialled', ppc.rows, [{ bucket: 'antibiotics', known: 'false' }]);
+    const noLead = await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+15559990002'`);
+    check('no lead made yet', noLead.rows[0].n, 0);
+    check(
+      'a key no bucket has is the main number - recorded without one',
+      (await startIncomingCall({ callSid: 'IN-5Q', fromPhone: '+15559990003', payPerCallKey: 'no-such-bucket' })).kind,
+      'unknown'
+    );
+    const nameless = await pool.query(`SELECT detail ? 'payPerCall' AS named FROM activity_log WHERE action = 'call.incoming' AND detail->>'callSid' = 'IN-5Q'`);
+    check('its record names no bucket', nameless.rows, [{ named: false }]);
+    // A lead we hold, on a pay-per-call number: rung as today, the record naming the bucket.
+    await makeLead('+15550000699', 'KnownOnPpc', sam);
+    check(
+      'a lead we hold rings as today, whichever number',
+      (await startIncomingCall({ callSid: 'IN-5R', fromPhone: '+15550000699', payPerCallKey: 'antibiotics' })).kind,
+      'ring'
+    );
+    const known = await pool.query(`SELECT detail->>'payPerCall' AS bucket FROM activity_log WHERE action = 'call.incoming' AND detail->>'callSid' = 'IN-5R'`);
+    check('its record names the bucket', known.rows, [{ bucket: 'antibiotics' }]);
   }
 
   console.log('\na lead calling our number: nobody to ring');
