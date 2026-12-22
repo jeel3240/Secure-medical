@@ -56,6 +56,20 @@ describe('who is calling, from what the server attached to the call', () => {
     expect(ringKind(params)).toEqual({ group: true, transfer: null });
   });
 
+  it('a list customer calling back (E09): the same, marked as a call back', () => {
+    const params = new Map([
+      ['listCustomerId', '9'],
+      ['customerName', 'Cleo'],
+      ['listName', 'December customers'],
+      ['callId', '42'],
+      ['ring', 'group'],
+      ['reason', 'list'],
+      ['callBack', '1'],
+    ]);
+    expect(incomingLead(params, '+14805308582').list).toEqual({ customerId: 9, listName: 'December customers', callId: 42, callBack: true });
+    expect(ringKind(params)).toEqual({ group: true, transfer: null });
+  });
+
   it('a list ring with no call id: none; with no customer id, or not reason=list, read as a lead\'s', () => {
     const list = new Map([
       ['listCustomerId', '9'],

@@ -39,6 +39,8 @@ export interface ListCaller {
   listName: string;
   /** The call's id (`callId`), so the page knows it was opened from a live call; null if the ring did not say. */
   callId: number | null;
+  /** They rang us, a call back - not a 1 pressed on the robot's call (`callBack`, E09). */
+  callBack?: boolean;
 }
 
 /**

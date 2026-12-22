@@ -31,7 +31,8 @@ Twilio ── POST /api/webhooks/twilio/incoming ──► who is this, and whos
    └─ nobody to ring ──► missed at once
 
 a number we hold no lead for ──► made a lead, then as a lead nobody owns
-   (PAY-PER-CALL.md) - but a call-list customer or a hidden number: missed at once
+   (PAY-PER-CALL.md) - a call-list customer rung as theirs (CALL-LISTS.md,
+   "A customer calling us back"); a hidden number: missed at once
 ```
 
 On a recorded call the lead hears the recording notice first, then the ring
@@ -103,10 +104,11 @@ it, the next call back rings everyone free again.
 **A number we hold no lead for** is made a lead as the call comes in, in the
 first bucket, and rings as a lead nobody owns (`PAY-PER-CALL.md`, "Someone we do
 not know"). The caller is matched to a lead by phone number. Two are not made
-leads: a call-list customer - never a lead (`CALL-LISTS.md`, rule 1) - and a
-caller who hides their number. They hear the neutral missed-call message, are not
-texted, and leave no `calls` row - only a `call.incoming` entry in the activity
-log with the number (`known: false`), and Twilio's request in `webhook_events`.
+leads. A call-list customer - never a lead (`CALL-LISTS.md`, rule 1) - rings everyone
+free as theirs (`CALL-LISTS.md`, "A customer calling us back"). A caller who hides
+their number hears the neutral missed-call message, is not texted, and leaves no
+`calls` row - only a `call.incoming` entry in the activity log with the number
+(`known: false`), and Twilio's request in `webhook_events`.
 
 **Anything failing** while deciding who rings, the lead hears the missed-call
 message rather than Twilio's "application error" (`call.incoming_failed`).
@@ -138,7 +140,7 @@ The lead hears their bucket's line - the bucket of their newest conversation
 (`buckets.missed_call_speech`, `missedCallSpeech`, `db/calls.ts`, B33). For
 antibiotics: "Thank you for calling eDrugstore. Our team member is not available
 right now, and will call you back shortly. Goodbye." The line is found by the lead,
-or by the call when the ring ran out. A call-list customer or a hidden number, a
+or by the call when the ring ran out. A call-list customer, a hidden number, a
 lead with no conversation, or a line that cannot be read hears the neutral one - no brand, and no
 promise to call back, since nothing books one for them: "Thank you for calling. Our
 team member is not available right now. Goodbye."
@@ -374,8 +376,9 @@ brings the app to the front.
    Off, it is a missed call.
 3. **A deactivated agent is never rung**, and cannot take a call.
 4. **A number we hold no lead for is made a lead and rings as one nobody owns**
-   (`PAY-PER-CALL.md`) - but a call-list customer or a hidden number: rung to
-   nobody, not texted, no `calls` row - its record is the activity log.
+   (`PAY-PER-CALL.md`); a call-list customer rings everyone free as theirs; a hidden
+   number is rung to nobody, not texted, no `calls` row - its record is the activity
+   log.
 5. **A missed call is texted once**, never to a blocked number, and books one
    callback for the agent it rang - none when it rang nobody or everyone free.
 6. **Twilio asking again keeps the first decision.**
@@ -475,6 +478,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-22 · A call-list customer calling back rings everyone free as theirs, the card "List · calling back" · E09
 - 2026-12-22 · One number: anyone we hold no lead for is made a lead and rings everyone free, but a call-list customer or a hidden number; the card says "New caller"; `call.incoming` names no number dialled. The decision it replaced: "No 'Unknown caller' card: a number we hold no lead for rings nobody, and no lead is made by hand" (Jeel, 2026-10-01) · Jeel · E08
 - 2026-12-22 · The card says "New caller · Pay per call" for a stranger a pay-per-call number made a lead, until someone calls them · E05
 - 2026-12-22 · A stranger on a pay-per-call number is made a lead in its bucket and rings as a lead nobody owns · E04

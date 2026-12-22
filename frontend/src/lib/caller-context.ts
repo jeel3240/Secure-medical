@@ -53,6 +53,7 @@ export function transferContext(step: string): string {
  * CALL-LISTS.md, "What a list call shares with Seri's": they pressed 1 on a list
  * call. Their name and their list's are on the card beside it.
  */
-export function listContext(): string {
-  return 'List · pressed 1';
+export function listContext(callBack = false): string {
+  // They rang us back (E09): not a 1 pressed on the robot's call.
+  return callBack ? 'List · calling back' : 'List · pressed 1';
 }

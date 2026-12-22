@@ -602,7 +602,8 @@ export async function listResults(
        LEFT JOIN dnc_list d ON d.phone = lc.phone AND d.released_at IS NULL
        LEFT JOIN LATERAL (
          SELECT max(COALESCE(c.started_at, c.created_at)) AS at FROM calls c
-         WHERE c.list_customer_id = lc.id AND c.script_result IS DISTINCT FROM 'not_placed'
+         -- The robot's calls: a customer calling back (E09) is not one of the list's calls.
+         WHERE c.list_customer_id = lc.id AND c.direction = 'automated' AND c.script_result IS DISTINCT FROM 'not_placed'
        ) lastcall ON true
        LEFT JOIN LATERAL (
          SELECT min(t.created_at) AS at FROM list_texts t WHERE t.list_customer_id = lc.id AND t.state IN ('sending', 'sent')

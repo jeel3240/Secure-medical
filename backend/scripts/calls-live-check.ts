@@ -19,6 +19,7 @@
 import { check, failureCount, refusedBy as refusal, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
+import { settleOpenListTries } from '../src/db/list-dial';
 import { pool } from '../src/db/pool';
 import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
 import { markCompleted, markFailed, saveRecording } from '../src/db/transcripts';
@@ -805,12 +806,13 @@ async function main(): Promise<void> {
     check(
       'a list call an agent placed',
       await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, agent_id, direction) VALUES ($1, $2, 'outbound')`, [other, sam])),
-      'calls_list_call_is_automated'
+      'calls_list_call_automated_or_inbound'
     );
+    // A list customer's call back is theirs since E09 (053) - but never settles a try: tries are the robot's.
     check(
-      'a list call we received',
-      await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, direction) VALUES ($1, 'inbound')`, [other])),
-      'calls_list_call_is_automated'
+      'a list call we received, its try settled',
+      await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, direction, try_settled_at) VALUES ($1, 'inbound', now())`, [other])),
+      'calls_try_settled_only_list'
     );
     check(
       'a list call with a conversation',
@@ -1037,6 +1039,59 @@ async function main(): Promise<void> {
       .catch(() => 'failed');
     await pool.query(`UPDATE flows SET is_active = true WHERE id = ANY($1)`, [active]);
     check('a failure part-way leaves nothing: no lead, no arrival, no call', [failed, (await madeOf('+15559990014')).leads, (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE twilio_call_sid = 'IN-E04-6'`)).rows[0].n], ['failed', 0, 0]);
+  }
+
+  console.log('\na call-list customer calling back - rung as theirs, never a lead (E09)');
+  {
+    const ivy = await makeUser('Ivy');
+    const jon = await makeUser('Jon');
+    await pool.query(`UPDATE users SET taking_calls = true, ringable_until = now() + interval '2 minutes' WHERE id = ANY($1)`, [[ivy, jon]]);
+    const older = await seedCallList(pool, { name: 'November customers', state: 'calling' });
+    const newer = await seedCallList(pool, { name: 'December customers', state: 'calling' });
+    await seedListCustomer(pool, older, { phone: '+15559990020', firstName: 'Cleo' });
+    const cleo = await seedListCustomer(pool, newer, { phone: '+15559990020', firstName: 'Cleo' });
+    const callOf = async (sid: string) =>
+      (await pool.query(`SELECT list_customer_id, lead_id, direction, agent_id, outcome, try_settled_at FROM calls WHERE twilio_call_sid = $1`, [sid])).rows;
+    const triesOf = async (id: number) => (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [id])).rows[0];
+    const triesBefore = await triesOf(cleo);
+
+    const rung = await startIncomingCall({ callSid: 'IN-E09-1', fromPhone: '+15559990020', ringFree: true });
+    check('everyone free rings for her, as hers - the newest list\'s customer', rung.kind === 'list' && [
+      [ivy, jon].every((a) => rung.agentIds.includes(a)),
+      rung.customer,
+    ], [true, { id: cleo, firstName: 'Cleo', listName: 'December customers' }]);
+    check('the call is hers - inbound, nobody\'s yet, no lead', await callOf('IN-E09-1'), [
+      { list_customer_id: cleo, lead_id: null, direction: 'inbound', agent_id: null, outcome: null, try_settled_at: null },
+    ]);
+    check('never made a lead', (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+15559990020'`)).rows[0].n, 0);
+    const record = await pool.query(`SELECT action, list_customer_id, lead_id, detail->>'ring' AS ring FROM activity_log WHERE detail->>'callSid' = 'IN-E09-1'`);
+    check('recorded naming her', record.rows, [{ action: 'call.incoming', list_customer_id: cleo, lead_id: null, ring: 'group' }]);
+    const again = await startIncomingCall({ callSid: 'IN-E09-1', fromPhone: '+15559990020', ringFree: true });
+    check('Twilio asking again: the same ring, one call', [again.kind, (await callOf('IN-E09-1')).length], ['list', 1]);
+
+    check('the first to accept takes it - hers, no lead', await takeIncomingCall('IN-E09-1', ivy), { ok: true, listCustomerId: cleo, tookOverFrom: null });
+    check('the second is refused', await takeIncomingCall('IN-E09-1', jon), { ok: false, reason: 'taken' });
+    check('the same again changes nothing', (await takeIncomingCall('IN-E09-1', ivy)).ok, true);
+    const taken = await pool.query(`SELECT actor_id, list_customer_id FROM activity_log WHERE action = 'call.taken' AND detail->>'callSid' = 'IN-E09-1'`);
+    check('taken once, recorded naming her', taken.rows, [{ actor_id: ivy, list_customer_id: cleo }]);
+    await finishCall({ callSid: 'IN-E09-1', outcome: 'answered', durationSec: 60 });
+    await settleOpenListTries();
+    check('over: answered, Ivy\'s - and no try counted, the robot\'s tries as they were', [
+      (await callOf('IN-E09-1'))[0],
+      await triesOf(cleo),
+    ], [{ list_customer_id: cleo, lead_id: null, direction: 'inbound', agent_id: ivy, outcome: 'answered', try_settled_at: null }, triesBefore]);
+
+    // Nobody free: missed at once - no text (she is no lead), no try.
+    await pool.query(`UPDATE users SET ringable_until = NULL WHERE id = ANY($1)`, [[ivy, jon]]);
+    const missed = await startIncomingCall({ callSid: 'IN-E09-2', fromPhone: '+15559990020', ringFree: true });
+    check('nobody free: missed at once, as hers', [missed, (await callOf('IN-E09-2'))[0]?.outcome], [{ kind: 'list_missed', listCustomerId: cleo }, 'missed']);
+    await settleOpenListTries();
+    check('still no try counted, and no text', [await triesOf(cleo), (await pool.query(`SELECT count(*)::int AS n FROM list_texts WHERE list_customer_id = $1`, [cleo])).rows[0].n], [triesBefore, 0]);
+
+    // The robot calling her right now: one list call at a time - the goodbye.
+    await seedListCall(pool, cleo, { callSid: 'LIST-E09-UNDERWAY' });
+    check('the robot\'s call to her under way: the goodbye', (await startIncomingCall({ callSid: 'IN-E09-3', fromPhone: '+15559990020', ringFree: true })).kind, 'unknown');
+    check('and no call of hers made', (await callOf('IN-E09-3')).length, 0);
   }
 
   console.log(verdict());

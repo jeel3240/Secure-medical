@@ -1895,6 +1895,30 @@ async function main(): Promise<void> {
   ], [true, 'missed_call', true]);
   await browser.post('/api/calls/ringable').send({ available: true });
 
+  // ------------------------------------- 29c. a list customer calls back (E09)
+  step('29c. Cal, from the call list, rings us back: everyone free rings as his - the card naming his list - and Maya takes it; he stays a list customer');
+  const calRings = `CA${'7'.repeat(31)}c`;
+  const calIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: calRings, From: CAL, To: TWILIO.callerId, CallStatus: 'ringing' });
+  const calId = (await pool.query(`SELECT id FROM list_customers WHERE phone = $1 ORDER BY list_id DESC, id DESC LIMIT 1`, [CAL])).rows[0].id;
+  check('Maya rung, as his: his list and a call back - never his number', [
+    calIn.twiml.includes(`<Identity>agent-${maya}</Identity>`),
+    calIn.twiml.includes(`<Parameter name="listCustomerId" value="${calId}"/>`),
+    calIn.twiml.includes('<Parameter name="callBack" value="1"/>'),
+    calIn.twiml.includes(CAL.slice(2)),
+  ], [true, true, true, false]);
+  const calTaken = await twilioAsks(attribute(calIn.twiml, 'Client', 'url'), {
+    CallSid: `CA${'6'.repeat(31)}c`,
+    ParentCallSid: calRings,
+    To: `client:agent-${maya}`,
+    CallStatus: 'in-progress',
+  });
+  await twilioAsks(attribute(calIn.twiml, 'Dial', 'action'), { CallSid: calRings, DialCallStatus: 'completed', DialCallDuration: '40' });
+  check('she takes it: his call, hers, answered - no lead made, no try counted', [
+    calTaken.status,
+    (await pool.query(`SELECT list_customer_id, lead_id, agent_id, outcome, try_settled_at FROM calls WHERE twilio_call_sid = $1`, [calRings])).rows,
+    (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = $1`, [CAL])).rows[0].n,
+  ], [200, [{ list_customer_id: calId, lead_id: null, agent_id: maya, outcome: 'answered', try_settled_at: null }], 0]);
+
   // ---------------------------------------------------------- 30. health
   step('30. The system reports on itself');
   const health = await getHealth();

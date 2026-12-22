@@ -234,7 +234,7 @@ function RingingCard({
   // A transfer is a lead who just said yes, not one returning a call; a list
   // customer pressed 1 on a list call.
   const context = caller.list
-    ? listContext()
+    ? listContext(caller.list.callBack)
     : kind.transfer
       ? transferContext(kind.transfer.step)
       : entries && me
