@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E02-E06, E08 and E09 on `dev`: someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
 
 The client wants to try pay-per-call leads: a vendor's ad sends callers to our
 number. Nothing in a call says where the caller saw the number, so the app answers
@@ -142,7 +142,7 @@ phone, and writes a call-list customer's call back as a `calls` row naming them
 | `frontend/src/pages/workspace/LeadHeader.tsx`, `frontend/src/pages/workspace/LeadDetailsForm.tsx` | The email, Edit and the form (E06) |
 
 Migration 052's opening comment still speaks of "a pay-per-call number" and "that
-number's bucket": it was written before E08, and a migration on `dev` is never
+number's bucket": it was written before E08, and a migration that has run is never
 edited (`WORKFLOW.md`, "Migrations"). Its SQL - `called_in` added to the check - is
 the same for one number.
 
@@ -180,6 +180,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-23 · On `main` (PR #39): the Status line · release
 - 2026-12-23 · Data: `call.missed` carries `newLead` only when nobody was free; Code: 052's comment predates E08 · docs check
 - 2026-12-22 · E07: walked on the dev number - a call-list customer calling back, missed then taken; a new caller made a lead, taken and named; the deploy's runbook written · E07
 - 2026-12-22 · E09 built: a call-list customer calling back rings everyone free as theirs, migration 053 · E09
