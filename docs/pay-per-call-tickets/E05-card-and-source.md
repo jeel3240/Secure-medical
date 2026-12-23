@@ -72,7 +72,7 @@ Proved by:
 - the frontend's whole suite, lint and build.
 
 
-Since E08 (2026-12-22): the card says "New caller", the source "Called in" (`called_in`), the timeline "Called in · <bucket>" - one number cannot tell a pay-per-call caller from anyone else.
+Since E08 (2026-12-22): the card says "New caller", the source "Called in" (`called_in`, the constant `CALLED_IN_SOURCE` where `PAY_PER_CALL_SOURCE` was), the timeline "Called in · <bucket>" - one number cannot tell a pay-per-call caller from anyone else.
 
 ---
 

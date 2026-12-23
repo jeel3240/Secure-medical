@@ -141,7 +141,9 @@ or resumed, none called - a new migration sets `call_lists_on` to `'false'` the 
 It brings Phase 10 (`PAY-PER-CALL.md`, E02-E09): migrations 052 (the `called_in`
 conversation) and 053 (a call-list customer's call back), and the code that answers
 anyone who rings (480) 470-8259. Deploy it in the usual order, after 5 PM Arizona
-time. **Nothing is run by hand, and nothing is set**:
+time. If Phase 9's deploy has not run by then, this one brings it too: `migrate`
+applies 047 to 053 in order, and both sections' checks follow. **Nothing is run by
+hand, and nothing is set**:
 
 - 052 and 053 only widen checks: for the minute between `migrate` and `up` the old
   code runs on, never writing what they allow.
@@ -473,6 +475,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-23 · Phase 10's deploy: if Phase 9's has not run, it goes with it, 047 to 053 · docs check
 - 2026-12-22 · Phase 10's deploy: 052 and 053, nothing to run or set, one test call after · E07
 - 2026-12-17 · Phase 9's deploy: 047-051, nothing run by hand, what to watch, how to stop list calls · C29
 - 2026-12-17 · `auto_call.no_caller`'s fault row: Seri's own card gone (B58) - each bucket's Calls switch, a pack, the key · audit
