@@ -1,6 +1,6 @@
 # Call lists (Phase 9)
 
-**Status:** In progress - C01-C28 done: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, and walked on a real phone; C30, the results' columns picked at download; C29, the deploy, in progress: its migration, 051, switching list calls on (`call_lists_on`) as the deploy runs, and its runbook (`DEPLOY.md`, "Phase 9's deploy") - all on `main` since 2026-12-20, the deploy and what to watch after it to do; a customer calling us back rung as theirs (Phase 10's E09, migration 053) on `dev` ([the tracker](call-list-tickets/README.md)).
+**Status:** In progress - C01-C28 done: the database's tables, the activity log naming a list customer, list calls kept out of the leads' numbers, reading the file, the upload, starting and pausing a list, the lines, who is due, the dialler's room for lists, placing a list call, the transfer for a list customer, the answer and the keys, a machine and the call's end, press 2 with the form's text, the form - its server side and its page - the Lists page with the upload, a list's page, a list customer's page - with their status, email and details - their ring, and the results download, timed at 100,000 customers and walked end to end, and walked on a real phone; C30, the results' columns picked at download; C29, the deploy, in progress: its migration, 051, switching list calls on (`call_lists_on`) as the deploy runs, and its runbook (`DEPLOY.md`, "Phase 9's deploy") - all on `main` since 2026-12-20, the deploy and what to watch after it to do; a customer calling us back rung as theirs (Phase 10's E09, migration 053), on `main` since 2026-12-23 ([the tracker](call-list-tickets/README.md)).
 
 A **call list** is a file of the client's past customers - Customer ID, First Name,
 Email, Phone, Product - that anyone signed in uploads. The robot calls each customer
@@ -769,6 +769,7 @@ tickets.
 
 ## History
 
+- 2026-12-23 · The Status line: E09 and 053 on `main` too (PR #39) · release
 - 2026-12-23 · The Status line: C01-C30 and 051 on `main` since 2026-12-20 (PR #38), where it said `dev` · docs check
 - 2026-12-22 · The Status line, Data, Code and Tests name a customer calling us back (E09, 053) · docs audit
 - 2026-12-22 · A customer calling us back rings everyone free as theirs - "List · calling back" - and is taken like a 1, never a lead, never texted, never a try; migration 053. Until then they were an unknown caller and heard the goodbye: "A list customer calling back is matched against leads only, so they are an unknown caller ... ringing reps for them is a later ticket if wanted" (Not done) · Jeel · E09
