@@ -23,6 +23,8 @@
  * question as Working - is somebody already on this?
  */
 
+import type { ConversationStatus } from './state-machine';
+
 /**
  * `working` was `in_progress` until 2026-09-28: the screen says "Working –
  * name", and one state with two names was one more thing to translate.
@@ -45,7 +47,7 @@ export interface QueueTag {
 }
 
 export interface QueueFacts {
-  conversationStatus: 'open' | 'completed' | 'review' | 'expired' | 'suppressed';
+  conversationStatus: ConversationStatus;
   /** The active agent holding the lead, if any. */
   holder: { id: number; name: string } | null;
   hasUnreadInbound: boolean;

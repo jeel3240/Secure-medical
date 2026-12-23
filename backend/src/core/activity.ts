@@ -12,6 +12,12 @@ export const ACTIVITY_ACTIONS = [
   // A lead being worked.
   'lead.picked_up',
   'lead.released',
+  /**
+   * An agent typed a lead's name or email - `detail.changed`, each field with
+   * what it was and became (E06, PAY-PER-CALL.md "Name and email"): the old
+   * value is kept here, where the lead's row no longer has it.
+   */
+  'lead.details_saved',
   'reply.read',
   'note.added',
   'outcome.set',

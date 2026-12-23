@@ -132,3 +132,19 @@ describe('buckets on Admin > Leads (B29)', () => {
     expect((screen.getByRole('combobox', { name: 'Bucket' }) as HTMLSelectElement).value).toBe('');
   });
 });
+
+describe('the source in words (E05)', () => {
+  beforeEach(() => {
+    listAdminLeads.mockReset();
+  });
+
+  it('"Called in" in the row and the filter - the filter asking, and the address keeping, the raw value', async () => {
+    listAdminLeads.mockResolvedValue({ ...answer([{ ...row(1, 'Jordan', ANTIBIOTICS), source: 'called_in' }], [ANTIBIOTICS]), sources: ['called_in'] });
+    open();
+    await screen.findByText('Jordan M.');
+    expect(screen.getAllByText('Called in').length).toBe(2);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Source' }), { target: { value: 'called_in' } });
+    await waitFor(() => expect(lastAsked().source).toEqual(['called_in']));
+    expect(screen.getByTestId('address').textContent).toContain('source=called_in');
+  });
+});

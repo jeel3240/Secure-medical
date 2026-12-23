@@ -12,8 +12,9 @@ The phase is three parts, each able to go live on its own:
 | 2 | Upload a list of past customers and call them - its own phase since 2026-12-14, Phase 9, [`CALL-LISTS.md`](CALL-LISTS.md) | Moved 2026-12-14 |
 | 3 | Screens that make setting up a bucket easy - after Parts 1 and 2 are in use | To do |
 
-A **bucket** is one campaign: the EZ Texting group its leads arrive in, its text
-questions, what Seri knows for it - its calls are Seri's - and its missed-call
+A **bucket** is one campaign: the EZ Texting group its leads arrive in - and, for
+the first bucket, someone we do not know who rings our number, made a lead there
+(`PAY-PER-CALL.md`) - its text questions, what Seri knows for it - its calls are Seri's - and its missed-call
 text. No bucket has a robot call script: every call is Seri's, antibiotics' too
 (B54). The app runs one bucket today, antibiotics; this is the agreed design for
 running several at once. Every ticket built from it updates this doc in the same
@@ -385,7 +386,7 @@ by the migration that adds it.
 | `flows` | One active per bucket (`flows_one_active_per_bucket`, 026-027, B08); `ezt_group` dropped by 045 (B13) | Unchanged |
 | `call_scripts` | None active: every call is Seri's - built by B54 (040), the code that read a script removed | None |
 | `calls` | One automated call per conversation (`calls_one_automated_per_conversation`, 030), so each bucket gets its call - built by B15 and B17 | Unchanged |
-| Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33 | Unchanged |
+| Missed-call text | One per bucket, and the line too; a number with no lead hears a neutral line - built by B33. Since Phase 10 a number with no lead is made one, in the first bucket, and hears its line; only a hidden number or a call-list customer nobody could take hears the neutral one (`PAY-PER-CALL.md`) | Unchanged |
 | Seri's knowledge | A pack per bucket, `knowledge/<key>/`, compiled in and checked at start-up - built by B36; antibiotics' the only one. The campaign - brand, offer, introduction - in the pack, word for word (B37), read from there by speak, understand, safety and the policy (B38, B39); every pack has the ids the code names. Each call takes its bucket's pack, and a bucket with none is never called - built by B40 and B54 | A pack for each new bucket, with its Seri (B49) |
 | Calls switch | One per bucket, `npm run bucket -- calls <key> on\|off` - built by B34 (`AUTO-CALLS.md`, "A bucket's switch") - or Admin > Configuration's Calls card - built by B32; its calls Seri's - built by B53 and B54 - and so her switch too: her own per bucket (B35, B31) joined into it by B58 (`AI-AGENT.md`, section 7) | Unchanged |
 | A call's stop line and words, voicemail, link text | The bucket's - built by B50 (`SCHEMA.md`, `buckets`) | Unchanged |
@@ -499,6 +500,7 @@ on its own by B01.
 
 ## History
 
+- 2026-12-22 · The first bucket takes callers we do not know; the neutral line only for a hidden number or a list customer · docs audit, Phase 10
 - 2026-12-17 · A bucket's calls off stops its leads' calls, not its lists; a list call has no conversation (048); `flows` one active per bucket, `ezt_group` dropped (045); Part 3's plan without the robot's script · audit
 - 2026-12-14 · Part 2 moved to its own phase, Phase 9, `CALL-LISTS.md`: the client's purpose changed - a rep asks old customers how they want to be contacted, not a reminder - and its customers are not leads nor its lists buckets. What "Part 2: upload a list and call it" said until then: a superadmin uploads a list of past customers, and the robot calls each with a reminder; the client's answers - the file's columns Customer ID, First Name, Email, Phone, Product; calls only, these customers having no SMS approval, so no texts of any kind; nobody talks, never Seri; a second call or a time to call back; up to 100,000 people. What they meant: each list could be a bucket of its own with a script per list built on the robot script code B54 removed; a second call breaks one robot call per conversation; the app's own texts must never reach a list's people; 100,000 people is twice what the speed check loads, so whether list people are leads or their own table is decided first; reminder calls go to nobody, so their pace is not tied to the people free. The plan then: upload a CSV and name it; a preview; start or save; a Lists page with progress, pause and resume; a list's people not in the queue. Open with the client then: the call's words and keys, the second call's timing and voicemail, calling hours, pace, Customer ID and Email · Jeel, the client's reply
 - 2026-12-12 · The cleanup on production - B13, B52, B55 - the gate met; a second bucket waits only on its content · release

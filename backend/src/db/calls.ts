@@ -11,14 +11,19 @@
  * agent's activity on Admin > Overview; nothing here needs to know that.
  */
 
+import type { PoolClient } from 'pg';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
+import { recordArrival } from './arrivals';
 import { leadBucketIdSql } from './buckets';
 import { finishMissedCallCallbacks } from './callbacks';
 import { takeCallWithLead, type TakeCallResult } from './claims';
+import { startConversation } from './flows';
 import { pool } from './pool';
 import { freePeople } from './presence';
+import { lockOrSaveLead } from './take-in';
 import type { AnsweredBy, CallOutcome, CallRefusal } from '../core/calls';
 import { MAX_RUNG_AT_ONCE } from '../core/call-script';
+import { callerCanBeLead, CALLED_IN_SOURCE } from '../core/new-caller';
 
 /**
  * An automated call Twilio's verdict took over - T18, AUTO-CALLS.md
@@ -143,8 +148,8 @@ export async function finishCall(opts: {
   durationSec: number;
 }): Promise<FinishedCall> {
   // Twilio reported it, so there is no actor; the agent on the call is the
-  // subject. A list customer's call (C02) has no lead - and, never inbound, is
-  // never `missed`, so it books no callback and sends no text.
+  // subject. A list customer's call (C02) has no lead, so it books no callback
+  // and sends no text - their call back missed (E09) included.
   const { rows } = await pool.query<{ lead_id: number | null; missed: boolean }>(
     `WITH ended AS (
        UPDATE calls
@@ -270,6 +275,14 @@ export type IncomingCall =
    * is false on a retried webhook, so the lead is not texted twice.
    */
   | { kind: 'missed'; leadId: number; firstReport: boolean }
+  /**
+   * A call-list customer calling back (E09): everyone free rings. The call is
+   * theirs - a `calls` row naming the customer - never a lead's; the first to
+   * accept takes it (`takeIncomingCall`).
+   */
+  | { kind: 'list'; agentIds: number[]; callId: number; customer: { id: number; firstName: string | null; listName: string } }
+  /** A call-list customer calling back with nobody to ring: saved as missed. Never texted - a list customer gets no text but the form's. */
+  | { kind: 'list_missed'; listCustomerId: number }
   /** Nobody we know. Nothing to ring and no lead to record it against. */
   | { kind: 'unknown' };
 
@@ -288,6 +301,16 @@ export type IncomingCall =
  * A number we hold no lead for is `unknown`. `calls` needs a lead, so that call
  * is kept only in the activity log, by its phone number.
  *
+ * **A caller who is no one we know is made a lead** (E04, E08; PAY-PER-CALL.md):
+ * not a lead, not a call-list customer, and a number we could call back
+ * (`callerCanBeLead`). In the first bucket - antibiotics, the only one there is -
+ * in this transaction: the lead, a `called_in` conversation and its arrival.
+ * Then on as a lead nobody owns: everyone free, or missed at once.
+ *
+ * **A call-list customer calling back** (E09) rings everyone free as theirs - the
+ * newest list's, if their number is in several (`listCustomerCalling`) - and
+ * stays a list customer. A hidden number is `unknown`.
+ *
  * Idempotent like `startCall`: a retried webhook finds the row and keeps what
  * was decided the first time - see below.
  */
@@ -300,7 +323,7 @@ export async function startIncomingCall(opts: {
   try {
     await client.query('BEGIN');
 
-    const { rows } = await client.query<{
+    const findLead = () => client.query<{
       id: number;
       first_name: string | null;
       last_name: string | null;
@@ -321,9 +344,39 @@ export async function startIncomingCall(opts: {
        FOR UPDATE OF l`,
       [opts.fromPhone]
     );
-    const lead = rows[0];
+    let lead = (await findLead()).rows[0];
+
+    // E04, E08: someone we do not know is made a lead, in this transaction -
+    // never texted the questions (a `called_in` conversation), its arrival moved
+    // at once. Another take of the same phone a moment ago - the poller's, or a
+    // second call - is waited for, and theirs is the lead.
+    let newLead = false;
+    const newCaller = !lead && callerCanBeLead(opts.fromPhone) ? await newCallerBucket(client, opts.fromPhone) : null;
+    if (newCaller) {
+      const saved = await lockOrSaveLead(client, { phone: opts.fromPhone, firstName: null, lastName: null, email: null });
+      if (saved.newPerson) {
+        const conversationId = await startConversation(client, saved.leadId, 'called_in', newCaller);
+        await recordArrival(client, {
+          leadId: saved.leadId,
+          bucketId: newCaller,
+          eztAddedAt: null,
+          source: CALLED_IN_SOURCE,
+          result: 'started',
+          conversationId,
+          moved: true,
+        });
+        newLead = true;
+      }
+      lead = (await findLead()).rows[0];
+    }
 
     if (!lead) {
+      const customer = await listCustomerCalling(client, opts.fromPhone);
+      if (customer) {
+        const listCall = await startListCallBack(client, customer, opts);
+        await client.query('COMMIT');
+        return listCall;
+      }
       await recordActivity(client, {
         action: 'call.incoming',
         actorId: null,
@@ -393,6 +446,7 @@ export async function startIncomingCall(opts: {
           callSid: opts.callSid,
           ...(nobody ? { because: 'no_agent' } : {}),
           ...(free.length > 0 ? { ring: 'group', rung: free.length } : {}),
+          ...(newLead ? { newLead: true } : {}),
         },
       });
     }
@@ -412,7 +466,157 @@ export async function startIncomingCall(opts: {
   }
 }
 
-export type TakeIncomingResult = TakeCallResult;
+/** A call-list customer by their number - the newest list's (E09) - locked to this transaction. */
+async function listCustomerCalling(q: PoolClient, phone: string): Promise<{ id: number; firstName: string | null; listName: string } | null> {
+  const { rows } = await q.query<{ id: number; first_name: string | null; list_name: string }>(
+    `SELECT lc.id, lc.first_name, cl.name AS list_name
+     FROM list_customers lc JOIN call_lists cl ON cl.id = lc.list_id
+     WHERE lc.phone = $1
+     ORDER BY lc.list_id DESC, lc.id DESC
+     LIMIT 1
+     FOR UPDATE OF lc`,
+    [phone]
+  );
+  return rows[0] ? { id: rows[0].id, firstName: rows[0].first_name, listName: rows[0].list_name } : null;
+}
+
+/**
+ * A call-list customer calling back - E09, PAY-PER-CALL.md "Who is calling". In
+ * the caller's transaction: an inbound `calls` row naming the customer and its
+ * record, then everyone free - or, with nobody free, missed at once. Twilio
+ * asking again keeps the first decision, as for a lead. The robot's call to them
+ * still under way - one call at a time (`calls_one_list_call_under_way`) - leaves
+ * this one the goodbye. Never a lead, never texted, and never a try: tries are
+ * the robot's (053).
+ */
+async function startListCallBack(
+  client: PoolClient,
+  customer: { id: number; firstName: string | null; listName: string },
+  opts: { callSid: string; fromPhone: string; ringFree?: boolean }
+): Promise<IncomingCall> {
+  const everyoneFree = async () => (await freePeople(client)).slice(0, MAX_RUNG_AT_ONCE);
+  const missedNow = async (callId: number): Promise<IncomingCall> => {
+    await recordActivity(client, {
+      action: 'call.missed',
+      actorId: null,
+      listCustomerId: customer.id,
+      detail: { callId, callSid: opts.callSid, because: 'no_agent' },
+    });
+    return { kind: 'list_missed', listCustomerId: customer.id };
+  };
+
+  const { rows: before } = await client.query<{ id: number; ended: boolean }>(
+    `SELECT id, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1 AND direction = 'inbound'`,
+    [opts.callSid]
+  );
+  if (before[0]) {
+    if (before[0].ended) return { kind: 'list_missed', listCustomerId: customer.id };
+    const free = await everyoneFree();
+    if (free.length > 0) return { kind: 'list', agentIds: free, callId: before[0].id, customer };
+    await client.query(`UPDATE calls SET outcome = 'missed', duration_sec = 0, ended_at = now() WHERE id = $1`, [before[0].id]);
+    return missedNow(before[0].id);
+  }
+
+  const busy = await client.query(`SELECT 1 FROM calls WHERE list_customer_id = $1 AND outcome IS NULL`, [customer.id]);
+  if (busy.rows.length > 0) {
+    await recordActivity(client, {
+      action: 'call.incoming',
+      actorId: null,
+      listCustomerId: customer.id,
+      detail: { callSid: opts.callSid, known: false, because: 'list_call_under_way' },
+    });
+    return { kind: 'unknown' };
+  }
+
+  const free = opts.ringFree ? await everyoneFree() : [];
+  const nobody = free.length === 0;
+  const { rows } = await client.query<{ id: number }>(
+    `INSERT INTO calls (list_customer_id, agent_id, twilio_call_sid, started_at, direction, outcome, duration_sec, ended_at)
+     VALUES ($1, NULL, $2, now(), 'inbound',
+             CASE WHEN $3::boolean THEN 'missed' END,
+             CASE WHEN $3::boolean THEN 0 END,
+             CASE WHEN $3::boolean THEN now() END)
+     RETURNING id`,
+    [customer.id, opts.callSid, nobody]
+  );
+  const callId = rows[0].id;
+  if (nobody) return missedNow(callId);
+  await recordActivity(client, {
+    action: 'call.incoming',
+    actorId: null,
+    listCustomerId: customer.id,
+    detail: { callId, callSid: opts.callSid, ring: 'group', rung: free.length },
+  });
+  return { kind: 'list', agentIds: free, callId, customer };
+}
+
+/**
+ * The bucket a new caller is made a lead in (E08) - the first, antibiotics, the
+ * only one there is - or null when `phone` is a call-list customer's: they are
+ * not a lead (CALL-LISTS.md, rule 1); their call back is rung as theirs (E09).
+ */
+async function newCallerBucket(q: PoolClient, phone: string): Promise<number | null> {
+  const { rows } = await q.query<{ bucket: number | null; listed: boolean }>(
+    `SELECT (SELECT id FROM buckets ORDER BY id LIMIT 1) AS bucket,
+            EXISTS (SELECT 1 FROM list_customers WHERE phone = $1) AS listed`,
+    [phone]
+  );
+  return rows[0].listed ? null : rows[0].bucket;
+}
+
+export type TakeIncomingResult =
+  | TakeCallResult
+  /** A call-list customer's call back (E09): theirs, with no lead to take. */
+  | { ok: true; listCustomerId: number; tookOverFrom: null };
+
+/**
+ * A person accepted a call-list customer's call back that rang everyone free (E09):
+ * the call becomes theirs - `agent_id`, so they are on a call - with its
+ * `call.taken` record naming the customer, in one transaction. There is no lead to
+ * take: the customer is the call's (CALL-LISTS.md, rule 1). The first to accept
+ * only, and an account still active; the same person again changes nothing. Null
+ * when the call is no list customer's - a lead's, for `takeCallWithLead`.
+ */
+async function takeListCallBack(callSid: string, agentId: number): Promise<TakeIncomingResult | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query<{ id: number; list_customer_id: number; agent_id: number | null }>(
+      `SELECT id, list_customer_id, agent_id FROM calls
+       WHERE twilio_call_sid = $1 AND direction = 'inbound' AND list_customer_id IS NOT NULL AND ended_at IS NULL
+       FOR UPDATE`,
+      [callSid]
+    );
+    const call = rows[0];
+    if (!call) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const active = await client.query(`SELECT 1 FROM users WHERE id = $1 AND is_active`, [agentId]);
+    let result: TakeIncomingResult;
+    if (active.rows.length === 0) result = { ok: false, reason: 'inactive' };
+    else if (call.agent_id !== null && call.agent_id !== agentId) result = { ok: false, reason: 'taken' };
+    else {
+      if (call.agent_id === null) {
+        await client.query(`UPDATE calls SET agent_id = $2 WHERE id = $1`, [call.id, agentId]);
+        await recordActivity(client, {
+          action: 'call.taken',
+          actorId: agentId,
+          listCustomerId: call.list_customer_id,
+          detail: { callId: call.id, callSid },
+        });
+      }
+      result = { ok: true, listCustomerId: call.list_customer_id, tookOverFrom: null };
+    }
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 
 /**
  * Calls Twilio placed that are still open `olderThanMinutes` after they
@@ -470,6 +674,8 @@ export async function incomingTakenBy(callSid: string): Promise<number | null> {
  * same person again changes nothing. `callSid` is the lead's call - our row's.
  */
 export async function takeIncomingCall(callSid: string, agentId: number): Promise<TakeIncomingResult> {
+  const listCall = await takeListCallBack(callSid, agentId);
+  if (listCall) return listCall;
   return takeCallWithLead(
     agentId,
     'call_back',

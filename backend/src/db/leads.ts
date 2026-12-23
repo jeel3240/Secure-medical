@@ -150,7 +150,7 @@ const BASE = `
  *    someone is handling it - a needs-review or expired lead an agent is
  *    working reads Working. A lead with no conversation: worked ever.
  * 5. the conversation: needs_review, offers (asked for offers only, so not
- *    Ready for an agent), ready, expired, then an open one
+ *    Ready for an agent), ready - a called-in one too (E02) - expired, then an open one
  *    split on whether any question has been answered.
  *
  * `db/lead-state.ts` defines held, closed and working, shared with the queue.
@@ -165,6 +165,9 @@ const STATUS_SQL = `
     WHEN c.status = 'completed' AND c.end_outcome = 'offers' THEN 'offers'
     WHEN c.status = 'completed' AND c.end_outcome = 'declined' THEN 'declined'
     WHEN c.status = 'completed' THEN 'ready'
+    -- Someone their own call made a lead (E02, E08): no questions, and they
+    -- asked for us by calling - ready for an agent, until one touches them.
+    WHEN c.status = 'called_in' THEN 'ready'
     WHEN c.status = 'expired' THEN 'expired'
     -- One look-up for this conversation. Written as EXISTS it was planned as a
     -- read of every answer ever given, once per statement.

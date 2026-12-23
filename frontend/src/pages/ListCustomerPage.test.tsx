@@ -56,6 +56,7 @@ function page(values: Partial<Page> = {}, customer: Partial<Page['customer']> = 
     calls: [
       {
         id: 3,
+        direction: 'automated',
         at: '2026-12-14T17:00:00.000Z',
         outcome: 'voicemail',
         durationSec: 0,
@@ -67,6 +68,7 @@ function page(values: Partial<Page> = {}, customer: Partial<Page['customer']> = 
       },
       {
         id: 4,
+        direction: 'automated',
         at: '2026-12-15T17:00:00.000Z',
         outcome: 'answered',
         durationSec: 74,

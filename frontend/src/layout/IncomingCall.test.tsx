@@ -199,6 +199,15 @@ describe('a lead rings', () => {
     expect(screen.getByRole('button', { name: 'Accept' })).toBeDefined();
   });
 
+  it('someone their own call made a lead (E05, E08): their number, and "New caller"', async () => {
+    getLead.mockResolvedValue({ ...LEAD, firstName: null, lastName: null, source: 'called_in', conversation: { ...LEAD.conversation, status: 'called_in', step: null, question: null, score: 0, tier: null } });
+    getTimeline.mockResolvedValue([]);
+    await show();
+    act(() => twilio!.onRing(aRing({ id: 7, name: '', phone: '+15550100016' }).ring));
+    await waitFor(() => expect(screen.getByText('New caller')).toBeDefined());
+    expect(screen.getByText('(555) 010-0016')).toBeDefined();
+  });
+
   it('a lead with no name is shown by number', async () => {
     await show();
     act(() => twilio!.onRing(aRing({ id: 7, name: '', phone: '+15550100016' }).ring));
@@ -408,6 +417,15 @@ describe('a list customer who pressed 1 rings (C23)', () => {
     expect(getLead).not.toHaveBeenCalled();
     expect(getTimeline).not.toHaveBeenCalled();
     expect(screen.queryByText(/Calling back|Score|assigns/)).toBeNull();
+  });
+
+  it('calling us back (E09): "List · calling back", their name and list - nothing of a lead', async () => {
+    await show();
+    act(() => twilio!.onRing(aRing({ ...CLEO, list: { ...CLEO.list!, callBack: true } }, LIST_RING).ring));
+    expect(screen.getByText('List · calling back')).toBeDefined();
+    expect(screen.getByText('Cleo')).toBeDefined();
+    expect(screen.queryByText('List · pressed 1')).toBeNull();
+    expect(getLead).not.toHaveBeenCalled();
   });
 
   it('with no first name: "List customer", and "their page"', async () => {

@@ -502,6 +502,9 @@ const CAL = '+15557000103';
 const DEE = '+15557000104';
 const EVE = '+15557000105';
 const FAY = '+15557000106';
+/** Strangers on our number (E04, E08) - numbers no step has made a lead of. */
+const STRANGER = '+15557000201';
+const STRANGER_TWO = '+15557000202';
 const LIST_BLOCKED = '+15557000107';
 const LIST_ELSEWHERE = '+15557000108';
 
@@ -1852,6 +1855,69 @@ async function main(): Promise<void> {
     [{ key: 'antibiotics', result: 'started' }, { key: 'e2e_test', result: 'wrong_number' }],
   ]);
   check('Quinn has one conversation, antibiotics\'', (await pool.query(`SELECT count(*)::int AS n FROM conversations WHERE lead_id = $1`, [quinn])).rows[0].n, 1);
+
+  // ------------------------------------- 29b. someone we do not know (E04, E08)
+  step('29b. A stranger rings our number: made a lead in the first bucket, Maya rung, she takes it; a second, nobody free, texted and first');
+  await browser.post('/api/calls/ringable').send({ available: true });
+  const textsBeforeStranger = sent.length;
+  const strangerRings = `CA${'e'.repeat(32)}`;
+  const strangerIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: strangerRings, From: STRANGER, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('everyone free rings - Maya', strangerIn.twiml.includes(`<Identity>agent-${maya}</Identity>`), true);
+  const stranger = await leadOf(STRANGER);
+  check('made a lead in the first bucket, antibiotics - called in, never asked anything', [
+    (await pool.query(`SELECT c.status, b.key FROM conversations c JOIN flows f ON f.id = c.flow_id JOIN buckets b ON b.id = f.bucket_id WHERE c.lead_id = $1`, [stranger])).rows,
+    (await pool.query(`SELECT source, result, moved_at IS NOT NULL AS moved FROM bucket_arrivals WHERE lead_id = $1`, [stranger])).rows,
+    sent.length,
+  ], [[{ status: 'called_in', key: 'antibiotics' }], [{ source: 'called_in', result: 'started', moved: true }], textsBeforeStranger]);
+  const strangerTaken = await twilioAsks(attribute(strangerIn.twiml, 'Client', 'url'), {
+    CallSid: `CA${'f'.repeat(32)}`,
+    ParentCallSid: strangerRings,
+    To: `client:agent-${maya}`,
+    CallStatus: 'in-progress',
+  });
+  check('she accepts: the lead is hers', [strangerTaken.status, (await getLeadDetail(stranger))?.claimedBy?.name], [200, 'Maya Chen']);
+  const strangerOver = await twilioAsks(attribute(strangerIn.twiml, 'Dial', 'action'), { CallSid: strangerRings, DialCallStatus: 'completed', DialCallDuration: '75' });
+  check('they talk, and it ends: nothing more said, nothing texted', [strangerOver.twiml.includes('<Say>'), sent.length], [false, textsBeforeStranger]);
+
+  await browser.post('/api/calls/ringable').send({ available: false });
+  const secondRings = `CA${'9'.repeat(31)}e`;
+  const secondIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: secondRings, From: STRANGER_TWO, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('a second, nobody free: antibiotics\' missed-call line at once', [secondIn.twiml.includes('<Dial'), secondIn.twiml.includes('Thank you for calling eDrugstore')], [false, true]);
+  const secondText = await eventually(async () => sent.slice(textsBeforeStranger), (after) => after.length > 0);
+  check('and texted antibiotics\' missed-call text, once', secondText.map((t) => [t.to, t.body.includes('missed your call')]), [[STRANGER_TWO.slice(1), true]]);
+  const second = await leadOf(STRANGER_TWO);
+  const queueAfterSecond = (await listQueue({})).leads;
+  const secondAt = queueAfterSecond.findIndex((r) => r.id === second);
+  check('in the queue, Missed call, with the promised calls - nobody but them before it', [
+    secondAt >= 0,
+    queueAfterSecond[secondAt]?.tag?.kind,
+    queueAfterSecond.slice(0, secondAt).every((r) => r.tag?.kind === 'callback' || r.tag?.kind === 'wants_call'),
+  ], [true, 'missed_call', true]);
+  await browser.post('/api/calls/ringable').send({ available: true });
+
+  // ------------------------------------- 29c. a list customer calls back (E09)
+  step('29c. Cal, from the call list, rings us back: everyone free rings as his - the card naming his list - and Maya takes it; he stays a list customer');
+  const calRings = `CA${'7'.repeat(31)}c`;
+  const calIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: calRings, From: CAL, To: TWILIO.callerId, CallStatus: 'ringing' });
+  const calId = (await pool.query(`SELECT id FROM list_customers WHERE phone = $1 ORDER BY list_id DESC, id DESC LIMIT 1`, [CAL])).rows[0].id;
+  check('Maya rung, as his: his list and a call back - never his number', [
+    calIn.twiml.includes(`<Identity>agent-${maya}</Identity>`),
+    calIn.twiml.includes(`<Parameter name="listCustomerId" value="${calId}"/>`),
+    calIn.twiml.includes('<Parameter name="callBack" value="1"/>'),
+    calIn.twiml.includes(CAL.slice(2)),
+  ], [true, true, true, false]);
+  const calTaken = await twilioAsks(attribute(calIn.twiml, 'Client', 'url'), {
+    CallSid: `CA${'6'.repeat(31)}c`,
+    ParentCallSid: calRings,
+    To: `client:agent-${maya}`,
+    CallStatus: 'in-progress',
+  });
+  await twilioAsks(attribute(calIn.twiml, 'Dial', 'action'), { CallSid: calRings, DialCallStatus: 'completed', DialCallDuration: '40' });
+  check('she takes it: his call, hers, answered - no lead made, no try counted', [
+    calTaken.status,
+    (await pool.query(`SELECT list_customer_id, lead_id, agent_id, outcome, try_settled_at FROM calls WHERE twilio_call_sid = $1`, [calRings])).rows,
+    (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = $1`, [CAL])).rows[0].n,
+  ], [200, [{ list_customer_id: calId, lead_id: null, agent_id: maya, outcome: 'answered', try_settled_at: null }], 0]);
 
   // ---------------------------------------------------------- 30. health
   step('30. The system reports on itself');

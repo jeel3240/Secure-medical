@@ -14,6 +14,7 @@ import { namesBuckets } from '../../lib/buckets';
 import { CALL_FILTERS, leadCallText } from '../../lib/call-results';
 import { formatPhone, formatReceived, formatRelative, leadName } from '../../lib/format';
 import { readLeadsView, writeLeadsView, type LeadsView } from '../../lib/leads-view';
+import { sourceLabel } from '../../lib/source';
 
 /**
  * Admin > Leads: every lead the poller has pulled in, replied or not.
@@ -238,7 +239,7 @@ export function LeadsPage() {
             <option value="">All sources</option>
             {(shown?.sources ?? []).map((s) => (
               <option key={s} value={s}>
-                {s}
+                {sourceLabel(s)}
               </option>
             ))}
           </select>
@@ -336,7 +337,7 @@ export function LeadsPage() {
                     </td>
                     <td>{lead.call ? leadCallText(lead.call) : EMPTY}</td>
                     <td className="right tabular cell-strong">{lead.score ?? EMPTY}</td>
-                    <td className="mono cell-code">{lead.source ?? EMPTY}</td>
+                    <td className="mono cell-code">{sourceLabel(lead.source) ?? EMPTY}</td>
                     <td className="cell-muted">{formatReceived(lead.receivedAt)}</td>
                     <td className="cell-muted">
                       {lead.lastActivityAt ? (

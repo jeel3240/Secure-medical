@@ -10,6 +10,7 @@
 import type { Router } from 'express';
 import { asyncHandler, HttpError } from './http';
 import { parseBody, parseLeadId } from './filters';
+import { checkLeadDetails } from '../core/lead-details';
 import { CLOSE_REASONS, DISPOSITIONS, DNC_DISPOSITION, isCloseReason, isDisposition, type CloseReason } from '../core/dispositions';
 
 /**
@@ -70,6 +71,28 @@ export function leadWorkspaceRoutes(router: Router): void {
       }
 
       res.json({ entries });
+    })
+  );
+
+  // A lead's name and email, as the agent holding it types them (E06,
+  // PAY-PER-CALL.md "Name and email"): each change kept in the activity log.
+  router.post(
+    '/:id/details',
+    asyncHandler(async (req, res) => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const db = require('../db/lead-detail') as typeof import('../db/lead-detail');
+
+      const leadId = parseLeadId(req.params.id);
+      await requireHolding(leadId, req.user!.id);
+
+      const checked = checkLeadDetails(req.body);
+      if (!checked.ok) {
+        res.status(400).json({ error: 'invalid_details', faults: checked.faults, message: 'Check the name and email.' });
+        return;
+      }
+      const saved = await db.saveLeadDetails(leadId, req.user!.id, checked.details);
+      if (!saved.ok) throw new HttpError(404, 'not_found', 'No such lead.');
+      res.json({ details: saved.details, changed: saved.changed });
     })
   );
 

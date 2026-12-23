@@ -297,7 +297,13 @@ database, one look each: Cal, Dee and Eve called once a day until their fifth tr
 not reached. The next look finds nobody left to call - the list done - and the
 results file holds every row in the file's order, Ana's details by Maya with her
 email confirmed, Ben's newest form answers beside his file's email, each reason set
-aside in words and the number on the DNC list now. 254 checks.
+aside in words and the number on the DNC list now. Last, someone we do not know
+(`PAY-PER-CALL.md`): a stranger rings our number, is made a lead in the first
+bucket, antibiotics - called in, never texted - and rings Maya, who takes the call
+and the lead; a second, with nobody free, hears antibiotics' missed-call line, is
+texted its missed-call text once, and is in the queue with the promised calls. Then
+Cal, from the call list, rings back: Maya is rung as his, the ring naming his list,
+and takes it - no lead made, no try counted. 263 checks.
 
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
@@ -314,7 +320,10 @@ docker compose exec -e DATABASE_URL=postgres://app:app@postgres:5432/e2e -e EZT_
 ```
 
 The api container must be on the current image - `docker compose up -d --no-deps
-api` after a build - or it lacks newer packages. Only `src/` is mounted into it, so
+api` after a build - or it lacks newer packages. The script runs beside the api in
+its container: with Docker's memory at about 2 GB, the two together can leave the
+api killed afterwards (SIGKILL in `docker compose logs api`) - the laptop's app
+then answers 500 until `docker compose up -d --no-deps api` starts it again. Only `src/` is mounted into it, so
 the script and the three files it imports are copied in: an older copy of
 `seed.ts` would seed by last build's rules. The script writes rows, so it
 refuses a database that holds any; it sets that database's calling hours to every
@@ -433,6 +442,11 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-22 · `list-call-backs-upgrade-check`, new; `calls-live-check` rings, takes, misses and refuses a call-list customer's call back; the end-to-end script's Cal rings back - 263 checks · E09
+- 2026-12-22 · The end-to-end script's stranger rings our one number, made a lead in antibiotics; `calls-live-check` proves a hidden number and a call-list customer are not made leads · E08
+- 2026-12-22 · The end-to-end script beside the api, in its container, can leave the api killed on a laptop with Docker at about 2 GB - found twice in E04's and E06's runs · E04
+- 2026-12-22 · The end-to-end script dials a pay-per-call number: a stranger made a lead and taken, a second missed - 261 checks; `calls-live-check` makes, rings, retries, takes and misses a stranger on a pay-per-call number, two calls at once from one, a blocked one and a failure part-way · E04
+- 2026-12-22 · `called-in-upgrade-check`, new; `flows-live-check`, `arrivals-live-check` and `admin-leads-live-check` take a `called_in` conversation; `seedLead`'s conversation may be one · E02
 - 2026-12-17 · The e2e's call list finds list calls on from migration 051, rather than switching them on · C29
 - 2026-12-17 · The e2e copies `check.ts` and `seed.ts` too; a one-phone walk's reason as the poller has it; C28's scratch config, never committed; History in date order · audit
 - 2026-12-16 · "Real calls": a call list's walk, C28, and how its laptop was set up · C28

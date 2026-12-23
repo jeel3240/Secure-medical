@@ -73,6 +73,8 @@ A list customer calling back (`CALL-LISTS.md`, "Not done").
 - `WORKFLOW.md`: 051 on `dev`, the next migration 052; `SCHEMA.md`, `CALL-LISTS.md`,
   `AUDIT.md`, `POLLER.md` and `TESTING.md` say the switch is on from the deploy.
 
+**On `main`** since 2026-12-20, with C30 (PR #38).
+
 **Still to do:** Jeel deploys `main`; then every box under *Done when*, seen on
 production.
 

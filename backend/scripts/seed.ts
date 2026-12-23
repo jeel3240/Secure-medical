@@ -19,7 +19,7 @@ export type When = 'now' | Date | { ago: string } | { in: string };
 
 /** A conversation written as a row, for a check that wants it at a given point. */
 export interface ConversationRow {
-  status: 'open' | 'completed' | 'expired' | 'suppressed' | 'review';
+  status: 'open' | 'completed' | 'expired' | 'suppressed' | 'review' | 'called_in';
   step?: number | null;
   q1?: string | null;
   q2?: string | null;

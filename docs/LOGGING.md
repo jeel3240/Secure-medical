@@ -126,12 +126,12 @@ a reply and the next question; the text after a missed call logs
 | `call.finished` | info | A call's end was saved: `outcome`, `durationSec`, `recorded`, `missed` | `api/twilio-webhooks.ts` |
 | `call.answered_by` | info | Twilio's verdict on who picked up: `answeredBy`, `recorded` | `api/twilio-webhooks.ts` |
 | `call.recorded` | info | A recording is ready: `recordingSid`, `durationSec`, `saved` | `api/twilio-webhooks.ts` |
-| `call.incoming` | info | A lead rang us: `leadId` and the `agentId` rung; or `ring: 'group'` and `rung`, how many, when everyone free rang for a lead nobody owns; or `missed: true` and `known` when nobody could be rung | `api/twilio-webhooks.ts` |
+| `call.incoming` | info | A lead rang us: `leadId` and the `agentId` rung; or `ring: 'group'` and `rung`, how many, when everyone free rang for a lead nobody owns; or `missed: true` and `known` when nobody could be rung. A call-list customer calling back: `listCustomerId`, with `ring` and `rung`, or `missed` | `api/twilio-webhooks.ts` |
 | `call.incoming_failed` | error | The database failed on an incoming call | `api/twilio-webhooks.ts` |
 | `call.missed_not_recorded` | error | A missed call's end could not be saved | `api/twilio-webhooks.ts` |
 | `call.missed_line_failed` | error | The missed-call line could not be read, so the caller heard the neutral one: `leadId`, `callSid` (B33) | `api/twilio-webhooks.ts` |
 | `call.ring_not_taken` | warn | A ring to everyone free that Twilio said `completed` but nobody took - its only accept refused: a missed call. `dialStatus` | `api/twilio-webhooks.ts` |
-| `call.taken` | info | Someone accepted a call that rang everyone free: `agentId`, `leadId`, `tookOverFrom` when the lead was someone else's | `api/twilio-webhooks.ts` |
+| `call.taken` | info | Someone accepted a call that rang everyone free: `agentId`, `leadId`, `tookOverFrom` when the lead was someone else's - or `listCustomerId` for a call-list customer's call back (E09) | `api/twilio-webhooks.ts` |
 | `call.take_refused` | warn | A second accept, or an account deactivated: `reason` - `taken`, `inactive`, `not_found` | `api/twilio-webhooks.ts` |
 | `call.unknown_take` | warn | An accept naming no lead's call, or another server's browser: `parentSid`, and `toBrowser` - whether Twilio's `To` was a browser name at all, never its value, which can be a phone number | `api/twilio-webhooks.ts` |
 | `call.take_failed` | error | The database failed as someone accepted; they are connected anyway | `api/twilio-webhooks.ts` |
@@ -356,6 +356,9 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-22 · `call.incoming` and `call.taken` name a call-list customer calling back, `listCustomerId` · E09
+- 2026-12-22 · `call.incoming`'s `payPerCall` and `call.pay_per_call_unknown_bucket` gone with the pay-per-call numbers: one number (`PAY-PER-CALL.md`) · Jeel · E08
+- 2026-12-22 · `call.incoming`'s `payPerCall`; `call.pay_per_call_unknown_bucket` · E01
 - 2026-12-17 · `call_list.lines_changed` has no caller's name; `list_call.key_ignored` for a 2 too; `auto_call.transferred`'s `listCustomerId`; `ai_relay.no_pack` without the script; `poll.move_failed` and the `groups` check without the switch-over · audit
 - 2026-12-16 · `call_list.downloaded` · C25
 - 2026-12-16 · `list_customer.status_set`, `list_customer.email_checked`, `list_customer.details_saved` · C24

@@ -17,6 +17,7 @@ import { formatAge, formatPhone, leadName } from '../lib/format';
 import { useSecond } from '../lib/useSecond';
 import { rowAction } from '../lib/lock';
 import { namesBuckets } from '../lib/buckets';
+import { sourceLabel } from '../lib/source';
 
 /**
  * The agents' landing screen: every lead that needs a person - the promised
@@ -64,14 +65,15 @@ export function answersTitle(answers: QueueLead['answers']): string | undefined 
 /**
  * The order, as the page states it - QUEUE.md, "The order". A "yes" on the
  * robot's call that nobody took comes first (T22), and so does a call back
- * Seri booked once it is due (A16); then the tiers, newest first in each
- * (B01). The first half is said only while automated calls are on, so nobody
- * reads about transfers that cannot happen.
+ * Seri booked once it is due (A16), and a new caller nobody answered (E03,
+ * PAY-PER-CALL.md); then the tiers, newest first in each (B01). The robot's half
+ * is said only while automated calls are on, so nobody reads about transfers
+ * that cannot happen; a missed new caller can be first either way.
  */
 export function orderText(autoCalls: boolean): string {
   return autoCalls
-    ? "Missed transfers and Seri's due call backs first, then Hot, Warm and Low, newest first."
-    : 'Hot, Warm and Low, newest first.';
+    ? "Missed transfers, missed new callers and Seri's due call backs first, then Hot, Warm and Low, newest first."
+    : 'Missed new callers first, then Hot, Warm and Low, newest first.';
 }
 
 /**
@@ -234,7 +236,7 @@ export function QueuePage() {
             <option value="">All sources</option>
             {(data?.sources ?? []).map((s) => (
               <option key={s} value={s}>
-                {s}
+                {sourceLabel(s)}
               </option>
             ))}
           </select>
@@ -342,7 +344,7 @@ export function QueuePage() {
                       <td className="right mono">
                         {formatAge(lead.receivedAt, now)}
                       </td>
-                      <td className="mono cell-code">{lead.source ?? EMPTY}</td>
+                      <td className="mono cell-code">{sourceLabel(lead.source) ?? EMPTY}</td>
                       <td>{lead.tag ? <QueueStatus tag={lead.tag} /> : EMPTY}</td>
                       <td className="cell-action">
                         {locked ? (

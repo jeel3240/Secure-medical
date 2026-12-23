@@ -79,7 +79,7 @@ export async function listCustomersToCall(limit: number, only: readonly string[]
     limit <= 0 ? Promise.resolve({ rows: [] as DueListCustomer[] }) : pool.query<DueListCustomer>(LIST_PICK_SQL, [max, only, limit]),
     pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM calls
-       WHERE list_customer_id IS NOT NULL AND outcome IS NULL AND started_at < now() - make_interval(mins => $1)`,
+       WHERE list_customer_id IS NOT NULL AND direction = 'automated' AND outcome IS NULL AND started_at < now() - make_interval(mins => $1)`,
       [LEFT_OPEN_MINUTES]
     ),
   ]);
@@ -156,7 +156,7 @@ export const SETTLE_AFTER_SECONDS = 60;
 export async function settleOpenListTries(): Promise<number> {
   const { rows } = await pool.query<{ id: number }>(
     `SELECT id FROM calls
-     WHERE list_customer_id IS NOT NULL AND outcome IS NOT NULL AND try_settled_at IS NULL
+     WHERE list_customer_id IS NOT NULL AND direction = 'automated' AND outcome IS NOT NULL AND try_settled_at IS NULL
        AND ended_at < now() - make_interval(secs => $1)
      ORDER BY id
      LIMIT 500`,

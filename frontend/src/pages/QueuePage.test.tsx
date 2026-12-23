@@ -28,12 +28,12 @@ describe('a lead\'s answers in the queue', () => {
 });
 
 describe('the order, as the page states it', () => {
-  it('a "yes" nobody took and Seri\'s due call backs first, then the tiers, newest first - T22, A16, B01', () => {
-    expect(orderText(true)).toBe("Missed transfers and Seri's due call backs first, then Hot, Warm and Low, newest first.");
+  it('a "yes" nobody took, a new caller nobody answered and Seri\'s due call backs first, then the tiers, newest first - T22, A16, B01, E03', () => {
+    expect(orderText(true)).toBe("Missed transfers, missed new callers and Seri's due call backs first, then Hot, Warm and Low, newest first.");
   });
 
-  it('with automated calls off, only the tiers: there are no transfers to miss', () => {
-    expect(orderText(false)).toBe('Hot, Warm and Low, newest first.');
+  it('with automated calls off, no transfers to miss - a missed new caller still first', () => {
+    expect(orderText(false)).toBe('Missed new callers first, then Hot, Warm and Low, newest first.');
   });
 });
 
@@ -96,5 +96,21 @@ describe('buckets on the queue (B27)', () => {
     expect(listQueue.mock.calls[0][0]).toMatchObject({ bucket: undefined });
     fireEvent.change(await screen.findByRole('combobox', { name: 'Bucket' }), { target: { value: 'weightloss' } });
     await waitFor(() => expect(listQueue.mock.calls[listQueue.mock.calls.length - 1][0]).toMatchObject({ bucket: ['weightloss'] }));
+  });
+});
+
+describe('the source in words (E05)', () => {
+  beforeEach(() => listQueue.mockReset());
+
+  it('"Called in" in the row and the filter - the filter asking by the raw value', async () => {
+    listQueue.mockResolvedValue({
+      ...page([{ ...row(1, ANTIBIOTICS), source: 'called_in', conversationStatus: 'called_in', score: 0, tier: null }], [{ ...ANTIBIOTICS, n: 1 }]),
+      sources: ['called_in'],
+    });
+    render(<MemoryRouter><QueuePage /></MemoryRouter>);
+    const filter = await screen.findByRole('combobox', { name: 'Source' });
+    await waitFor(() => expect(screen.getAllByText('Called in').length).toBe(2));
+    fireEvent.change(filter, { target: { value: 'called_in' } });
+    await waitFor(() => expect(listQueue.mock.calls[listQueue.mock.calls.length - 1][0]).toMatchObject({ source: ['called_in'] }));
   });
 });

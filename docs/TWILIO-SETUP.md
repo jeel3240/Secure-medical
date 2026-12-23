@@ -193,6 +193,8 @@ runs `dev:twilio:configure` again. The robot's calls locally ring only
 
 ## History
 
+- 2026-12-22 · The pay-per-call numbers gone from `twilio:configure` and the health check: one number (`PAY-PER-CALL.md`) · Jeel · E08
+- 2026-12-22 · `twilio:configure` and the health check take the pay-per-call numbers too · E01
 - 2026-12-17 · Three optional variables, not two · audit
 - 2026-12-16 · Two finds of C28's walk: quick tunnels not published - ngrok instead; `dev:twilio:configure` run from the laptop when the container runs out of memory · C28
 - 2026-12-15 · `FORM_PUBLIC_URL`, read with the Twilio settings · C17

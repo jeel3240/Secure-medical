@@ -317,6 +317,27 @@ export const MISSED_YES_AT_SQL = `(
 )`;
 
 /**
+ * A new caller nobody answered - E03, `PAY-PER-CALL.md`, "The lead it
+ * makes". Someone their own call made a lead heard the bucket's line -
+ * "... will call you back shortly" - and a ring to everyone free books nobody's
+ * callback, so nothing else would put them first. When their newest conversation
+ * is still `called_in`, the first missed call nobody has got back to since
+ * (`nobodyGotBackSince`, as a missed call and a missed "yes") ranks with the
+ * promised calls, from when they rang. Null otherwise.
+ *
+ * Needs `c`, the lead's newest conversation, as the queue's `BASE` gives it.
+ */
+export const MISSED_CALLED_IN_AT_SQL = `(
+  CASE WHEN c.status = 'called_in' THEN (
+    SELECT mc.created_at FROM calls mc
+    WHERE mc.lead_id = l.id AND mc.direction = 'inbound' AND mc.outcome = 'missed'
+      AND ${nobodyGotBackSince('mc')}
+    ORDER BY mc.id
+    LIMIT 1
+  ) END
+)`;
+
+/**
  * A call back nobody has - `cb` names `callbacks`: one Seri booked that no
  * agent has taken yet (A16), or one whose agent has since been deactivated
  * (Jeel, 2026-11-23, review D2). It is open to everyone: the queue names

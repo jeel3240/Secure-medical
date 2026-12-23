@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { LeadDetail } from '../../api/workspace';
 import { formatDay, formatTime } from '../../lib/format';
-import { aiCallbackLabel, questionsLabel, sourceLabel } from './LeadHeader';
+import { aiCallbackLabel, questionsLabel } from './LeadHeader';
+import { sourceLabel } from '../../lib/source';
 
 const convo = (over: Partial<NonNullable<LeadDetail['conversation']>>): LeadDetail['conversation'] => ({
   id: 1,
@@ -44,6 +45,7 @@ describe('the header in words', () => {
     ['a phone call stopped them - 2d', convo({ step: 10, question: 'Q1', phoneTookOverAt: '2026-10-27T19:20:00Z' }), 'Stopped at Q1 by a call'],
     ['an agent texted first: the agent says it', convo({ step: 10, question: 'Q1', agentTookOverAt: '2026-10-27T19:00:00Z', phoneTookOverAt: '2026-10-27T19:20:00Z' }), 'Agent took over at Q1'],
     ['blocked on arrival', convo({ status: 'suppressed' }), 'Not sent - blocked'],
+    ['rang us, someone we did not know - never asked (E02)', convo({ status: 'called_in', step: null }), 'Called in'],
     ['no conversation', null, 'Not started'],
   ])('questions: %s', (_, conversation, label) => {
     expect(questionsLabel(conversation)).toBe(label);

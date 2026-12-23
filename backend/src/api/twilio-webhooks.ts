@@ -73,6 +73,7 @@ import {
   refusalTwiml,
   ringAgentTwiml,
   ringEveryoneTwiml,
+  ringListCallBackTwiml,
   seriTwiml,
   transferTwiml,
   voicemailTwiml,
@@ -396,6 +397,18 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         res.send(ringAgentTwiml(deps.twilio!, incoming.agentId, incoming.lead, callSid));
         return;
       }
+      // A call-list customer calling back (E09): everyone free, as theirs.
+      if (incoming.kind === 'list') {
+        log.info('call.incoming', { callSid, listCustomerId: incoming.customer.id, ring: 'group', rung: incoming.agentIds.length });
+        res.send(ringListCallBackTwiml(deps.twilio!, incoming.agentIds, incoming.customer, incoming.callId, callSid));
+        return;
+      }
+      // Nobody to ring them: the neutral line - no promise, no text (a list customer gets none but the form's).
+      if (incoming.kind === 'list_missed') {
+        log.info('call.incoming', { callSid, listCustomerId: incoming.listCustomerId, missed: true });
+        res.send(missedCallTwiml(NEUTRAL_MISSED_CALL_SPEECH));
+        return;
+      }
       if (incoming.kind === 'group') {
         log.info('call.incoming', { callSid, leadId: incoming.lead.id, ring: 'group', rung: incoming.agentIds.length });
         res.send(ringEveryoneTwiml(deps.twilio!, incoming.agentIds, incoming.lead, callSid));
@@ -491,7 +504,12 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           res.send(hangupTwiml());
           return;
         }
-        log.info('call.taken', { callSid: parentSid, agentId, leadId: taken.leadId, tookOverFrom: taken.tookOverFrom });
+        log.info('call.taken', {
+          callSid: parentSid,
+          agentId,
+          ...('listCustomerId' in taken ? { listCustomerId: taken.listCustomerId } : { leadId: taken.leadId }),
+          tookOverFrom: taken.tookOverFrom,
+        });
       } catch (err) {
         log.error('call.take_failed', { callSid: parentSid, agentId, err: errText(err) });
       }

@@ -210,6 +210,44 @@ export function ringEveryoneTwiml(
   return response.toString();
 }
 
+/**
+ * A call-list customer calling back - E09, PAY-PER-CALL.md "Who is calling": every
+ * browser in `agentIds` rings at once, as for a lead nobody owns
+ * (`ringEveryoneTwiml`) - the same claim and end - carrying what a pressed 1's ring
+ * carries (`transferTwiml`, `reason=list`): their id, first name, list and the
+ * call's id, never their number. `callBack` tells the card they rang us.
+ */
+export function ringListCallBackTwiml(
+  settings: TwilioSettings,
+  agentIds: readonly number[],
+  customer: { id: number; firstName: string | null; listName: string },
+  callId: number,
+  /** Their call - our row for it, and what its recording is reported against. */
+  callSid: string
+): string {
+  const response = new twilio.twiml.VoiceResponse();
+  if (settings.transcriptionServiceSid) response.say(RECORDING_NOTICE);
+  const dial = response.dial({
+    timeout: INCOMING_RING_SECONDS,
+    answerOnBridge: true,
+    action: `${settings.publicUrl}${INCOMING_AFTER_PATH}?ring=group`,
+    method: 'POST',
+    ...recordingAttributes(settings, callSid),
+  });
+  for (const agentId of agentIds) {
+    const client = dial.client({ url: settings.publicUrl + INCOMING_CLAIM_PATH, method: 'POST' });
+    client.identity(identityFor(agentId, settings.identityPrefix));
+    client.parameter({ name: 'listCustomerId', value: String(customer.id) });
+    client.parameter({ name: 'customerName', value: customer.firstName ?? '' });
+    client.parameter({ name: 'listName', value: customer.listName });
+    client.parameter({ name: 'callId', value: String(callId) });
+    client.parameter({ name: 'ring', value: 'group' });
+    client.parameter({ name: 'reason', value: 'list' });
+    client.parameter({ name: 'callBack', value: '1' });
+  }
+  return response.toString();
+}
+
 /** The recording notice by itself: what Twilio plays to a lead we called, before connecting them. */
 export function recordingNoticeTwiml(): string {
   const response = new twilio.twiml.VoiceResponse();

@@ -14,7 +14,8 @@ import { check, failureCount, verdict } from './check';
 import { callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead, seedListCallBeside } from './seed';
 import { pool } from '../src/db/pool';
-import { startFlow } from './live-flow';
+import { antibiotics, startFlow } from './live-flow';
+import { startConversation } from '../src/db/flows';
 import { lastPollAt, listAdminLeads, listLeadBuckets, listLeadSources } from '../src/db/leads';
 import { bookAiCallback } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
@@ -543,6 +544,17 @@ async function main(): Promise<void> {
     check('held: Needs review', await statusOf(stopped), 'needs_review');
     await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ($1, 'sms_stop')`, [await phoneOf(stopped)]);
     check('then on the DNC list: Opted out, held or not', await statusOf(stopped), 'opted_out');
+  }
+
+  console.log('\ncalled in - someone their own call made a lead (E02)');
+  {
+    const calledIn = await lead('CalledIn', null);
+    await startConversation(pool, calledIn, 'called_in', await antibiotics());
+    const rowOf = async (id: number) => (await listAdminLeads({ pageSize: 500 })).leads.find((l) => l.id === id);
+    check('nobody has touched them: Ready - asked for us by calling', (await rowOf(calledIn))?.status, 'ready');
+    check('no step: never asked a question', (await rowOf(calledIn))?.step, null);
+    await pool.query(`UPDATE leads SET assigned_to = $2, assigned_at = now() WHERE id = $1`, [calledIn, maya]);
+    check('held by an agent: Working', (await rowOf(calledIn))?.status, 'working');
   }
 
   console.log(verdict());

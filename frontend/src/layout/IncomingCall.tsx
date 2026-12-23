@@ -234,11 +234,11 @@ function RingingCard({
   // A transfer is a lead who just said yes, not one returning a call; a list
   // customer pressed 1 on a list call.
   const context = caller.list
-    ? listContext()
+    ? listContext(caller.list.callBack)
     : kind.transfer
       ? transferContext(kind.transfer.step)
       : entries && me
-        ? callerContext(entries, me, now)
+        ? callerContext(entries, me, now, lead?.source ?? null)
         : null;
   const lastAnswer = lead?.chips[lead.chips.length - 1];
   const mine = Boolean(lead?.claimedBy && me && lead.claimedBy.id === me.id);

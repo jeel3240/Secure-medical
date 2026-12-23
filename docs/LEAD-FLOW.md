@@ -16,12 +16,13 @@ connect".
 | The robot's call: who it rings, when, voicemail, and a "yes" put through | `AUTO-CALLS.md`, `AUTO-CALL-TRANSFER.md` |
 | Seri, the AI agent who runs every such call | `AI-AGENT.md` |
 | Calls with a person: placed by an agent, and a lead calling in | `TWILIO.md`, `INCOMING-CALLS.md` |
+| Someone we do not know who rings our number, made a lead - a pay-per-call caller among them; a call-list customer calling back | `PAY-PER-CALL.md` |
 
 ## The main path
 
 ```
-  New lead arrives from EZ Texting
-            │
+  New lead arrives from EZ Texting      (or rings our number, someone we do not know:
+            │                            made a lead "called in", never texted - READY)
             ▼
    ┌─────────────────┐
    │ AWAITING REPLY  │  Question 1 sent, no usable answer yet
@@ -57,6 +58,12 @@ later, they are read again. A lead's "Received" date is its newest arrival in a
 bucket that made them new - someone who comes back counts as new from that day
 (`QUEUE.md`, "When a lead was received").
 
+A lead also arrives by ringing (480) 470-8259 when we do not know them - not a
+lead, not a call-list customer, a number we could call back. They are made a lead
+there and then, in the first bucket, with Source "Called in" and a conversation
+that is never texted (`called_in`), and every agent who is free rings; they start
+at Ready, in the queue (`PAY-PER-CALL.md`).
+
 ## The other ways the SMS part ends
 
 ```
@@ -91,7 +98,7 @@ list wins (`ADMIN-LEADS.md`, "Rules").
 | **Closed** | An agent pressed Closed, and nothing has reopened it | `ADMIN-LEADS.md`, "Closed" |
 | **Working** | An agent holds it, or has left a trace on it | `ADMIN-LEADS.md`, "Working" |
 | **Needs review** | Two replies we could not understand | `STATE-MACHINE.md`, rule 4 |
-| **Ready** | Finished the questions, or asked to hear from a rep; nobody has touched it | `ADMIN-LEADS.md`, "Status" |
+| **Ready** | Finished the questions, or asked to hear from a rep, or made a lead by their own call (`called_in`); nobody has touched it | `ADMIN-LEADS.md`, "Status"; `PAY-PER-CALL.md` |
 | **Offers** | Said No, then asked for special offers only | `FLOWS.md`, "What a choice's ending means" |
 | **Not interested** | Said No, then No thanks to the offers and to a rep | `FLOWS.md`, "What a choice's ending means" |
 | **Expired** | Went quiet during the questions | `STATE-MACHINE.md`, "Expiry" |
@@ -136,6 +143,7 @@ order".
 |---|---|
 | An expired or closed lead texts us | `QUEUE.md`, "Who is in it"; `ADMIN-LEADS.md`, "Closed" |
 | A lead calls our number and nobody answers | `INCOMING-CALLS.md`, "A missed call"; `CALLBACKS.md`, "A missed call's callback" |
+| Someone their own call made a lead: in until closed, with no score; missed, first in the queue | `PAY-PER-CALL.md`, "The lead it makes"; `QUEUE.md`, "The order" |
 | An agent books a callback after closing a lead | `ADMIN-LEADS.md`, "Closed" |
 | A closed person is back for a new bucket - a new lead there, by the new conversation's rules | `ADMIN-LEADS.md`, "Closed"; `BUCKETS.md` |
 | A person busy in one bucket arrives in another - held, nothing sent for it, **Needs review · 2 buckets** until an agent picks them up, and Needs review on Admin > Leads | `QUEUE.md`, "Who is in it"; `ADMIN-LEADS.md`, "A person held for a second bucket"; `BUCKETS.md`, "Active in one bucket at a time" |
@@ -144,6 +152,7 @@ order".
 
 ## History
 
+- 2026-12-22 · A second way in: someone we do not know who rings our number, made a lead "called in" at Ready; its way into the queue · Phase 10
 - 2026-12-17 · Needs review · 2 buckets, above Closed and Working, as the code ranks it · audit
 - 2026-12-12 · The two-group read on production · B46
 - 2026-12-03 · The two-group read reaches production in Phase 8's deploy, the switch-over first · B25

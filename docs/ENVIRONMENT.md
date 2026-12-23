@@ -70,6 +70,8 @@ Twilio Console is in `.env.example`.
 
 ## History
 
+- 2026-12-22 · `TWILIO_PAY_PER_CALL_NUMBERS` gone: one number, so nothing to set - anyone we do not know who rings it is made a lead (`PAY-PER-CALL.md`); remove it from any `.env` that has it · Jeel · E08
+- 2026-12-22 · `TWILIO_PAY_PER_CALL_NUMBERS`, the pay-per-call numbers and their buckets; passed to the api · E01
 - 2026-12-15 · `FORM_PUBLIC_URL`, the form link's address where it is not `PUBLIC_URL`; passed to the api · C17
 - 2026-12-12 · `EZT_GROUP` gone: it filled antibiotics' main group once, at production's first cycle after Phase 8's deploy; every bucket's group is set by `npm run bucket -- group`. Nothing reads it, and the compose file no longer passes it - remove it from the server's `.env` · B55
 - 2026-12-06 · `OPENAI_API_KEY`: her switch is the bucket's calls switch, `npm run bucket -- calls`; `npm run ai-agent` gone · B58

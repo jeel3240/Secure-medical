@@ -205,6 +205,8 @@ export interface ListCustomerNote {
 /** A call to a list customer, as their page shows it. */
 export interface ListCustomerCall {
   id: number;
+  /** `automated` - the robot's; `inbound` - they rang us (E09). */
+  direction: 'automated' | 'inbound';
   at: string;
   outcome: string | null;
   durationSec: number | null;

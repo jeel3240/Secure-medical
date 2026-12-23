@@ -279,6 +279,7 @@ tag"; `ADMIN-LEADS.md`, "Status". Bold is
 
 ## History
 
+- 2026-12-20 · `.btn` draws no underline, so a link drawn as a button - Download results' Download - reads as a button · C30
 - 2026-12-17 · `BucketBadges`; where `ConfirmDialog`, `RowMenu`, `Segmented` and the status icons are used now; the accent token's every use; every page that shares the table classes · audit
 - 2026-12-16 · `Banner`: a save shows in place, not in a green box - the list pages' removed · Jeel, C28's walk
 - 2026-12-16 · `lists.css` holds a list customer's page: two columns, one under 900px · C22

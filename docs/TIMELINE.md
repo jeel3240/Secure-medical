@@ -47,7 +47,7 @@ time that actually exists:
 
 | Event | Placed at | Words |
 |---|---|---|
-| `arrived` | Each arrival (`bucket_arrivals`), at `arrived_at`. Carries its bucket, its `result`, the contact's source then, and for a held one `activeIn` - the bucket of the person's newest conversation before it, which the arrival does not record | "Arrived in Antibiotics · API"; held, "Arrived in Weight loss · API · held - active in Antibiotics"; "· number blocked", "· closed as wrong number", "· already answering" |
+| `arrived` | Each arrival (`bucket_arrivals`), at `arrived_at`. Carries its bucket, its `result`, the contact's source then, and for a held one `activeIn` - the bucket of the person's newest conversation before it, which the arrival does not record | "Arrived in Antibiotics · API"; held, "Arrived in Weight loss · API · held - active in Antibiotics"; "· number blocked", "· closed as wrong number", "· already answering". Someone their own call made a lead (source `called_in`): "Called in · Antibiotics" (`PAY-PER-CALL.md`) |
 | `lead_received` | Only for a lead with no arrival - one a script made, since migration 045 gave the old code's leads theirs: its "Received", which for it is when its row was made (`QUEUE.md`, "When a lead was received") | "Lead received" |
 | `scored` | `completed_at` once the flow has finished; before that, the last inbound reply before the next conversation began - the one that earned the points so far. Only with a score above 0 and a tier | "Scored 60 · HOT · completed" |
 | `agent_took_over` | `agent_took_over_at` (`STATE-MACHINE.md` rule 2b) | "Agent took over - automated questions stopped" |
@@ -285,6 +285,8 @@ Reads `leads`, `bucket_arrivals`, every `conversations` row with its `flows` and
 
 ## History
 
+- 2026-12-22 · A lead its own call made reads "Called in · <bucket>" - "Called in · pay per call" before · E08
+- 2026-12-22 · A pay-per-call caller's arrival reads "Called in · pay per call · <bucket>" · E05
 - 2026-12-17 · Its reads in full; Overview opens the page too; `lead_received` only for a script's lead; the duplicate check now wrong for a returning person · audit
 - 2026-12-02 · A robot call's **Answers** are a past call's: every call since is Seri's, under **Seri**; her fold's line for a fallback now reads "Seri stopped - the call did not finish with her", true of past and new calls alike - it said "the script's own answers after that fallback are in **Answers** above it" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · The sidebar's Buckets row, with more than one bucket · B30

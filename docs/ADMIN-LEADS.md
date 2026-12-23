@@ -1,6 +1,6 @@
 # Admin > Leads
 
-Every lead the poller has pulled in, whether or not they replied, each with a
+Every lead the poller has pulled in, or a call made (`PAY-PER-CALL.md`), whether or not they replied, each with a
 status worked out from its conversation and from what agents have done - and the
 robot's call beside it, and with more than one bucket, its bucket. Superadmin
 only, read-only. This doc owns the statuses,
@@ -46,7 +46,7 @@ ways the SMS part can end.
 | `needs_review` | Needs review | Conversation `review` |
 | `offers` | Offers | The flow ended with the lead asking for special offers only (`end_outcome = 'offers'`). Not Ready: there is no call to make |
 | `declined` | Not interested | The lead said No to the first question, then No thanks to the offers and to a rep (`end_outcome = 'declined'`). Nothing to do, and out of the queue. They have not opted out |
-| `ready` | Ready | Conversation `completed` - the questions are finished, or the lead asked to hear from a rep - and no agent has touched it |
+| `ready` | Ready | Conversation `completed` - the questions are finished, or the lead asked to hear from a rep - or `called_in`, someone their own call made a lead (`PAY-PER-CALL.md`); and no agent has touched it |
 | `expired` | Expired | Conversation `expired` |
 | `answering` | Answering | Conversation `open` and at least one question answered (a row in `conversation_answers`) |
 | `awaiting_reply` | Awaiting reply | Conversation `open`, nothing answered |
@@ -170,6 +170,7 @@ a stop said on the automated call.
 | Answered Q1, then silent 7 days | Expired · Q2 - where they dropped off |
 | Two unclear replies to Q1 | Needs review · Q1 |
 | Said No to Q1, then silent on the offers question | Expired · Q1-a |
+| Made a lead by their own call - never asked anything (`called_in`) | Ready · - |
 
 A question is named by its own key: "Q2" on the main line, "Q1-a" for a
 sub-question, named after its parent (`core/questions.ts`; `FLOWS.md`, "Naming a
@@ -512,7 +513,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 | `backend/src/db/leads.ts` | `STATUS_SQL`, `robotCallSql`, `CALL_COLUMN_CALLS`, `CALL_WORD`, `callFilterSql`, `listAdminLeads`, `stepLabel`, `listLeadSources`, `listLeadBuckets`, `lastPollAt` |
 | `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `WORKED_IN_NEWEST_CONVERSATION_SQL` (`workedSinceSql`'s traces), `HELD_SQL`, `TWO_BUCKETS_SQL`, `MISSED_CALL_SQL`, `isNewestConversationSql` - shared with the queue and the lead card; "Received" - `RECEIVED_JOIN` with `JOINED_RECEIVED_SQL` and `JOINED_SOURCE_SQL`, and `receivedSinceSql` (`QUEUE.md`, "When a lead was received") |
 | `backend/src/core/questions.ts` | `questionShort`: "Q2", "Q1-a" |
-| `frontend/src/pages/admin/LeadsPage.tsx` | The page |
+| `frontend/src/pages/admin/LeadsPage.tsx` | The page; the Source column and select in words (`sourceLabel`, `frontend/src/lib/source.ts`) |
 | `frontend/src/lib/leads-view.ts` | The view in the address: `readLeadsView`, `writeLeadsView` |
 | `frontend/src/lib/buckets.ts` | `namesBuckets`: buckets named only with more than one |
 | `frontend/src/lib/call-results.ts` | The Call column's words, shared with the timeline |
@@ -543,10 +544,13 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 - **A held person is listed under their first bucket.** The row and the filter
   read the newest conversation, and held they have none in the new one; which
   bucket they are held for is on their lead page (B30), not in the list.
-- **Source reads `API` for every production lead.** It is how the contact was
-  added to EZ Texting (`SCHEMA.md`, `bucket_arrivals`), not which partner sent it,
-  so on production it tells leads apart not at all - the queue's Source filter
-  likewise (`QUEUE.md`). Open: keep the column, or find the partner elsewhere.
+- **Source reads `API` for every production lead from EZ Texting.** It is how the
+  contact was added to EZ Texting (`SCHEMA.md`, `bucket_arrivals`), not which partner
+  sent it, so it tells those leads apart not at all - the queue's Source filter
+  likewise (`QUEUE.md`). Open: keep the column, or find the partner elsewhere. A lead
+  its own call made reads "Called in", the one source that says something
+  (`PAY-PER-CALL.md`); the column and the select show each in words (`sourceLabel`,
+  `frontend/src/lib/source.ts`), the select asking by the raw value.
 - **Polling, not push.** Five seconds is often enough at 50-100 leads a day; if
   the screens ever move to a push, this page follows (`FRONTEND.md`, "The polling
   hook").
@@ -569,6 +573,10 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-22 · Leads a call made; their Step, "Ready · -"; Source in words, "Called in" the one that tells leads apart · docs audit, Phase 10
+- 2026-12-22 · Source "Called in" for a lead its own call made, where "Pay per call" was · E08
+- 2026-12-22 · The Source column and select say a source in words - "Pay per call", "Web interface" - as the lead's header does (`frontend/src/lib/source.ts`); the select and the address keep the raw value · E05
+- 2026-12-22 · A `called_in` conversation reads Ready until an agent touches it, with no Step · E02
 - 2026-12-17 · "Synced" reads the last-read row alone - the checkpoint fallback gone since B55, here and in its test row · audit
 - 2026-12-16 · A call result's filter skips list customers' robot calls before its join: with 100,000 list customers beside 50,000 leads, Seri's call backs 16.2 ms and one call result 25.1 before, 10.8 and 20.0 after (two rounds each, the same database) - 10.2 and 20.8 with no list. Not called found at about 290 ms once the DNC list holds a few hundred numbers - the plan, not the lists; written down, not changed · C26
 - 2026-12-12 · "Synced" reads `ezt_last_read_at` alone - the old checkpoint's time no longer its fallback · B55

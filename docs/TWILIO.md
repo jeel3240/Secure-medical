@@ -379,7 +379,7 @@ in `LOGGING.md`.
 | File | What it does |
 |---|---|
 | `backend/src/core/calls.ts` | Pure: the browser's name (`identityFor`, `agentIdFromIdentity`), outcomes (`outcomeForStatus`, `talkSeconds`), the verdict (`answeredByFor`), refusals (`REFUSAL_SPEECH`), `RECORDING_NOTICE` |
-| `backend/src/db/calls.ts` | `startCall`, `finishCall`, `recordAnsweredBy`, `callsLeftOpen`; and a lead's call to us (`INCOMING-CALLS.md`) |
+| `backend/src/db/calls.ts` | `startCall`, `finishCall`, `recordAnsweredBy`, `callsLeftOpen`; and anyone's call to us - a lead's, someone we do not know made a lead, a call-list customer's call back (`INCOMING-CALLS.md`, `PAY-PER-CALL.md`) |
 | `backend/src/integrations/twilio.ts` | `mintCallToken`, `isFromTwilio`, `dialTwiml`, `recordingNoticeTwiml`, `refusalTwiml`; the webhook paths (`VOICE_PATH`, `STATUS_PATH`, `AMD_PATH`, `RECORDING_PATH`, `NOTICE_PATH`) |
 | `backend/src/integrations/twilio-calls.ts` | `callEnd` - Twilio's own record of a call, for a call left open |
 | `backend/src/api/calls.ts` | `GET /api/calls/config`, `POST /api/calls/token`; the browser's `ringable` word and the "Taking calls" switch (`AUTO-CALL-TRANSFER.md`) |
@@ -449,6 +449,7 @@ in `LOGGING.md`.
 
 ## History
 
+- 2026-12-22 · `db/calls.ts` answers anyone's call to us · docs audit, Phase 10
 - 2026-12-17 · The list call's two webhooks; "The call's webhooks" is where each is described · audit
 - 2026-12-02 · `/auto/gather` gone with the robot's script; the voicemail rule is `AUTO-CALLS.md`'s again · Jeel: no bucket keeps a robot script · B54
 - 2026-11-30 · `WORKED_SQL` renamed: the traces are `workedSinceSql`'s · B19
