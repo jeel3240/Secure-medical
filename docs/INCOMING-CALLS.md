@@ -38,7 +38,9 @@ a number we hold no lead for ──► made a lead, then as a lead nobody owns
 ```
 
 On a recorded call the lead hears the recording notice first, then the ring
-begins (`TWILIO.md`, "Recordings and transcripts"). A ring lasts
+begins (`TWILIO.md`, "Recordings and transcripts"). A caller who hangs up during
+the notice is missed too: nothing rang, so nothing reports it, and the left-open
+sweep ends it two minutes on (E12, "A missed call"). A ring lasts
 `INCOMING_RING_SECONDS`, 20 - long enough to finish a sentence and click,
 short enough that the lead is not left listening to ringing.
 
@@ -200,9 +202,11 @@ by Twilio on the agent's leg (`/status`) and again when it asks what to say to
 the lead (`/incoming/after`) - asked even when the lead hung up while it rang.
 An agent with no browser open may have no leg to report on. Whichever arrives
 first records the missed call and sends the text; the other finds it done and
-does nothing. A ring to everyone free has only the second. If neither arrives,
-the call is ended from Twilio's own record 15 minutes on (`TWILIO.md`, "Calls
-whose end never came"), with its callback but no text.
+does nothing. A ring to everyone free has only the second. If neither arrives -
+the caller hung up during the notice, before anything rang, or the api missed
+both - the call is ended from Twilio's own record two minutes on, by who took it:
+missed unless a person did, with its callback and the text, two or three minutes
+late (`TWILIO.md`, "Calls whose end never came", E12).
 
 ### On the screen
 
@@ -497,6 +501,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-24 · A caller who hangs up during the notice is missed, ended by the sweep two minutes on with its callback and text; before, it was saved answered, 15 minutes on, with no text · seen on production · E12
 - 2026-12-22 · The lead paragraph, the queue's note, the card's two new lines - "New caller", "List · calling back" - and `callBack` among the markers · docs audit, Phase 10
 - 2026-12-22 · A call-list customer calling back rings everyone free as theirs, the card "List · calling back" · E09
 - 2026-12-22 · One number: anyone we hold no lead for is made a lead and rings everyone free, but a call-list customer or a hidden number; the card says "New caller"; `call.incoming` names no number dialled. The decision it replaced: "No 'Unknown caller' card: a number we hold no lead for rings nobody, and no lead is made by hand" (Jeel, 2026-10-01) · Jeel · E08

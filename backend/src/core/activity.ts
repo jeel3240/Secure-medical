@@ -40,6 +40,12 @@ export const ACTIVITY_ACTIONS = [
   'call.incoming',
   'call.missed',
   /**
+   * A call's outcome put right, in a migration - `detail.from` and `to`, and what
+   * else it held (`durationSecWas`): 056 turned calls to us that nobody took,
+   * saved as answered, into missed (E12, TWILIO.md "Calls whose end never came").
+   */
+  'call.outcome_corrected',
+  /**
    * A person took a lead's call that rang everyone free - `detail.callId`
    * (T19, AUTO-CALL-TRANSFER.md "A lead calling back"). Once per call: the first to
    * accept; the call is theirs from then.

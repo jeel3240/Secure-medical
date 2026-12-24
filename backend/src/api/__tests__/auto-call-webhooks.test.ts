@@ -1073,9 +1073,9 @@ describe('the transfer (T15a) - Seri\'s "yes" put through (A14)', () => {
       it('several rung: Twilio is asked how each ring ended - only those whose own ring ran out', async () => {
         const at = new Date('2026-10-20T23:46:20Z');
         transferRings.mockResolvedValue([
-          { to: 'client:dev-agent-16', status: 'no-answer', startedAt: at },
-          { to: 'client:dev-agent-19', status: 'busy', startedAt: at },
-          { to: 'client:agent-30', status: 'no-answer', startedAt: at },
+          { to: 'client:dev-agent-16', status: 'no-answer', startedAt: at, durationSec: 0 },
+          { to: 'client:dev-agent-19', status: 'busy', startedAt: at, durationSec: 0 },
+          { to: 'client:agent-30', status: 'no-answer', startedAt: at, durationSec: 0 },
         ]);
         const { app } = await on();
         const res = await fromTwilio(app, `${AFTER}&rung=16,19,30`, ranOut);
@@ -1088,9 +1088,9 @@ describe('the transfer (T15a) - Seri\'s "yes" put through (A14)', () => {
 
       it('someone rung more than once on the call: their latest ring decides', async () => {
         transferRings.mockResolvedValue([
-          { to: 'client:dev-agent-16', status: 'busy', startedAt: new Date('2026-10-20T23:46:20Z') },
-          { to: 'client:dev-agent-16', status: 'no-answer', startedAt: new Date('2026-10-20T23:45:20Z') },
-          { to: 'client:dev-agent-19', status: 'no-answer', startedAt: new Date('2026-10-20T23:46:20Z') },
+          { to: 'client:dev-agent-16', status: 'busy', startedAt: new Date('2026-10-20T23:46:20Z'), durationSec: 0 },
+          { to: 'client:dev-agent-16', status: 'no-answer', startedAt: new Date('2026-10-20T23:45:20Z'), durationSec: 0 },
+          { to: 'client:dev-agent-19', status: 'no-answer', startedAt: new Date('2026-10-20T23:46:20Z'), durationSec: 0 },
         ]);
         const { app } = await on();
         await fromTwilio(app, `${AFTER}&rung=16,19`, ranOut);

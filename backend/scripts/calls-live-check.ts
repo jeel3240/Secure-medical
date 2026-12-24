@@ -21,6 +21,9 @@ import { newestConversationOf } from './robot-call';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import { listCustomerPage, setListStatus } from '../src/db/list-customers';
 import { missedListCalls, MISSED_LIST_CALLS_SQL } from '../src/db/missed-list-calls';
+import { closeFromTwilio } from '../src/api/left-open';
+import { settleAutomatedCall } from '../src/db/auto-calls';
+import { identityFor } from '../src/core/calls';
 import { listCustomersToCall } from '../src/db/list-dial';
 import { startCustomerCall, startListCall } from '../src/db/list-calls';
 import { settleOpenListTries } from '../src/db/list-dial';
@@ -1255,6 +1258,81 @@ async function main(): Promise<void> {
     } finally {
       client.release();
     }
+  }
+
+  console.log('\na call to us whose end never came - the caller hung up before anyone took it - ended as missed (E12)');
+  {
+    const tam = await makeUser('Tam');
+    const free = () => pool.query(`UPDATE users SET taking_calls = true, ringable_until = now() + interval '2 minutes' WHERE id = $1`, [tam]);
+    const nobodyElseFree = () => pool.query(`UPDATE users SET ringable_until = NULL WHERE id <> $1`, [tam]);
+    const list = await seedCallList(pool, { name: 'Hung-up customers', state: 'calling' });
+    const jo = await seedListCustomer(pool, list, { phone: '+15559990050', firstName: 'Jo' });
+    const callOf = async (sid: string) =>
+      (await pool.query(`SELECT id, direction, agent_id, outcome, duration_sec, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1`, [sid])).rows[0];
+    const backdate = (sid: string, minutes: number) =>
+      pool.query(`UPDATE calls SET started_at = now() - make_interval(mins => $2) WHERE twilio_call_sid = $1`, [sid, minutes]);
+    const texted: number[] = [];
+    // Twilio stood in: the caller's side completed - our server picked up - and the rings as given.
+    const sweep = (rings: { to: string; status: string; durationSec: number }[]) =>
+      closeFromTwilio({
+        callEnd: async () => ({ status: 'completed', durationSec: 4 }),
+        incomingRings: async () => rings,
+        identityOf: (id) => identityFor(id, ''),
+        finishCall,
+        settleAutomatedCall,
+        sendMissedCallText: async (leadId) => texted.push(leadId),
+      });
+
+    // Jo rings back with Tam free; Twilio never reports an end - Jo hung up during the notice, nothing rang.
+    await nobodyElseFree();
+    await free();
+    check('Jo rings, Tam free: a ring to everyone free', (await startIncomingCall({ callSid: 'IN-E12-1', fromPhone: '+15559990050', ringFree: true })).kind, 'list');
+    await startCall({ callSid: 'OUT-E12-FRESH', leadId: await makeLead('+15559990051', 'Pat', tam), agentId: tam });
+    await backdate('OUT-E12-FRESH', 3);
+    check('open a moment: not asked about yet', (await callsLeftOpen(15, 2)).some((c) => c.callSid === 'IN-E12-1'), false);
+    await backdate('IN-E12-1', 3);
+    const open = await callsLeftOpen(15, 2);
+    check('a call to us open 3 minutes: asked about, with who took it - nobody', open.find((c) => c.callSid === 'IN-E12-1') && {
+      direction: open.find((c) => c.callSid === 'IN-E12-1')!.direction, agentId: open.find((c) => c.callSid === 'IN-E12-1')!.agentId,
+    }, { direction: 'inbound', agentId: null });
+    check('an agent\'s own call open 3 minutes: not yet - 15 for any other', open.some((c) => c.callSid === 'OUT-E12-FRESH'), false);
+    await finishCall({ callSid: 'OUT-E12-FRESH', outcome: 'answered', durationSec: 60 });
+
+    const joCall = await callOf('IN-E12-1');
+    check('ended from Twilio\'s record', await sweep([])('IN-E12-1', joCall.id, { agentId: null }), true);
+    check('missed, no talk time - not answered, though Twilio said completed', await callOf('IN-E12-1'), { ...joCall, outcome: 'missed', duration_sec: 0, ended: true });
+    check('on the queue\'s Missed calls card', (await missedListCalls()).some((m) => m.listCustomerId === jo), true);
+    check('no text: she is no lead', texted, []);
+
+    // Someone we do not know, the same way: the new lead missed, texted, first in the queue.
+    await free();
+    await startIncomingCall({ callSid: 'IN-E12-2', fromPhone: '+15559990052', ringFree: true });
+    await backdate('IN-E12-2', 3);
+    const newLead = (await pool.query(`SELECT id FROM leads WHERE phone = '+15559990052'`)).rows[0].id;
+    await sweep([{ to: `client:${identityFor(tam, '')}`, status: 'canceled', durationSec: 0 }])('IN-E12-2', (await callOf('IN-E12-2')).id, { agentId: null });
+    check('a new caller who hung up while it rang: missed, and texted the bucket\'s missed-call text', [(await callOf('IN-E12-2')).outcome, texted], ['missed', [newLead]]);
+    check('in the queue, tagged Missed call', (await listQueue({})).leads.find((l) => l.id === newLead)?.tag?.kind, 'missed_call');
+
+    // A lead whose call rang their own agent - the agent named from the start.
+    const own = await makeLead('+15559990053', 'Own', tam);
+    await free();
+    check('a lead rings, their own agent rung', (await startIncomingCall({ callSid: 'IN-E12-3', fromPhone: '+15559990053', ringFree: true })).kind, 'ring');
+    await backdate('IN-E12-3', 3);
+    await sweep([])('IN-E12-3', (await callOf('IN-E12-3')).id, { agentId: tam });
+    check('hung up during the notice: missed though it names Tam, a callback booked for her, texted', [
+      (await callOf('IN-E12-3')).outcome,
+      (await pool.query(`SELECT count(*)::int AS n FROM callbacks WHERE lead_id = $1 AND agent_id = $2 AND reason = 'missed_call' AND done_at IS NULL`, [own, tam])).rows[0].n,
+      texted.includes(own),
+    ], ['missed', 1, true]);
+
+    // Taken: answered, the taken ring's talk time.
+    await free();
+    await startIncomingCall({ callSid: 'IN-E12-4', fromPhone: '+15559990050', ringFree: true });
+    await takeIncomingCall('IN-E12-4', tam);
+    await backdate('IN-E12-4', 3);
+    await sweep([{ to: `client:${identityFor(tam, '')}`, status: 'completed', durationSec: 50 }])('IN-E12-4', (await callOf('IN-E12-4')).id, { agentId: tam });
+    check('taken by Tam, its end lost: answered, 50 seconds', [(await callOf('IN-E12-4')).outcome, (await callOf('IN-E12-4')).duration_sec], ['answered', 50]);
+    check('and Jo off the card - Tam took her call', (await missedListCalls()).some((m) => m.listCustomerId === jo), false);
   }
 
   console.log(verdict());

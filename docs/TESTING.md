@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-24 · `missed-calls-saved-answered-upgrade-check`, new; `calls-live-check` runs the real left-open sweep with Twilio stood in - a call to us the caller hung up on during the notice, missed and texted or on the card, a taken one answered - seen to fail on the sweep before · E12
 - 2026-12-24 · `calls-live-check` proves who is on the queue's Missed calls card and each way off it, on 055's index; the speed check times the card; the end-to-end script's Cal is missed, on the card, called back, off it - 269 checks · E10
 - 2026-12-24 · `list-calls-by-reps-upgrade-check`, new; `calls-live-check` places and refuses a rep's call to a list customer; the end-to-end script's Maya calls Cal from his page - 265 checks · E11
 - 2026-12-22 · `list-call-backs-upgrade-check`, new; `calls-live-check` rings, takes, misses and refuses a call-list customer's call back; the end-to-end script's Cal rings back - 263 checks · E09

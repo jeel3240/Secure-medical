@@ -11,13 +11,15 @@ import { bucketPackKeys } from '../db/buckets';
 import { callsOnHold, settleAutomatedCall } from '../db/auto-calls';
 import { readHoldMaxSeconds } from '../db/call-script';
 import { callsLeftOpen, finishCall } from '../db/calls';
+import { sendMissedCallText } from '../db/lead-texts';
 import { endOffer, endStaleOffers, someoneComing, startOffer } from '../db/hold-offers';
 import { pool } from '../db/pool';
 import { pgUserStore } from '../db/users';
-import { callEnd, recheckHold, sendToOffer } from '../integrations/twilio-calls';
+import { identityFor } from '../core/calls';
+import { callEnd, incomingRings, recheckHold, sendToOffer } from '../integrations/twilio-calls';
 import { createApp } from './app';
 import { watchHolds } from './hold-watch';
-import { closeFromTwilio, LEFT_OPEN_MINUTES, watchLeftOpen } from './left-open';
+import { closeFromTwilio, INCOMING_LEFT_OPEN_MINUTES, LEFT_OPEN_MINUTES, watchLeftOpen } from './left-open';
 import { errText, log } from '../lib/log';
 import { startupProblems } from './startup-checks';
 
@@ -105,9 +107,17 @@ const relay: Relay | null =
 // (`api/left-open.ts`, review H4, 2026-11-22). With calling set up.
 const twilioSettings = config.twilio.status === 'on' ? config.twilio.settings : null;
 const closeIfOver = twilioSettings
-  ? closeFromTwilio({ callEnd: (callSid) => callEnd(twilioSettings, callSid), finishCall, settleAutomatedCall })
+  ? closeFromTwilio({
+      callEnd: (callSid) => callEnd(twilioSettings, callSid),
+      finishCall,
+      settleAutomatedCall,
+      // A call to us is ended by who took it, a lead's missed one texted (E12).
+      incomingRings: (callSid) => incomingRings(twilioSettings, callSid),
+      identityOf: (agentId) => identityFor(agentId, twilioSettings.identityPrefix),
+      sendMissedCallText,
+    })
   : null;
-if (closeIfOver) watchLeftOpen({ callsLeftOpen: () => callsLeftOpen(LEFT_OPEN_MINUTES), closeIfOver });
+if (closeIfOver) watchLeftOpen({ callsLeftOpen: () => callsLeftOpen(LEFT_OPEN_MINUTES, INCOMING_LEFT_OPEN_MINUTES), closeIfOver });
 
 // A lead on hold is looked at every 30 seconds, not only when a track of hold
 // music ends, and offered to whoever is free - AUTO-CALL-TRANSFER.md "The hold line".

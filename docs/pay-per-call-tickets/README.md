@@ -69,6 +69,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | | **D. A list customer we missed** | | | |
 | E11 | [A rep calls a list customer](E11-call-a-list-customer.md) | E09 | M | Done 2026-12-24 |
 | E10 | [Missed calls on the queue](E10-missed-calls-card.md) | E09, E11 | M | Done 2026-12-24 |
+| E12 | [A call to us that ended before anyone took it, saved as missed](E12-call-ended-before-anyone-took-it.md) | E09, E10 | S | Done 2026-12-24 |
 | | **E. Shipping** | | | |
 | E07 | [Proved on the dev number, and the deploy](E07-proved-and-deployed.md) | E02-E06, E08-E11 | S | In progress - walked; E10 and E11 to walk; the production call after Jeel's deploy |
 
@@ -82,6 +83,8 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 5. E11, then E10 - as Jeel asked after E07's walk: a rep can call a list customer,
    then a call back nobody took shows on the queue until someone gets back to them.
 6. E07 - a real phone on the dev number, then the production runbook.
+7. E12 - found on production after the deploy: a call back hung up during the
+   recording notice was saved answered and never shown on the Missed calls card.
 
 ## Waiting on
 

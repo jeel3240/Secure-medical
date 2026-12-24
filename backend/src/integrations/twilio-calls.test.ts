@@ -17,6 +17,7 @@ jest.mock('twilio', () => (...args: unknown[]) => client(...args));
 import {
   automatedCallRequest,
   callEnd,
+  incomingRings,
   LEAD_RING_SECONDS,
   LIST_AMD_TIMEOUT_SECONDS,
   placeAutomatedCall,
@@ -128,8 +129,8 @@ describe('how a transfer\'s rings ended (T15c)', () => {
       { to: 'client:dev-agent-19', status: 'busy', startTime: null, from: '+14805308582' },
     ]);
     expect(await transferRings(SETTINGS, 'CA900')).toEqual([
-      { to: 'client:dev-agent-16', status: 'no-answer', startedAt: at },
-      { to: 'client:dev-agent-19', status: 'busy', startedAt: null },
+      { to: 'client:dev-agent-16', status: 'no-answer', startedAt: at, durationSec: 0 },
+      { to: 'client:dev-agent-19', status: 'busy', startedAt: null, durationSec: 0 },
     ]);
     expect(list).toHaveBeenCalledWith({ parentCallSid: 'CA900', limit: 50 });
   });
@@ -137,6 +138,33 @@ describe('how a transfer\'s rings ended (T15c)', () => {
   it('Twilio cannot be asked: null, never a throw - nobody\'s switch is changed on a guess', async () => {
     list.mockRejectedValue(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }));
     expect(await transferRings(SETTINGS, 'CA900')).toBeNull();
+  });
+});
+
+describe("a call to us: its rings, for one whose end never came (E12)", () => {
+  it('each browser it rang, how the ring ended and its length', async () => {
+    list.mockResolvedValue([
+      { to: 'client:dev-agent-16', status: 'canceled', startTime: null, duration: '0' },
+      { to: 'client:dev-agent-19', status: 'completed', startTime: null, duration: '95' },
+    ]);
+    expect(await incomingRings(SETTINGS, 'CA901')).toEqual([
+      { to: 'client:dev-agent-16', status: 'canceled', startedAt: null, durationSec: 0 },
+      { to: 'client:dev-agent-19', status: 'completed', startedAt: null, durationSec: 95 },
+    ]);
+    expect(list).toHaveBeenCalledWith({ parentCallSid: 'CA901', limit: 50 });
+  });
+
+  it('nothing rang - the caller hung up during the notice: none', async () => {
+    list.mockResolvedValue([]);
+    expect(await incomingRings(SETTINGS, 'CA901')).toEqual([]);
+  });
+
+  it("Twilio cannot be asked: null, never a throw, logged as the incoming call's", async () => {
+    const warn = jest.spyOn(logModule.log, 'warn').mockImplementation(() => undefined);
+    list.mockRejectedValue(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }));
+    expect(await incomingRings(SETTINGS, 'CA901')).toBeNull();
+    expect(warn).toHaveBeenCalledWith('twilio.request_failed', { what: 'incoming_rings', status: null, code: 'ETIMEDOUT' });
+    warn.mockRestore();
   });
 });
 

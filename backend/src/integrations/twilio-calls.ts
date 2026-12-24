@@ -116,13 +116,30 @@ function logFailure(what: string, err: unknown): void {
   });
 }
 
-/** One ring of a transfer, as Twilio keeps it - `transferRings`. */
+/** One ring of a call - a transfer's, or a call to us (E12) - as Twilio keeps it: one of the call's child calls. */
 export interface TransferRing {
   /** Who was rung: `client:agent-16`. */
   to: string;
-  /** `no-answer` (ran out, or cut short), `busy` (declined), `completed` (taken). */
+  /** `no-answer` (ran out, or cut short), `busy` (declined), `canceled` (the caller hung up first), `completed` (taken). */
   status: string;
   startedAt: Date | null;
+  /** Its length once over - the talk time of one that was taken. */
+  durationSec: number;
+}
+
+/** The rings of call `callSid` - its child calls. Null when Twilio could not be asked, logged as `what`. Never throws. */
+async function ringsOf(settings: TwilioSettings, callSid: string, what: string): Promise<TransferRing[] | null> {
+  try {
+    const client = twilio(settings.accountSid, settings.authToken, { timeout: REQUEST_TIMEOUT_MS });
+    const legs = await client.calls.list({ parentCallSid: callSid, limit: 50 });
+    return legs.map((leg) => {
+      const seconds = Number(leg.duration);
+      return { to: leg.to, status: leg.status, startedAt: leg.startTime ?? null, durationSec: Number.isInteger(seconds) && seconds >= 0 ? seconds : 0 };
+    });
+  } catch (err) {
+    logFailure(what, err);
+    return null;
+  }
 }
 
 /**
@@ -130,15 +147,18 @@ export interface TransferRing {
  * are the call's child calls. Read once the ringing is over (T15c). Null when
  * Twilio could not be asked: then nobody's switch is changed.
  */
-export async function transferRings(settings: TwilioSettings, callSid: string): Promise<TransferRing[] | null> {
-  try {
-    const client = twilio(settings.accountSid, settings.authToken, { timeout: REQUEST_TIMEOUT_MS });
-    const legs = await client.calls.list({ parentCallSid: callSid, limit: 50 });
-    return legs.map((leg) => ({ to: leg.to, status: leg.status, startedAt: leg.startTime ?? null }));
-  } catch (err) {
-    logFailure('transfer_rings', err);
-    return null;
-  }
+export function transferRings(settings: TwilioSettings, callSid: string): Promise<TransferRing[] | null> {
+  return ringsOf(settings, callSid, 'transfer_rings');
+}
+
+/**
+ * The rings of call `callSid` to us - one per browser it rang - for one whose end
+ * never reached us (E12, `api/left-open.ts`): none when the caller hung up before
+ * anything rang, during the recording notice. Null when Twilio could not be asked:
+ * then the call is left for the next look.
+ */
+export function incomingRings(settings: TwilioSettings, callSid: string): Promise<TransferRing[] | null> {
+  return ringsOf(settings, callSid, 'incoming_rings');
 }
 
 /**
