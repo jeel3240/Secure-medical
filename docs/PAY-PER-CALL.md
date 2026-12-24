@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); a rep calling a list customer from their page (E11, migration 054) and a call back nobody took on the queue's Missed calls card (E10, 055) on `dev`, to walk on the dev number; the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); a rep calling a list customer from their page (E11, migration 054) and a call back nobody took on the queue's Missed calls card (E10, 055) on `main` since 2026-12-24 (PR #41), to walk on the dev number; the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
 
 The client wants to try pay-per-call leads: a vendor's ad sends callers to our
 number. Nothing in a call says where the caller saw the number, so the app answers
@@ -190,6 +190,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-24 · On `main` (PR #41): E10 and E11 in the Status line · release
 - 2026-12-24 · E10 built: the Queue page's Missed calls card, migration 055 · E10
 - 2026-12-24 · E11 built: Call on a list customer's page, migration 054; a number that is a lead's now refused, as `CALL-LISTS.md`'s rule 3 asks · E11
 - 2026-12-24 · E10 and E11 planned: a call back nobody took on the queue, and a rep calling a list customer · Jeel: "if no one pick it should show on queue so agent know he missed call"
