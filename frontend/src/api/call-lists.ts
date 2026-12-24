@@ -205,15 +205,15 @@ export interface ListCustomerNote {
 /** A call to a list customer, as their page shows it. */
 export interface ListCustomerCall {
   id: number;
-  /** `automated` - the robot's; `inbound` - they rang us (E09). */
-  direction: 'automated' | 'inbound';
+  /** `automated` - the robot's; `inbound` - they rang us (E09); `outbound` - a rep called them from their page (E11). */
+  direction: 'automated' | 'inbound' | 'outbound';
   at: string;
   outcome: string | null;
   durationSec: number | null;
   scriptResult: string | null;
   keyPressed: '1' | '2' | null;
   answeredBy: string | null;
-  /** The rep who took a 1. */
+  /** The rep who took a 1 or their call back, or who called them. */
   agent: string | null;
   transcript: { status: 'pending' | 'queued' | 'completed' | 'failed'; lines: { speaker: 'agent' | 'lead'; text: string }[] } | null;
 }
@@ -255,6 +255,8 @@ export interface ListCustomerPage {
     statusBy: string | null;
     statusAt: string | null;
     emailChecked: { email: string; by: string; at: string } | null;
+    /** Their phone on the DNC list now: Call is off (E11). */
+    blocked: boolean;
   };
   list: { id: number; name: string; state: ListState; bucket: { key: string; name: string } };
   form: { state: FormLinkState; expiresAt: string } | null;

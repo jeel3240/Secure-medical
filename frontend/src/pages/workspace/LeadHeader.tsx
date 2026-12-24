@@ -158,7 +158,7 @@ export function LeadHeader({
       </dl>
 
       <div className="lead-head__buttons">
-        <CallControl lead={lead} mine={mine} call={call} />
+        <CallControl onDncList={lead.flags.dnc} mine={mine} call={call} />
       </div>
     </article>
   );

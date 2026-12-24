@@ -30,7 +30,7 @@ for calling. Plain CSS on design tokens - no UI framework; the components in
 | `/dashboard` | The dashboard - the team's numbers, for everyone, agents included | `DASHBOARD.md` |
 | `/lists` | Uploaded call lists - every list, the upload and each list's moves, for everyone | `CALL-LISTS.md`, "The Lists page" |
 | `/lists/:id` | A list's page - its numbers, its moves, its lines with Edit, and its customers by Result and status, searched; the view in the address (`lib/list-view.ts`) | `CALL-LISTS.md`, "The Lists page" |
-| `/lists/customers/:id` | A list customer's page - who they are, their calls, the form, their details' versions, notes and history | `CALL-LISTS.md`, "The customer's page" |
+| `/lists/customers/:id` | A list customer's page - who they are, their calls, the form, their details' versions, notes and history; Call, and the call bar (E11) | `CALL-LISTS.md`, "The customer's page" |
 | `/admin/overview` | Overview - where `/admin` lands | `ADMIN.md` |
 | `/admin/leads` | Every lead, replied or not | `ADMIN-LEADS.md` |
 | `/admin/agents` | Agent accounts | `AUTH.md` |
@@ -361,6 +361,7 @@ its doc's Tests table; these are the shared parts':
 - 2026-12-22 · `lib/source.ts` among the shared files · docs audit, E05
 - 2026-12-17 · The form's logo; the app bar's Dashboard and Lists; the call-list pages poll every 30 s and `intervalMs` is a page's; every `keepPreviousData` page; `api/dashboard.ts`; `pages/lists/` and the incoming-call and Taking calls files · audit
 - 2026-12-16 · `assets/brands/`, the app's first image: eDrugstore's logo on the form's top bar · Jeel
+- 2026-12-24 · `/lists/customers/:id` has Call, and the call bar · E11
 - 2026-12-16 · `/lists/customers/:id`, a list customer's page, opened from a list's page · C22
 - 2026-12-16 · `/lists/:id`, a list's page; a list's row on `/lists` opens it · C21
 - 2026-12-15 · `/lists`, the Lists page, in the menu for everyone; `api/call-lists.ts` · C20

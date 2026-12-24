@@ -52,8 +52,9 @@ Agent's browser                 Our API                         Twilio          
    `GET /api/calls/config` says whether calling is set up, which number leads
    see, and whether automated calls are on; it turns the Call button on and
    decides whether the browser listens for calls at all.
-2. **The browser calls** with Twilio's Voice SDK, sending only the lead's id.
-   It never sends a phone number: the server looks the number up.
+2. **The browser calls** with Twilio's Voice SDK, sending only the lead's id -
+   or a list customer's ("Calling a list customer", below). It never sends a
+   phone number: the server looks the number up.
 3. **Twilio asks how to connect** - `POST /api/webhooks/twilio/voice`. The
    server checks the request is Twilio's ("Why the webhooks can be trusted"),
    reads the agent from the browser's name, then, in one transaction
@@ -80,6 +81,29 @@ Agent's browser                 Our API                         Twilio          
 
 Calling the lead also finishes the callback a missed call left
 (`finishMissedCallCallbacks`, `INCOMING-CALLS.md`, "A missed call").
+
+### Calling a list customer
+
+A list customer's page has the same Call button and call bar (E11,
+`CALL-LISTS.md`, "The customer's page"). The browser sends `{ listCustomerId }` in
+place of the lead's id (`placeCall`, `callParams`); `/voice` then runs
+`startCustomerCall` (`db/list-calls.ts`) under the customer's lock, as the robot's
+start does, so the two never both call:
+
+- anyone signed in and active may call - a list customer is held by nobody;
+- refused, as `call.refused` naming the customer and one sentence
+  (`CUSTOMER_REFUSAL_SPEECH`, `core/calls.ts`), when they are not found, have no
+  phone, the number is on the DNC list or is a lead's now - the lead's to call, from
+  its page - or a call to them or their phone is under way: the robot's, theirs to
+  us, or another rep's;
+- otherwise an outbound `calls` row naming the customer and the rep, `call.started`
+  naming the customer, and the same `dialTwiml` - our number, the recording and its
+  notice, the machine check, `/status` and `finishCall`.
+
+Never a try, never a text: tries are the robot's (`CALL-LISTS.md`, rule 4), and no
+callback is booked for a list customer. The note after the call is saved to them. A
+request naming a lead as well is the lead's call. Twilio asking again with the same
+CallSid connects again and records nothing more.
 
 ### The screen
 
@@ -378,7 +402,8 @@ in `LOGGING.md`.
 
 | File | What it does |
 |---|---|
-| `backend/src/core/calls.ts` | Pure: the browser's name (`identityFor`, `agentIdFromIdentity`), outcomes (`outcomeForStatus`, `talkSeconds`), the verdict (`answeredByFor`), refusals (`REFUSAL_SPEECH`), `RECORDING_NOTICE` |
+| `backend/src/core/calls.ts` | Pure: the browser's name (`identityFor`, `agentIdFromIdentity`), outcomes (`outcomeForStatus`, `talkSeconds`), the verdict (`answeredByFor`), refusals (`REFUSAL_SPEECH`; a list customer's, `CUSTOMER_REFUSAL_SPEECH`), `RECORDING_NOTICE` |
+| `backend/src/db/list-calls.ts` | `startCustomerCall`: a rep's call to a list customer (E11) |
 | `backend/src/db/calls.ts` | `startCall`, `finishCall`, `recordAnsweredBy`, `callsLeftOpen`; and anyone's call to us - a lead's, someone we do not know made a lead, a call-list customer's call back (`INCOMING-CALLS.md`, `PAY-PER-CALL.md`) |
 | `backend/src/integrations/twilio.ts` | `mintCallToken`, `isFromTwilio`, `dialTwiml`, `recordingNoticeTwiml`, `refusalTwiml`; the webhook paths (`VOICE_PATH`, `STATUS_PATH`, `AMD_PATH`, `RECORDING_PATH`, `NOTICE_PATH`) |
 | `backend/src/integrations/twilio-calls.ts` | `callEnd` - Twilio's own record of a call, for a call left open |
@@ -388,10 +413,10 @@ in `LOGGING.md`.
 | `backend/src/twilio-settings.ts` | Reads calling's settings: off, on or incomplete (`TWILIO-SETUP.md`, "Settings") |
 | `backend/src/core/transcripts.ts` | Who said what (`speakerFor`), the retry limits |
 | `backend/src/db/transcripts.ts`, `backend/src/worker/transcripts.ts`, `backend/src/integrations/twilio-transcripts.ts` | Recordings and transcripts: saved, asked for, read back |
-| `frontend/src/lib/calling.ts` | The only file that uses the SDK: `placeCall`, `describeCallError`; being rung (`INCOMING-CALLS.md`) |
+| `frontend/src/lib/calling.ts` | The only file that uses the SDK: `placeCall` - a lead or a list customer (`callParams`) - `describeCallError`; being rung (`INCOMING-CALLS.md`) |
 | `frontend/src/lib/call-state.ts` | A call's states, pure; `callBlockedReason`, `endedText`, `occupiesAgent` |
-| `frontend/src/pages/workspace/useLeadCall.ts` | One lead's call, ended when the page is left |
-| `frontend/src/pages/workspace/CallControl.tsx`, `CallBar.tsx` | The Call button; the call bar and its note box |
+| `frontend/src/pages/workspace/useLeadCall.ts` | One lead's call - or one list customer's (E11) - ended when the page is left |
+| `frontend/src/pages/workspace/CallControl.tsx`, `CallBar.tsx` | The Call button - a lead's, or a list customer's on their page (`ListCustomerPage.tsx`); the call bar and its note box |
 | `frontend/src/styles/call-bar.css` | The call bar's look, and a second bar docked above the first |
 | `frontend/src/components/CallTranscript.tsx` | A call's transcript, under the call |
 
@@ -403,11 +428,12 @@ in `LOGGING.md`.
 | Identity (with and without a prefix), outcomes, talk time | `backend/src/core/calls.test.ts` |
 | Who said what in a transcript | `backend/src/core/transcripts.test.ts` |
 | The token's claims, the TwiML, the signature check | `backend/src/integrations/twilio.test.ts` |
-| Every route, refusals, a database failure, the recording notice, a recording ready | `backend/src/api/__tests__/calls.test.ts` |
+| Every route, refusals, a database failure, the recording notice, a recording ready; `/voice` for a list customer and its refusals | `backend/src/api/__tests__/calls.test.ts` |
 | A call left open: ended from Twilio's record, left alone while it goes on, one failure never stopping the rest | `backend/src/api/left-open.test.ts` |
-| The SQL: who may call, the do-not-call list, retries, the timeline, voicemail, recordings and transcripts, calls left open | `backend/scripts/calls-live-check.ts` - against a real Postgres (`TESTING.md`) |
+| The SQL: who may call, the do-not-call list, retries, the timeline, voicemail, recordings and transcripts, calls left open; a rep's call to a list customer and its refusals | `backend/scripts/calls-live-check.ts` - against a real Postgres (`TESTING.md`) |
 | Call states, wording, error sentences | `frontend/src/lib/call-state.test.ts`, `frontend/src/lib/calling.test.ts` |
-| The join to Twilio's SDK itself, against a stand-in for it: placing a call, being rung, accept, decline, sign-out | `frontend/src/lib/calling.device.test.ts` |
+| The join to Twilio's SDK itself, against a stand-in for it: placing a call - to a lead, or a list customer by id - being rung, accept, decline, sign-out | `frontend/src/lib/calling.device.test.ts` |
+| Call on a list customer's page: on, pressed, off with each reason | `frontend/src/pages/ListCustomerPage.test.tsx` |
 | The call bar in every state, and its note box | `frontend/src/pages/workspace/CallBar.test.tsx` |
 | The lead's call on the workspace: refreshed once and once more, never twice over; a failure then a disconnect; Hang up while connecting; one call at a time, a new one once the last is over; leaving the lead ends it; a call that could not be placed | `frontend/src/pages/workspace/useLeadCall.test.ts` |
 | The transcript under a call | `frontend/src/components/CallTranscript.test.tsx` |
@@ -449,6 +475,7 @@ in `LOGGING.md`.
 
 ## History
 
+- 2026-12-24 · Calling a list customer: `/voice` takes `listCustomerId`, `startCustomerCall`; the Call button and call bar on their page · E11
 - 2026-12-22 · `db/calls.ts` answers anyone's call to us · docs audit, Phase 10
 - 2026-12-17 · The list call's two webhooks; "The call's webhooks" is where each is described · audit
 - 2026-12-02 · `/auto/gather` gone with the robot's script; the voicemail rule is `AUTO-CALLS.md`'s again · Jeel: no bucket keeps a robot script · B54

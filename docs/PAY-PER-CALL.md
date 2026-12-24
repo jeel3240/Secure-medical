@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); a call back nobody took on the queue (E10) and a rep calling a list customer (E11) to build; the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); a rep calling a list customer from their page (E11, migration 054) on `dev`; a call back nobody took on the queue (E10) to build; the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
 
 The client wants to try pay-per-call leads: a vendor's ad sends callers to our
 number. Nothing in a call says where the caller saw the number, so the app answers
@@ -137,6 +137,8 @@ phone, and writes a call-list customer's call back as a `calls` row naming them
 | `backend/src/core/new-caller.ts` | `CALLED_IN_SOURCE`; `callerCanBeLead` (E04, E08) |
 | `backend/src/db/calls.ts` | `startIncomingCall` makes the lead - `newCallerBucket` (E04, E08); a list customer's call back - `listCustomerCalling`, `startListCallBack`, and its claim in `takeIncomingCall` (E09) |
 | `backend/src/integrations/twilio.ts` | `ringListCallBackTwiml`: the ring for a list customer calling back (E09) |
+| `backend/src/db/list-calls.ts`, `backend/src/api/twilio-webhooks.ts` | `startCustomerCall`, and `/voice` with `listCustomerId`: a rep calls a list customer (E11) |
+| `frontend/src/pages/ListCustomerPage.tsx`, `frontend/src/pages/workspace/CallControl.tsx`, `useLeadCall.ts`, `frontend/src/lib/calling.ts` | Call on a list customer's page, and the call bar (E11) |
 | `backend/src/db/queue.ts`, `backend/src/db/lead-state.ts` | `called_in` in the queue, a missed one first (E03) |
 | `backend/src/core/lead-details.ts`, `backend/src/db/lead-detail.ts` | Name and email, checked and saved (E06) |
 | `frontend/src/lib/caller-context.ts`, `frontend/src/layout/IncomingCall.tsx` | The card's line (E05) |
@@ -154,6 +156,7 @@ the same for one number.
 |---|---|
 | Someone we do not know made a lead, rung, taken, missed, texted, queued; a hidden number and a call-list customer not | `backend/scripts/calls-live-check.ts`, `npm run e2e` (E04, E08) |
 | A call-list customer calling back: rung as theirs, taken, missed, never a lead, a text or a try | `backend/scripts/calls-live-check.ts`, `backend/scripts/list-call-backs-upgrade-check.ts`, `npm run e2e` (E09) |
+| A rep calls a list customer: placed, refused for each reason, never a try; Call on their page | `backend/scripts/calls-live-check.ts`, `backend/scripts/list-calls-by-reps-upgrade-check.ts`, `api/__tests__/calls.test.ts`, `ListCustomerPage.test.tsx`, `npm run e2e` (E11) |
 | `called_in` in the queue and first when missed | `backend/scripts/queue-live-check.ts`, `npm run speed` (E03) |
 | Name and email saved and recorded | `backend/scripts/lead-detail-live-check.ts` (E06) |
 
@@ -184,6 +187,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-24 · E11 built: Call on a list customer's page, migration 054; a number that is a lead's now refused, as `CALL-LISTS.md`'s rule 3 asks · E11
 - 2026-12-24 · E10 and E11 planned: a call back nobody took on the queue, and a rep calling a list customer · Jeel: "if no one pick it should show on queue so agent know he missed call"
 - 2026-12-23 · On `main` (PR #39): the Status line · release
 - 2026-12-23 · Data: `call.missed` carries `newLead` only when nobody was free; Code: 052's comment predates E08 · docs check

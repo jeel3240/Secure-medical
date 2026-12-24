@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `053`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `054`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -141,7 +141,7 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 |---|---|---|---|
 | `id` | | primary key | 001 |
 | `lead_id` | The lead the call is to or from; none on a list customer's call | references `leads`; `calls_one_party`: exactly one of it and `list_customer_id` | 001; nullable 048 |
-| `list_customer_id` | The list customer a list call is to (`CALL-LISTS.md`): the robot's, `automated`, or theirs to us, `inbound` - a call back (`calls_list_call_automated_or_inbound`, 053), never with a conversation (`calls_list_call_no_conversation`) and never Seri's (`calls_list_call_not_seri`) | references `list_customers` (`calls_list_customer_fk`) | 048; inbound 053 |
+| `list_customer_id` | The list customer a list call is to or from (`CALL-LISTS.md`): the robot's, `automated`; theirs to us, `inbound` - a call back (053); or a rep's from their page, `outbound` (054) - any direction since 054 dropped `calls_list_call_automated_or_inbound`. Never with a conversation (`calls_list_call_no_conversation`) and never Seri's (`calls_list_call_not_seri`) | references `list_customers` (`calls_list_customer_fk`) | 048; inbound 053; outbound 054 |
 | `agent_id` | For an agent's call, the agent; for an incoming call, the agent it rang - none when it rang nobody, and while it rings everyone free, until one of them takes it (`takeIncomingCall`); for an automated call, none until a person takes its transfer, then theirs | references `users`; `calls_outbound_has_agent`: `direction <> 'outbound' OR agent_id IS NOT NULL` | 001; nullable 007, reworded 014 |
 | `twilio_call_sid` | Twilio's id for the call's **first** leg: the browser's for a call an agent placed, the lead's for one we received, and the lead's leg for an automated call. Unique, which is what makes a retried webhook safe (`ON CONFLICT (twilio_call_sid) DO NOTHING`, `db/calls.ts`) | unique | 001 |
 | `started_at` | When Twilio asked us how to connect the call; for an automated call, when its row was written, just before Twilio was asked | | 001 |
@@ -149,7 +149,7 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `duration_sec` | Seconds of conversation: 0 unless answered (`talkSeconds`, `core/calls.ts`), and kept for a voicemail - how long the agent's message ran | | 001 |
 | `outcome` | How the call ended: `answered`, `no_answer`, `busy`, `failed`, `canceled` - mapped from Twilio's statuses - `voicemail` for a call we placed that a machine picked up (an automated one only when Twilio's verdict took it over, `TAKEN_BY_VERDICT_SQL`), and `missed` for an incoming call nobody answered. NULL while it is going (`CALL_OUTCOMES`, `core/calls.ts`) | no check | 001; `missed` 007; `voicemail` 010 |
 | `created_at` | | not null, default now() | 001 |
-| `direction` | `outbound` - an agent's, from the browser; `inbound` - a lead calling us, or a call-list customer calling back (053); `automated` - placed by the server, to a lead or a list customer | not null, default `outbound`; check | 007, 014 |
+| `direction` | `outbound` - an agent's, from the browser, to a lead or a list customer (054); `inbound` - a lead calling us, or a call-list customer calling back (053); `automated` - placed by the server, to a lead or a list customer | not null, default `outbound`; check | 007, 014 |
 | `answered_by` | Twilio's verdict on who picked up a call we placed: `human`, `machine`, `fax`, `unknown`. NULL for an incoming call, one nobody picked up, or one with no verdict (`TWILIO.md`, "Voicemail") | check | 010 |
 | `script_result` | How an automated call ended - named for the robot's script, which wrote it until B54; Seri's calls write it now: `transferred`, `transfer_missed`, `link_sent`, `not_interested`, `opted_out`, `no_response`, `voicemail_left`, `hung_up`, `unanswered`, `not_placed`, `callback_booked`. Written once (`AUTO-CALLS.md`) | check; `calls_script_result_automated`: automated calls only | 014, 022 |
 | `held_at` | When an automated call's lead went on hold. A call is waiting while it has one, no result and no end (`AUTO-CALL-TRANSFER.md`, "The hold line") | `calls_held_is_automated` | 019 |
@@ -805,6 +805,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-24 · `001` to `054`; `calls`: a rep's call to a list customer, `outbound`, since `calls_list_call_automated_or_inbound` was dropped · 054, E11
 - 2026-12-22 · `001` to `053`; a lead made by a call - its arrival, `source = 'called_in'`; a lead's name and email typed by its agent; `inbound` for a list customer's call back · docs audit, Phase 10
 - 2026-12-22 · `calls`: a list customer's call may be inbound, a call back (`calls_list_call_automated_or_inbound`); `calls_try_settled_only_list` keeps a settled try to the robot's calls · 053, E09
 - 2026-12-22 · A lead its own call made arrives with `source = 'called_in'`, where `pay_per_call` was - no row on any server had it · E08

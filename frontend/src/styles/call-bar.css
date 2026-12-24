@@ -291,7 +291,9 @@
 }
 
 /* Room at the foot of the workspace, so the bar never sits on Save. */
-.workspace--call-bar {
+/* The page under a call bar leaves it room: a lead's, and a list customer's (E11). */
+.workspace--call-bar,
+.list-page--call-bar {
   padding-bottom: calc(var(--space-8) * 3);
 }
 

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { callReducer, IDLE, occupiesAgent, type CallState } from '../../lib/call-state';
-import { describeCallError, placeCall, type CallHandle } from '../../lib/calling';
+import { describeCallError, placeCall, type CallHandle, type CallTarget } from '../../lib/calling';
 import { useBusyWhile } from '../../lib/presence';
 
 /**
- * One lead's call, for the workspace - Phase 4, TWILIO.md.
+ * One lead's call, for the workspace - Phase 4, TWILIO.md. Or one list
+ * customer's, from their page (E11): the same call, to `{ listCustomerId }`.
  *
  * Joins the pure state machine (`lib/call-state.ts`) to the real call
  * (`lib/calling.ts`), and owns the two things neither can: the call must end
@@ -31,9 +32,15 @@ export interface LeadCall {
 }
 
 export function useLeadCall(
-  leadId: number,
+  to: CallTarget,
   onOver: () => void
 ): LeadCall {
+  // One key per person called, so the effects below run once per lead or customer, not once per render.
+  const key = typeof to === 'number' ? `lead:${to}` : `customer:${to.listCustomerId}`;
+  const target = useRef(to);
+  useEffect(() => {
+    target.current = to;
+  });
   const [state, dispatch] = useReducer(callReducer, IDLE);
   // The call, and its note box after, keep this browser busy: no transfer
   // rings it meanwhile (T9, lib/presence.ts). Leaving the lead ends both.
@@ -73,7 +80,7 @@ export function useLeadCall(
     over.current = false;
     dispatch({ type: 'start' });
 
-    placeCall(leadId, {
+    placeCall(target.current, {
       onRinging: () => dispatch({ type: 'ringing' }),
       onAnswered: () => dispatch({ type: 'answered', at: Date.now() }),
       onMuted: (muted) => dispatch({ type: 'muted', muted }),
@@ -98,7 +105,7 @@ export function useLeadCall(
         // Never placed: nothing to refresh, and nothing to end again.
         over.current = true;
       });
-  }, [leadId, finish]);
+  }, [finish]);
 
   const hangUp = useCallback(() => {
     hangUpAsked.current = true;
@@ -111,7 +118,7 @@ export function useLeadCall(
   const dismiss = useCallback(() => dispatch({ type: 'reset' }), []);
 
   // Leaving the lead ends its call: an agent must never be on a call with a
-  // lead whose page they are no longer looking at.
+  // lead - or a list customer - whose page they are no longer looking at.
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -119,7 +126,7 @@ export function useLeadCall(
       hangUpAsked.current = true;
       handle.current?.hangUp();
     };
-  }, [leadId]);
+  }, [key]);
 
   return { state, start, hangUp, setMuted, sendDigits, dismiss };
 }

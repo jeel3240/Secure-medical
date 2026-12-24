@@ -1122,6 +1122,7 @@ async function main(): Promise<void> {
       statusBy: null,
       statusAt: null,
       emailChecked: null,
+      blocked: false,
     });
     await pool.query(
       `UPDATE list_customers SET status = 'sms', status_from = 'rep', status_by = $2, status_at = now(),

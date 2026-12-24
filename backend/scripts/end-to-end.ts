@@ -1919,6 +1919,21 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = $1`, [CAL])).rows[0].n,
   ], [200, [{ list_customer_id: calId, lead_id: null, agent_id: maya, outcome: 'answered', try_settled_at: null }], 0]);
 
+  step('29d. Maya calls Cal back from his page: dialled from our number, his call and hers - never a try');
+  const calTriesBefore = (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [calId])).rows[0];
+  const mayaCalls = `CA${'5'.repeat(31)}d`;
+  const dialled = await twilioAsks('/api/webhooks/twilio/voice', { CallSid: mayaCalls, From: `client:agent-${maya}`, listCustomerId: String(calId) });
+  check('dialled: his number, from ours', [
+    dialled.status,
+    dialled.twiml.includes(`>${CAL}</Number>`),
+    dialled.twiml.includes(`callerId="${TWILIO.callerId}"`),
+  ], [200, true, true]);
+  await twilioAsks('/api/webhooks/twilio/status', { CallSid: `CA${'4'.repeat(31)}d`, ParentCallSid: mayaCalls, CallStatus: 'completed', CallDuration: '45' });
+  check('his call, hers, outbound and answered - no lead, no try counted', [
+    (await pool.query(`SELECT list_customer_id, lead_id, agent_id, direction, outcome, try_settled_at FROM calls WHERE twilio_call_sid = $1`, [mayaCalls])).rows,
+    (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [calId])).rows[0],
+  ], [[{ list_customer_id: calId, lead_id: null, agent_id: maya, direction: 'outbound', outcome: 'answered', try_settled_at: null }], calTriesBefore]);
+
   // ---------------------------------------------------------- 30. health
   step('30. The system reports on itself');
   const health = await getHealth();

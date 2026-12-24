@@ -164,7 +164,7 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 
 ### Where the files stand
 
-Production holds 001 to 046; `main` and `dev` hold 001 to 053. Two deploys on
+Production holds 001 to 046; `main` holds 001 to 053, `dev` 001 to 054. Two deploys on
 2026-12-12: Phase 8's, 025 (B04, why a lead was closed) to 044 (B58, Seri's switch joined into each bucket's calls
 switch); then the one after it, 045 (B13, what moved removed - the lead's source,
 createdAt and group, the old index, the robot-call bridge, the two old settings
@@ -174,7 +174,8 @@ lists' tables), 048 (C02, a call for a list customer), 049 (C03, a customer's
 details and texts), 050 (the buckets' voice, Leda, chosen in C28's walk) and 051
 (C29, list calls switched on), for Phase 9's one deploy (C29); and since 2026-12-23
 (PR #39), 052 (E02, the `called_in` conversation) and 053 (E09, a list customer's
-call back) for Phase 10. The next migration is 054.
+call back) for Phase 10. `dev` adds 054 (E11, a rep's call to a list customer). The
+next migration is 055.
 
 **A rule the old code would break gets a bridge.** 030 required a conversation on
 every automated call, which the code before it never wrote; a trigger filled one in
@@ -194,6 +195,7 @@ checked equal to its new home first, so nothing is lost (045).
 
 ## History
 
+- 2026-12-24 · Where the files stand: 054 on `dev`, a rep's call to a list customer; the next is 055 · E11
 - 2026-12-23 · Where the files stand: 052 and 053 on `main` too (PR #39) · release
 - 2026-12-23 · Where the files stand: `main` holds 047-051 since PR #38 (2026-12-20), where it said `main` held 001 to 046 with them; production still 001 to 046 · docs check
 - 2026-12-22 · Where the files stand: 052 and 053 on `dev`, Phase 10; the next is 054 · E09
