@@ -1,10 +1,13 @@
 import request from 'supertest';
 import { buildApp, seedUser, signIn } from './helpers';
+import type { MissedListCall } from '../../db/missed-list-calls';
 import type { QueuePage, QueueQuery } from '../../db/queue';
 
 const listQueue = jest.fn<Promise<QueuePage>, [QueueQuery]>();
 const bucketKeys = jest.fn<Promise<string[]>, []>();
 jest.mock('../../db/queue', () => ({ listQueue: (q: QueueQuery) => listQueue(q), bucketKeys: () => bucketKeys() }));
+const missedListCalls = jest.fn<Promise<MissedListCall[]>, []>();
+jest.mock('../../db/missed-list-calls', () => ({ missedListCalls: () => missedListCalls() }));
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -21,6 +24,7 @@ beforeEach(() => {
   listQueue.mockReset();
   listQueue.mockResolvedValue(PAGE);
   bucketKeys.mockReset().mockResolvedValue(['antibiotics', 'weightloss']);
+  missedListCalls.mockReset().mockResolvedValue([]);
 });
 
 async function setup() {
@@ -109,7 +113,8 @@ describe('the page it hands back', () => {
 
     const res = await agent.get('/api/leads');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(page);
+    // The leads' page unchanged, the Missed calls card beside it (E10).
+    expect(res.body).toEqual({ ...page, missedListCalls: [] });
   });
 
   it('is never cached - a queue a minute old is wrong', async () => {
@@ -227,5 +232,45 @@ describe('filters that make no sense', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toBe(code);
     expect(listQueue).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Missed calls card beside the leads (E10)', () => {
+  const CAL: MissedListCall = {
+    listCustomerId: 4,
+    firstName: 'Cal',
+    phone: '+15555550140',
+    listId: 2,
+    listName: 'December customers',
+    calledAt: '2026-12-24T16:00:00.000Z',
+    calls: 2,
+  };
+
+  it('in the response, as the database gave it', async () => {
+    missedListCalls.mockResolvedValue([CAL]);
+    const { agent } = await setup();
+    const res = await agent.get('/api/leads');
+    expect(res.status).toBe(200);
+    expect(res.body.missedListCalls).toEqual([CAL]);
+    expect(res.body.leads).toEqual([]);
+  });
+
+  it('whatever the filters - they are about leads', async () => {
+    missedListCalls.mockResolvedValue([CAL]);
+    const { agent } = await setup();
+    const res = await agent.get('/api/leads?tier=hot&q=nobody&since=1h');
+    expect(res.body.missedListCalls).toEqual([CAL]);
+    expect(missedListCalls).toHaveBeenCalledTimes(1);
+  });
+
+  it('none: an empty list', async () => {
+    const { agent } = await setup();
+    expect((await agent.get('/api/leads')).body.missedListCalls).toEqual([]);
+  });
+
+  it('not read for anyone not signed in', async () => {
+    const { app } = await setup();
+    await request(app).get('/api/leads');
+    expect(missedListCalls).not.toHaveBeenCalled();
   });
 });

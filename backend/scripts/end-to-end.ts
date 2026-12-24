@@ -1919,8 +1919,19 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = $1`, [CAL])).rows[0].n,
   ], [200, [{ list_customer_id: calId, lead_id: null, agent_id: maya, outcome: 'answered', try_settled_at: null }], 0]);
 
-  step('29d. Maya calls Cal back from his page: dialled from our number, his call and hers - never a try');
+  step("29d. Cal rings again, nobody free: on the queue's Missed calls card; Maya calls him back from his page - off it, never a try");
   const calTriesBefore = (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [calId])).rows[0];
+  const onCard = async () =>
+    ((await browser.get('/api/leads')).body.missedListCalls as { listCustomerId: number; listName: string; calls: number }[])
+      .filter((m) => m.listCustomerId === calId)
+      .map((m) => ({ listCustomerId: m.listCustomerId, listName: m.listName, calls: m.calls }));
+  check('taken a moment ago: not on the card', await onCard(), []);
+  await browser.post('/api/calls/ringable').send({ available: false });
+  const calAgain = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: `CA${'3'.repeat(31)}d`, From: CAL, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('nobody free: the neutral line, no promise', [calAgain.twiml.includes('<Dial'), calAgain.twiml.includes('Our team member is not available right now')], [false, true]);
+  const calList = (await pool.query(`SELECT l.name FROM list_customers lc JOIN call_lists l ON l.id = lc.list_id WHERE lc.id = $1`, [calId])).rows[0].name;
+  check('on the card, for everyone: him, his list, one call', await onCard(), [{ listCustomerId: calId, listName: calList, calls: 1 }]);
+  await browser.post('/api/calls/ringable').send({ available: true });
   const mayaCalls = `CA${'5'.repeat(31)}d`;
   const dialled = await twilioAsks('/api/webhooks/twilio/voice', { CallSid: mayaCalls, From: `client:agent-${maya}`, listCustomerId: String(calId) });
   check('dialled: his number, from ours', [
@@ -1933,6 +1944,7 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT list_customer_id, lead_id, agent_id, direction, outcome, try_settled_at FROM calls WHERE twilio_call_sid = $1`, [mayaCalls])).rows,
     (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [calId])).rows[0],
   ], [[{ list_customer_id: calId, lead_id: null, agent_id: maya, direction: 'outbound', outcome: 'answered', try_settled_at: null }], calTriesBefore]);
+  check('Maya got back to him: off the card', await onCard(), []);
 
   // ---------------------------------------------------------- 30. health
   step('30. The system reports on itself');
