@@ -227,6 +227,12 @@ export function listCallText(call: Pick<ListCustomerCall, 'keyPressed' | 'script
     if (call.outcome === 'missed') return 'Called us · nobody free';
     return call.agent ? `Called us · taken by ${call.agent}` : 'Called us';
   }
+  // A rep called them from their page (E11).
+  if (call.direction === 'outbound') {
+    const by = `Called by ${call.agent ?? 'a rep'}`;
+    if (call.outcome === null) return `${by} · calling now`;
+    return `${by} · ${(CALL_OUTCOME[call.outcome] ?? call.outcome).toLowerCase()}`;
+  }
   if (call.keyPressed === '2') return 'Pressed 2 · form text';
   if (call.keyPressed === '1') {
     if (call.scriptResult === 'transferred') return `Pressed 1 · taken by ${call.agent ?? 'a rep'}`;

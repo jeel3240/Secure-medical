@@ -334,18 +334,27 @@ export function describeCallError(err: unknown): string {
   return 'The call could not be placed. Try again.';
 }
 
+/** Who a call is to: a lead, by its id - or a list customer, from their page (E11, CALL-LISTS.md). */
+export type CallTarget = number | { listCustomerId: number };
+
+/** The parameters Twilio passes to the voice webhook: the id alone, never a number. */
+export function callParams(to: CallTarget): Record<string, string> {
+  return typeof to === 'number' ? { leadId: String(to) } : { listCustomerId: String(to.listCustomerId) };
+}
+
 /**
- * Calls the lead. Resolves once the call is on its way; everything after that
- * arrives through the handlers. Rejects if it could not start at all.
+ * Calls the lead, or the list customer. Resolves once the call is on its way;
+ * everything after that arrives through the handlers. Rejects if it could not
+ * start at all.
  *
- * Only the lead's id is sent. The server looks up the number, and decides
- * whether this agent may call it, when Twilio asks how to connect the call.
+ * Only the id is sent. The server looks up the number, and decides whether this
+ * agent may call it, when Twilio asks how to connect the call.
  */
-export async function placeCall(leadId: number, handlers: CallHandlers): Promise<CallHandle> {
+export async function placeCall(to: CallTarget, handlers: CallHandlers): Promise<CallHandle> {
   let call: Call;
   try {
     const device = await getDevice();
-    call = await device.connect({ params: { leadId: String(leadId) } });
+    call = await device.connect({ params: callParams(to) });
   } catch (err) {
     discardDevice();
     throw err;

@@ -25,6 +25,18 @@ vi.mock('../api/call-lists', async (importOriginal) => ({
   saveListCustomerDetails: (...a: unknown[]) => saveListCustomerDetails(...a),
 }));
 
+// The Call button (E11): calling set up, and the call itself replaced - what it was asked to call is what is checked.
+const getCallConfig = vi.fn();
+vi.mock('../api/calls', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/calls')>()),
+  getCallConfig: () => getCallConfig(),
+}));
+const placeCall = vi.fn();
+vi.mock('../lib/calling', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/calling')>()),
+  placeCall: (...a: unknown[]) => placeCall(...a),
+}));
+
 const failed = (status: number, data: unknown = {}) =>
   new AxiosError('failed', 'ERR_BAD_REQUEST', undefined, undefined, { status, data } as AxiosResponse);
 
@@ -48,6 +60,7 @@ function page(values: Partial<Page> = {}, customer: Partial<Page['customer']> = 
       statusBy: null,
       statusAt: '2026-12-15T18:00:00.000Z',
       emailChecked: null,
+      blocked: false,
       ...customer,
     },
     list: { id: 7, name: 'December customers', state: 'calling', bucket: { key: 'antibiotics', name: 'Antibiotics' } },
@@ -125,6 +138,8 @@ beforeEach(() => {
   setListCustomerStatus.mockReset().mockResolvedValue({ changed: true, blocked: false });
   confirmListCustomerEmail.mockReset().mockResolvedValue({ email: 'new@example.com', changed: true });
   saveListCustomerDetails.mockReset().mockResolvedValue({ detailsId: 20, changed: ['phone'] });
+  getCallConfig.mockReset().mockResolvedValue({ enabled: true, callerId: '+14804708259', autoCalls: true });
+  placeCall.mockReset().mockReturnValue(new Promise(() => undefined));
 });
 afterEach(cleanup);
 
@@ -491,5 +506,45 @@ describe("what a rep sets (C24)", () => {
     fireEvent.click(within(screen.getByRole('form', { name: 'Edit details' })).getByRole('button', { name: 'Cancel' }));
     expect(saveListCustomerDetails).not.toHaveBeenCalled();
     expect(screen.queryByRole('form', { name: 'Edit details' })).toBeNull();
+  });
+});
+
+describe('calling them from their page (E11)', () => {
+  const callButton = () => screen.getByRole('button', { name: /^(Call|On call)$/ }) as HTMLButtonElement;
+
+  it('Call: on, saying the number they will see; pressed, it calls them - by their id, never their number', async () => {
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    await waitFor(() => expect(callButton().disabled).toBe(false));
+    expect(callButton().title).toBe('The customer will see (480) 470-8259');
+    fireEvent.click(callButton());
+    expect(placeCall).toHaveBeenCalledTimes(1);
+    expect(placeCall.mock.calls[0][0]).toEqual({ listCustomerId: 40 });
+    // The call bar comes up at the foot, with their name and number.
+    expect((await screen.findByRole('region', { name: 'Call' })).textContent).toContain('Test');
+  });
+
+  it('off on the DNC list, saying why', async () => {
+    getListCustomer.mockResolvedValue(page({}, { blocked: true }));
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    expect(callButton().disabled).toBe(true);
+    expect(callButton().title).toBe('This number is on the do-not-call list.');
+  });
+
+  it('off with no phone to call, saying why', async () => {
+    getListCustomer.mockResolvedValue(page({}, { phone: null, phoneGiven: 'none' }));
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    expect(callButton().disabled).toBe(true);
+    expect(callButton().title).toBe('No phone number to call.');
+  });
+
+  it('off when calling is not set up on the server', async () => {
+    getCallConfig.mockResolvedValue({ enabled: false, callerId: null, autoCalls: false });
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    await waitFor(() => expect(callButton().title).toBe('Calling is not set up on this server.'));
+    expect(callButton().disabled).toBe(true);
   });
 });

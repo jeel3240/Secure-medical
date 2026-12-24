@@ -135,6 +135,25 @@ export const REFUSAL_SPEECH: Record<CallRefusal, string> = {
 };
 
 /**
+ * Why a rep's call to a list customer was not placed (E11). The page stops the
+ * ones it can see - the DNC list, no phone - before the call starts; the voice
+ * webhook checks every one again. A number that is a lead's now is the lead's to
+ * call, from its page (CALL-LISTS.md, rule 3). A list customer is held by nobody, so anyone
+ * signed in and active may call one.
+ */
+export type CustomerCallRefusal = 'not_found' | 'no_phone' | 'blocked' | 'lead' | 'under_way' | 'not_active';
+
+/** Spoken to the rep in the browser, then the call ends - as `REFUSAL_SPEECH` is for a lead. */
+export const CUSTOMER_REFUSAL_SPEECH: Record<CustomerCallRefusal, string> = {
+  not_found: 'This customer could not be found. The call was not placed.',
+  no_phone: 'This customer has no phone number to call. The call was not placed.',
+  blocked: 'This number is on the do not call list. The call was not placed.',
+  lead: "This number is a lead's now. Call it from the lead's page. The call was not placed.",
+  under_way: 'This customer is on another call with us. The call was not placed.',
+  not_active: 'This account cannot place calls. The call was not placed.',
+};
+
+/**
  * How long a call is open before Twilio is asked whether it is over - longer than
  * a ring and a hold together (`api/left-open.ts`, review H4). Here, in `core/`,
  * since C10: a list call open longer holds its customer until the sweep closes it,

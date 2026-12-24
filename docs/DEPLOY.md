@@ -138,21 +138,21 @@ or resumed, none called - a new migration sets `call_lists_on` to `'false'` the 
 
 ### Phase 10's deploy
 
-It brings Phase 10 (`PAY-PER-CALL.md`, E02-E09): migrations 052 (the `called_in`
-conversation) and 053 (a call-list customer's call back), and the code that answers
-anyone who rings (480) 470-8259. Deploy it in the usual order, after 5 PM Arizona
+It brings Phase 10 (`PAY-PER-CALL.md`, E02-E11): migrations 052 (the `called_in`
+conversation), 053 (a call-list customer's call back) and 054 (a rep's call to a
+list customer), and the code that answers anyone who rings (480) 470-8259. Deploy it in the usual order, after 5 PM Arizona
 time. If Phase 9's deploy has not run by then, this one brings it too: `migrate`
-applies 047 to 053 in order, and both sections' checks follow. **Nothing is run by
+applies 047 to 054 in order, and both sections' checks follow. **Nothing is run by
 hand, and nothing is set**:
 
-- 052 and 053 only widen checks: for the minute between `migrate` and `up` the old
-  code runs on, never writing what they allow.
+- 052 and 053 only widen checks, and 054 drops one: for the minute between
+  `migrate` and `up` the old code runs on, never writing what they allow.
 - No new setting in the server's `.env`, and no `twilio:configure`: the number is
   the one it already answers. Phase 10 had a `TWILIO_PAY_PER_CALL_NUMBERS` setting
   for one day, on `dev` only (E01, removed in E08); nothing to remove from the server.
 - From `up`, someone we hold no lead for who rings the number is made a lead and
   rings everyone free; a call-list customer ringing back rings everyone free as
-  theirs. Both need someone with "Taking calls" on.
+  theirs. Both need someone with "Taking calls" on. A list customer's page has Call.
 
 After `up`, **one test call** (E07's last *Done when*), with someone on "Taking
 calls":
@@ -475,6 +475,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-24 · Phase 10's deploy: 054, a rep's call to a list customer · E11
 - 2026-12-23 · Phase 10's deploy: if Phase 9's has not run, it goes with it, 047 to 053 · docs check
 - 2026-12-22 · Phase 10's deploy: 052 and 053, nothing to run or set, one test call after · E07
 - 2026-12-17 · Phase 9's deploy: 047-051, nothing run by hand, what to watch, how to stop list calls · C29

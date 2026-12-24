@@ -303,7 +303,8 @@ bucket, antibiotics - called in, never texted - and rings Maya, who takes the ca
 and the lead; a second, with nobody free, hears antibiotics' missed-call line, is
 texted its missed-call text once, and is in the queue with the promised calls. Then
 Cal, from the call list, rings back: Maya is rung as his, the ring naming his list,
-and takes it - no lead made, no try counted. 263 checks.
+and takes it - no lead made, no try counted; then Maya calls Cal from his page,
+dialled from our number, his call and hers, no try counted. 265 checks.
 
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
@@ -442,6 +443,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-24 · `list-calls-by-reps-upgrade-check`, new; `calls-live-check` places and refuses a rep's call to a list customer; the end-to-end script's Maya calls Cal from his page - 265 checks · E11
 - 2026-12-22 · `list-call-backs-upgrade-check`, new; `calls-live-check` rings, takes, misses and refuses a call-list customer's call back; the end-to-end script's Cal rings back - 263 checks · E09
 - 2026-12-22 · The end-to-end script's stranger rings our one number, made a lead in antibiotics; `calls-live-check` proves a hidden number and a call-list customer are not made leads · E08
 - 2026-12-22 · The end-to-end script beside the api, in its container, can leave the api killed on a laptop with Docker at about 2 GB - found twice in E04's and E06's runs · E04
