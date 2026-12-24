@@ -72,6 +72,32 @@ export function outcomeForStatus(status: unknown): CallOutcome | null {
   return typeof status === 'string' ? (OUTCOME_FOR_STATUS[status] ?? null) : null;
 }
 
+/**
+ * How a call to us ended, when its own end never reached us (E12; TWILIO.md,
+ * "Calls whose end never came"). Twilio's record of the caller's side reads
+ * `completed` whatever happened - our server picked it up to play the recording
+ * notice and ring - so it says nothing about a person. Answered only when someone
+ * took it - `takenBy`, the browser of `calls.agent_id`: the person it rang, or the
+ * first to accept a ring to everyone - and their ring was answered (`completed`),
+ * the talk time that ring's. Otherwise missed: nobody took it, or the caller hung
+ * up first - while it rang, or before anything rang, during the notice.
+ */
+export function incomingEnd(
+  rings: readonly { to: string; status: string; durationSec: number }[],
+  takenBy: string | null
+): { outcome: CallOutcome; durationSec: number } {
+  const taken = takenBy === null ? undefined : rings.find((r) => r.to === `client:${takenBy}` && r.status === 'completed');
+  return taken ? { outcome: 'answered', durationSec: talkSeconds('answered', taken.durationSec) } : { outcome: 'missed', durationSec: 0 };
+}
+
+/**
+ * How long a call to us is open before Twilio is asked whether it is over (E12):
+ * longer than the recording notice and a ring together, so one that rang out has
+ * had its own end reported, and a caller who hung up first - which nothing reports
+ * - shows as missed in a minute or two, not after `LEFT_OPEN_MINUTES`.
+ */
+export const INCOMING_LEFT_OPEN_MINUTES = 2;
+
 /** Seconds of conversation. Only an answered call has any; Twilio's value is trusted no further. */
 export function talkSeconds(outcome: CallOutcome, rawDuration: unknown): number {
   if (outcome !== 'answered') return 0;

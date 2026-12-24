@@ -136,12 +136,12 @@ a reply and the next question; the text after a missed call logs
 | `call.unknown_take` | warn | An accept naming no lead's call, or another server's browser: `parentSid`, and `toBrowser` - whether Twilio's `To` was a browser name at all, never its value, which can be a phone number | `api/twilio-webhooks.ts` |
 | `call.take_failed` | error | The database failed as someone accepted; they are connected anyway | `api/twilio-webhooks.ts` |
 | `call.end_not_recorded` | error | A ring taken whose end could not be saved | `api/twilio-webhooks.ts` |
-| `call.closed_late` | warn | A call whose end never came, ended from Twilio's record 15 minutes or more after it started (`TWILIO.md`, "Calls whose end never came") | `api/left-open.ts` |
+| `call.closed_late` | warn | A call whose end never came, ended from Twilio's record 15 minutes or more after it started - a call to us 2, ended by who took it (E12) (`TWILIO.md`, "Calls whose end never came"): `callId` | `api/left-open.ts` |
 | `call.close_late_failed` | error | One that could not be ended so: `callId`, `err` | `api/left-open.ts` |
 | `call.left_open_watch_failed` | error | The whole look for such calls failed | `api/left-open.ts` |
 | `twilio.webhook_rejected` | warn | A request whose signature failed: `reason: bad_signature`, `path`. Usually `PUBLIC_URL` is not the address Twilio calls | `api/twilio-webhooks.ts` |
 | `twilio.archive_failed` | error | A webhook could not be archived (`AUDIT.md`); the call goes on | `api/twilio-webhooks.ts` |
-| `twilio.request_failed` | warn | A request to Twilio about a live call failed: `what` (`transfer_rings`, `recheck_hold`, `send_to_offer`, `replace_call`, `call_end`), and Twilio's `status` and `code` - never its message, which can quote a number | `integrations/twilio-calls.ts` |
+| `twilio.request_failed` | warn | A request to Twilio about a live call failed: `what` (`transfer_rings`, `incoming_rings`, `recheck_hold`, `send_to_offer`, `replace_call`, `call_end`), and Twilio's `status` and `code` - never its message, which can quote a number | `integrations/twilio-calls.ts` |
 
 ### Automated calls
 
@@ -356,6 +356,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-24 · `call.closed_late` for a call to us after 2 minutes; `twilio.request_failed`'s `incoming_rings` · E12
 - 2026-12-24 · `call.started`, `call.refused` and `call.failed_to_start` name a list customer a rep calls, `listCustomerId` · E11
 - 2026-12-22 · `call.incoming` and `call.taken` name a call-list customer calling back, `listCustomerId` · E09
 - 2026-12-22 · `call.incoming`'s `payPerCall` and `call.pay_per_call_unknown_bucket` gone with the pay-per-call numbers: one number (`PAY-PER-CALL.md`) · Jeel · E08

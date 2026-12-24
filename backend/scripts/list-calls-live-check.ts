@@ -232,7 +232,15 @@ async function main(): Promise<void> {
     const out = await settleAutomatedCall(unanswered);
     check('/auto/status\'s settle: unanswered, and the try returned', [await resultOfCall(unanswered), out?.tries, out?.result], ['unanswered', 1, null]);
     check('its customer: one try, due again later', await tryOf(ringing), { tries: 1, not_placed: 0, result: null, due_later: true });
-    const close = closeFromTwilio({ callEnd: async () => ({ status: 'no-answer', durationSec: 0 }), finishCall, settleAutomatedCall });
+    const close = closeFromTwilio({
+      callEnd: async () => ({ status: 'no-answer', durationSec: 0 }),
+      finishCall,
+      settleAutomatedCall,
+      // A robot's list call is no call to us (E12): none of these is asked.
+      incomingRings: async () => null,
+      identityOf: (id) => `agent-${id}`,
+      sendMissedCallText: async () => false,
+    });
     check('then the left-open sweep reaching the same call: ended already, settled again - nothing', await close('LIST-C16-U', unanswered), true);
     check('still one try, one record', [(await tryOf(ringing)).tries, await settledRecords(ringing)], [1, 1]);
 

@@ -326,6 +326,9 @@ their own, for everyone - the call rang everyone - until someone gets back to th
 - **One row each:** their newest such call's time, and how many since anyone got
   back to them. Newest first, at most 50 (`MISSED_LIST_CALLS_LIMIT`).
 - **Not filtered.** The queue's filters are about leads.
+- **A caller who hung up during the notice,** before anything rang, reports
+  nothing: the left-open sweep ends the call as missed two or three minutes on, and
+  they are on the card from then (E12, `TWILIO.md`, "Calls whose end never came").
 
 Read on `calls_list_call_backs_missed` (055), an index of those calls alone, so the
 poll never walks the robot's list calls: 0.9 ms with a 100,000-customer list and
@@ -522,6 +525,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-24 · Missed calls: a call back the caller hung up on during the notice is on the card two or three minutes on - it had been saved answered and never shown · seen on production · E12
 - 2026-12-24 · The Missed calls card: a call-list customer's call back nobody took, above the leads until someone gets back to them; `missedListCalls` in the response; migration 055 · Jeel: "if no one pick it should show on queue so agent know he missed call" · E10
 - 2026-12-22 · The order line names missed new callers, first with automated calls on or off; Source in words (`lib/source.ts`); a `called_in` lead in the tiers' notes, the filters and the tests · docs audit, Phase 10
 - 2026-12-22 · The source's words: "Called in" for a lead its own call made, where "Pay per call" was; the words for such a lead without a pay-per-call number · E08

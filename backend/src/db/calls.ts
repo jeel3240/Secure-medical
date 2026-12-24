@@ -623,14 +623,18 @@ async function takeListCallBack(callSid: string, agentId: number): Promise<TakeI
  * started - any direction, a list customer's too (C05): their end never reached us, or they are still
  * going (`api/left-open.ts`, review H4). The oldest first, a look's worth.
  */
-export async function callsLeftOpen(olderThanMinutes: number): Promise<{ callId: number; callSid: string }[]> {
-  const { rows } = await pool.query<{ callId: number; callSid: string }>(
-    `SELECT id AS "callId", twilio_call_sid AS "callSid" FROM calls
+export async function callsLeftOpen(
+  olderThanMinutes: number,
+  /** A call to us sooner (E12): its ring is long over by then - `INCOMING_LEFT_OPEN_MINUTES`. */
+  incomingOlderThanMinutes = olderThanMinutes
+): Promise<{ callId: number; callSid: string; direction: string; agentId: number | null }[]> {
+  const { rows } = await pool.query<{ callId: number; callSid: string; direction: string; agentId: number | null }>(
+    `SELECT id AS "callId", twilio_call_sid AS "callSid", direction, agent_id AS "agentId" FROM calls
      WHERE twilio_call_sid IS NOT NULL AND ended_at IS NULL
-       AND started_at < now() - make_interval(mins => $1)
+       AND started_at < now() - make_interval(mins => CASE WHEN direction = 'inbound' THEN $2::int ELSE $1::int END)
      ORDER BY id
      LIMIT 50`,
-    [olderThanMinutes]
+    [olderThanMinutes, incomingOlderThanMinutes]
   );
   return rows;
 }
