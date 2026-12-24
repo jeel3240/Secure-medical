@@ -164,7 +164,7 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 
 ### Where the files stand
 
-Production and `main` hold 001 to 055, `dev` 001 to 056. Two deploys on 2026-12-12:
+Production holds 001 to 055, `main` and `dev` 001 to 056. Two deploys on 2026-12-12:
 Phase 8's, 025 (B04, why a lead was closed) to 044 (B58, Seri's switch joined into
 each bucket's calls switch); then the one after it, 045 (B13, what moved removed -
 the lead's source, createdAt and group, the old index, the robot-call bridge, the
@@ -177,8 +177,9 @@ and 051 (C29, list calls switched on), for Phase 9's one deploy (C29); since
 customer's call back); and since 2026-12-24 (PR #41), 054 (E11, a rep's call to a
 list customer) and 055 (E10, the Missed calls card's index), for Phase 10. Both
 deploys had run on production by 2026-12-24 - seen there: a list customer's call
-back, and the Missed calls card. `dev` adds 056 (E12, calls to us nobody took, saved
-answered, put right). The next migration is 057.
+back, and the Missed calls card. Since 2026-12-24 (PR #43) `main` adds 056 (E12,
+calls to us nobody took, saved answered, put right), for E12's deploy. The next
+migration is 057.
 
 **A rule the old code would break gets a bridge.** 030 required a conversation on
 every automated call, which the code before it never wrote; a trigger filled one in
@@ -198,6 +199,7 @@ checked equal to its new home first, so nothing is lost (045).
 
 ## History
 
+- 2026-12-24 · Where the files stand: 056 on `main` too (PR #43) · release
 - 2026-12-24 · Where the files stand: production holds 001 to 055 - Phase 9's and Phase 10's deploys run, seen on production; 056 on `dev`; the next is 057 · E12
 - 2026-12-24 · Where the files stand: 054 and 055 on `main` too (PR #41) · release
 - 2026-12-24 · Where the files stand: 055 on `dev`, the Missed calls card's index; the next is 056 · E10

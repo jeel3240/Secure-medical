@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); a rep calling a list customer from their page (E11, migration 054) and a call back nobody took on the queue's Missed calls card (E10, 055) on `main` since 2026-12-24 (PR #41), to walk on the dev number; deployed by 2026-12-24, seen on production; a call to us that ended before anyone took it saved as missed, and those saved answered put right (E12, migration 056) on `dev`; one call on production to record (`DEPLOY.md`, "Phase 10's deploy", "E12's deploy"; [the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); a rep calling a list customer from their page (E11, migration 054) and a call back nobody took on the queue's Missed calls card (E10, 055) on `main` since 2026-12-24 (PR #41), to walk on the dev number; deployed by 2026-12-24, seen on production; a call to us that ended before anyone took it saved as missed, and those saved answered put right (E12, migration 056) on `main` since 2026-12-24 (PR #43), to deploy; one call on production to record (`DEPLOY.md`, "Phase 10's deploy", "E12's deploy"; [the tracker](pay-per-call-tickets/README.md)).
 
 The client wants to try pay-per-call leads: a vendor's ad sends callers to our
 number. Nothing in a call says where the caller saw the number, so the app answers
@@ -195,6 +195,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-24 · On `main` (PR #43): E12 in the Status line · release
 - 2026-12-24 · E12: a call to us that ended before anyone took it is missed, not answered; 056 puts right those saved answered · seen on production, a list customer's call back saved answered and never on the card · E12
 - 2026-12-24 · On `main` (PR #41): E10 and E11 in the Status line · release
 - 2026-12-24 · E10 built: the Queue page's Missed calls card, migration 055 · E10
