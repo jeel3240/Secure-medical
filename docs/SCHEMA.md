@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `055`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `056`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -147,7 +147,7 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | `started_at` | When Twilio asked us how to connect the call; for an automated call, when its row was written, just before Twilio was asked | | 001 |
 | `ended_at` | When Twilio reported the far leg ended - the lead's for a call we placed, the agent's for one we received - or at once for an incoming call that rang nobody; for a ring to everyone free, when the whole ring's end was reported (`/incoming/after`). Also set from Twilio's own record for a call whose end never came, 15 minutes on (`TWILIO.md`, "Calls whose end never came"). NULL while in progress | | 001 |
 | `duration_sec` | Seconds of conversation: 0 unless answered (`talkSeconds`, `core/calls.ts`), and kept for a voicemail - how long the agent's message ran | | 001 |
-| `outcome` | How the call ended: `answered`, `no_answer`, `busy`, `failed`, `canceled` - mapped from Twilio's statuses - `voicemail` for a call we placed that a machine picked up (an automated one only when Twilio's verdict took it over, `TAKEN_BY_VERDICT_SQL`), and `missed` for an incoming call nobody answered. NULL while it is going (`CALL_OUTCOMES`, `core/calls.ts`) | no check | 001; `missed` 007; `voicemail` 010 |
+| `outcome` | How the call ended: `answered`, `no_answer`, `busy`, `failed`, `canceled` - mapped from Twilio's statuses - `voicemail` for a call we placed that a machine picked up (an automated one only when Twilio's verdict took it over, `TAKEN_BY_VERDICT_SQL`), and `missed` for an incoming call nobody answered - one that nobody took is never `answered`: 056 put right those the left-open sweep had saved so (E12). NULL while it is going (`CALL_OUTCOMES`, `core/calls.ts`) | no check | 001; `missed` 007; `voicemail` 010 |
 | `created_at` | | not null, default now() | 001 |
 | `direction` | `outbound` - an agent's, from the browser, to a lead or a list customer (054); `inbound` - a lead calling us, or a call-list customer calling back (053); `automated` - placed by the server, to a lead or a list customer | not null, default `outbound`; check | 007, 014 |
 | `answered_by` | Twilio's verdict on who picked up a call we placed: `human`, `machine`, `fax`, `unknown`. NULL for an incoming call, one nobody picked up, or one with no verdict (`TWILIO.md`, "Voicemail") | check | 010 |
@@ -808,6 +808,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-24 · `001` to `056`; `calls.outcome`: every inbound call saved `answered` with no agent made `missed`, each kept in `call.outcome_corrected` · 056, E12
 - 2026-12-24 · `001` to `055`; `calls_list_call_backs_missed`, the Missed calls card's index · 055, E10
 - 2026-12-24 · `001` to `054`; `calls`: a rep's call to a list customer, `outbound`, since `calls_list_call_automated_or_inbound` was dropped · 054, E11
 - 2026-12-22 · `001` to `053`; a lead made by a call - its arrival, `source = 'called_in'`; a lead's name and email typed by its agent; `inbound` for a list customer's call back · docs audit, Phase 10

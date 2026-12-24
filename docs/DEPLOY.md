@@ -138,12 +138,16 @@ or resumed, none called - a new migration sets `call_lists_on` to `'false'` the 
 
 ### Phase 10's deploy
 
+Run by 2026-12-24 - seen on production: a list customer's call back, and the
+Missed calls card.
+
 It brings Phase 10 (`PAY-PER-CALL.md`, E02-E11): migrations 052 (the `called_in`
 conversation), 053 (a call-list customer's call back), 054 (a rep's call to a list
-customer) and 055 (the Missed calls card's index), and the code that answers anyone who rings (480) 470-8259. Deploy it in the usual order, after 5 PM Arizona
-time. If Phase 9's deploy has not run by then, this one brings it too: `migrate`
-applies 047 to 055 in order, and both sections' checks follow. **Nothing is run by
-hand, and nothing is set**:
+customer) and 055 (the Missed calls card's index), and the code that answers anyone
+who rings (480) 470-8259. Deploy it in the usual order, after 5 PM Arizona time. If
+Phase 9's deploy has not run by then, this one brings it too: `migrate` applies 047
+to 055 in order, and both sections' checks follow. **Nothing is run by hand, and
+nothing is set**:
 
 - 052 and 053 only widen checks, 054 drops one and 055 adds an index: for the
   minute between `migrate` and `up` the old code runs on, never writing what they
@@ -170,6 +174,28 @@ calls":
 too - one number cannot tell them apart (`PAY-PER-CALL.md`, "Not done"); Admin >
 Leads' Source filter, "Called in", lists every one. A missed new caller is first in
 the queue, tagged Missed call, and texted the bucket's missed-call text.
+
+### E12's deploy
+
+It brings E12 (`PAY-PER-CALL.md`): a call to us that nobody took is `missed` however
+it ended - a caller who hung up during the recording notice, before anything rang,
+had been saved `answered` 15 minutes on - and migration 056, which puts right the
+ones already saved so. The usual order, after 5 PM Arizona time. **Nothing is run
+by hand, and nothing is set.**
+
+- 056 turns every inbound call saved `answered` with no agent into `missed`, no talk
+  time, each with a `call.outcome_corrected` record keeping what it was. It sends
+  nothing for them - no text, no callback, days late. For the minute between
+  `migrate` and `up` the old code runs on.
+- From `up`, the left-open sweep looks every minute, and asks about a call to us
+  two minutes after it started: `call.closed_late` lines for calls nobody took
+  ("Logs", below), each ended as missed - a lead texted its missed-call text two or
+  three minutes late, a list customer on the Missed calls card.
+
+**After `up`:** the list customer's call back of 2026-12-23 that showed as answered
+is on the Queue page's Missed calls card, unless someone has got back to them
+since. One test, any time: call our number from a phone in a call list and hang up
+during the recording notice - in two or three minutes they are on the card.
 
 ### During a deploy
 
@@ -478,6 +504,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-24 · E12's deploy: 056, nothing to run or set, what the sweep logs now; Phase 10's deploy run, seen on production · E12
 - 2026-12-24 · Phase 10's deploy: 055, the Missed calls card's index · E10
 - 2026-12-24 · Phase 10's deploy: 054, a rep's call to a list customer · E11
 - 2026-12-23 · Phase 10's deploy: if Phase 9's has not run, it goes with it, 047 to 053 · docs check

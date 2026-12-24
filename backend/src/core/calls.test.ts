@@ -1,4 +1,4 @@
-import { agentIdFromIdentity, answeredByFor, identityFor, outcomeForStatus, talkSeconds } from './calls';
+import { agentIdFromIdentity, answeredByFor, identityFor, incomingEnd, outcomeForStatus, talkSeconds } from './calls';
 
 describe('who a browser is', () => {
   it('round-trips an agent id through the identity Twilio sends back - production, no prefix', () => {
@@ -82,5 +82,35 @@ describe('who picked up - Twilio\'s answering machine detection', () => {
 
   it('Twilio never reports voicemail as an ending - only the verdict makes one', () => {
     expect(outcomeForStatus('voicemail')).toBeNull();
+  });
+});
+
+describe('a call to us whose end never reached us, ended by who took it (E12)', () => {
+  const ring = (to: string, status: string, durationSec = 0) => ({ to, status, durationSec });
+
+  it('nothing rang - the caller hung up during the notice: missed, though Twilio says the call completed', () => {
+    expect(incomingEnd([], null)).toEqual({ outcome: 'missed', durationSec: 0 });
+    expect(incomingEnd([], 'agent-21')).toEqual({ outcome: 'missed', durationSec: 0 });
+  });
+
+  it('it rang everyone and nobody took it: missed', () => {
+    expect(incomingEnd([ring('client:agent-21', 'canceled'), ring('client:agent-22', 'no-answer')], null)).toEqual({ outcome: 'missed', durationSec: 0 });
+  });
+
+  it('taken: answered, the talk time of the ring that was taken', () => {
+    expect(incomingEnd([ring('client:agent-21', 'canceled'), ring('client:agent-22', 'completed', 95)], 'agent-22')).toEqual({ outcome: 'answered', durationSec: 95 });
+  });
+
+  it('an accept that was refused - someone else first - is not the taken ring', () => {
+    expect(incomingEnd([ring('client:agent-21', 'completed', 1), ring('client:agent-22', 'completed', 80)], 'agent-22')).toEqual({ outcome: 'answered', durationSec: 80 });
+    expect(incomingEnd([ring('client:agent-21', 'completed', 1)], null)).toEqual({ outcome: 'missed', durationSec: 0 });
+  });
+
+  it('the one agent it rang never answered - the lead hung up while it rang: missed', () => {
+    expect(incomingEnd([ring('client:agent-21', 'canceled')], 'agent-21')).toEqual({ outcome: 'missed', durationSec: 0 });
+  });
+
+  it('a prefixed name, as on a laptop', () => {
+    expect(incomingEnd([ring('client:dev-agent-21', 'completed', 30)], 'dev-agent-21')).toEqual({ outcome: 'answered', durationSec: 30 });
   });
 });

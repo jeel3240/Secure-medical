@@ -308,24 +308,38 @@ acts only on an incoming call still ringing with nobody on it yet
 
 ### Calls whose end never came
 
-Twilio reports a call's end to `/status` (or `/auto/status`) once. A report
-that never arrives - the api restarting at a deploy as it came, for one - would
-leave the row with no outcome for good: "in progress" on the timeline, "No
-result" on Admin > Leads, and a person who took it counted as on a call for two
-hours (`ON_A_CALL_SQL`), every "yes" waiting on hold meanwhile.
+Twilio reports a call's end to `/status` (or `/auto/status`, or a ring's to
+`/incoming/after`) once. A report that never arrives - the api restarting at a
+deploy as it came, for one - would leave the row with no outcome for good: "in
+progress" on the timeline, "No result" on Admin > Leads, and a person who took it
+counted as on a call for two hours (`ON_A_CALL_SQL`), every "yes" waiting on hold
+meanwhile. And one never comes at all for a caller who hangs up during the
+recording notice: the notice plays before the ring, and only a ring reports its
+end (E12).
 
-So every call Twilio placed - an agent's, a lead's, the robot's - still open
-15 minutes after it started (`LEFT_OPEN_MINUTES`) is asked about every 5
-minutes (`LEFT_OPEN_CHECK_MS`, `watchLeftOpen`, `api/left-open.ts`, with
-calling set up): Twilio's own record of it (`callEnd`,
+So every call still open 15 minutes after it started (`LEFT_OPEN_MINUTES`) - an
+agent's, the robot's - and a call to us after 2 (`INCOMING_LEFT_OPEN_MINUTES`,
+E12) is asked about every minute (`LEFT_OPEN_CHECK_MS`, `watchLeftOpen`,
+`api/left-open.ts`, with calling set up): Twilio's own record of it (`callEnd`,
 `integrations/twilio-calls.ts`), and a call Twilio says is over is ended as its
-own report would have ended it - `finishCall`, then `settleAutomatedCall` for
-the robot's (`closeFromTwilio`, shared with the hold watcher, which ends a
-held call the same way). `call.closed_late` (warn) says one was. A call still
-going is left alone and asked again 5 minutes on; Twilio not answering, the
-same. No text goes with a missed call found this way - it is minutes late; its
-call back is booked as for any missed call. The calls' query is
-`callsLeftOpen` (`db/calls.ts`), oldest first, 50 a look. An automated call
+own report would have ended it - `finishCall`, then `settleAutomatedCall` for the
+robot's (`closeFromTwilio`, shared with the hold watcher, which ends a held call
+the same way). `call.closed_late` (warn) says one was. A call still going is left
+alone and asked again a minute on; Twilio not answering, the same. The calls'
+query is `callsLeftOpen` (`db/calls.ts`), oldest first, 50 a look.
+
+**A call to us is ended by who took it** (`incomingEnd`, `core/calls.ts`, E12).
+Twilio's record of it is the caller's side, which reads `completed` once our
+server picked up to play the notice and ring, whatever happened after - saved as
+Twilio said it, such a call was `answered` with nobody on it (seen on production,
+2026-12-23: a list customer's call back, hung up after 4 seconds, during the
+notice). So its rings are read too (`incomingRings`): answered only when the
+person on the call - `agent_id`, the one it rang or the first to accept - had their
+ring answered, the talk time that ring's; otherwise missed, nothing rung counting
+as nobody taking it. A missed one is then as `/incoming/after` would have had it:
+a lead's call back booked and their missed-call text sent, two or three minutes
+late - the caller who hung up during the notice heard no line, and the text is
+the promise; a list customer on the queue's Missed calls card. An automated call
 that never reached Twilio is closed by the dialler instead
 (`closeUnplacedCalls`, `AUTO-CALLS.md`).
 
@@ -402,11 +416,11 @@ in `LOGGING.md`.
 
 | File | What it does |
 |---|---|
-| `backend/src/core/calls.ts` | Pure: the browser's name (`identityFor`, `agentIdFromIdentity`), outcomes (`outcomeForStatus`, `talkSeconds`), the verdict (`answeredByFor`), refusals (`REFUSAL_SPEECH`; a list customer's, `CUSTOMER_REFUSAL_SPEECH`), `RECORDING_NOTICE` |
+| `backend/src/core/calls.ts` | Pure: the browser's name (`identityFor`, `agentIdFromIdentity`), outcomes (`outcomeForStatus`, `talkSeconds`; a call to us left open, `incomingEnd`, `INCOMING_LEFT_OPEN_MINUTES`), the verdict (`answeredByFor`), refusals (`REFUSAL_SPEECH`; a list customer's, `CUSTOMER_REFUSAL_SPEECH`), `RECORDING_NOTICE` |
 | `backend/src/db/list-calls.ts` | `startCustomerCall`: a rep's call to a list customer (E11) |
 | `backend/src/db/calls.ts` | `startCall`, `finishCall`, `recordAnsweredBy`, `callsLeftOpen`; and anyone's call to us - a lead's, someone we do not know made a lead, a call-list customer's call back (`INCOMING-CALLS.md`, `PAY-PER-CALL.md`) |
 | `backend/src/integrations/twilio.ts` | `mintCallToken`, `isFromTwilio`, `dialTwiml`, `recordingNoticeTwiml`, `refusalTwiml`; the webhook paths (`VOICE_PATH`, `STATUS_PATH`, `AMD_PATH`, `RECORDING_PATH`, `NOTICE_PATH`) |
-| `backend/src/integrations/twilio-calls.ts` | `callEnd` - Twilio's own record of a call, for a call left open |
+| `backend/src/integrations/twilio-calls.ts` | `callEnd` - Twilio's own record of a call, for a call left open; `incomingRings` - a call to us's rings (E12) |
 | `backend/src/api/calls.ts` | `GET /api/calls/config`, `POST /api/calls/token`; the browser's `ringable` word and the "Taking calls" switch (`AUTO-CALL-TRANSFER.md`) |
 | `backend/src/api/twilio-webhooks.ts` | `/voice`, `/status`, `/answered-by`, `/recording`, `/notice`; the signature check and the raw archive for every route |
 | `backend/src/api/left-open.ts` | `watchLeftOpen`, `closeLeftOpen`, `closeFromTwilio` - wired in `api/index.ts` |
@@ -429,8 +443,8 @@ in `LOGGING.md`.
 | Who said what in a transcript | `backend/src/core/transcripts.test.ts` |
 | The token's claims, the TwiML, the signature check | `backend/src/integrations/twilio.test.ts` |
 | Every route, refusals, a database failure, the recording notice, a recording ready; `/voice` for a list customer and its refusals | `backend/src/api/__tests__/calls.test.ts` |
-| A call left open: ended from Twilio's record, left alone while it goes on, one failure never stopping the rest | `backend/src/api/left-open.test.ts` |
-| The SQL: who may call, the do-not-call list, retries, the timeline, voicemail, recordings and transcripts, calls left open; a rep's call to a list customer and its refusals | `backend/scripts/calls-live-check.ts` - against a real Postgres (`TESTING.md`) |
+| A call left open: ended from Twilio's record, left alone while it goes on, one failure never stopping the rest; a call to us ended by who took it - missed though Twilio says completed, a lead's texted, taken answered (E12) | `backend/src/api/left-open.test.ts`, `backend/src/core/calls.test.ts`, `backend/src/integrations/twilio-calls.test.ts` |
+| The SQL: who may call, the do-not-call list, retries, the timeline, voicemail, recordings and transcripts, calls left open; a rep's call to a list customer and its refusals; a call to us whose end never came, through the real sweep (E12) | `backend/scripts/calls-live-check.ts` - against a real Postgres (`TESTING.md`) |
 | Call states, wording, error sentences | `frontend/src/lib/call-state.test.ts`, `frontend/src/lib/calling.test.ts` |
 | The join to Twilio's SDK itself, against a stand-in for it: placing a call - to a lead, or a list customer by id - being rung, accept, decline, sign-out | `frontend/src/lib/calling.device.test.ts` |
 | Call on a list customer's page: on, pressed, off with each reason | `frontend/src/pages/ListCustomerPage.test.tsx` |
@@ -452,11 +466,11 @@ in `LOGGING.md`.
 - **Recording a call that rang nobody** - there is nothing to record.
 - **Redacting card numbers or other personal details from the text.** Twilio
   can (`autoRedaction` on the service); it is not switched on.
-- **A call closed from Twilio's record is ended from the call's first leg**,
-  not the far leg `/status` reports on: the browser's for an agent's call, the
-  lead's for a call to us. Twilio reports that leg `completed` once our TwiML
-  answered it, so such a call may be saved `answered` whoever picked up. Not
-  seen on a real call.
+- **An agent's call closed from Twilio's record is ended from its first leg**,
+  the browser's, not the far leg `/status` reports on. Twilio reports that leg
+  `completed` once our TwiML answered it, so such a call may be saved `answered`
+  whoever picked up. Not seen on a real call. A call to us is ended by its rings
+  since E12, after it was seen on one ("Calls whose end never came").
 - **Call totals on Admin > Overview** - removed deliberately (`ADMIN.md`).
   Every call is on its lead's timeline.
 
@@ -475,6 +489,7 @@ in `LOGGING.md`.
 
 ## History
 
+- 2026-12-24 · Calls whose end never came: a call to us asked about after 2 minutes, every minute, and ended by who took it - missed unless a person did, a lead's texted; the "Not done" line about the first leg kept for an agent's call. Before, a caller who hung up during the notice was saved `answered`, nobody on it, 15 minutes on, and no text went with a missed call found this way, as it was minutes late · seen on production · E12
 - 2026-12-24 · Calling a list customer: `/voice` takes `listCustomerId`, `startCustomerCall`; the Call button and call bar on their page · E11
 - 2026-12-22 · `db/calls.ts` answers anyone's call to us · docs audit, Phase 10
 - 2026-12-17 · The list call's two webhooks; "The call's webhooks" is where each is described · audit
