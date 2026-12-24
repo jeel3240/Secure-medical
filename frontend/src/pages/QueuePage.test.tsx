@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { QueueLead, QueueResponse } from '../api/leads';
-import { answersTitle, orderText, QueuePage, showBuckets } from './QueuePage';
+import type { MissedListCall, QueueLead, QueueResponse } from '../api/leads';
+import { answersTitle, MissedCalls, orderText, QueuePage, showBuckets } from './QueuePage';
 
 const listQueue = vi.fn();
 vi.mock('../api/leads', () => ({
@@ -60,6 +60,7 @@ const page = (leads: QueueLead[], buckets: QueueResponse['buckets']): QueueRespo
   buckets,
   total: leads.length,
   limit: 100,
+  missedListCalls: [],
 });
 
 describe('buckets on the queue (B27)', () => {
@@ -112,5 +113,83 @@ describe('the source in words (E05)', () => {
     await waitFor(() => expect(screen.getAllByText('Called in').length).toBe(2));
     fireEvent.change(filter, { target: { value: 'called_in' } });
     await waitFor(() => expect(listQueue.mock.calls[listQueue.mock.calls.length - 1][0]).toMatchObject({ source: ['called_in'] }));
+  });
+});
+
+describe('the Missed calls card (E10)', () => {
+  beforeEach(() => listQueue.mockReset());
+
+  const NOW = new Date('2026-12-24T18:00:00.000Z');
+  const cal: MissedListCall = {
+    listCustomerId: 4,
+    firstName: 'Cal',
+    phone: '+15555550140',
+    listId: 2,
+    listName: 'December customers',
+    calledAt: '2026-12-24T15:00:00.000Z',
+    calls: 1,
+  };
+  const noName: MissedListCall = { ...cal, listCustomerId: 5, firstName: null, phone: '+15555550141', calls: 2 };
+
+  function Where() {
+    return <output data-testid="where">{useLocation().pathname}</output>;
+  }
+  const openQueue = () =>
+    render(
+      <MemoryRouter initialEntries={['/queue']}>
+        <Routes>
+          <Route path="/queue" element={<QueuePage />} />
+          <Route path="/lists/customers/:id" element={<p>A customer's page</p>} />
+        </Routes>
+        <Where />
+      </MemoryRouter>
+    );
+
+  it('none: no card - the queue as it was', async () => {
+    listQueue.mockResolvedValue(page([row(1, ANTIBIOTICS)], [{ ...ANTIBIOTICS, n: 1 }]));
+    openQueue();
+    await screen.findByText('Jordan M.');
+    expect(screen.queryByRole('region', { name: 'Missed calls' })).toBeNull();
+  });
+
+  it('above the leads: each customer by name and number, their list, how long ago, two calls said', async () => {
+    listQueue.mockResolvedValue({ ...page([row(1, ANTIBIOTICS)], [{ ...ANTIBIOTICS, n: 1 }]), missedListCalls: [cal, noName] });
+    openQueue();
+    const card = await screen.findByRole('region', { name: 'Missed calls' });
+    const text = card.textContent ?? '';
+    expect(text).toContain('Missed calls');
+    expect(text).toContain('Cal');
+    expect(text).toContain('(555) 555-0140');
+    expect(text).toContain('December customers');
+    // No name: their number in its place.
+    expect(text).toContain('(555) 555-0141');
+    expect(text).toContain('2 calls');
+    // Before the leads' table in the page.
+    const leadsTable = screen.getByText('Jordan M.');
+    expect(card.compareDocumentPosition(leadsTable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a row opens the customer\'s page', async () => {
+    listQueue.mockResolvedValue({ ...page([], [{ ...ANTIBIOTICS, n: 0 }]), missedListCalls: [cal] });
+    openQueue();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/lists/customers/4'));
+  });
+
+  it('shown though no lead is in this view', async () => {
+    listQueue.mockResolvedValue({ ...page([], [{ ...ANTIBIOTICS, n: 0 }]), missedListCalls: [cal] });
+    openQueue();
+    expect(await screen.findByRole('region', { name: 'Missed calls' })).toBeTruthy();
+    expect(screen.getByText('No leads in this view.')).toBeTruthy();
+  });
+
+  it('how long ago, the time on hover', () => {
+    render(
+      <MemoryRouter>
+        <MissedCalls calls={[cal]} now={NOW} />
+      </MemoryRouter>
+    );
+    const cell = screen.getByText('3h 0m');
+    expect(cell.getAttribute('title')).toBeTruthy();
   });
 });

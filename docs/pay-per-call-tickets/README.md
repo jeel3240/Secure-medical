@@ -68,7 +68,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | E06 | [Name and email on the lead's page](E06-name-and-email.md) | - | M | Done 2026-12-22 |
 | | **D. A list customer we missed** | | | |
 | E11 | [A rep calls a list customer](E11-call-a-list-customer.md) | E09 | M | Done 2026-12-24 |
-| E10 | [Missed calls on the queue](E10-missed-calls-card.md) | E09, E11 | M | To do |
+| E10 | [Missed calls on the queue](E10-missed-calls-card.md) | E09, E11 | M | Done 2026-12-24 |
 | | **E. Shipping** | | | |
 | E07 | [Proved on the dev number, and the deploy](E07-proved-and-deployed.md) | E02-E06, E08-E11 | S | In progress - walked; E10 and E11 to walk; the production call after Jeel's deploy |
 

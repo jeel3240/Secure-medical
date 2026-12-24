@@ -23,7 +23,7 @@ for calling. Plain CSS on design tokens - no UI framework; the components in
 |---|---|---|
 | `/login`, `/change-password` | Sign in, and the forced first password change | `AUTH.md` |
 | `/f/:code` | A list customer's form - outside sign-in and the app's shell, for a customer on a phone: the client's logo at the top - its name when none is held (`assets/brands/`) - nothing of the app's | `CALL-LISTS.md`, "The form" |
-| `/queue` | The priority queue - where an agent lands | `QUEUE.md` |
+| `/queue` | The priority queue - where an agent lands; above it, the Missed calls card (E10) | `QUEUE.md` |
 | `/leads/:id` | The agent workspace, with the Call button and the call bar | `AGENT-WORKSPACE.md`, `TWILIO.md` |
 | `/leads/:id/timeline` | The lead timeline, read-only, with its summary sidebar | `TIMELINE.md` |
 | `/callbacks` | My Callbacks | `CALLBACKS.md` |
@@ -361,6 +361,7 @@ its doc's Tests table; these are the shared parts':
 - 2026-12-22 · `lib/source.ts` among the shared files · docs audit, E05
 - 2026-12-17 · The form's logo; the app bar's Dashboard and Lists; the call-list pages poll every 30 s and `intervalMs` is a page's; every `keepPreviousData` page; `api/dashboard.ts`; `pages/lists/` and the incoming-call and Taking calls files · audit
 - 2026-12-16 · `assets/brands/`, the app's first image: eDrugstore's logo on the form's top bar · Jeel
+- 2026-12-24 · `/queue`: the Missed calls card above the leads · E10
 - 2026-12-24 · `/lists/customers/:id` has Call, and the call bar · E11
 - 2026-12-16 · `/lists/customers/:id`, a list customer's page, opened from a list's page · C22
 - 2026-12-16 · `/lists/:id`, a list's page; a list's row on `/lists` opens it · C21

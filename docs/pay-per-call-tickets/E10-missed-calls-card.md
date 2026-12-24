@@ -10,7 +10,7 @@ missed call". A missed call back was only on the customer's own page - "Called u
 nobody free" - with no callback, no text and no place in the queue, since the queue
 holds leads and a list customer is never one (`CALL-LISTS.md`, rule 1).
 
-**Depends on:** E09, E11 · **Size:** M · **Status:** To do · **Deploy note:**
+**Depends on:** E09, E11 · **Size:** M · **Status:** Done 2026-12-24 - proved under As built · **Deploy note:**
 migration 055, by the usual runbook.
 
 ## Build
@@ -33,17 +33,17 @@ migration 055, by the usual runbook.
 
 ## Done when
 
-- [ ] `backend/scripts/call-lists-live-check.ts` (or `calls-live-check.ts`): a call
+- [x] `backend/scripts/call-lists-live-check.ts` (or `calls-live-check.ts`): a call
       back missed is listed; cleared by a rep's call to them, by a later call back
       taken, by a 1 taken, by their status set, by the DNC list - and not by a call
       back missed again, which counts two; one row per customer, newest first.
-- [ ] The read uses migration 055's index (`EXPLAIN`); `npm run speed` with a
+- [x] The read uses migration 055's index (`EXPLAIN`); `npm run speed` with a
       100,000-customer list.
-- [ ] `api/__tests__/queue.test.ts`: `missedListCalls` in the response, whatever the
+- [x] `api/__tests__/queue.test.ts`: `missedListCalls` in the response, whatever the
       filters.
-- [ ] The frontend's tests: the card with rows, hidden with none, a row opening the
+- [x] The frontend's tests: the card with rows, hidden with none, a row opening the
       customer's page.
-- [ ] The e2e: Cal rings back, nobody free - on the card; Maya calls him from his
+- [x] The e2e: Cal rings back, nobody free - on the card; Maya calls him from his
       page (E11) - off it.
 
 ## Tests
@@ -66,6 +66,33 @@ back from before E09's deploy: until then a list customer calling back was an
 unknown caller, with no call of theirs to list.
 
 ## As built
+
+2026-12-24. As the ticket, with these differences:
+
+- **The live check is in `calls-live-check.ts`**, after E11's, where the incoming
+  call, the claim and the rep's call it clears with are already at hand.
+- **`CALL-LISTS.md`'s rule 2 now names the card:** a list customer is never in the
+  queue's leads; a call back of theirs nobody took is on the card above them.
+- **A call back taken clears it at the claim**, while the call is on, not at its end -
+  as a lead's missed call is cleared by a call under way.
+- **The robot reaching them is not getting back to them:** only a rep taking their 1.
+- **The card's words:** "Missed calls" and how many; the first name - the number when
+  there is none - the list, how long ago (`formatAge`, the time on hover), "· 2
+  calls", and Open.
+
+Proved by:
+- `calls-live-check` at 242: missed, listed with her number and list; again, two
+  calls; Fay after, newest first; off at a rep's call - unanswered too - at a call
+  back taken, at a 1 taken but not at the robot reaching him, at a status set, at the
+  DNC list; missed again after a status, back on with one call; E09's Cleo on it; the
+  limit; read on `calls_list_call_backs_missed`;
+- `queue.test.ts` at 35: in the response, whatever the filters; not read signed out;
+- the frontend at 735: no card with none; above the leads, by name or number, list,
+  two calls; a row opening their page; shown with no lead in view;
+- the speed check at 50,000 leads and a 100,000-customer list with 134,243 calls: the
+  card 0.9 ms (slowest 1.9); the queue as it opens 93 ms, as `QUEUE.md` has it;
+- the e2e at 269: Cal missed, on the card, Maya calls him, off it;
+- lint, types and the builds.
 
 ---
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getCallConfig } from '../api/calls';
 import { toApiError } from '../api/client';
-import { claimLead, listQueue, type QueueLead, type QueueResponse } from '../api/leads';
+import { claimLead, listQueue, type MissedListCall, type QueueLead, type QueueResponse } from '../api/leads';
 import { usePolling } from '../api/usePolling';
 import { useAuth } from '../auth/store';
 import { Banner } from '../components/Banner';
@@ -13,7 +13,7 @@ import { QueueStatus } from '../components/QueueStatus';
 import { Segmented } from '../components/Segmented';
 import { TierSignal } from '../components/TierSignal';
 import { Spinner } from '../components/Spinner';
-import { formatAge, formatPhone, leadName } from '../lib/format';
+import { formatAge, formatDateTime, formatPhone, leadName } from '../lib/format';
 import { useSecond } from '../lib/useSecond';
 import { rowAction } from '../lib/lock';
 import { namesBuckets } from '../lib/buckets';
@@ -83,6 +83,69 @@ export function orderText(autoCalls: boolean): string {
  */
 export function showBuckets(buckets: QueueResponse['buckets'] | undefined): boolean {
   return namesBuckets(buckets?.length ?? 0);
+}
+
+/**
+ * The Missed calls card - E10, QUEUE.md, "Missed calls": every call-list customer
+ * whose call back nobody took, until someone gets back to them - calls them from
+ * their page, takes their next call, or sets their status. Above the leads, for
+ * everyone: the call rang everyone. Not there with none. A row opens the
+ * customer's page, where Call is (E11); the queue's filters leave it alone - they
+ * are about leads.
+ */
+export function MissedCalls({ calls, now }: { calls: MissedListCall[]; now: Date }) {
+  const navigate = useNavigate();
+  if (calls.length === 0) return null;
+  const open = (call: MissedListCall) => navigate(`/lists/customers/${call.listCustomerId}`);
+
+  return (
+    <section className="card table-card queue-missed" aria-label="Missed calls">
+      <div className="card-head">
+        <h2 className="card-head__title">Missed calls</h2>
+        <span className="card-head__meta">{calls.length}</span>
+      </div>
+      <div className="table-wrap">
+        <table className="table data-table">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>List</th>
+              <th className="right">Called</th>
+              <th aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {calls.map((call) => (
+              <tr key={call.listCustomerId} className="data-table__row" onClick={() => open(call)}>
+                <td>
+                  <Link className="cell-name" to={`/lists/customers/${call.listCustomerId}`} onClick={(e) => e.stopPropagation()}>
+                    {call.firstName || formatPhone(call.phone ?? '') || 'No name'}
+                  </Link>
+                  {call.firstName && call.phone ? <span className="cell-sub">{formatPhone(call.phone)}</span> : null}
+                </td>
+                <td>{call.listName}</td>
+                <td className="right mono" title={formatDateTime(new Date(call.calledAt))}>
+                  {formatAge(call.calledAt, now)}
+                  {call.calls > 1 ? ` · ${call.calls} calls` : ''}
+                </td>
+                <td className="cell-action">
+                  <Button
+                    variant="secondary"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      open(call);
+                    }}
+                  >
+                    Open
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
 }
 
 const SINCE: { key: string; label: string }[] = [
@@ -205,6 +268,8 @@ export function QueuePage() {
 
       {error && <Banner tone="warning">{error} Showing the last update.</Banner>}
       {claimError && <Banner tone="error">{claimError}</Banner>}
+
+      <MissedCalls calls={data?.missedListCalls ?? []} now={now} />
 
       <div className="card table-card">
         <div className="table-card__toolbar">

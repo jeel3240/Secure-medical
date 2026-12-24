@@ -19,7 +19,8 @@
 import { check, failureCount, refusedBy as refusal, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
-import { listCustomerPage } from '../src/db/list-customers';
+import { listCustomerPage, setListStatus } from '../src/db/list-customers';
+import { missedListCalls, MISSED_LIST_CALLS_SQL } from '../src/db/missed-list-calls';
 import { listCustomersToCall } from '../src/db/list-dial';
 import { startCustomerCall, startListCall } from '../src/db/list-calls';
 import { settleOpenListTries } from '../src/db/list-dial';
@@ -1170,6 +1171,90 @@ async function main(): Promise<void> {
     check('refused: the number a lead\'s now - the lead\'s to call (rule 3)', await startCustomerCall({ callSid: 'OUT-E11-8', listCustomerId: nowLead, agentId: kim }), { ok: false, reason: 'lead' });
     check('none of them a call', (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE twilio_call_sid = ANY($1)`, [['OUT-E11-4', 'OUT-E11-5', 'OUT-E11-6', 'OUT-E11-7', 'OUT-E11-8']])).rows[0].n, 0);
     check('the page says who is blocked: the button is off for Bo, on for Dana', [(await listCustomerPage(barred))!.customer.blocked, (await listCustomerPage(dana))!.customer.blocked], [true, false]);
+  }
+
+  console.log('\na call back nobody took, on the queue\'s Missed calls card until someone gets back to them (E10)');
+  {
+    const rep = await makeUser('Rae');
+    const list = await seedCallList(pool, { name: 'Card customers', state: 'calling' });
+    // One at a time: each takes the next row of the list's file.
+    const seeded: number[] = [];
+    for (const [i, firstName] of ['Eve', 'Fay', 'Gus', 'Hal', 'Ida'].entries()) {
+      seeded.push(await seedListCustomer(pool, list, { phone: `+155599900${40 + i}`, firstName }));
+    }
+    const [eve, fay, gus, hal, ida] = seeded;
+    const ours = [eve, fay, gus, hal, ida];
+    const card = async () => (await missedListCalls()).filter((m) => ours.includes(m.listCustomerId));
+    const onCard = async () => (await card()).map((m) => [m.listCustomerId, m.calls]);
+    const nobodyFree = () => pool.query(`UPDATE users SET ringable_until = NULL`);
+    let sid = 0;
+    const missedCallBack = async (customer: number) => {
+      await nobodyFree();
+      const phone = (await pool.query(`SELECT phone FROM list_customers WHERE id = $1`, [customer])).rows[0].phone;
+      return (await startIncomingCall({ callSid: `IN-E10-${++sid}`, fromPhone: phone, ringFree: true })).kind;
+    };
+
+    check('none yet', await card(), []);
+    check('E09\'s Cleo, missed with nobody free and not got back to, is on it', (await missedListCalls()).some((m) => m.firstName === 'Cleo'), true);
+
+    check('Eve rings, nobody free: missed', await missedCallBack(eve), 'list_missed');
+    const [first] = await card();
+    check('on the card: her, her number, her list, one call', first && { ...first, calledAt: typeof first.calledAt }, {
+      listCustomerId: eve, firstName: 'Eve', phone: '+15559990040', listId: list, listName: 'Card customers', calledAt: 'string', calls: 1,
+    });
+    await missedCallBack(eve);
+    check('she rings again, missed again: one row, two calls', await onCard(), [[eve, 2]]);
+    await missedCallBack(fay);
+    check('Fay rings after: newest first', await onCard(), [[fay, 1], [eve, 2]]);
+
+    // A rep's call from her page (E11), answered or not, is getting back to her.
+    check('Rae calls Eve from her page', (await startCustomerCall({ callSid: 'OUT-E10-1', listCustomerId: eve, agentId: rep })).ok, true);
+    check('Eve off the card the moment the call starts', await onCard(), [[fay, 1]]);
+    await finishCall({ callSid: 'OUT-E10-1', outcome: 'no_answer', durationSec: 0 });
+    check('and stays off though she did not answer', await onCard(), [[fay, 1]]);
+
+    // Fay rings again and someone takes it.
+    await pool.query(`UPDATE users SET taking_calls = true, ringable_until = now() + interval '2 minutes' WHERE id = $1`, [rep]);
+    const back = await startIncomingCall({ callSid: 'IN-E10-TAKEN', fromPhone: '+15559990041', ringFree: true });
+    check('Fay rings again, Rae free: rung', back.kind, 'list');
+    check('still on the card while it rings', await onCard(), [[fay, 1]]);
+    await takeIncomingCall('IN-E10-TAKEN', rep);
+    check('taken: off the card', await onCard(), []);
+    await finishCall({ callSid: 'IN-E10-TAKEN', outcome: 'answered', durationSec: 30 });
+    check('over, answered: still off', await onCard(), []);
+
+    // Gus: the robot reaching him is no one getting back - only a rep taking his 1.
+    await missedCallBack(gus);
+    await seedListCall(pool, gus, { callSid: 'LIST-E10-ROBOT', outcome: 'answered', scriptResult: 'no_response', answeredBy: 'human' });
+    check('the robot reaches Gus, nobody takes him: still on', await onCard(), [[gus, 1]]);
+    await seedListCall(pool, gus, { callSid: 'LIST-E10-ONE', outcome: 'answered', scriptResult: 'transferred', agentId: rep, answeredBy: 'human', keyPressed: '1' });
+    check('he presses 1 on its next call and Rae takes it: off', await onCard(), []);
+
+    await missedCallBack(hal);
+    check('Hal on', await onCard(), [[hal, 1]]);
+    await setListStatus(hal, 'sms', rep);
+    check('his status set: off', await onCard(), []);
+    await missedCallBack(hal);
+    check('he rings again after it, missed: on again, one call - the one since', await onCard(), [[hal, 1]]);
+    await setListStatus(hal, 'email', rep);
+
+    await missedCallBack(ida);
+    check('Ida on', await onCard(), [[ida, 1]]);
+    await blockNumber(pool, '+15559990044', DNC_REASONS.smsStop);
+    check('her number on the DNC list: off - nobody may call it', await onCard(), []);
+
+    check('the limit holds', (await missedListCalls(1)).length, 1);
+
+    const client = await pool.connect();
+    try {
+      // A few rows read faster from the table, so the planner is told not to: what is checked is that 055's index
+      // fits the card's read.
+      await client.query(`SET enable_seqscan = off`);
+      const plan = (await client.query(`EXPLAIN (COSTS OFF) ${MISSED_LIST_CALLS_SQL}`, [50])).rows.map((r) => r['QUERY PLAN']).join('\n');
+      check('the card reads the missed call backs on calls_list_call_backs_missed (055)', /calls_list_call_backs_missed/.test(plan), true);
+    } finally {
+      client.release();
+    }
   }
 
   console.log(verdict());

@@ -2,7 +2,7 @@
 
 Every table in the app's Postgres database, one section each: its columns, what
 each means, its constraints and indexes, and the migration that made it. The
-migrations in `backend/src/db/migrations/` - `001` to `054`, run in order by
+migrations in `backend/src/db/migrations/` - `001` to `055`, run in order by
 `backend/scripts/migrate.js` - are the source of truth; this doc is checked
 against them. What a table is *for*, and the rules the code keeps with it, are in
 the doc named beside it.
@@ -190,7 +190,10 @@ bucket's gets its own call (`AUTO-CALLS.md`, "When a lead is called");
 customer. It has no time limit: a call whose end Twilio never reports holds it until
 the left-open sweep (`callsLeftOpen`, `db/calls.ts`) closes it from Twilio's record,
 or `closeUnplacedCalls` (`db/auto-dial.ts`) one Twilio never confirmed placing;
-`calls_list_customer_idx` on `list_customer_id` where set - a customer's calls (048).
+`calls_list_customer_idx` on `list_customer_id` where set - a customer's calls (048);
+`calls_list_call_backs_missed` on `list_customer_id` where it is set, `inbound` and
+`missed` - the call backs nobody took, read by the queue's Missed calls card every
+five seconds without walking the robot's list calls (055, E10).
 
 ## `dispositions`
 
@@ -805,6 +808,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-24 · `001` to `055`; `calls_list_call_backs_missed`, the Missed calls card's index · 055, E10
 - 2026-12-24 · `001` to `054`; `calls`: a rep's call to a list customer, `outbound`, since `calls_list_call_automated_or_inbound` was dropped · 054, E11
 - 2026-12-22 · `001` to `053`; a lead made by a call - its arrival, `source = 'called_in'`; a lead's name and email typed by its agent; `inbound` for a list customer's call back · docs audit, Phase 10
 - 2026-12-22 · `calls`: a list customer's call may be inbound, a call back (`calls_list_call_automated_or_inbound`); `calls_try_settled_only_list` keeps a settled try to the robot's calls · 053, E09

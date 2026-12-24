@@ -1,5 +1,6 @@
 /**
- * `GET /api/leads` - the agents' priority queue - and the claim/release pair
+ * `GET /api/leads` - the agents' priority queue, with the Missed calls card's
+ * list customers beside it (E10) - and the claim/release pair
  * that decides who is working a lead. The routes on one lead - the card, the
  * timeline, notes, callbacks, SMS, dispositions, marking read - are
  * `lead-workspace.ts`, registered on this same router.
@@ -54,19 +55,27 @@ export function queueRouter(deps: AppDeps): Router {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const db = require('../db/queue') as typeof import('../db/queue');
 
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const missed = require('../db/missed-list-calls') as typeof import('../db/missed-list-calls');
+
       // A bucket filter names buckets that exist - checked against the table (B27).
       const bucket = await parseBuckets(req.query.bucket, db.bucketKeys);
 
-      const result = await db.listQueue({
-        tier: parseTiers(req.query.tier),
-        source: parseList(req.query.source),
-        bucket,
-        since: parseSince(req.query.since),
-        q: parseSearch(req.query.q),
-        limit: parseLimit(req.query.limit),
-      });
+      // The Missed calls card (E10) beside the leads, whatever the filters: they are about leads, and a list
+      // customer whose call back nobody took is none.
+      const [result, missedListCalls] = await Promise.all([
+        db.listQueue({
+          tier: parseTiers(req.query.tier),
+          source: parseList(req.query.source),
+          bucket,
+          since: parseSince(req.query.since),
+          q: parseSearch(req.query.q),
+          limit: parseLimit(req.query.limit),
+        }),
+        missed.missedListCalls(),
+      ]);
 
-      res.json(result);
+      res.json({ ...result, missedListCalls });
     })
   );
 

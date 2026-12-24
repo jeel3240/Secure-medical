@@ -5,7 +5,9 @@ order, and the one status each row shows. Any signed-in user; a superadmin sees
 the same list. The route is `backend/src/api/leads.ts`, the query
 `backend/src/db/queue.ts`, the status `backend/src/core/queue-tags.ts`, and the
 rules it shares with Admin > Leads `backend/src/db/lead-state.ts`; the screen is
-`frontend/src/pages/QueuePage.tsx` (brief: `DESIGN-PROMPT.md` section 2).
+`frontend/src/pages/QueuePage.tsx` (brief: `DESIGN-PROMPT.md` section 2). Above the
+leads, the page lists the call-list customers whose call back nobody took ("Missed
+calls", E10).
 
 ## How it works
 
@@ -267,7 +269,9 @@ character, not a wildcard.
   "sources": ["CORE-G-27", "CORE-G-31"],
   "buckets": [ { "key": "antibiotics", "name": "Antibiotics", "n": 12 } ],
   "total":   12,
-  "limit":   100
+  "limit":   100,
+  "missedListCalls": [ { "listCustomerId": 4, "firstName": "Cal", "phone": "+1…", "listId": 2,
+                         "listName": "December customers", "calledAt": "…", "calls": 1 } ]
 }
 ```
 
@@ -301,6 +305,32 @@ headings on hover.
 has written again; or `called_in`: a lead its own call made, never asked anything
 (`PAY-PER-CALL.md`).
 
+`missedListCalls` is the Missed calls card's, below; no filter touches it.
+
+### Missed calls
+
+A call-list customer who rang us back and whom nobody took heard the neutral line -
+no promise, no text - and is no lead, so no row of the queue is theirs
+(`CALL-LISTS.md`, rule 2). They are listed above the leads instead, in a card of
+their own, for everyone - the call rang everyone - until someone gets back to them
+(E10, `PAY-PER-CALL.md`; `missedListCalls`, `db/missed-list-calls.ts`):
+
+- **Who:** each list customer with a call back missed - an inbound call naming them,
+  `outcome = 'missed'`, nobody free or nobody accepting in 20 seconds - since which
+  nobody has got back to them.
+- **Got back to:** a later call of theirs a rep placed, from their page (E11),
+  answered or not - as an agent calling clears a lead's missed call; or one a rep
+  took - a call back answered, or a 1 pressed on the robot's call and taken - or is
+  on now; or their status set since, by a rep or the form; or their number on the
+  DNC list. The robot reaching them is no one getting back.
+- **One row each:** their newest such call's time, and how many since anyone got
+  back to them. Newest first, at most 50 (`MISSED_LIST_CALLS_LIMIT`).
+- **Not filtered.** The queue's filters are about leads.
+
+Read on `calls_list_call_backs_missed` (055), an index of those calls alone, so the
+poll never walks the robot's list calls: 0.9 ms with a 100,000-customer list and
+134,000 calls ("How fast it is").
+
 ### How fast it is
 
 Whether a lead belongs in the queue is worked out from several tables on every
@@ -311,7 +341,8 @@ calls, robot calls, call backs, notes and outcomes, an activity log of a dozen
 records a lead with every pick-up, and one person in a hundred held for a second
 bucket - vacuumed, as autovacuum keeps a live database, and times every screen's
 read. On a laptop the queue as it opens takes about 90 ms, one tier about the
-same, the last 7 days about 8 ms and a name search about 10 ms. History has
+same, the last 7 days about 8 ms and a name search about 10 ms. The Missed calls
+card beside it (E10) about 1 ms. History has
 each measurement; on a busy machine, compare by running the two versions in turn
 on one database.
 
@@ -379,6 +410,11 @@ table's head a light grey band:
   until the new ones land (`FRONTEND.md`, "The polling hook").
 - **Past the limit**, a note under the table: "Showing the top 100 of 140. Narrow the
   filters to see the rest." (`queue__truncated`).
+- **The Missed calls card** (`MissedCalls`, E10), above that card, only when there is
+  one: "Missed calls" and how many; each row the customer's first name - their number
+  when there is none - with the number under it, their list, how long ago they rang
+  (`formatAge`, the time on hover), "· 2 calls" when more than one, and **Open**. A
+  row, the name or Open opens their page (`/lists/customers/:id`), where Call is.
 
 ## Rules
 
@@ -413,13 +449,14 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 | File | What it does |
 |---|---|
-| `backend/src/api/leads.ts` | `GET /api/leads`: parses the filters, calls `listQueue`. Also claim and release |
+| `backend/src/api/leads.ts` | `GET /api/leads`: parses the filters, calls `listQueue` and `missedListCalls`. Also claim and release |
+| `backend/src/db/missed-list-calls.ts` | `missedListCalls`, `MISSED_LIST_CALLS_SQL`: the Missed calls card (E10) |
 | `backend/src/api/filters.ts` | `parseList`, `parseSearch`, `parseSince`, `parseBuckets` - shared with Admin > Leads and the DNC list |
 | `backend/src/db/queue.ts` | `INCLUDED`, the order (`queueOrder`), `listQueue` - the page, the counts, the sources and the buckets in one statement; `bucketKeys`, what the bucket filter takes; `queueByBucket`, the same set counted by bucket and tier for the dashboard (`DASHBOARD.md`) |
 | `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `MISSED_CALLED_IN_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `TWO_BUCKETS_SQL`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
 | `backend/src/db/arrivals.ts` | `MAKES_NEW`, the arrivals that make a person new |
 | `backend/src/core/queue-tags.ts` | `queueTag`: which tag wins, pure |
-| `frontend/src/pages/QueuePage.tsx` | The screen; `orderText`, the line that says the order |
+| `frontend/src/pages/QueuePage.tsx` | The screen; `orderText`, the line that says the order; `MissedCalls`, the card (E10) |
 | `frontend/src/lib/source.ts` | `sourceLabel`: a source in words, shared with Admin > Leads and the lead's page |
 | `frontend/src/components/QueueStatus.tsx` | A tag's icon and words, and which are bold |
 
@@ -429,6 +466,8 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 |---|---|
 | Which tag wins | `core/queue-tags.test.ts` |
 | The route: filters, refusals, the response; the bucket filter checked against the buckets there are, `invalid_bucket`, not read when none is asked (B27) | `api/__tests__/queue.test.ts` |
+| The Missed calls card in the response, whatever the filters (E10) | `api/__tests__/queue.test.ts` |
+| Who is on the card: a call back missed, listed; missed again, two calls; newest first; off once a rep calls them - answered or not - once a call back is taken, once a 1 is taken, once their status is set, once their number is on the DNC list; not off for the robot reaching them; the limit; read on 055's index (E10) | `scripts/calls-live-check.ts`, "a call back nobody took, on the queue's Missed calls card" |
 | The SQL against a real database - inclusion, exclusion, order, every tag, each filter, the counts; a partway lead kept out, and kept in when held, booked, or taken over and replied to; call attempts showing no tag | `scripts/queue-live-check.ts` |
 | The order: a HOT 85 from two minutes ago above a HOT 90 from five days ago; across the whole queue every HOT above every WARM and every WARM above every LOW, newest first inside each; a lead with no tier after LOW, though newest; a missed "yes" and a due call back still first; two identical rows the higher id first | `scripts/queue-live-check.ts`, "order: tier first, then newest (B01)" |
 | A missed "yes", through the real writes (`startAutomatedCall`, `missTransfer`, `startCall`, `setDisposition`): first, before every HOT lead, the longest waiting on top; Wants a call with no score; flagged on the card; in the total under no tier; a robot call ending any other way puts nobody in; the link text, the automated text and an agent's refused text do not clear it; picked up it reads Working and stays first; an agent's call, text or outcome clears it | `scripts/queue-live-check.ts` |
@@ -441,7 +480,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | The missed call: in with no score, reopening a closed lead, its tag, what settles it | `scripts/calls-live-check.ts` |
 | A lead its own call made (`called_in`): in with no score, after the tiered leads; missed, above a HOT lead, tagged Missed call; called back, back to its place; closed, out (E03) | `scripts/queue-live-check.ts`, "someone who rang us, made a lead - called_in (E03)" |
 | A read lead leaves the queue; a completed one stays | `scripts/read-flag-live-check.ts` |
-| The order line - missed new callers first, with automated calls on or off; the Source in words, the select asking by the raw value (E05) - and the Answers cell's tooltip - each question named on hover, nothing when nothing is answered; with one bucket no Bucket column or select, with two the column after Lead and a select of every bucket with its count, and a choice asking for that bucket (B27) | `pages/QueuePage.test.tsx` |
+| The order line - missed new callers first, with automated calls on or off; the Source in words, the select asking by the raw value (E05) - and the Answers cell's tooltip - each question named on hover, nothing when nothing is answered; with one bucket no Bucket column or select, with two the column after Lead and a select of every bucket with its count, and a choice asking for that bucket (B27); the Missed calls card - none, no card; above the leads, each by name or number, list, how long ago, two calls said; a row opening the customer's page; shown with no lead in view (E10) | `pages/QueuePage.test.tsx` |
 | A tag's words and its own icon, no dot drawn; a callback's time - one of Seri's with no name yet, bold once due; the tier bars | `components/QueueStatus.test.tsx` |
 | Speed with 50,000 leads | `npm run speed` - `backend/scripts/speed-check.ts` |
 
@@ -483,6 +522,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-24 · The Missed calls card: a call-list customer's call back nobody took, above the leads until someone gets back to them; `missedListCalls` in the response; migration 055 · Jeel: "if no one pick it should show on queue so agent know he missed call" · E10
 - 2026-12-22 · The order line names missed new callers, first with automated calls on or off; Source in words (`lib/source.ts`); a `called_in` lead in the tiers' notes, the filters and the tests · docs audit, Phase 10
 - 2026-12-22 · The source's words: "Called in" for a lead its own call made, where "Pay per call" was; the words for such a lead without a pay-per-call number · E08
 - 2026-12-22 · The Source column and select say a source in words - "Pay per call", "Web interface" - as the lead's header does (`frontend/src/lib/source.ts`); the select still asks by the raw value · E05

@@ -529,6 +529,11 @@ a.cell-name:focus-visible {
 .tier--warm { background: var(--color-warm-soft); color: var(--color-warm); }
 .tier--low { background: var(--color-low-soft); color: var(--color-low); }
 
+/* The Missed calls card above the leads (E10): a card of its own, the leads' card under it. */
+.queue-missed {
+  margin-bottom: var(--space-4);
+}
+
 .queue__truncated {
   margin-top: var(--space-3);
   font-size: var(--text-small);
