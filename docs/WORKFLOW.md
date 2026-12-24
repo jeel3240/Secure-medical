@@ -164,18 +164,19 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 
 ### Where the files stand
 
-Production holds 001 to 046; `main` holds 001 to 053, `dev` 001 to 055. Two deploys on
-2026-12-12: Phase 8's, 025 (B04, why a lead was closed) to 044 (B58, Seri's switch joined into each bucket's calls
-switch); then the one after it, 045 (B13, what moved removed - the lead's source,
-createdAt and group, the old index, the robot-call bridge, the two old settings
-rows, the script's copy of the call lines) and 046 (B55, the old poller's checkpoint
-and overlap rows). `main` adds, since 2026-12-20 (PR #38), 047 (C01, the call
-lists' tables), 048 (C02, a call for a list customer), 049 (C03, a customer's
-details and texts), 050 (the buckets' voice, Leda, chosen in C28's walk) and 051
-(C29, list calls switched on), for Phase 9's one deploy (C29); and since 2026-12-23
-(PR #39), 052 (E02, the `called_in` conversation) and 053 (E09, a list customer's
-call back) for Phase 10. `dev` adds 054 (E11, a rep's call to a list customer) and
-055 (E10, the Missed calls card's index). The next migration is 056.
+Production holds 001 to 046; `main` and `dev` hold 001 to 055. Two deploys on
+2026-12-12: Phase 8's, 025 (B04, why a lead was closed) to 044 (B58, Seri's switch
+joined into each bucket's calls switch); then the one after it, 045 (B13, what moved
+removed - the lead's source, createdAt and group, the old index, the robot-call
+bridge, the two old settings rows, the script's copy of the call lines) and 046
+(B55, the old poller's checkpoint and overlap rows). `main` adds, since 2026-12-20
+(PR #38), 047 (C01, the call lists' tables), 048 (C02, a call for a list customer),
+049 (C03, a customer's details and texts), 050 (the buckets' voice, Leda, chosen in
+C28's walk) and 051 (C29, list calls switched on), for Phase 9's one deploy (C29);
+and since 2026-12-23 (PR #39), 052 (E02, the `called_in` conversation) and 053 (E09,
+a list customer's call back), and since 2026-12-24 (PR #41), 054 (E11, a rep's call
+to a list customer) and 055 (E10, the Missed calls card's index), for Phase 10. The
+next migration is 056.
 
 **A rule the old code would break gets a bridge.** 030 required a conversation on
 every automated call, which the code before it never wrote; a trigger filled one in
@@ -195,6 +196,7 @@ checked equal to its new home first, so nothing is lost (045).
 
 ## History
 
+- 2026-12-24 · Where the files stand: 054 and 055 on `main` too (PR #41) · release
 - 2026-12-24 · Where the files stand: 055 on `dev`, the Missed calls card's index; the next is 056 · E10
 - 2026-12-24 · Where the files stand: 054 on `dev`, a rep's call to a list customer; the next is 055 · E11
 - 2026-12-23 · Where the files stand: 052 and 053 on `main` too (PR #39) · release
