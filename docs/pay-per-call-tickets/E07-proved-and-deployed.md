@@ -6,8 +6,8 @@ production runbook is written.
 
 **Why:** A change that has not run is not done (CLAUDE.md, "The order of work").
 
-**Depends on:** E02-E06, E08, E09 · **Size:** S · **Status:** In progress - walked on
-the dev number 2026-12-22; the call on production after Jeel's deploy · **Deploy
+**Depends on:** E02-E06, E08-E11 · **Size:** S · **Status:** In progress - walked on
+the dev number 2026-12-22; E10 and E11 to walk; the call on production after Jeel's deploy · **Deploy
 note:** `DEPLOY.md`, "Phase 10's deploy".
 
 ## Build
@@ -28,6 +28,8 @@ note:** `DEPLOY.md`, "Phase 10's deploy".
 
 - [x] The walk on the dev number, written under *As built*.
 - [x] `docs/DEPLOY.md`'s runbook, read against the code.
+- [ ] E10 and E11 on the dev number: a list customer's call back let ring out shows
+      on the queue's card; Call on their page rings the phone; the card clears.
 - [ ] On production, after Jeel's deploy: a call from a phone we hold no lead for
       rings, recorded here.
 

@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); a call back nobody took on the queue (E10) and a rep calling a list customer (E11) to build; the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
 
 The client wants to try pay-per-call leads: a vendor's ad sends callers to our
 number. Nothing in a call says where the caller saw the number, so the app answers
@@ -34,7 +34,9 @@ someone rings (480) 470-8259
   rule 1). They rang back about our call, so they want to talk: everyone free rings,
   the card naming them and their list, and the first to accept takes the call and
   opens their page. Nobody free: the neutral line, no text. Never a try
-  (`CALL-LISTS.md`, "A customer calling us back").
+  (`CALL-LISTS.md`, "A customer calling us back"). Missed, they show on the Queue
+  page, in a Missed calls card, until someone gets back to them (E10); Call on their
+  page calls them back (E11).
 - A **hidden number** reaches us as Twilio's stand-in - `+266696687`, `anonymous`.
   Only a US or Canadian number is made a lead (`callerCanBeLead`).
 
@@ -177,9 +179,12 @@ the same for one number.
 | Never texted the questions: they are on the phone with us | Jeel | 2026-12-22 |
 | Missed: the bucket's line and missed-call text, and the queue as a missed call, first | Jeel | 2026-12-22 |
 | An agent can type a lead's name and email on its page, each change kept | Jeel | 2026-12-22 |
+| A call-list customer's call back nobody took shows on the Queue page, in a Missed calls card for everyone, until someone gets back to them (E10) | Jeel | 2026-12-24 |
+| A rep can call a list customer from their page - recorded, checked against the DNC list, never a try (E11) | Jeel | 2026-12-24 |
 
 ## History
 
+- 2026-12-24 · E10 and E11 planned: a call back nobody took on the queue, and a rep calling a list customer · Jeel: "if no one pick it should show on queue so agent know he missed call"
 - 2026-12-23 · On `main` (PR #39): the Status line · release
 - 2026-12-23 · Data: `call.missed` carries `newLead` only when nobody was free; Code: 052's comment predates E08 · docs check
 - 2026-12-22 · E07: walked on the dev number - a call-list customer calling back, missed then taken; a new caller made a lead, taken and named; the deploy's runbook written · E07
