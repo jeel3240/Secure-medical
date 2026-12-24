@@ -66,8 +66,11 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | | **C. The screen** | | | |
 | E05 | [The card and the source's words](E05-card-and-source.md) | E04 | S | Done 2026-12-22 |
 | E06 | [Name and email on the lead's page](E06-name-and-email.md) | - | M | Done 2026-12-22 |
-| | **D. Shipping** | | | |
-| E07 | [Proved on the dev number, and the deploy](E07-proved-and-deployed.md) | E02-E06, E08, E09 | S | In progress - walked; the production call after Jeel's deploy |
+| | **D. A list customer we missed** | | | |
+| E11 | [A rep calls a list customer](E11-call-a-list-customer.md) | E09 | M | Done 2026-12-24 |
+| E10 | [Missed calls on the queue](E10-missed-calls-card.md) | E09, E11 | M | Done 2026-12-24 |
+| | **E. Shipping** | | | |
+| E07 | [Proved on the dev number, and the deploy](E07-proved-and-deployed.md) | E02-E06, E08-E11 | S | In progress - walked; E10 and E11 to walk; the production call after Jeel's deploy |
 
 ## The order
 
@@ -76,7 +79,9 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 3. E05 and E06, either order; E06 can start any time.
 4. E08 - one number, as Jeel decided after E06: E01's setting removed, anyone we do
    not know made a lead. Then E09 - a call-list customer calling back.
-5. E07 - a real phone on the dev number, then the production runbook.
+5. E11, then E10 - as Jeel asked after E07's walk: a rep can call a list customer,
+   then a call back nobody took shows on the queue until someone gets back to them.
+6. E07 - a real phone on the dev number, then the production runbook.
 
 ## Waiting on
 
@@ -91,5 +96,6 @@ number, the main one, and no setting; a caller we hold no lead for, and no call-
 customer, made a lead, never texted the questions; everyone free rung, the first to
 accept taking them; missed - the bucket's line, text, and first in the queue; a
 call-list customer calling back rung the same, the card naming their list; an agent
-can type a lead's name and email. A number of its own for pay-per-call was decided
+can type a lead's name and email. On 2026-12-24: a call back nobody took on the
+queue until someone gets back to them, and a rep able to call a list customer. A number of its own for pay-per-call was decided
 first, and E01 built it; Jeel chose one number the same day (E08).

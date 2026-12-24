@@ -37,6 +37,11 @@ const missedCallSpeech = jest.fn<Promise<string | null>, SpeechArgs>();
 const BUCKET_LINE = 'Thank you for calling the weight-loss line. We will call you back shortly. Goodbye.';
 const NEUTRAL_LINE = 'Thank you for calling. Our team member is not available right now. Goodbye.';
 
+type CustomerCallArgs = Parameters<typeof import('../../db/list-calls').startCustomerCall>;
+type CustomerCallResult = Awaited<ReturnType<typeof import('../../db/list-calls').startCustomerCall>>;
+const startCustomerCall = jest.fn<Promise<CustomerCallResult>, CustomerCallArgs>();
+jest.mock('../../db/list-calls', () => ({ startCustomerCall: (...a: CustomerCallArgs) => startCustomerCall(...a) }));
+
 type RecordingArgs = Parameters<typeof import('../../db/transcripts').saveRecording>;
 const saveRecording = jest.fn<Promise<boolean>, RecordingArgs>();
 jest.mock('../../db/transcripts', () => ({ saveRecording: (...a: RecordingArgs) => saveRecording(...a) }));
@@ -67,6 +72,7 @@ jest.mock('../../db/pool', () => ({ pool: { query: (...a: [string, unknown[]?]) 
 beforeEach(() => {
   poolQuery.mockClear();
   startCall.mockReset().mockResolvedValue({ ok: true, phone: '+16025550147' });
+  startCustomerCall.mockReset().mockResolvedValue({ ok: true, phone: '+16025550133' });
   finishCall.mockReset().mockResolvedValue({ recorded: true, missedLeadId: null });
   startIncomingCall.mockReset().mockResolvedValue({ kind: 'unknown' });
   recordAnsweredBy.mockReset().mockResolvedValue(true);
@@ -299,6 +305,58 @@ describe('connecting a call', () => {
     const res = await fromTwilio(app, VOICE, params);
     expect(res.text).toContain('<Hangup/>');
     expect(startCall).not.toHaveBeenCalled();
+  });
+
+  // E11: a list customer's page calls with their id in place of a lead's.
+  const A_CUSTOMER_CALL = { CallSid: 'CA200', From: 'client:agent-21', listCustomerId: '9' };
+
+  it('a list customer: their call recorded, and dialled from our number with the same recording and checks', async () => {
+    const { app } = await buildApp({ twilio: SETTINGS });
+    const res = await fromTwilio(app, VOICE, A_CUSTOMER_CALL);
+    expect(res.status).toBe(200);
+    expect(startCustomerCall).toHaveBeenCalledWith({ callSid: 'CA200', listCustomerId: 9, agentId: 21 });
+    expect(startCall).not.toHaveBeenCalled();
+    expect(res.text).toContain('callerId="+14804708259"');
+    expect(res.text).toMatch(/<Number[^>]*>\+16025550133<\/Number>/);
+    expect(res.text).toContain('amdStatusCallback="https://calls.example.com/api/webhooks/twilio/answered-by?call=CA200"');
+  });
+
+  it('a lead named as well as a list customer: the lead\'s call, as before', async () => {
+    const { app } = await buildApp({ twilio: SETTINGS });
+    await fromTwilio(app, VOICE, { ...A_CALL, listCustomerId: '9' });
+    expect(startCall).toHaveBeenCalledWith({ callSid: 'CA100', leadId: 7, agentId: 21 });
+    expect(startCustomerCall).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['not_found', 'customer could not be found'],
+    ['no_phone', 'no phone number'],
+    ['blocked', 'do not call list'],
+    ['lead', "a lead's now"],
+    ['under_way', 'on another call'],
+    ['not_active', 'cannot place calls'],
+  ] as const)('a list customer refused as %s: says why and hangs up, dialling nobody', async (reason, words) => {
+    startCustomerCall.mockResolvedValue({ ok: false, reason });
+    const { app } = await buildApp({ twilio: SETTINGS });
+    const res = await fromTwilio(app, VOICE, A_CUSTOMER_CALL);
+    expect(res.text).toContain(words);
+    expect(res.text).toContain('<Hangup/>');
+    expect(res.text).not.toContain('<Dial');
+  });
+
+  it('a list customer\'s call with no agent identity is refused without a database lookup', async () => {
+    const { app } = await buildApp({ twilio: SETTINGS });
+    const res = await fromTwilio(app, VOICE, { ...A_CUSTOMER_CALL, From: '+16025550147' });
+    expect(res.text).toContain('<Hangup/>');
+    expect(startCustomerCall).not.toHaveBeenCalled();
+  });
+
+  it('a list customer\'s call the database fails on is a sentence the rep hears', async () => {
+    startCustomerCall.mockRejectedValue(new Error('connection refused'));
+    const { app } = await buildApp({ twilio: SETTINGS });
+    const res = await fromTwilio(app, VOICE, A_CUSTOMER_CALL);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('could not be placed');
   });
 
   it('a database failure is a sentence the agent hears, not Twilio’s error', async () => {

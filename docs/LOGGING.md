@@ -120,9 +120,9 @@ a reply and the next question; the text after a missed call logs
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
 | `call.token_issued` | info | A browser got its call token: `userId` | `api/calls.ts` |
-| `call.started` | info | An agent's call was placed: `agentId`, `leadId`, `callSid` | `api/twilio-webhooks.ts` |
-| `call.refused` | warn | An agent's call was not placed: `reason` (`TWILIO.md`) | `api/twilio-webhooks.ts` |
-| `call.failed_to_start` | error | The database failed as a call started | `api/twilio-webhooks.ts` |
+| `call.started` | info | An agent's call was placed: `agentId`, `leadId` - or `listCustomerId`, a list customer's from their page (E11) - `callSid` | `api/twilio-webhooks.ts` |
+| `call.refused` | warn | An agent's call was not placed: `reason`, with `leadId` or `listCustomerId` (`TWILIO.md`) | `api/twilio-webhooks.ts` |
+| `call.failed_to_start` | error | The database failed as a call started: `leadId` or `listCustomerId` | `api/twilio-webhooks.ts` |
 | `call.finished` | info | A call's end was saved: `outcome`, `durationSec`, `recorded`, `missed` | `api/twilio-webhooks.ts` |
 | `call.answered_by` | info | Twilio's verdict on who picked up: `answeredBy`, `recorded` | `api/twilio-webhooks.ts` |
 | `call.recorded` | info | A recording is ready: `recordingSid`, `durationSec`, `saved` | `api/twilio-webhooks.ts` |
@@ -356,6 +356,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-24 · `call.started`, `call.refused` and `call.failed_to_start` name a list customer a rep calls, `listCustomerId` · E11
 - 2026-12-22 · `call.incoming` and `call.taken` name a call-list customer calling back, `listCustomerId` · E09
 - 2026-12-22 · `call.incoming`'s `payPerCall` and `call.pay_per_call_unknown_bucket` gone with the pay-per-call numbers: one number (`PAY-PER-CALL.md`) · Jeel · E08
 - 2026-12-22 · `call.incoming`'s `payPerCall`; `call.pay_per_call_unknown_bucket` · E01

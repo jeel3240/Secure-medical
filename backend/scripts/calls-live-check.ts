@@ -19,6 +19,10 @@
 import { check, failureCount, refusedBy as refusal, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
+import { listCustomerPage, setListStatus } from '../src/db/list-customers';
+import { missedListCalls, MISSED_LIST_CALLS_SQL } from '../src/db/missed-list-calls';
+import { listCustomersToCall } from '../src/db/list-dial';
+import { startCustomerCall, startListCall } from '../src/db/list-calls';
 import { settleOpenListTries } from '../src/db/list-dial';
 import { pool } from '../src/db/pool';
 import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
@@ -803,11 +807,20 @@ async function main(): Promise<void> {
       await refusal(() => pool.query(`INSERT INTO calls (direction, twilio_call_sid) VALUES ('inbound', 'IN-NOBODY')`)),
       'calls_one_party'
     );
+    // A rep's call to a list customer since E11 (054) - but, as every outbound call, with its agent.
     check(
-      'a list call an agent placed',
-      await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, agent_id, direction) VALUES ($1, $2, 'outbound')`, [other, sam])),
-      'calls_list_call_automated_or_inbound'
+      'a list call an agent placed, naming no agent',
+      await refusal(() => pool.query(`INSERT INTO calls (list_customer_id, direction) VALUES ($1, 'outbound')`, [other])),
+      'calls_outbound_has_agent'
     );
+    {
+      const tx = await pool.connect();
+      await tx.query('BEGIN');
+      const placed = await tx.query(`INSERT INTO calls (list_customer_id, agent_id, direction) VALUES ($1, $2, 'outbound') RETURNING direction`, [other, sam]);
+      await tx.query('ROLLBACK');
+      tx.release();
+      check('with its agent it goes in (rolled back)', placed.rows, [{ direction: 'outbound' }]);
+    }
     // A list customer's call back is theirs since E09 (053) - but never settles a try: tries are the robot's.
     check(
       'a list call we received, its try settled',
@@ -1092,6 +1105,156 @@ async function main(): Promise<void> {
     await seedListCall(pool, cleo, { callSid: 'LIST-E09-UNDERWAY' });
     check('the robot\'s call to her under way: the goodbye', (await startIncomingCall({ callSid: 'IN-E09-3', fromPhone: '+15559990020', ringFree: true })).kind, 'unknown');
     check('and no call of hers made', (await callOf('IN-E09-3')).length, 0);
+  }
+
+  console.log('\na rep calls a list customer from their page (E11)');
+  {
+    const kim = await makeUser('Kim');
+    const lee = await makeUser('Lee');
+    const gone = await makeUser('Left', false);
+    const list = await seedCallList(pool, { name: 'Rep calls', state: 'calling' });
+    const dana = await seedListCustomer(pool, list, { phone: '+15559990030', firstName: 'Dana' });
+    const noPhone = await seedListCustomer(pool, list, { phone: null, phoneGiven: 'none', firstName: 'Nil' });
+    const barred = await seedListCustomer(pool, list, { phone: '+15559990031', firstName: 'Bo' });
+    const nowLead = await seedListCustomer(pool, list, { phone: '+15559990032', firstName: 'Lu' });
+    await seedLead(pool, { phone: '+15559990032', conversation: { status: 'completed', step: 3, q1: '1', q2: '1', q3: '1', score: 90, tier: 'HOT' } });
+    await blockNumber(pool, '+15559990031', DNC_REASONS.smsStop);
+    const callOf = async (sid: string) =>
+      (await pool.query(`SELECT list_customer_id, lead_id, direction, agent_id, outcome, try_settled_at FROM calls WHERE twilio_call_sid = $1`, [sid])).rows;
+    const recordsOf = async (sid: string) =>
+      (await pool.query(`SELECT action, actor_id, list_customer_id, lead_id, detail->>'direction' AS direction, detail->>'reason' AS reason
+                         FROM activity_log WHERE detail->>'callSid' = $1 ORDER BY id`, [sid])).rows;
+    const triesBefore = (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [dana])).rows[0];
+
+    check('placed: her number to dial', await startCustomerCall({ callSid: 'OUT-E11-1', listCustomerId: dana, agentId: kim }), { ok: true, phone: '+15559990030' });
+    check('the call is hers and Kim\'s - outbound, no lead', await callOf('OUT-E11-1'), [
+      { list_customer_id: dana, lead_id: null, direction: 'outbound', agent_id: kim, outcome: null, try_settled_at: null },
+    ]);
+    check('call.started, by Kim, naming her', await recordsOf('OUT-E11-1'), [
+      { action: 'call.started', actor_id: kim, list_customer_id: dana, lead_id: null, direction: 'outbound', reason: null },
+    ]);
+    check('Twilio asking again: connected again, one call, one record', [
+      await startCustomerCall({ callSid: 'OUT-E11-1', listCustomerId: dana, agentId: kim }),
+      (await callOf('OUT-E11-1')).length,
+      (await recordsOf('OUT-E11-1')).length,
+    ], [{ ok: true, phone: '+15559990030' }, 1, 1]);
+
+    check('a second rep while it is under way: refused', await startCustomerCall({ callSid: 'OUT-E11-2', listCustomerId: dana, agentId: lee }), { ok: false, reason: 'under_way' });
+    check('refused: no call, and call.refused naming her', [await callOf('OUT-E11-2'), await recordsOf('OUT-E11-2')], [
+      [],
+      [{ action: 'call.refused', actor_id: lee, list_customer_id: dana, lead_id: null, direction: 'outbound', reason: 'under_way' }],
+    ]);
+    check('the robot never calls her meanwhile: not due, and its start refused', [
+      (await listCustomersToCall(50, ['+15559990030'])).due.map((d) => d.listCustomerId),
+      (await startListCall(dana, () => true)).ok,
+    ], [[], false]);
+    check('her page: the call, by Kim', (await listCustomerPage(dana))!.calls.map((c) => [c.direction, c.agent, c.outcome]), [['outbound', 'Kim', null]]);
+
+    await finishCall({ callSid: 'OUT-E11-1', outcome: 'answered', durationSec: 75 });
+    await settleOpenListTries();
+    check('over: answered - no try counted, no text', [
+      (await callOf('OUT-E11-1'))[0],
+      (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [dana])).rows[0],
+      (await pool.query(`SELECT count(*)::int AS n FROM list_texts WHERE list_customer_id = $1`, [dana])).rows[0].n,
+    ], [{ list_customer_id: dana, lead_id: null, direction: 'outbound', agent_id: kim, outcome: 'answered', try_settled_at: null }, triesBefore, 0]);
+    check('over, a second rep may call her', (await startCustomerCall({ callSid: 'OUT-E11-3', listCustomerId: dana, agentId: lee })).ok, true);
+    await finishCall({ callSid: 'OUT-E11-3', outcome: 'no_answer', durationSec: 0 });
+    check('not answered: no missed call - only a call back is missed', (await callOf('OUT-E11-3'))[0].outcome, 'no_answer');
+
+    check('refused: no such customer', await startCustomerCall({ callSid: 'OUT-E11-4', listCustomerId: 999999, agentId: kim }), { ok: false, reason: 'not_found' });
+    check('recorded with the id asked for', (await pool.query(`SELECT list_customer_id, detail->>'listCustomerId' AS asked FROM activity_log WHERE detail->>'callSid' = 'OUT-E11-4'`)).rows, [
+      { list_customer_id: null, asked: '999999' },
+    ]);
+    check('refused: no phone', await startCustomerCall({ callSid: 'OUT-E11-5', listCustomerId: noPhone, agentId: kim }), { ok: false, reason: 'no_phone' });
+    check('refused: on the DNC list', await startCustomerCall({ callSid: 'OUT-E11-6', listCustomerId: barred, agentId: kim }), { ok: false, reason: 'blocked' });
+    check('refused: an inactive account', await startCustomerCall({ callSid: 'OUT-E11-7', listCustomerId: dana, agentId: gone }), { ok: false, reason: 'not_active' });
+    check('refused: the number a lead\'s now - the lead\'s to call (rule 3)', await startCustomerCall({ callSid: 'OUT-E11-8', listCustomerId: nowLead, agentId: kim }), { ok: false, reason: 'lead' });
+    check('none of them a call', (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE twilio_call_sid = ANY($1)`, [['OUT-E11-4', 'OUT-E11-5', 'OUT-E11-6', 'OUT-E11-7', 'OUT-E11-8']])).rows[0].n, 0);
+    check('the page says who is blocked: the button is off for Bo, on for Dana', [(await listCustomerPage(barred))!.customer.blocked, (await listCustomerPage(dana))!.customer.blocked], [true, false]);
+  }
+
+  console.log('\na call back nobody took, on the queue\'s Missed calls card until someone gets back to them (E10)');
+  {
+    const rep = await makeUser('Rae');
+    const list = await seedCallList(pool, { name: 'Card customers', state: 'calling' });
+    // One at a time: each takes the next row of the list's file.
+    const seeded: number[] = [];
+    for (const [i, firstName] of ['Eve', 'Fay', 'Gus', 'Hal', 'Ida'].entries()) {
+      seeded.push(await seedListCustomer(pool, list, { phone: `+155599900${40 + i}`, firstName }));
+    }
+    const [eve, fay, gus, hal, ida] = seeded;
+    const ours = [eve, fay, gus, hal, ida];
+    const card = async () => (await missedListCalls()).filter((m) => ours.includes(m.listCustomerId));
+    const onCard = async () => (await card()).map((m) => [m.listCustomerId, m.calls]);
+    const nobodyFree = () => pool.query(`UPDATE users SET ringable_until = NULL`);
+    let sid = 0;
+    const missedCallBack = async (customer: number) => {
+      await nobodyFree();
+      const phone = (await pool.query(`SELECT phone FROM list_customers WHERE id = $1`, [customer])).rows[0].phone;
+      return (await startIncomingCall({ callSid: `IN-E10-${++sid}`, fromPhone: phone, ringFree: true })).kind;
+    };
+
+    check('none yet', await card(), []);
+    check('E09\'s Cleo, missed with nobody free and not got back to, is on it', (await missedListCalls()).some((m) => m.firstName === 'Cleo'), true);
+
+    check('Eve rings, nobody free: missed', await missedCallBack(eve), 'list_missed');
+    const [first] = await card();
+    check('on the card: her, her number, her list, one call', first && { ...first, calledAt: typeof first.calledAt }, {
+      listCustomerId: eve, firstName: 'Eve', phone: '+15559990040', listId: list, listName: 'Card customers', calledAt: 'string', calls: 1,
+    });
+    await missedCallBack(eve);
+    check('she rings again, missed again: one row, two calls', await onCard(), [[eve, 2]]);
+    await missedCallBack(fay);
+    check('Fay rings after: newest first', await onCard(), [[fay, 1], [eve, 2]]);
+
+    // A rep's call from her page (E11), answered or not, is getting back to her.
+    check('Rae calls Eve from her page', (await startCustomerCall({ callSid: 'OUT-E10-1', listCustomerId: eve, agentId: rep })).ok, true);
+    check('Eve off the card the moment the call starts', await onCard(), [[fay, 1]]);
+    await finishCall({ callSid: 'OUT-E10-1', outcome: 'no_answer', durationSec: 0 });
+    check('and stays off though she did not answer', await onCard(), [[fay, 1]]);
+
+    // Fay rings again and someone takes it.
+    await pool.query(`UPDATE users SET taking_calls = true, ringable_until = now() + interval '2 minutes' WHERE id = $1`, [rep]);
+    const back = await startIncomingCall({ callSid: 'IN-E10-TAKEN', fromPhone: '+15559990041', ringFree: true });
+    check('Fay rings again, Rae free: rung', back.kind, 'list');
+    check('still on the card while it rings', await onCard(), [[fay, 1]]);
+    await takeIncomingCall('IN-E10-TAKEN', rep);
+    check('taken: off the card', await onCard(), []);
+    await finishCall({ callSid: 'IN-E10-TAKEN', outcome: 'answered', durationSec: 30 });
+    check('over, answered: still off', await onCard(), []);
+
+    // Gus: the robot reaching him is no one getting back - only a rep taking his 1.
+    await missedCallBack(gus);
+    await seedListCall(pool, gus, { callSid: 'LIST-E10-ROBOT', outcome: 'answered', scriptResult: 'no_response', answeredBy: 'human' });
+    check('the robot reaches Gus, nobody takes him: still on', await onCard(), [[gus, 1]]);
+    await seedListCall(pool, gus, { callSid: 'LIST-E10-ONE', outcome: 'answered', scriptResult: 'transferred', agentId: rep, answeredBy: 'human', keyPressed: '1' });
+    check('he presses 1 on its next call and Rae takes it: off', await onCard(), []);
+
+    await missedCallBack(hal);
+    check('Hal on', await onCard(), [[hal, 1]]);
+    await setListStatus(hal, 'sms', rep);
+    check('his status set: off', await onCard(), []);
+    await missedCallBack(hal);
+    check('he rings again after it, missed: on again, one call - the one since', await onCard(), [[hal, 1]]);
+    await setListStatus(hal, 'email', rep);
+
+    await missedCallBack(ida);
+    check('Ida on', await onCard(), [[ida, 1]]);
+    await blockNumber(pool, '+15559990044', DNC_REASONS.smsStop);
+    check('her number on the DNC list: off - nobody may call it', await onCard(), []);
+
+    check('the limit holds', (await missedListCalls(1)).length, 1);
+
+    const client = await pool.connect();
+    try {
+      // A few rows read faster from the table, so the planner is told not to: what is checked is that 055's index
+      // fits the card's read.
+      await client.query(`SET enable_seqscan = off`);
+      const plan = (await client.query(`EXPLAIN (COSTS OFF) ${MISSED_LIST_CALLS_SQL}`, [50])).rows.map((r) => r['QUERY PLAN']).join('\n');
+      check('the card reads the missed call backs on calls_list_call_backs_missed (055)', /calls_list_call_backs_missed/.test(plan), true);
+    } finally {
+      client.release();
+    }
   }
 
   console.log(verdict());

@@ -412,7 +412,10 @@ records naming them, on their page as "Called us · taken by Maya" and in their
 history.
 
 - **Never a lead, never texted:** nobody free, they hear the neutral line - no
-  promise, no text - and the call is missed on their page.
+  promise, no text - and the call is missed on their page, and on the Queue page's
+  Missed calls card for everyone until someone gets back to them: calls them from
+  their page (Call, E11), takes a later call of theirs, or sets their status - or
+  their number goes on the DNC list (E10, `QUEUE.md`, "Missed calls").
 - **Never a try:** tries are the robot's. A call back settles none and sets no
   result; the results file's Last Call is the robot's last (`settleListTry`,
   `settleOpenListTries` and the results read only automated calls).
@@ -441,6 +444,18 @@ Opened by accepting the ring, or from the list's page. Anyone signed in can open
     `list_removed`), so nothing in the app calls or texts it again. Changing the
     status later does not take the number off the DNC list.
 - **Notes,** as on a lead's page; the note box after the call saves here.
+- **Call** (E11), in the header: a rep calls them from the browser, as a lead's page
+  does - our number shown, the call recorded with its notice, the call bar at the
+  foot and its note box after, the note saved here. Anyone signed in may call: a
+  list customer is held by nobody. Off, with the reason on hover, when the number is
+  on the DNC list, there is no number, or calling is not set up. The server checks
+  again, under the customer's lock (`startCustomerCall`, `db/list-calls.ts`): refused,
+  with a sentence the rep hears, when the number is a lead's now - the lead's to
+  call, from its page (rule 3) - or a call to them is under way: the robot's, theirs
+  to us, or another rep's. The robot never calls them while it is under way. In
+  their Calls it reads "Called by Maya · answered" ("· no answer", "· calling now");
+  in their history "Call placed", with the rep. Never a try, never a result (rule 4).
+  Leaving the page ends the call.
 
 How it is built (C22): `/lists/customers/:id` (`ListCustomerPage.tsx`), opened by a
 customer's row on the list's page; Back returns to that page as it was. `GET
@@ -621,13 +636,17 @@ list calls before its join (`ADMIN-LEADS.md`, "How fast it is").
 1. **A list customer gets one text at most: the form's link, after pressing 2** -
    sent again only when EZ Texting refused it. They are not leads; nothing else that
    sends a text reads their table.
-2. **A list customer is never in the queue,** in Admin > Leads, or in the Dashboard's
-   lead and Seri numbers.
+2. **A list customer is never in the queue's leads,** in Admin > Leads, or in the
+   Dashboard's lead and Seri numbers. A call back of theirs nobody took is on the
+   Queue page's Missed calls card, above the leads, until someone gets back to them
+   (E10, `QUEUE.md`, "Missed calls").
 3. **The DNC list and the leads are checked every look and under the customer's lock
-   right before every call.** A customer found on either is stopped, not called.
+   right before every call.** A customer found on either is stopped, not called - a
+   rep's call to them from their page is refused (E11).
 4. **At most `list_call_tries` tries, one a calling day,** one call under way per
    customer - held by the database - and per phone - held by the pick - and every
-   call settles its customer's try exactly once, however it ends.
+   call of the robot's settles its customer's try exactly once, however it ends. A
+   call back (E09) and a rep's call (E11) never settle one.
 5. **Seri's leads first:** a look gives its room to her due leads before any list
    call.
 6. **Every action is recorded** in `activity_log`, in the same statement or
@@ -642,8 +661,9 @@ list calls before its join (`ADMIN-LEADS.md`, "How fast it is").
 8. **Logs name a list and a customer by their ids only** (`listId`,
    `listCustomerId`): never the Customer ID, a name, an email, an address, a number
    or a form's code.
-9. **Outside production only the test numbers ring** (`AUTO_CALL_TEST_NUMBERS`), as
-   for Seri's calls.
+9. **Outside production the robot rings only the test numbers**
+   (`AUTO_CALL_TEST_NUMBERS`), as for Seri's calls. A rep's call from a customer's
+   page is a person's choice, one number at a time, as a lead's call is.
 10. **The form shows and takes one customer's details, only with their link,** and
     only until it expires. It shows no email or address in full that was not sent
     through that link.
@@ -654,7 +674,8 @@ Each table and column, with its constraints and the migration that adds it, is
 `SCHEMA.md`'s. Built: `call_lists`, `list_customers`, `list_customer_notes`,
 `activity_log.list_customer_id` and the two settings rows (047, C01); `calls` for a
 list customer (048, C02); `list_customer_details` and `list_texts` (049, C03); a
-list customer's call inbound, a call back, never settling a try (053, E09).
+list customer's call inbound, a call back, never settling a try (053, E09); a rep's
+call to one, outbound (054, E11).
 `dnc_list`'s reason `list_removed` needed no migration: the column has no check
 (C24).
 
@@ -705,7 +726,9 @@ tickets.
 | `frontend/src/layout/AppShell.tsx` | Lists in the menu |
 | `frontend/src/layout/IncomingCall.tsx`, `frontend/src/lib/calling.ts`, `frontend/src/lib/incoming-call.ts` | The ring and the after-call note for a list customer |
 | `backend/src/db/calls.ts` (`listCustomerCalling`, `startListCallBack`, `takeListCallBack`), `backend/src/integrations/twilio.ts` (`ringListCallBackTwiml`), `frontend/src/lib/caller-context.ts` (`listContext(callBack)`) | A customer calling us back - "A customer calling us back" (E09, `PAY-PER-CALL.md`) |
-| `backend/src/db/list-tries.ts`, `backend/src/db/list-dial.ts`, `backend/src/db/call-lists.ts` | A try, its sweep, the stuck count and the results' Last Call read only the robot's calls, so a call back is never a try (E09) |
+| `backend/src/db/list-tries.ts`, `backend/src/db/list-dial.ts`, `backend/src/db/call-lists.ts` | A try, its sweep, the stuck count and the results' Last Call read only the robot's calls, so a call back is never a try (E09), nor a rep's call (E11) |
+| `backend/src/db/list-calls.ts` (`startCustomerCall`), `backend/src/api/twilio-webhooks.ts` (`/voice`), `frontend/src/pages/ListCustomerPage.tsx`, `frontend/src/pages/workspace/CallControl.tsx`, `useLeadCall.ts`, `frontend/src/lib/calling.ts` (`placeCall`) | A rep calls a customer from their page (E11, `PAY-PER-CALL.md`) |
+| `backend/src/db/missed-list-calls.ts` (`missedListCalls`), `backend/src/api/leads.ts`, `frontend/src/pages/QueuePage.tsx` (`MissedCalls`) | A call back nobody took, on the queue's Missed calls card (E10, `QUEUE.md`) |
 
 ## Tests
 
@@ -715,7 +738,9 @@ tickets.
 | The routes: the upload, the moves, the lines, the customers, the results; a customer's page; the form | `api/__tests__/call-lists.test.ts`, `list-customers.test.ts`, `list-form.test.ts` |
 | The pages | `ListsPage.test.tsx`, `ListPage.test.tsx`, `ListCustomerPage.test.tsx`, `FormPage.test.tsx` |
 | Every table, constraint and statement | `call-lists-live-check`, `list-dial-live-check`, `list-calls-live-check` |
-| The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check`, `list-call-backs-upgrade-check` (053) |
+| The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check`, `list-call-backs-upgrade-check` (053), `list-calls-by-reps-upgrade-check` (054) |
+| A rep's call from a customer's page: theirs and the rep's, asked again once; refused - not found, an inactive account, no phone, the DNC list, a lead's number, a call under way; the robot never calls them meanwhile; never a try or a text | `calls-live-check`, the end-to-end script (Maya calls Cal), `ListCustomerPage.test.tsx` |
+| A call back nobody took on the Missed calls card, and each way off it | `calls-live-check`, the end-to-end script (Cal missed, then called), `QueuePage.test.tsx` |
 | A customer calling us back: rung as theirs, the newest list's; taken once; missed with no text; never a lead or a try; the robot's call under way, the goodbye | `calls-live-check`, the end-to-end script (Cal rings back) |
 | 100,000 customers uploaded, listed and picked | the speed check |
 | A list from upload to results - a person pressing 1, pressing 2 and filling in the form, a machine, silence, five tries - beside a lead's call | the end-to-end script |
@@ -769,6 +794,8 @@ tickets.
 
 ## History
 
+- 2026-12-24 · A call back nobody took is on the Queue page's Missed calls card until someone gets back to them - rule 2 names it · Jeel · E10
+- 2026-12-24 · A rep calls a customer from their page - Call, as on a lead's page; rules 3, 4 and 9 say what a rep's call keeps; migration 054 · Jeel · E11
 - 2026-12-23 · The Status line: E09 and 053 on `main` too (PR #39) · release
 - 2026-12-23 · The Status line: C01-C30 and 051 on `main` since 2026-12-20 (PR #38), where it said `dev` · docs check
 - 2026-12-22 · The Status line, Data, Code and Tests name a customer calling us back (E09, 053) · docs audit

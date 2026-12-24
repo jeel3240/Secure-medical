@@ -10,10 +10,15 @@ import { CallTranscript } from '../components/CallTranscript';
 import { LiveStatus } from '../components/LiveStatus';
 import { Spinner } from '../components/Spinner';
 import { formatDateTime, formatPhone } from '../lib/format';
+import { useIncomingCall } from '../lib/incoming-call';
+import { useSecond } from '../lib/useSecond';
 import { LISTS_POLL_MS } from './ListsPage';
 import { DetailsForm, EmailLine, StatusButtons } from './lists/CustomerAnswer';
 import { FORM_STATE_LABEL, historyText, listCallText, resultText, STATUS_LABEL, TEXT_STATE_LABEL } from './lists/words';
+import { CallBar } from './workspace/CallBar';
+import { CallControl } from './workspace/CallControl';
 import { NotesList } from './workspace/LeadNotes';
+import { useLeadCall, type LeadCall } from './workspace/useLeadCall';
 
 const when = (at: string) => formatDateTime(new Date(at));
 
@@ -40,7 +45,9 @@ export function addressText(d: Pick<ListCustomerDetails, 'street' | 'apt' | 'cit
  * every 30 seconds, and again after a note. A rep sets the status, confirms or
  * changes the email and saves new details (C24); opened from the ring
  * (`?call=`, C23), the details are open from the start, the cursor in the first
- * box, so the rep types while the customer talks.
+ * box, so the rep types while the customer talks. Call places a call to them
+ * from the browser (E11), in the call bar at the foot of the page, its note saved
+ * to them; leaving the page ends it, as leaving a lead does.
  */
 export function ListCustomerPage() {
   const { id: rawId } = useParams();
@@ -50,6 +57,10 @@ export function ListCustomerPage() {
 
   const fetcher = useCallback(() => getListCustomer(id), [id]);
   const { data, loading, error, refresh, updatedAt } = usePolling(fetcher, { intervalMs: LISTS_POLL_MS, enabled: known });
+  const reloadAfterCall = useCallback(() => void refresh(), [refresh]);
+  const call = useLeadCall({ listCustomerId: id }, reloadAfterCall);
+  // An answered incoming call's bar sits at the foot too: the page leaves it room, as a lead's does.
+  const incomingBar = useIncomingCall((s) => s.state.phase === 'call');
 
   if (!known) {
     return (
@@ -61,12 +72,14 @@ export function ListCustomerPage() {
   }
 
   return (
-    <div className="list-page">
+    <div className={`list-page${call.state.phase === 'idle' && !incomingBar ? '' : ' list-page--call-bar'}`}>
       <BackTo listId={data?.list.id ?? null} />
       {error && !data ? <Banner tone="error">Could not load the customer. {error}</Banner> : null}
       {error && data ? <Banner tone="warning">{error} Showing the last update.</Banner> : null}
       {loading ? <Spinner label="Loading the customer" /> : null}
-      {data ? <Customer page={data} updatedAt={updatedAt} paused={Boolean(error)} refresh={refresh} fromCall={fromCall} /> : null}
+      {data ? (
+        <Customer page={data} updatedAt={updatedAt} paused={Boolean(error)} refresh={refresh} fromCall={fromCall} call={call} raised={incomingBar} />
+      ) : null}
     </div>
   );
 }
@@ -92,6 +105,8 @@ function Customer({
   paused,
   refresh,
   fromCall,
+  call,
+  raised,
 }: {
   page: Page;
   updatedAt: number | null;
@@ -99,7 +114,12 @@ function Customer({
   refresh: () => Promise<void>;
   /** Opened by accepting the ring: the details open from the start. */
   fromCall: boolean;
+  /** A rep's call to them from this page (E11). */
+  call: LeadCall;
+  /** An answered incoming call's bar is docked below: this one sits above it. */
+  raised: boolean;
 }) {
+  const now = useSecond();
   const c = page.customer;
   const name = c.firstName || 'No name';
   // The box the details form opens at, or none while it is closed.
@@ -119,6 +139,8 @@ function Customer({
           </p>
         </div>
         <div className="page-header__status">
+          {/* Anyone signed in may call a list customer: they are held by nobody (E11). */}
+          <CallControl onDncList={c.blocked} mine call={call} party="customer" noPhone={!c.phone} />
           <LiveStatus updatedAt={updatedAt} paused={paused} />
         </div>
       </div>
@@ -280,6 +302,13 @@ function Customer({
           </section>
         </div>
       </div>
+      <CallBar
+        who={{ leadId: 0, listCustomerId: c.id, name: c.firstName ?? '', phone: c.phone ?? '' }}
+        call={call}
+        now={now}
+        onNoteSaved={() => void refresh()}
+        raised={raised}
+      />
     </>
   );
 }

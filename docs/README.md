@@ -45,7 +45,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | [`AI-BRAIN.md`](AI-BRAIN.md) | area | Her brain: understand, decide, speak - the policy's rules, the record of each reply, the two models and how fast they are, the understand and speak test sets and the replays | `ai/brain.ts`, `understand.ts`, `policy.ts`, `speak.ts`, `model.ts` or a prompt changes |
 | [`BUCKETS.md`](BUCKETS.md) | area | Phase 8's design, with its Status line: several buckets - campaigns - at once, the setup screens | Any decision or ticket about buckets or the setup screens; a change to what adding a bucket takes - a column it must fill, a step, a switch, the gate |
 | [`CALL-LISTS.md`](CALL-LISTS.md) | area | Phase 9's design, with its Status line: uploaded lists of the client's past customers, called by the robot - the file, what is set aside, the call and its key, the tries, Seri first, the transfer, the customer's page and status, the Lists page, the results | Any decision or ticket about call lists, or a change to the robot's traffic or transfer that list calls share |
-| [`PAY-PER-CALL.md`](PAY-PER-CALL.md) | area | Phase 10's design, with its Status line: our one number answering anyone - a caller we hold no lead for made a lead and rung to everyone free, a call-list customer calling back rung the same, the `called_in` conversation, a missed new caller first in the queue, an agent typing a lead's name and email | Any decision or ticket about callers we do not know, or a change to how a stranger's call is answered |
+| [`PAY-PER-CALL.md`](PAY-PER-CALL.md) | area | Phase 10's design, with its Status line: our one number answering anyone - a caller we hold no lead for made a lead and rung to everyone free, a call-list customer calling back rung the same, the `called_in` conversation, a missed new caller first in the queue, a missed list call back on the queue's card, a rep calling a list customer, an agent typing a lead's name and email | Any decision or ticket about callers we do not know, or a change to how a stranger's call is answered |
 | [`FRONTEND.md`](FRONTEND.md) | area | The React app as built: the stack, the screens and routes, the app shell, the polling hook, the one-agent lock on screen, the types it shares with the backend, building and serving, where it differs from the brief | A frontend change that is not one area's screen |
 | **Tables to look things up in** | | | |
 | [`SCHEMA.md`](SCHEMA.md) | reference | Every table, column, constraint and index, and the `settings` rows | A migration |
@@ -61,7 +61,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | [`ai-agent-tickets/`](ai-agent-tickets/README.md) | phase tickets | Phase 7's tracker and its tickets, A01 to A34 | A Phase 7 ticket is built or changes state - its row in the same merge |
 | [`bucket-tickets/`](bucket-tickets/README.md) | phase tickets | Phase 8's tracker and its tickets, B01 to B58 | A Phase 8 ticket is built or changes state - its row in the same merge |
 | [`call-list-tickets/`](call-list-tickets/README.md) | phase tickets | Phase 9's tracker and its tickets, C01 to C29 | A Phase 9 ticket is built or changes state - its row in the same merge |
-| [`pay-per-call-tickets/`](pay-per-call-tickets/README.md) | phase tickets | Phase 10's tracker and its tickets, E01 to E09 | A Phase 10 ticket is built or changes state - its row in the same merge |
+| [`pay-per-call-tickets/`](pay-per-call-tickets/README.md) | phase tickets | Phase 10's tracker and its tickets, E01 to E11 | A Phase 10 ticket is built or changes state - its row in the same merge |
 | [`doc-tickets/`](doc-tickets/README.md) | phase tickets | Bringing every doc to the standard, D01 to D48 | A D-ticket is done |
 | **Reviews** | | | |
 | [`REVIEW-2026-11-22.md`](REVIEW-2026-11-22.md) | review | The whole repo read against its docs, 2026-11-22: every finding and whether it is fixed | A fix of one of its findings - its status, in the same commit |
@@ -76,6 +76,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 
 ## History
 
+- 2026-12-24 · `PAY-PER-CALL.md`'s row: a missed list call back, a rep calling a list customer; `pay-per-call-tickets/` E01 to E11 · E10, E11
 - 2026-12-22 · `INCOMING-CALLS.md`'s row: anyone calling; `AGENT-WORKSPACE.md`'s: the lead's name and email · docs audit, Phase 10
 - 2026-12-22 · `PAY-PER-CALL.md`'s row: one number; `pay-per-call-tickets/` E01 to E09 · E08
 - 2026-12-22 · `PAY-PER-CALL.md` and `pay-per-call-tickets/`, new · Phase 10

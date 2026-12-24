@@ -31,6 +31,7 @@ import { getDashboard } from '../src/db/dashboard';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { listAdminLeads } from '../src/db/leads';
 import { pool } from '../src/db/pool';
+import { missedListCalls } from '../src/db/missed-list-calls';
 import { listQueue, queueByBucket } from '../src/db/queue';
 import { getTimeline } from '../src/db/timeline';
 import { bucketInsertSql } from './seed';
@@ -284,6 +285,20 @@ async function workTheList(listId: number, by: number): Promise<void> {
      WHERE lc.list_id = $1 AND t <= lc.tries`,
     [listId]
   );
+  // Call backs nobody took (E10): one customer in a thousand rang back and was missed, and a rep has called half of
+  // them back since - the Missed calls card lists the other half.
+  await q(
+    `INSERT INTO calls (list_customer_id, direction, twilio_call_sid, started_at, ended_at, outcome, duration_sec, created_at)
+     SELECT lc.id, 'inbound', 'CA-SPEED-BACK-' || lc.id, now() - interval '2 days', now() - interval '2 days', 'missed', 0, now() - interval '2 days'
+     FROM list_customers lc WHERE lc.list_id = $1 AND lc.phone IS NOT NULL AND lc.row_number % 1000 = 3`,
+    [listId]
+  );
+  await q(
+    `INSERT INTO calls (list_customer_id, agent_id, direction, twilio_call_sid, started_at, ended_at, outcome, duration_sec, created_at)
+     SELECT lc.id, $2, 'outbound', 'CA-SPEED-REP-' || lc.id, now() - interval '1 day', now() - interval '1 day', 'answered', 60, now() - interval '1 day'
+     FROM list_customers lc WHERE lc.list_id = $1 AND lc.phone IS NOT NULL AND lc.row_number % 2000 = 3`,
+    [listId, by]
+  );
   await q(`VACUUM ANALYZE`);
 }
 
@@ -373,6 +388,7 @@ async function main(): Promise<void> {
   await time('a name search', () => listQueue({ q: 'Lead123' }));
   await time('the last 7 days', () => listQueue({ since: new Date(Date.now() - 7 * 864e5) }));
   await time('one bucket (B27)', () => listQueue({ bucket: ['antibiotics'] }));
+  await time('the Missed calls card beside it (E10)', () => missedListCalls());
 
   console.log('\nAdmin > Leads');
   await time('every lead, first page', () => listAdminLeads({}));

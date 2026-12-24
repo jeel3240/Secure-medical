@@ -12,7 +12,7 @@ import type { ListResult } from '../core/list-tries';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { blockNumber, DNC_REASONS, isBlockedNow } from './dnc';
 import { pool } from './pool';
-import { inTransaction } from './list-dial';
+import { inTransaction, LIST_DUE_PARTS } from './list-dial';
 import type { PoolClient } from 'pg';
 
 /** What stands in a form text's link for its code. */
@@ -46,24 +46,26 @@ export interface ListCustomerPage {
     statusAt: string | null;
     /** The email a rep confirmed, by whom and when (C24). */
     emailChecked: { email: string; by: string; at: string } | null;
+    /** Their phone on the DNC list now: the page's Call button is off (E11). */
+    blocked: boolean;
   };
   list: { id: number; name: string; state: ListState; bucket: { key: string; name: string } };
   /** None until the customer pressed 2. */
   form: { state: FormLinkState; expiresAt: string } | null;
   /** The form's texts, oldest first - the code in each link hidden. */
   texts: { id: number; at: string; state: 'sending' | 'sent' | 'failed' | 'blocked'; body: string }[];
-  /** Every call placed to them, and every call back of theirs (E09), oldest first - one Twilio never placed is no try, and not here. */
+  /** Every call placed to them - the robot's, a rep's (E11) - and every call back of theirs (E09), oldest first - one Twilio never placed is no try, and not here. */
   calls: {
     id: number;
-    /** `automated` - the robot's; `inbound` - they rang us (E09). */
-    direction: 'automated' | 'inbound';
+    /** `automated` - the robot's; `inbound` - they rang us (E09); `outbound` - a rep called them from their page (E11). */
+    direction: 'automated' | 'inbound' | 'outbound';
     at: string;
     outcome: string | null;
     durationSec: number | null;
     scriptResult: string | null;
     keyPressed: '1' | '2' | null;
     answeredBy: string | null;
-    /** The rep who took a 1. */
+    /** The rep who took a 1 or their call back, or who called them. */
     agent: string | null;
     /** The rep's side and the customer's, when the call was recorded. */
     transcript: { status: string; lines: unknown[] } | null;
@@ -112,6 +114,7 @@ export async function listCustomerPage(id: number): Promise<ListCustomerPage | n
             lc.form_expires_at,
             EXISTS (SELECT 1 FROM list_customer_details d WHERE d.list_customer_id = lc.id AND d.source = 'form') AS form_filled,
             lc.form_expires_at <= now() AS form_expired,
+            ${LIST_DUE_PARTS.blocked} AS blocked,
             l.id AS list_id, l.name AS list_name, l.state AS list_state, b.key AS bucket_key, b.name AS bucket_name
      FROM list_customers lc
      JOIN call_lists l ON l.id = lc.list_id
@@ -187,6 +190,7 @@ export async function listCustomerPage(id: number): Promise<ListCustomerPage | n
       statusBy: c.status_by,
       statusAt: iso(c.status_at),
       emailChecked: c.email_checked ? { email: c.email_checked, by: c.email_checked_by, at: iso(c.email_checked_at)! } : null,
+      blocked: c.blocked,
     },
     list: { id: c.list_id, name: c.list_name, state: c.list_state, bucket: { key: c.bucket_key, name: c.bucket_name } },
     form: c.form_expires_at

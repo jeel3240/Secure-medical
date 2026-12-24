@@ -1,7 +1,7 @@
 /**
  * Twilio's webhooks for browser calling - Phase 4, TWILIO.md.
  *
- *   POST /api/webhooks/twilio/voice           how to connect a call the browser started
+ *   POST /api/webhooks/twilio/voice           how to connect a call the browser started - a lead's, or a list customer's (E11)
  *   POST /api/webhooks/twilio/status          how a call ended - outgoing or incoming
  *   POST /api/webhooks/twilio/answered-by     who picked up a call we placed: a person or a machine
  *   POST /api/webhooks/twilio/recording       a call's recording is ready, for its transcript
@@ -51,6 +51,7 @@ import {
 import {
   agentIdFromIdentity,
   answeredByFor,
+  CUSTOMER_REFUSAL_SPEECH,
   NEUTRAL_MISSED_CALL_SPEECH,
   outcomeForStatus,
   REFUSAL_SPEECH,
@@ -92,6 +93,12 @@ import { asyncHandler } from './http';
 function db() {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require('../db/calls') as typeof import('../db/calls');
+}
+
+/** A rep's call to a list customer (E11) - `db/list-calls`, loaded lazily, as above. */
+function customerCalls() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('../db/list-calls') as typeof import('../db/list-calls');
 }
 
 /** The raw archive's writer and the pool it writes on - loaded lazily, as above. */
@@ -251,10 +258,32 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       const callSid = field(body, 'CallSid');
       const agentId = agentIdFromIdentity(body.From, settings.identityPrefix);
       const leadId = Number(field(body, 'leadId'));
+      // A list customer's page calls with their id in place of a lead's (E11).
+      const listCustomerId = Number(field(body, 'listCustomerId'));
+      const isId = (n: number) => Number.isInteger(n) && n >= 1;
 
       res.type('text/xml');
 
-      if (!callSid || agentId === null || !Number.isInteger(leadId) || leadId < 1) {
+      if (callSid && agentId !== null && !isId(leadId) && isId(listCustomerId)) {
+        let placed: Awaited<ReturnType<ReturnType<typeof customerCalls>['startCustomerCall']>>;
+        try {
+          placed = await customerCalls().startCustomerCall({ callSid, listCustomerId, agentId });
+        } catch (err) {
+          log.error('call.failed_to_start', { agentId, listCustomerId, callSid, err: errText(err) });
+          res.send(refusalTwiml(REFUSAL_SPEECH.bad_request));
+          return;
+        }
+        if (!placed.ok) {
+          log.warn('call.refused', { reason: placed.reason, agentId, listCustomerId, callSid });
+          res.send(refusalTwiml(CUSTOMER_REFUSAL_SPEECH[placed.reason]));
+          return;
+        }
+        log.info('call.started', { agentId, listCustomerId, callSid });
+        res.send(dialTwiml(settings, placed.phone, callSid));
+        return;
+      }
+
+      if (!callSid || agentId === null || !isId(leadId)) {
         log.warn('call.refused', { reason: 'bad_request', agentId, leadId: field(body, 'leadId') });
         res.send(refusalTwiml(REFUSAL_SPEECH.bad_request));
         return;

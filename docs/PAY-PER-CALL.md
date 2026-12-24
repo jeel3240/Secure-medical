@@ -1,6 +1,6 @@
 # Pay per call (Phase 10)
 
-**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
+**Status:** In progress - E02-E06, E08 and E09 on `main` since 2026-12-23 (PR #39): someone we do not know who rings our number is made a lead and rings every agent who is free, the `called_in` conversation (migration 052), such a lead first in the queue when missed, the card's and the source's words, an agent typing a lead's name and email, a call-list customer calling back rung as theirs (053); walked on a real phone (E07); a rep calling a list customer from their page (E11, migration 054) and a call back nobody took on the queue's Missed calls card (E10, 055) on `dev`, to walk on the dev number; the deploy and one call on production to do (`DEPLOY.md`, "Phase 10's deploy"; [the tracker](pay-per-call-tickets/README.md)).
 
 The client wants to try pay-per-call leads: a vendor's ad sends callers to our
 number. Nothing in a call says where the caller saw the number, so the app answers
@@ -34,7 +34,9 @@ someone rings (480) 470-8259
   rule 1). They rang back about our call, so they want to talk: everyone free rings,
   the card naming them and their list, and the first to accept takes the call and
   opens their page. Nobody free: the neutral line, no text. Never a try
-  (`CALL-LISTS.md`, "A customer calling us back").
+  (`CALL-LISTS.md`, "A customer calling us back"). Missed, they show on the Queue
+  page, in a Missed calls card, until someone gets back to them (E10); Call on their
+  page calls them back (E11).
 - A **hidden number** reaches us as Twilio's stand-in - `+266696687`, `anonymous`.
   Only a US or Canadian number is made a lead (`callerCanBeLead`).
 
@@ -135,6 +137,9 @@ phone, and writes a call-list customer's call back as a `calls` row naming them
 | `backend/src/core/new-caller.ts` | `CALLED_IN_SOURCE`; `callerCanBeLead` (E04, E08) |
 | `backend/src/db/calls.ts` | `startIncomingCall` makes the lead - `newCallerBucket` (E04, E08); a list customer's call back - `listCustomerCalling`, `startListCallBack`, and its claim in `takeIncomingCall` (E09) |
 | `backend/src/integrations/twilio.ts` | `ringListCallBackTwiml`: the ring for a list customer calling back (E09) |
+| `backend/src/db/list-calls.ts`, `backend/src/api/twilio-webhooks.ts` | `startCustomerCall`, and `/voice` with `listCustomerId`: a rep calls a list customer (E11) |
+| `frontend/src/pages/ListCustomerPage.tsx`, `frontend/src/pages/workspace/CallControl.tsx`, `useLeadCall.ts`, `frontend/src/lib/calling.ts` | Call on a list customer's page, and the call bar (E11) |
+| `backend/src/db/missed-list-calls.ts`, `backend/src/api/leads.ts`, `frontend/src/pages/QueuePage.tsx` (`MissedCalls`) | A call back nobody took, on the queue's Missed calls card until someone gets back to them (E10, `QUEUE.md`, "Missed calls") |
 | `backend/src/db/queue.ts`, `backend/src/db/lead-state.ts` | `called_in` in the queue, a missed one first (E03) |
 | `backend/src/core/lead-details.ts`, `backend/src/db/lead-detail.ts` | Name and email, checked and saved (E06) |
 | `frontend/src/lib/caller-context.ts`, `frontend/src/layout/IncomingCall.tsx` | The card's line (E05) |
@@ -152,6 +157,8 @@ the same for one number.
 |---|---|
 | Someone we do not know made a lead, rung, taken, missed, texted, queued; a hidden number and a call-list customer not | `backend/scripts/calls-live-check.ts`, `npm run e2e` (E04, E08) |
 | A call-list customer calling back: rung as theirs, taken, missed, never a lead, a text or a try | `backend/scripts/calls-live-check.ts`, `backend/scripts/list-call-backs-upgrade-check.ts`, `npm run e2e` (E09) |
+| A call back nobody took on the Missed calls card, and each way off it; read on 055's index; the speed check | `backend/scripts/calls-live-check.ts`, `api/__tests__/queue.test.ts`, `QueuePage.test.tsx`, `npm run speed`, `npm run e2e` (E10) |
+| A rep calls a list customer: placed, refused for each reason, never a try; Call on their page | `backend/scripts/calls-live-check.ts`, `backend/scripts/list-calls-by-reps-upgrade-check.ts`, `api/__tests__/calls.test.ts`, `ListCustomerPage.test.tsx`, `npm run e2e` (E11) |
 | `called_in` in the queue and first when missed | `backend/scripts/queue-live-check.ts`, `npm run speed` (E03) |
 | Name and email saved and recorded | `backend/scripts/lead-detail-live-check.ts` (E06) |
 
@@ -164,7 +171,8 @@ the same for one number.
 - **Telling a pay-per-call caller from anyone else** - one number cannot; a number of
   its own could, and is not used.
 - **A count on the dashboard** - calls in, answered, missed, how long. Admin > Leads'
-  Source filter lists them.
+  Source filter lists them. A missed list call back is on the Queue page only, not
+  the dashboard or the top menu (E10).
 - **Ringing with automated calls off**: the "Taking calls" switch is theirs.
 
 ## Decisions
@@ -177,9 +185,14 @@ the same for one number.
 | Never texted the questions: they are on the phone with us | Jeel | 2026-12-22 |
 | Missed: the bucket's line and missed-call text, and the queue as a missed call, first | Jeel | 2026-12-22 |
 | An agent can type a lead's name and email on its page, each change kept | Jeel | 2026-12-22 |
+| A call-list customer's call back nobody took shows on the Queue page, in a Missed calls card for everyone, until someone gets back to them (E10) | Jeel | 2026-12-24 |
+| A rep can call a list customer from their page - recorded, checked against the DNC list, never a try (E11) | Jeel | 2026-12-24 |
 
 ## History
 
+- 2026-12-24 · E10 built: the Queue page's Missed calls card, migration 055 · E10
+- 2026-12-24 · E11 built: Call on a list customer's page, migration 054; a number that is a lead's now refused, as `CALL-LISTS.md`'s rule 3 asks · E11
+- 2026-12-24 · E10 and E11 planned: a call back nobody took on the queue, and a rep calling a list customer · Jeel: "if no one pick it should show on queue so agent know he missed call"
 - 2026-12-23 · On `main` (PR #39): the Status line · release
 - 2026-12-23 · Data: `call.missed` carries `newLead` only when nobody was free; Code: 052's comment predates E08 · docs check
 - 2026-12-22 · E07: walked on the dev number - a call-list customer calling back, missed then taken; a new caller made a lead, taken and named; the deploy's runbook written · E07

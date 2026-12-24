@@ -130,6 +130,22 @@ export interface QueueLead {
   tag: QueueTag | null;
 }
 
+/**
+ * A call-list customer whose call back nobody took, on the Queue page's Missed
+ * calls card (E10) - mirrors `MissedListCall` in backend/src/db/missed-list-calls.ts.
+ */
+export interface MissedListCall {
+  listCustomerId: number;
+  firstName: string | null;
+  phone: string | null;
+  listId: number;
+  listName: string;
+  /** When they last rang and nobody took it. */
+  calledAt: string;
+  /** Their call backs nobody took since anyone got back to them. */
+  calls: number;
+}
+
 export interface QueueResponse {
   leads: QueueLead[];
   /** Per tier plus `all`, ignoring the tier filter, so the pills keep their numbers. */
@@ -139,6 +155,8 @@ export interface QueueResponse {
   buckets: (QueueBucketName & { n: number })[];
   total: number;
   limit: number;
+  /** The Missed calls card, whatever the filters (E10). */
+  missedListCalls: MissedListCall[];
 }
 
 export interface QueueQuery {

@@ -82,6 +82,14 @@ beforeEach(() => {
 /** What the browser has told the server, in order. */
 const said = () => postRingable.mock.calls.map(([available]) => available);
 
+describe('calling a list customer (E11)', () => {
+  it('sends their id alone - never a lead\'s, never a number', async () => {
+    const { placeCall } = await fresh();
+    await placeCall({ listCustomerId: 9 }, handlers());
+    expect(device.connect).toHaveBeenCalledWith({ params: { listCustomerId: '9' } });
+  });
+});
+
 describe('calling a lead', () => {
   it('reports ringing, answered, muted and the end, and gives working controls', async () => {
     const { placeCall } = await fresh();
