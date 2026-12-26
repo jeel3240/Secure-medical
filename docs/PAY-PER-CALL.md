@@ -172,7 +172,7 @@ the same for one number.
 - **Hold music when everyone is busy.** A caller nobody can take now is a missed
   call; the robot's hold line (`AUTO-CALL-TRANSFER.md`, "The hold line") could be
   reused.
-- **Seri answering when no agent is free.**
+- **Seri answering when no agent is free** - planned as Phase 11 (`MISSED-CALLS.md`).
 - **Telling a pay-per-call caller from anyone else** - one number cannot; a number of
   its own could, and is not used.
 - **A count on the dashboard** - calls in, answered, missed, how long. Admin > Leads'
@@ -195,6 +195,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-26 · Not done: Seri answering when nobody is free points to Phase 11 · Phase 11 planned
 - 2026-12-24 · On `main` (PR #43): E12 in the Status line · release
 - 2026-12-24 · E12: a call to us that ended before anyone took it is missed, not answered; 056 puts right those saved answered · seen on production, a list customer's call back saved answered and never on the card · E12
 - 2026-12-24 · On `main` (PR #41): E10 and E11 in the Status line · release
