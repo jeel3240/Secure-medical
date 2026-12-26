@@ -11,6 +11,7 @@
  */
 import { Pool, type PoolClient } from 'pg';
 import { recordArrival, type ArrivalResult } from '../src/db/arrivals';
+import { grantPermission } from '../src/db/permissions';
 import { bucketByKey } from '../src/db/buckets';
 import { startConversation } from '../src/db/flows';
 
@@ -468,7 +469,7 @@ export interface SeedListCustomer {
 export function seedListCustomer(db: Pool | PoolClient, listId: number, customer: SeedListCustomer): Promise<number> {
   return inTransaction(db, async (q) => {
     const setAside = customer.setAside ?? (customer.phone === null ? 'bad_number' : null);
-    return (
+    const id: number = (
       await q.query(
         `INSERT INTO list_customers (list_id, row_number, customer_id, first_name, email, phone_given, phone, product,
                                      set_aside, tries, not_placed, result)
@@ -491,6 +492,9 @@ export function seedListCustomer(db: Pool | PoolClient, listId: number, customer
         ]
       )
     ).rows[0].id;
+    // As the upload grants it (F01): a customer with a phone may be called.
+    if (customer.phone !== null) await grantPermission(q, customer.phone, 'list_upload', { listCustomerId: id });
+    return id;
   });
 }
 
@@ -524,7 +528,7 @@ export function seedListCall(db: Pool | PoolClient, listCustomerId: number, call
       call.agentId ?? null, call.answeredBy ?? null, call.keyPressed ?? null];
     const started = at(call.startedAt ?? 'now', values);
     const held = call.heldAt ? at(call.heldAt, values) : 'NULL';
-    return (
+    const id: number = (
       await q.query(
         `INSERT INTO calls (list_customer_id, direction, twilio_call_sid, outcome, script_result, agent_id, answered_by,
                             key_pressed, pressed_at, started_at, ended_at, duration_sec, held_at)
@@ -535,6 +539,12 @@ export function seedListCall(db: Pool | PoolClient, listCustomerId: number, call
         values
       )
     ).rows[0].id;
+    // As a 2 grants it (F01, `listCallResult`): the customer may be texted.
+    if (call.keyPressed === '2') {
+      const phone: string | null = (await q.query(`SELECT phone FROM list_customers WHERE id = $1`, [listCustomerId])).rows[0]?.phone ?? null;
+      if (phone !== null) await grantPermission(q, phone, 'pressed_2', { callId: id });
+    }
+    return id;
   });
 }
 

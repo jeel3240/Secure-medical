@@ -99,6 +99,8 @@ to.
   be read - a quote never closed - is empty, has no `Phone` or `First Name` column,
   or breaks either limit is refused whole, naming the line where it has one, and
   nothing is stored.
+- Every customer with a phone is given permission to be called, with the upload
+  (`createList`; `PERMISSIONS.md`) - never to be texted.
 
 ### Set aside
 
@@ -176,8 +178,9 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   again the next calling day, the try counted; if they press 2 again, a new text
   goes, with the same code and a new month.
 
-  How it is built (C17): the 2, the code and its month, Form sent and
-  `list_call.pressed` are written in the key's own transaction (`listCallResult`);
+  How it is built (C17): the 2, the code and its month, Form sent,
+  `list_call.pressed` and the customer's permission to be texted (F01,
+  `PERMISSIONS.md`) are written in the key's own transaction (`listCallResult`);
   the form-sent line is answered at once, and the text sent after, so the call never
   waits on EZ Texting (`sendFormText`, `db/list-texts.ts`) - the row first, then
   the send, as every automated text. A text that took no answer in time may have
@@ -796,6 +799,7 @@ tickets.
 
 ## History
 
+- 2026-12-26 · The upload grants a call, a 2 a text · F01
 - 2026-12-24 · A call back hung up during the recording notice is missed, not answered - on the Missed calls card · seen on production · E12
 - 2026-12-24 · The Status line: E10 and E11 on `main` (PR #41) · release
 - 2026-12-24 · A call back nobody took is on the Queue page's Missed calls card until someone gets back to them - rule 2 names it · Jeel · E10

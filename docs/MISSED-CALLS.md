@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** To do - planned 2026-12-26; nothing built ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - F01 built on `dev` (2026-12-26): the permissions list ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -17,29 +17,21 @@ The code it changes: `backend/src/api/twilio-webhooks.ts` (`/incoming`,
 
 ### Who may be texted or called
 
-Every phone the app holds has a list of permissions: **call** or **text**, where
-each came from, and when. Each is added once and never changed; the DNC list - a
-STOP, an opt-out on a call - takes both away, as it does today.
-
-| Where they came from | Call | Text | Written by |
-|---|---|---|---|
-| A lead from EZ Texting | yes | yes | the arrival (`recordArrival`) |
-| A customer on an uploaded list | yes | no | the upload (`createList`) |
-| A list customer who pressed 2 | - | yes, from then | the 2 (`listCallResult`), before the form's text |
-| Someone who called us | yes | no | the arrival of a new caller (`startIncomingCall`) |
-| A number on the DNC list | no | no | `dnc_list`, as today |
+The permissions list - who may be called or texted, where each permission came
+from - is `PERMISSIONS.md`'s: a lead from EZ Texting call and text, a list customer
+call, a 2 text, someone who called us call (F01). What this phase builds on it:
 
 - **Every text** is checked where it is sent (`ezt-client.ts` `sendMessage`, beside
   the DNC check): a phone with no text permission is refused and recorded, as a
   blocked number is. So a pay-per-call caller and a list customer are never sent
   the missed-call text, and the agent's SMS box is shut for them - the box says so
-  in a short badge.
+  in a short badge (F02, F03).
 - **Every automated call** - Seri's, the robot's list calls, the next-day call - is
-  checked where it is locked (`startAutomatedCall`, `startListCall`).
+  checked where it is locked (`startAutomatedCall`, `startListCall`) (F04).
 - **An agent's own call** is not checked: a person decides, and the DNC list still
   stops it (`TWILIO.md`).
 - The missed-call text goes out after Twilio has its answer, so the caller never
-  waits on EZ Texting.
+  waits on EZ Texting (F05).
 
 ### When Seri answers
 
@@ -241,6 +233,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-26 · F01 built: the permissions list, owned by `PERMISSIONS.md` from here · F01
 - 2026-12-26 · The next-day voicemail's words checked · Jeel · F28
 - 2026-12-26 · Decided: a lead's own agent with Taking calls off is not rung alone - everyone free rings · Jeel · F06
 - 2026-12-26 · Written: the design and the tickets F01-F29, read against the code by a review before they were final · the client asked for Seri to answer the calls nobody takes and call back those who hang up, and for texts to go only to SMS leads · Phase 11

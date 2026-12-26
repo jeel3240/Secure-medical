@@ -24,6 +24,7 @@ import {
 } from '../core/call-lists';
 import { DEFAULT_LIST_LINES, LINE_NAMES, type LineName, type ListLines } from '../core/list-lines';
 import type { ListResult } from '../core/list-tries';
+import { SOURCE_GRANTS } from '../core/permissions';
 import { activityInsertSql, recordActivity } from './activity';
 import { readCallHours, readCallListsOn } from './call-script';
 import { pool } from './pool';
@@ -203,6 +204,16 @@ export async function createList(opts: {
         ]
       );
     }
+    // Each customer with a phone may be called (F01): the upload is where the
+    // permission comes from, granted with it.
+    await client.query(
+      `INSERT INTO contact_permissions (phone, kind, source, list_customer_id)
+       SELECT c.phone, k.kind, 'list_upload', c.id
+       FROM list_customers c CROSS JOIN unnest($2::text[]) AS k(kind)
+       WHERE c.list_id = $1 AND c.phone IS NOT NULL
+       ORDER BY c.id`,
+      [listId, SOURCE_GRANTS.list_upload]
+    );
     // Statistics that count the rows just written, so the checks below are planned for them.
     await client.query('ANALYZE list_customers');
     for (const [reason, ids] of SET_ASIDE_SQL) {

@@ -15,7 +15,7 @@ deploy a new caller whose call is missed gets no text.
 ## Build
 
 - `backend/src/integrations/ezt-client.ts` `sendMessage`: beside the DNC check, the
-  phones with no text permission (`MAY_TEXT_SQL`) refused with a new
+  phones with no text permission (`mayTextSql`) refused with a new
   `NoTextPermissionError`.
 - Each caller of `sendMessage` handles it as a blocked number:
   - `backend/src/db/outbound.ts` (`isBlocked`, `sendAndRecord`): the message row not

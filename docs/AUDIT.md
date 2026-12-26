@@ -145,6 +145,7 @@ activity_log is add-only: rows cannot be changed or deleted
 | `list_texts` | `list_texts_state_only`, `list_texts_never_deleted` | Anything but the state - once, away from `sending` (`list_texts: a text's state changes once, from sending`) - and EZ Texting's id once (`list_texts: EZ Texting's id cannot be changed`; else `list_texts: only a text's state and EZ Texting's id can be written`), and every delete (`refuse_change()`) |
 | `list_customers` | `list_customers_file_kept`, `list_customers_never_deleted` | A change to the file's values or the row's place in it (`list_customers: the file's values cannot be changed`), to a form's code once given (`list_customers: a form's code cannot be changed`), and every delete (`refuse_change()`). Tries, result and status change as the list runs, each change recorded by the code that makes it (`CALL-LISTS.md`, rule 7) |
 | `call_lists` | `call_lists_never_deleted` | Every delete (`refuse_change()`); a list's state and lines change, each change recorded |
+| `contact_permissions` | `contact_permissions_add_only` | Every change and delete. A grant has no activity row of its own: it is written in the transaction of the action that gives it, which is recorded - the arrival, `list.uploaded`, `list_call.pressed` (`PERMISSIONS.md`) |
 
 ## The raw webhook archive
 
@@ -272,6 +273,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-26 · Add-only tables: `contact_permissions` · F01
 - 2026-12-24 · `call.outcome_corrected`, written by migration 056 · E12
 - 2026-12-24 · `call.started` and `call.refused` for a rep's call to a list customer, `direction: outbound` · E11
 - 2026-12-23 · `call.missed`: `newLead` only beside `because: 'no_agent'`, where it said "as on `call.incoming`" · docs check

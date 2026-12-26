@@ -306,7 +306,7 @@ Cal, from the call list, rings back: Maya is rung as his, the ring naming his li
 and takes it - no lead made, no try counted; then he rings again with nobody free,
 hears the neutral line and is on the queue's Missed calls card, until Maya calls him
 from his page - dialled from our number, his call and hers, no try counted - and he
-is off it. 269 checks.
+is off it. Each lead, list customer and 2 its permissions (F01). 273 checks.
 
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-26 · `permissions-live-check` and `permissions-upgrade-check`, new; the end-to-end script checks each event's permissions - 273 checks · F01
 - 2026-12-24 · `missed-calls-saved-answered-upgrade-check`, new; `calls-live-check` runs the real left-open sweep with Twilio stood in - a call to us the caller hung up on during the notice, missed and texted or on the card, a taken one answered - seen to fail on the sweep before · E12
 - 2026-12-24 · `calls-live-check` proves who is on the queue's Missed calls card and each way off it, on 055's index; the speed check times the card; the end-to-end script's Cal is missed, on the card, called back, off it - 269 checks · E10
 - 2026-12-24 · `list-calls-by-reps-upgrade-check`, new; `calls-live-check` places and refuses a rep's call to a list customer; the end-to-end script's Maya calls Cal from his page - 265 checks · E11
