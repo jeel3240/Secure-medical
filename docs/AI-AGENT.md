@@ -208,6 +208,13 @@ A pack per bucket, four JSON files in `backend/src/ai/knowledge/<key>/` - the ap
 - **A hold ends** when she is next asked and the bucket is ready, or no longer hers - logged `auto_call.dialling_again` with the `bucketId` and what had held it. A look with no room does not ask about her, so it leaves a hold standing rather than ending it.
 - **Off** - no bucket with its calls on and a pack, or no key: none of this is asked, and no lead is called - call lists still are (`auto_call.no_caller`; every bucket's calls off is `auto_call.calls_off`).
 
+**Before a call to us** (F11) the api asks whether she can take it for its bucket -
+`seriCanTake` (`backend/src/ai/health.ts`): automated calls on, the bucket's Calls
+switch on with a pack this build holds, her key, her fallback streak not holding the
+bucket back, and OpenAI up by the last answer of a probe the api asks in the
+background every minute (`backgroundProbe`) - never waited on, so a caller never
+hears a pause for it; up until the first answer comes. Nothing asks it before F19.
+
 ### 7. Switches and rollout
 
 | | Where | What |
@@ -353,6 +360,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-26 · Whether she can take a call to us, asked by the api at once - `seriCanTake`, OpenAI's probe in the background · F11
 - 2026-12-26 · Each session knows why the call is hers - `sales`, `intake`, `call_back` - and a call can hold her comeback after a transfer nobody took (`AI-RELAY.md`, "The TwiML"); a comeback rings nobody (`TRANSFER_RINGING_SQL`) · F10
 - 2026-12-26 · A call's bucket for any call she takes - a call to us, a list customer's (`callBucketIdSql`); her streak counts them; a call to us waits on no machine verdict · F09
 - 2026-12-26 · Not done: Seri answering a call nobody takes points to Phase 11 · Phase 11 planned

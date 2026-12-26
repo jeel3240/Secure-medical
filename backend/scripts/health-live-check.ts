@@ -22,6 +22,8 @@ import { pool } from '../src/db/pool';
 import { getHealth, type HealthCheck } from '../src/db/health';
 import { setMainGroup } from '../src/db/bucket-groups';
 import { bucketByKey } from '../src/db/buckets';
+import { seriCanTake } from '../src/ai/health';
+import { packKeys } from '../src/ai/knowledge';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -216,6 +218,31 @@ async function main(): Promise<void> {
       [leadId]
     );
     check('a later text going out: ok again', named((await getHealth()).checks, 'sending')?.status, 'ok');
+  }
+
+  console.log('\nwhether Seri can take a call to us (F11)');
+  {
+    const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
+    const can = (over: Partial<Parameters<typeof seriCanTake>[0]> = {}) =>
+      seriCanTake({ enabled: true, apiKey: 'sk-test', packs: packKeys, probe: () => ({ ok: true }), pauseMinutes: 15, ...over })(pool, antibiotics);
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE id = $1`, [antibiotics]);
+    check('its calls switched off: no', await can(), false);
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [antibiotics]);
+    check('switched on, with its pack: yes', await can(), true);
+    check('automated calls off: no', await can({ enabled: false }), false);
+    check('OpenAI down by the last answer: no', await can({ probe: () => ({ ok: false, err: 'down' }) }), false);
+    check('no such bucket: no', await seriCanTake({ enabled: true, apiKey: 'sk-test', packs: packKeys, probe: () => ({ ok: true }), pauseMinutes: 15 })(pool, 999999), false);
+    // Three fallbacks of hers in the bucket, the latest just now: held back.
+    for (let i = 0; i < 3; i++) {
+      const { leadId } = await seedLead(pool, { phone: `+155500088${String(10 + i)}`, firstName: 'Pat', conversation: { start: 'open' } });
+      await pool.query(
+        `INSERT INTO calls (lead_id, direction, twilio_call_sid, seri_ready_at, ai_started_at, ai_knowledge_key, ai_knowledge_version, ai_ended_with)
+         VALUES ($1, 'inbound', $2, now(), now(), 'antibiotics', 'v', 'fallback')`,
+        [leadId, `CA-F11-${i}`]
+      );
+    }
+    check('three fallbacks in a row: held back - no', await can(), false);
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE id = $1`, [antibiotics]);
   }
 
   console.log(verdict());

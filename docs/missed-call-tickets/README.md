@@ -84,7 +84,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F08 | [A callback for a list customer](F08-list-customer-callback.md) | - | M | Done 2026-12-26 |
 | F09 | [Seri's session: whom she is talking to](F09-seri-session-party.md) | F07 | M | Done 2026-12-26 |
 | F10 | [Seri's session: why the call is hers, and her comeback](F10-seri-session-mode.md) | F09 | M | Done 2026-12-26 |
-| F11 | [Seri's readiness, in the api](F11-seri-readiness-in-api.md) | F09 | S | To do |
+| F11 | [Seri's readiness, in the api](F11-seri-readiness-in-api.md) | F09 | S | Done 2026-12-26 |
 | | **D. Seri's intake** | | | |
 | F12 | [The intake: the policy](F12-intake-policy.md) | F10 | M | To do |
 | F13 | [A detail kept mid-call](F13-detail-kept-mid-call.md) | F12 | M | To do |
