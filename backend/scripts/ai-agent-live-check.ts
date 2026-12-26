@@ -565,6 +565,17 @@ async function main(): Promise<void> {
     check('a pack this build lacks: still not hers - never another pack', await seriGreeting(pool, weightCall, 'sk-test'), null);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [weight.bucketId]);
     check('a pack the build has: hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
+    // A call to us (F14): the pack's brand, and the intake's first question - the name we hold checked; a comeback says nobody could pick up.
+    check(
+      'a call to us: her own greeting, the brand in it',
+      await seriGreeting(pool, weightCall, 'sk-test', { mode: 'intake' }),
+      "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with Wren?"
+    );
+    check(
+      'her comeback on it',
+      await seriGreeting(pool, weightCall, 'sk-test', { mode: 'intake', back: true }),
+      "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with Wren?"
+    );
 
     // Two buckets, calls on in one: each call follows its own bucket's switch, hers too (B58).
     await switchCalls(pool, weight.bucketId, false);

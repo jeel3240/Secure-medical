@@ -4,13 +4,23 @@
  * The cases are a pack's own and the shared ones (B42, `sets.ts`).
  *
  * A case passes when every `want` group is found - "a|b": either - nothing
- * else is there but what `allow` lets pass, and a call-back time has the parts
- * `time` names. "not_interested" in a case takes any reason; "not_interested:
- * timing" only that one.
+ * else is there but what `allow` lets pass, a call-back time has the parts
+ * `time` names, and a name, email or number given is read as `values` has it
+ * (F14). "not_interested" in a case takes any reason; "not_interested: timing"
+ * only that one. A case with `mode: "intake"` is a call to us that nobody could
+ * take - read with the intake's labels, the runner asking as such a call would.
  */
 
 import type { Act, SaidTime } from '../policy';
+import type { SeriMode } from '../relay-messages';
 import { actLabel } from '../understand';
+
+/** What a name, email or number given must be read as - each part named is checked. */
+export interface WantedValues {
+  name?: { first?: string | null; last?: string | null };
+  email?: string;
+  number?: string;
+}
 
 export interface UnderstandCase {
   id: string;
@@ -21,6 +31,9 @@ export interface UnderstandCase {
   want: string[];
   allow: string[];
   time?: Partial<SaidTime>;
+  /** Why the call is hers - her own call when not given. */
+  mode?: SeriMode;
+  values?: WantedValues;
 }
 
 /** A file of cases as written - `shared/understand-cases.json`, or a pack's own - read into cases. */
@@ -30,6 +43,8 @@ export function toUnderstandCases(file: { cases: { id: string; source: string; b
     before: c.before as UnderstandCase['before'],
     allow: (c as { allow?: string[] }).allow ?? [],
     time: (c as { time?: Partial<SaidTime> }).time,
+    mode: (c as { mode?: SeriMode }).mode,
+    values: (c as { values?: WantedValues }).values,
   }));
 }
 
@@ -65,7 +80,27 @@ export function gradeUnderstand(c: UnderstandCase, acts: Act[]): UnderstandGrade
       if ((said?.[part] ?? null) !== value) problems.push(`time ${part}: ${JSON.stringify(said?.[part] ?? null)}, wanted ${JSON.stringify(value)}`);
     }
   }
+  if (c.values) problems.push(...valueProblems(c.values, acts));
   return { pass: problems.length === 0, labels, problems };
+}
+
+/** Each value the case names, read otherwise or not at all. */
+function valueProblems(values: WantedValues, acts: Act[]): string[] {
+  const problems: string[] = [];
+  const of = <K extends Act['act']>(name: K) => acts.find((a): a is Extract<Act, { act: K }> => a.act === name);
+  const name = of('gives_name');
+  for (const part of ['first', 'last'] as const) {
+    if (values.name && part in values.name) {
+      const read = name?.[part] ?? null;
+      const wanted = values.name[part] ?? null;
+      if ((read ?? '').toLowerCase() !== (wanted ?? '').toLowerCase()) problems.push(`name ${part}: ${JSON.stringify(read)}, wanted ${JSON.stringify(wanted)}`);
+    }
+  }
+  const email = of('gives_email')?.email ?? null;
+  if (values.email !== undefined && email !== values.email) problems.push(`email: ${JSON.stringify(email)}, wanted ${JSON.stringify(values.email)}`);
+  const number = of('gives_number')?.number ?? null;
+  if (values.number !== undefined && number !== values.number) problems.push(`number: ${JSON.stringify(number)}, wanted ${JSON.stringify(values.number)}`);
+  return problems;
 }
 
 /** The acts that end or move a call: how often, when they were read, they were right. */

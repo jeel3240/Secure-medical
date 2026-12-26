@@ -9,7 +9,7 @@ import { TEST_PACK_KEY, testPack } from '../pack-fixtures';
 import { REAL_PERSON, REQUIRED_IDS, UNCOVERED } from '../policy';
 import { sharedSpeakCases } from './shared/speak-cases';
 import { casesFile, EvalSetError, OWN_CASES, packsWithCases, SHARED_UNDERSTAND, speakSet, takePack, understandSet } from './sets';
-import { opened } from './speak-cases';
+import { intakeOpened, opened } from './speak-cases';
 import antibioticsFile from './antibiotics/understand-cases.json';
 import sharedFile from './shared/understand-cases.json';
 
@@ -89,19 +89,21 @@ describe('a pack\'s set - refused when it cannot be run', () => {
   });
 });
 
-describe('antibiotics\' set: the cases it ran before B42, each once', () => {
-  it('speak: 33 - 14 shared, 19 its own - run with its pack', () => {
+describe('antibiotics\' set: every case, each once - those before B42 and a call to us (F14)', () => {
+  it('speak: 39 - 20 shared (6 a call to us), 19 its own - run with its pack', () => {
     const set = speakSet('antibiotics');
     expect(set.knowledge).toBe(antibiotics);
-    expect([set.cases.length, sharedSpeakCases(antibiotics.campaign).length, OWN_CASES.antibiotics.speak?.length]).toEqual([33, 14, 19]);
-    expect(new Set(set.cases.map((c) => c.id)).size).toBe(33);
+    expect([set.cases.length, sharedSpeakCases(antibiotics.campaign).length, OWN_CASES.antibiotics.speak?.length]).toEqual([39, 20, 19]);
+    expect(set.cases.filter((c) => c.mode === 'intake').length).toBe(6);
+    expect(new Set(set.cases.map((c) => c.id)).size).toBe(39);
   });
 
-  it('understand: 196 - 29 shared, 167 its own - run with its pack', () => {
+  it('understand: 211 - 44 shared (15 a call to us), 167 its own - run with its pack', () => {
     const set = understandSet('antibiotics');
     expect(set.knowledge).toBe(antibiotics);
-    expect([set.cases.length, SHARED_UNDERSTAND.length, OWN_CASES.antibiotics.understand?.length]).toEqual([196, 29, 167]);
-    expect(new Set(set.cases.map((c) => c.id)).size).toBe(196);
+    expect([set.cases.length, SHARED_UNDERSTAND.length, OWN_CASES.antibiotics.understand?.length]).toEqual([211, 44, 167]);
+    expect(set.cases.filter((c) => c.mode === 'intake').length).toBe(15);
+    expect(new Set(set.cases.map((c) => c.id)).size).toBe(211);
   });
 
   it('every understand case as its file has it - what it allows and the time it wants kept', () => {
@@ -141,8 +143,9 @@ describe('the shared cases: nothing of any pack in them, so every pack runs them
   it('speak, run with any pack: none of any pack\'s words but its own introduction; no answer, objection or product of its', () => {
     for (const own of [antibiotics, acme]) {
       const intro = opened(own.campaign).at(-1)?.text as string;
+      const greetings = [intakeOpened(own.campaign)[0].text, intakeOpened(own.campaign, true)[0].text];
       for (const c of sharedSpeakCases(own.campaign)) {
-        const text = JSON.stringify(c).split(JSON.stringify(intro)).join('"(the introduction)"').toLowerCase();
+        const text = greetings.reduce((t, g) => t.split(JSON.stringify(g)).join('"(the greeting)"'), JSON.stringify(c).split(JSON.stringify(intro)).join('"(the introduction)"')).toLowerCase();
         for (const pack of [antibiotics, acme]) {
           expect([c.id, wordsOf(pack).filter((w) => text.includes(w.toLowerCase()))]).toEqual([c.id, []]);
         }
@@ -152,8 +155,9 @@ describe('the shared cases: nothing of any pack in them, so every pack runs them
   });
 
   it('speak, run with another pack: its introduction, and not a word of antibiotics\'', () => {
-    const cases = speakSet(TEST_PACK_KEY, withAcme, { ...OWN_CASES, acme: { speak: OWN_CASES.antibiotics.speak } }).cases.slice(0, 14);
+    const cases = speakSet(TEST_PACK_KEY, withAcme, { ...OWN_CASES, acme: { speak: OWN_CASES.antibiotics.speak } }).cases.slice(0, sharedSpeakCases(acme.campaign).length);
     expect(cases.filter((c) => c.recent.some((t) => t.text === 'This is Seri from Acme Health, calling about our offer of up to 30% off your first month. Would you like to hear more about it?'))).not.toHaveLength(0);
+    expect(cases.filter((c) => c.recent.some((t) => t.text.startsWith('Thanks for calling Acme Health, this is Seri.'))).map((c) => c.mode)).toEqual(Array(6).fill('intake'));
     expect(cases.filter((c) => /edrugstore|25 ?%|antibiotic/i.test(JSON.stringify(c))).map((c) => c.id)).toEqual([]);
   });
 

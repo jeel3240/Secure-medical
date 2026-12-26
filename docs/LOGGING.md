@@ -52,7 +52,7 @@ database, never here.
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
-| `api.started` | info | The api is listening: `port`, `calling` (`on`, `off` or `incomplete`), `autoCalls` (`on` or `off`), `knowledge` - each of Seri's knowledge packs and its version, `antibiotics approved-2026-11-23` (B40) | `api/index.ts` |
+| `api.started` | info | The api is listening: `port`, `calling` (`on`, `off` or `incomplete`), `autoCalls` (`on` or `off`), `knowledge` - each of Seri's knowledge packs and its version, `antibiotics approved-2026-12-26` (B40) | `api/index.ts` |
 | `api.refused_start` | error | The api will not start: `reason` - `weak_jwt_secret`, `no_webhook_token` or `twilio_incomplete` (with `missing`, the settings not set) in production (`api/startup-checks.ts`); or, in any environment, `ai_knowledge_invalid`, one line per problem in a knowledge pack of Seri's with the `pack` and the `problem`, its file and field (`ai/knowledge.ts`); or `ai_pack_unknown`, a bucket naming a pack not compiled in, with the `bucketId` and the `pack` (B36) | `api/index.ts` |
 | `api.packs_unchecked` | warn | The database did not answer as the api started, so the buckets' knowledge packs were not checked against the ones compiled in; it starts all the same: `err` (B36) | `api/index.ts` |
 | `api.stopping` | info | Docker's SIGTERM, or SIGINT: `signal`, and `seriCalls` - the calls with Seri whose line is handed back to Twilio to reconnect (`AI-AGENT.md`, "When the line drops") | `api/index.ts` |

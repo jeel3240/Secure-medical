@@ -195,7 +195,7 @@ function listen(): void {
       port,
       calling: config.twilio.status,
       autoCalls: autoCalls ? 'on' : 'off',
-      // Each pack and its version - "antibiotics approved-2026-11-23".
+      // Each pack and its version - "antibiotics approved-2026-12-26".
       knowledge: [...packs.values()].map((p) => `${p.key} ${p.version}`).join(', '),
     });
   });

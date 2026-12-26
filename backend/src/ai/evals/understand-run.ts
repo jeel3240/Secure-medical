@@ -7,6 +7,7 @@
  *
  * One pack a run (B42): its cases and the shared ones, with that pack - its
  * labels, answer ids and objections (`sets.ts`). A pack with no cases is refused.
+ * A case on a call to us (`mode: "intake"`, F14) is asked as that call asks.
  *
  * Prints each failure and why, then for each model: how many passed, how
  * often stop, the wrong person and wanting a person were right when read, and
@@ -59,7 +60,7 @@ async function main(): Promise<void> {
   const { knowledge, cases: all } = understandSet(pack);
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error('OPENAI_API_KEY is not set');
-  const format = understandFormat(knowledge);
+  const formats = { sales: understandFormat(knowledge, 'sales'), intake: understandFormat(knowledge, 'intake'), call_back: understandFormat(knowledge, 'call_back') };
   const cases = all.filter((c) => prefixes.length === 0 || prefixes.some((p) => c.id.startsWith(p)));
   const client = new OpenAI({ apiKey, timeout: 30_000, maxRetries: 0 });
 
@@ -73,17 +74,18 @@ async function main(): Promise<void> {
         while (next < jobs.length) {
           const c = jobs[next++];
           const started = Date.now();
+          const mode = c.mode ?? 'sales';
           try {
             const reply = await client.chat.completions.create({
               model: model.name,
               ...(model.effort ? { reasoning_effort: model.effort } : {}),
-              messages: understandMessages(knowledge, { said: c.lead, seri: c.seri, before: c.before }),
-              response_format: format as never,
+              messages: understandMessages(knowledge, { said: c.lead, seri: c.seri, before: c.before }, mode),
+              response_format: formats[mode] as never,
               max_completion_tokens: 200,
               prompt_cache_key: UNDERSTAND_CACHE_KEY,
             });
             const ms = Date.now() - started;
-            const graded = gradeUnderstand(c, parseActs(reply.choices[0]?.message?.content ?? '', knowledge));
+            const graded = gradeUnderstand(c, parseActs(reply.choices[0]?.message?.content ?? '', knowledge, mode));
             results.push({ c, labels: graded.labels, pass: graded.pass, ms, problems: graded.problems });
           } catch (err) {
             results.push({ c, labels: [], pass: false, ms: Date.now() - started, problems: [`error: ${err instanceof Error ? err.message : err}`] });

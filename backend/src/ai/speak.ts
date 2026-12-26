@@ -26,19 +26,26 @@ import { callPart, cleanFirstName, type WhoIsThere } from './instructions';
 import type { Campaign, Knowledge } from './knowledge';
 import type { CallState, Move, OfferKind, OpenQuestion } from './policy';
 import { TONES, spokenWords } from './tone';
+import type { SeriMode } from './relay-messages';
 
 export interface SpeakSetup {
   knowledge: Knowledge;
   lead: { firstName: string | null; phone: string };
   now: Date;
   hours: CallHours;
+  /** Why the call is hers (F10): her own call when absent; a call to us has its own first line (F14). */
+  mode?: SeriMode;
+  /** The greeting Twilio said (F14) - her own call's when absent. */
+  greeting?: string;
 }
 
 /** Her persona: the same on every call on this server up to the call's own details, so OpenAI keeps it read. */
-export function speakSystem({ knowledge, lead, now, hours }: SpeakSetup): string {
+export function speakSystem({ knowledge, lead, now, hours, mode, greeting }: SpeakSetup): string {
   const { playbook, campaign } = knowledge;
   return [
-    `You are Seri, ${campaign.brand}'s virtual assistant, on a live phone call with someone who signed up on one of ${campaign.brand}'s partner sites and asked to be contacted. Every word you write is spoken aloud by a voice as you write it.`,
+    mode === 'intake'
+      ? `You are Seri, ${campaign.brand}'s virtual assistant, on a live phone call the caller - the lead, below - made to ${campaign.brand}. Everyone on the team was busy, so you answered: you take down what the team needs to call them back - only what is missing - and when to call. Every word you write is spoken aloud by a voice as you write it, in one of the tones below - [curious] when you ask something.`
+      : `You are Seri, ${campaign.brand}'s virtual assistant, on a live phone call with someone who signed up on one of ${campaign.brand}'s partner sites and asked to be contacted. Every word you write is spoken aloud by a voice as you write it.`,
     '',
     'What you do next has already been decided. Before each reply you are told what to do in it, in order, and the facts to use. Do exactly that, in your own words - nothing more and nothing else. You never decide to transfer, book a call back, text a link or end the call yourself: when the call ends, you are told so, and you say only your last line.',
     '',
@@ -61,7 +68,7 @@ export function speakSystem({ knowledge, lead, now, hours }: SpeakSetup): string
     '## Products you may name, when you are told to talk about them',
     ...knowledge.products.map((p) => `- ${p.name}: "${p.spokenLine}"`),
     '',
-    callPart({ lead, now, hours }),
+    callPart({ lead, now, hours, greeting }),
   ].join('\n');
 }
 
@@ -190,13 +197,14 @@ export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, first
     case 'ask_name':
       return 'Ask for their name.';
     case 'ask_email':
-      return "Ask for the best email to reach them. If they'd rather not give one, that's fine - say so and go on.";
+      // Nothing after the question: "if you'd rather not, that's fine" came after it in the eval (F14) - a no is taken as it comes.
+      return 'Ask for the best email to reach them - the question is the last thing you say.';
     case 'read_back_email':
-      return `Read the email back to check it, spelling it out letter by letter - "${move.email}" - and ask if that's right.`;
+      return `Read the email back to check it - "${move.email}" - spelling out the part before the @ letter by letter and saying the rest as words ("at example dot com"), and ask if that's right: nothing after that question.`;
     case 'ask_number':
       return 'Ask for the best number to call them back on.';
     case 'read_back_number':
-      return `Read the number back digit by digit - "${move.number}" - and ask if that's right.`;
+      return `Read the number back digit by digit - "${numberAsSaid(move.number)}" - and ask if that's right: nothing after that question.`;
     case 'save':
       return '';
     case 'end':
@@ -253,10 +261,19 @@ export function replyBrief(
     ...(state.busySaid && !moves.some((m) => m.move === 'busy')
       ? ["You have already told them everyone on our team is busy: don't say it again (call 137)."]
       : []),
-    ...(moves.some((m) => m.move === 'opening' || (m.move === 'return_to' && m.open === 'interest'))
-      ? []
-      : [`They have already heard the offer - ${campaign.offerBrief}: don't bring it up in this reply (call 135).`]),
+    // A call to us (F14): never offered - they rang for a reason of their own, and she takes their details.
+    ...(state.mode === 'intake'
+      ? ["Don't bring up the offer: they called us, and you are taking their details for a call back."]
+      : moves.some((m) => m.move === 'opening' || (m.move === 'return_to' && m.open === 'interest'))
+        ? []
+        : [`They have already heard the offer - ${campaign.offerBrief}: don't bring it up in this reply (call 135).`]),
   ].join('\n');
+}
+
+/** A number to read back as a caller says theirs: a US one without its +1 - "480 555 0123" - any other as kept (F14). */
+export function numberAsSaid(number: string): string {
+  const us = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(number);
+  return us ? `${us[1]} ${us[2]} ${us[3]}` : number;
 }
 
 /**

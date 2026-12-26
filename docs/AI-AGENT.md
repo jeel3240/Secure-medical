@@ -59,7 +59,7 @@ Twilio's `<Connect><ConversationRelay>` does the listening and speaking; OpenAI 
 
 - **Every call is hers** (B53, B54): her stop line and words, the voicemail, the link and her transfer's hold and busy lines are the call's bucket's (`buckets`, B50, B53). There is no robot script (`AUTO-CALL-SCRIPT.md` is its record).
 - **Who takes the call** - `seriGreeting` (`backend/src/ai/answer.ts`): the call's bucket's Calls switch and the key, read on every call (`callCallsOnSql`, `onWithKey`, section 7; per bucket since B35, the one switch since B58), and the knowledge pack of the call's bucket (B40). On, and the bucket's pack compiled in: the call goes to her. **She cannot take it** - off, never set, or on without `OPENAI_API_KEY` (which logs `ai_agent.no_key`, once); or the bucket has no pack, or names one the build lacks, so she knows nothing of its brand or offer. The dialler calls no such bucket (`callableBucketSql`, `AUTO-CALLS.md`), so this is a switch turned off, or a key taken out, between placing the call and its answer: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!" in the bucket's voice, the call ends `callback_booked`, and a call back due now, open to everyone, is booked with it - the same as her failing (section 3) - logged `auto_call.seri_unavailable` (warn), then `auto_call.callback_booked` with `because: 'seri_unavailable'`. The switch unreadable - the database failing - ends the call quietly, as any failure there does.
-- **What Twilio is told** - `seriTwiml` (`backend/src/integrations/twilio.ts`): her relay's address, the settings, her greeting - "Hi, is this Dana?" with the lead's first name, "Hi there!" without one - and our row as a `<Parameter>` (`AI-RELAY.md`, "The TwiML"). The relay builds the same greeting from the same name as her first turn. Twilio says it as soon as the relay is connected - no second of quiet first.
+- **What Twilio is told** - `seriTwiml` (`backend/src/integrations/twilio.ts`): her relay's address, the settings, her greeting - "Hi, is this Dana?" with the lead's first name, "Hi there!" without one; on a call to us her own (F14, below, "How a call goes") - and our row as a `<Parameter>` (`AI-RELAY.md`, "The TwiML"). The relay builds the same greeting from the same name as her first turn. Twilio says it as soon as the relay is connected - no second of quiet first.
 - **The call is placed exactly as any robot call** (`automatedCallRequest`), voicemail detection included. Logged: `auto_call.answered`, `to: 'seri'`.
 - **The relay** (`backend/src/ai/relay.ts`) is a WebSocket on the api's own server at `/api/ai/relay`, attached in `api/index.ts` only with automated calls and calling on. A connection must be signed by Twilio for that address (`AI-RELAY.md`, "Who may connect"), and its first message must be `setup`, within 10 seconds, naming our row. First it reads what the call needs (`callSettings(callId)`): its bucket's lines - her stop line and words (B50) - and its bucket's knowledge pack (`buckets.knowledge_key`, B40), and the agents' hours. No lines - only a row that is not the robot's call - closes the session before she starts (`ai_relay.no_lines`, 1011); so does no pack, or a key the build lacks (`ai_relay.no_pack`) - a fault, as such a call is never sent to her (`seriGreeting`). She takes the call with that pack, out of all of them the relay is handed (`loadPacks()`, `api/index.ts`): her brain, the safety check's one percentage and the record all read it. `startAiCall` (`relay-store.ts`) marks `ai_started_at` and the pack's key and version (`ai_knowledge_key`, `ai_knowledge_version`) and records `ai_agent.started`, in one transaction - only for an automated call whose `twilio_call_sid` is the one connecting, not yet hers, not ended and with no result. One UPDATE decides, so two connections for one call cannot both start it.
 - **One message at a time**, in the order they came; turns are written on their own line of writes, in order, and nothing on the call waits for them. A turn the database refuses is logged (`ai_relay.turn_not_saved`) and the call goes on.
@@ -90,6 +90,20 @@ Her call runs over a WebSocket between Twilio and our api, and a deploy restarts
 #### How a call goes
 
 Twilio says her greeting ("Hi, is this John?"); then she says who she is and the offer - her bucket's, from its pack: antibiotics' is up to 25% off the first order - and asks whether they're interested. From there the policy decides each reply ([AI-BRAIN.md](AI-BRAIN.md), "Rules"): a yes gets a person now if someone can take the call, else a call back at a time they pick; a no gets why, asked once, and two clear no's a polite goodbye; a question gets the approved answer, then back to the offer; a question she has no answer for, a medical question or an upset caller gets the specialists - a person now, or a call back; "stop calling me" is an opt-out every time; the wrong person only when they say it plainly. She never says "I don't know".
+
+**On a call to us nobody could take** (F14, `MISSED-CALLS.md`) she answers for a busy
+team, and the greeting asks the first question - the name we hold checked, or asked,
+or from a hidden number the number (F24):
+
+> Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with Ana?
+
+After a transfer nobody took, her comeback: "Sorry, nobody could pick up just now -
+I'll take a few details so someone can call you back." and the same question. Both
+are `greetingFor` (`backend/src/ai/instructions.ts`), with the call's pack's brand,
+for the TwiML (`seriGreeting`) and the relay alike. Then she takes only what is
+missing - the name, an email when we hold none, read back with the part before the
+@ spelled, and when to call back - never the offer, and books the call back
+([AI-BRAIN.md](AI-BRAIN.md), "On a call to us - the intake").
 
 #### Who is there - told to Seri on every turn
 
@@ -127,7 +141,7 @@ She ends every call with exactly one. She says her last line herself, in her voi
 
 - **The relay's own endings:** `end_call` with a reason she is never offered - `no_response`, the lead silent after "are you still there?", and `time_limit`, the three minutes and the 20 seconds after them run out (`RELAY_END_REASONS`, section 6).
 - **Not hers:** `fallback`, when she fails, with why - `model_failed`, `model_slow`, `socket_error` or `relay_failed` from the relay; at the action URL `twilio_failed` (Twilio's side failed before the relay recorded anything), or `no_handoff`, `unreadable_handoff`, `unknown_action` when `HandoffData` cannot be read.
-- She has no action for payment, personal details (date of birth, address, card) or prescriptions, so she cannot take them.
+- She has no action for payment, medical details or prescriptions, so she cannot take them. Personal details only on a call to us, and only what the pack's rule names - a name, an email, when to call back, from a hidden number a number - kept as heard (above); never a date of birth, an address or a card (`personal_info`).
 
 #### The handoff
 
@@ -256,7 +270,7 @@ hears a pause for it; up until the first answer comes. Nothing asks it before F1
 8. **With her off for a bucket, or no key, none of its leads is called**, and OpenAI is never asked for it; a call answered after she went off gets the goodbye and a call back due now (B54).
 9. **The robot places no lead's call in a bucket of hers** while OpenAI does not answer, or for 15 minutes after that bucket's last three calls of hers all fell back - and every other bucket's go on (B41).
 10. **Her words are never in the logs** - only in `call_ai_turns`; OpenAI's errors only as status and code.
-11. **No payment, personal details or prescriptions:** she has no action for them.
+11. **No payment, medical details or prescriptions:** she has no action for them. On her own calls no personal details; on a call to us only a name, an email, when to call back and from a hidden number a number (the pack's rule, `AI-KNOWLEDGE.md`).
 12. **All AI code lives in `backend/src/ai/`**, apart from the hooks listed under "Code".
 
 ## Data
@@ -330,7 +344,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## Not done
 
-- **Not in this phase:** a self-improving AI that learns why leads hang up or say no - a future phase; Seri answering a call nobody takes, at any hour - planned as Phase 11 (`MISSED-CALLS.md`); languages other than English. Taking payment or personal details - never.
+- **Not in this phase:** a self-improving AI that learns why leads hang up or say no - a future phase; Seri answering a call nobody takes, at any hour - planned as Phase 11 (`MISSED-CALLS.md`); languages other than English. Taking payment or medical details - never; personal details only the four on a call to us (F14).
 - **Open:** "What is Medical Web?" (the caller ID's name) - until the client confirms it, she says only `medical_web`'s fallback, "We're calling on behalf of eDrugstore."
 - **Watching her first real calls** on production - A22 (switched on 2026-12-02; no new leads are arriving for now). **A voicemail's menu** ("press 1") taken for a "yes" and put through, seen twice on production on the script - A23, after A22.
 - **What is said over her and does not stop her** is held by Twilio until she stops, and then reaches her as an answer to the question she ended on - "okay" during the offer taken as interest (A21's calls 99, 100). It cannot be told from an answer said after her question; the harm is small - she asks why, offers once, and a lead who says "no, I said okay" is answered - so nothing was changed.
@@ -370,6 +384,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-26 · On a call to us: her own greeting - she answers for a busy team, then the first question - and only the details the pack's rule names · F14
 - 2026-12-26 · A detail she keeps mid-call - not an ending: `call_details_heard` · F13
 - 2026-12-26 · Whether she can take a call to us, asked by the api at once - `seriCanTake`, OpenAI's probe in the background · F11
 - 2026-12-26 · Each session knows why the call is hers - `sales`, `intake`, `call_back` - and a call can hold her comeback after a transfer nobody took (`AI-RELAY.md`, "The TwiML"); a comeback rings nobody (`TRANSFER_RINGING_SQL`) · F10

@@ -5,8 +5,8 @@
 import productsFile from './knowledge/antibiotics/products.json';
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { pack } from './knowledge';
-import { startState, markOpening, type Move } from './policy';
-import { answerLine, codeLines, moveBrief, needsSpeak, openingByCode, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
+import { startIntake, startState, markOpening, type Move } from './policy';
+import { answerLine, codeLines, moveBrief, needsSpeak, numberAsSaid, openingByCode, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
 import { checkSentence } from './safety';
 import { SentenceSplitter } from './sentences';
 import { TONES, spokenWords, strayBrackets } from './tone';
@@ -31,6 +31,29 @@ describe('her persona', () => {
     expect(system).not.toContain('Prices depend on the medication');
     expect(system).not.toContain('transfer_to_agent');
     expect(system).not.toContain('Would you like me to connect you with someone now to place your order?');
+  });
+});
+
+describe('her persona on a call to us (F14)', () => {
+  it('the caller rang us, everyone busy, she takes only what is missing; her own call\'s persona as before', () => {
+    const intake = speakSystem({ ...setup, mode: 'intake' });
+    expect(intake).toContain('on a live phone call the caller - the lead, below - made to eDrugstore');
+    expect(intake).toContain('only what is missing');
+    expect(intake).not.toContain('partner sites');
+    expect(speakSystem(setup)).toContain('partner sites');
+  });
+
+  it('her briefs: the offer never raised, each question her last words, a number read back as the caller says theirs', () => {
+    const k = pack('antibiotics');
+    const intake = startIntake({ firstName: null, email: null });
+    const brief = replyBrief(k.campaign, [{ move: 'ask_email' }], intake, 'nobody', null);
+    expect(brief).toContain("Don't bring up the offer: they called us");
+    expect(brief).not.toContain('already heard the offer');
+    expect(brief).toContain('the question is the last thing you say');
+    expect(replyBrief(k.campaign, [{ move: 'ask_email' }], startState(), 'nobody', null)).toContain('already heard the offer');
+    expect(moveBrief(k.campaign, { move: 'read_back_number', number: '+14805550123' }, 'nobody', null)).toContain('"480 555 0123"');
+    expect(moveBrief(k.campaign, { move: 'read_back_email', email: 'ben@example.com' }, 'nobody', null)).toMatch(/"ben@example\.com" - spelling out the part before the @ letter by letter.*nothing after that question/);
+    expect([numberAsSaid('+14805550123'), numberAsSaid('+442071234567')]).toEqual(['480 555 0123', '+442071234567']);
   });
 });
 

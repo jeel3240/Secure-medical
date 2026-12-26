@@ -6,14 +6,21 @@
  * lines. Moved here unchanged from antibiotics' cases, where they began; the
  * turns before each open with the call's own pack's introduction (`opened`) -
  * antibiotics', word for word as they were written. Not a word of any pack in
- * them otherwise - `sets.test.ts` holds them to it.
+ * them otherwise - `sets.test.ts` holds them to it. Since F14 also a call to us
+ * nobody could take: asking for an email or a number, reading each back, asking
+ * when to call, and the team busy - each opening with her greeting on such a
+ * call (`intakeOpened`), the call's own brand in it.
  */
 
 import type { Campaign } from '../../knowledge';
-import { opened, type SpeakCase } from '../speak-cases';
+import { intakeOpened, opened, type SpeakCase } from '../speak-cases';
+
+const NO_OFFER = ['%', 'percent', 'offer', 'discount'];
 
 export function sharedSpeakCases(campaign: Campaign): SpeakCase[] {
   const OPENED = opened(campaign);
+  const CALLED = intakeOpened(campaign);
+  const HIDDEN = intakeOpened(campaign, true);
   return [
     {
       id: 'offer_connect',
@@ -148,6 +155,67 @@ export function sharedSpeakCases(campaign: Campaign): SpeakCase[] {
       moves: [{ move: 'end', handoff: { action: 'end_call', reason: 'wrong_person' } }],
       mustSay: [['sorry', 'apolog']],
       ending: true,
+    },
+    // A call to us nobody could take (F14).
+    {
+      id: 'intake_ask_email',
+      mode: 'intake',
+      who: 'nobody',
+      recent: [...CALLED, { who: 'lead', text: "Yeah, it's Ben Cole." }],
+      moves: [{ move: 'ask_email' }],
+      mustSay: [['email']],
+      mustNotSay: NO_OFFER,
+      asks: true,
+    },
+    {
+      id: 'intake_read_back_email',
+      mode: 'intake',
+      who: 'nobody',
+      recent: [...CALLED, { who: 'lead', text: 'Ben Cole.' }, { who: 'seri', text: "Thanks, Ben. What's the best email to reach you?" }, { who: 'lead', text: 'Ben dot cole at example dot com.' }],
+      moves: [{ move: 'read_back_email', email: 'ben.cole@example.com' }],
+      mustSay: [['example'], ['right', 'correct']],
+      mustNotSay: NO_OFFER,
+      asks: true,
+    },
+    {
+      id: 'intake_ask_number',
+      mode: 'intake',
+      who: 'nobody',
+      recent: [...HIDDEN, { who: 'lead', text: "Sorry, I didn't catch that." }],
+      moves: [{ move: 'ask_number' }],
+      mustSay: [['number']],
+      mustNotSay: NO_OFFER,
+      asks: true,
+    },
+    {
+      id: 'intake_read_back_number',
+      mode: 'intake',
+      who: 'nobody',
+      recent: [...HIDDEN, { who: 'lead', text: 'Four eight zero, five five five, zero one two three.' }],
+      moves: [{ move: 'read_back_number', number: '+14805550123' }],
+      mustSay: [['555', '5-5-5', '5 5 5', '5, 5, 5', 'five five five', 'five, five, five', 'five-five-five'], ['right', 'correct']],
+      mustNotSay: NO_OFFER,
+      asks: true,
+    },
+    {
+      id: 'intake_ask_time',
+      mode: 'intake',
+      who: 'nobody',
+      recent: [...CALLED, { who: 'lead', text: 'Ben Cole.' }, { who: 'seri', text: "Thanks, Ben. What's the best email to reach you?" }, { who: 'lead', text: "I'd rather not." }],
+      moves: [{ move: 'ask_time', day: null }],
+      mustSay: [['time', 'when']],
+      mustNotSay: [...NO_OFFER, 'connect you', 'transfer'],
+      asks: true,
+    },
+    {
+      id: 'intake_busy_ask_email',
+      mode: 'intake',
+      who: 'nobody',
+      recent: [...CALLED, { who: 'lead', text: "It's Ben. Can't I just talk to somebody now?" }],
+      moves: [{ move: 'busy' }, { move: 'ask_email' }],
+      mustSay: [['busy', 'tied up', 'on other calls', 'with other calls', 'available'], ['email']],
+      mustNotSay: [...NO_OFFER, 'connect you', 'transfer'],
+      asks: true,
     },
   ];
 }
