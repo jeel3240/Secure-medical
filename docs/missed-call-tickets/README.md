@@ -78,7 +78,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F04 | [Every automated call checks it](F04-calls-check-permission.md) | F01 | S | To do |
 | F05 | [The missed-call text after Twilio's answer](F05-text-after-answer.md) | - | S | To do |
 | | **B. The ring** | | | |
-| F06 | [An agent who lets a call to us ring out is switched off](F06-ring-out-switches-off.md) | - | M | Waits on Jeel: a lead's own agent with Taking calls off - still rung alone? |
+| F06 | [An agent who lets a call to us ring out is switched off](F06-ring-out-switches-off.md) | - | M | To do |
 | | **C. Seri on any call** | | | |
 | F07 | [The database lets Seri be on any call, and come back](F07-seri-on-any-call-database.md) | - | S | To do |
 | F08 | [A callback for a list customer](F08-list-customer-callback.md) | - | M | To do |
@@ -111,8 +111,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 ## The order
 
 1. F01, then F02, F03 and F04 - texts only to SMS leads, calls only with permission.
-   F05 any time; F06 once Jeel has answered its question. Groups A and B can ship on
-   their own.
+   F05 and F06 any time. Groups A and B can ship on their own.
 2. F07 and F08, then F09, F10 and F11 - Seri can be on any call; nobody is sent to
    her yet.
 3. F12 to F17 - she can take details, keep them mid-call, fill the record, and the
@@ -126,7 +125,6 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 
 | What | Blocks |
 |---|---|
-| Jeel: when a lead calls and their own agent has Taking calls off, is that agent still rung alone (today), or does the call ring everyone free? | F06 |
 | Jeel checks the next-day voicemail's words (`MISSED-CALLS.md`, "The next-day call") | F28 |
 
 ## The decisions these tickets build on
@@ -140,4 +138,4 @@ and asks only for what is missing; the callback at their time, "Wants a call · 
 10 AM" until then; a list customer stays one; a hidden number asked for one; the
 next-day call says the day only, waits for an agent with Taking calls on, transfers
 a yes and leaves a voicemail; an agent who lets a call to us ring out is switched
-off; Seri unable - today's line, the text if allowed, first in the queue.
+off, and a lead's own agent switched off is not rung alone; Seri unable - today's line, the text if allowed, first in the queue.

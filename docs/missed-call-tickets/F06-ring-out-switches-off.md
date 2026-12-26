@@ -2,16 +2,19 @@
 
 **Goal:** An agent whose browser rang for a call to us's full 20 seconds without
 picking up has Taking calls turned off, recorded with its own reason and shown in
-its own words - so the next caller is not kept ringing someone who is not there.
+its own words; and a lead's own agent with Taking calls off is not rung alone - the
+call rings everyone free - so no caller is kept ringing someone who is not there.
 
 **Why:** Jeel, 2026-12-26: "we have case when agent is free but still not pick" -
-yes to switching them off. Today only a transfer rung out does it
+yes to switching them off; and yes, a lead's own agent switched off is not rung
+alone. Today only a transfer rung out switches anyone off
 (`switchOffAfterMissedRing` in `backend/src/db/presence.ts`, from `/auto/after`),
-with the reason `missed_transfer`.
+with the reason `missed_transfer`; and a lead's own agent is rung alone "switch or
+not" (`startIncomingCall`, `backend/src/db/calls.ts`).
 
-**Depends on:** - · **Size:** M · **Status:** Waits on Jeel: a lead's own agent with
-Taking calls off - still rung alone? · **Deploy note:** production agents start
-being switched off when they let a call to us ring out.
+**Depends on:** - · **Size:** M · **Status:** To do · **Deploy note:** production
+agents start being switched off when they let a call to us ring out, and a lead
+whose agent is switched off rings everyone free.
 
 ## Build
 
@@ -28,9 +31,10 @@ being switched off when they let a call to us ring out.
   - rings unreadable (Twilio down): nobody switched off; logged.
 - `frontend/src/layout/TakingCalls.tsx`: the words for `missed_ring` ("Missed a call
   · Taking calls off").
-- `backend/src/db/calls.ts` `startIncomingCall` (`findLead`): a lead's own agent
-  rung alone "switch or not" today - kept or changed as Jeel decides (the question
-  in the tracker's "Waiting on").
+- `backend/src/db/calls.ts` `startIncomingCall` (its lead lookup): a lead's own
+  agent is rung alone only while their Taking calls is on; switched off, the call
+  rings everyone free as for a lead nobody owns - the lead stays theirs. The
+  `call.incoming` record says why it rang everyone.
 
 ## Done when
 
@@ -40,6 +44,8 @@ being switched off when they let a call to us ring out.
 - [ ] `backend/scripts/presence-live-check.ts`: the switch off with `missed_ring` and
       its record, against Postgres.
 - [ ] An upgrade check for the migration.
+- [ ] `backend/scripts/calls-live-check.ts`: a lead whose own agent is switched off
+      rings everyone free, recorded; switched on - rung alone, as today.
 - [ ] `TakingCalls` test: the words.
 
 ## Tests

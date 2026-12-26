@@ -152,8 +152,9 @@ agent's Taking calls off, as a transfer rung out does today
 (`AUTO-CALL-TRANSFER.md`, "Letting a transfer ring out turns it off"): the next caller is not kept ringing
 someone who is not there. Each agent of a ring to everyone whose ring ran out is
 switched off; one who accepted, or whose ring the caller hung up on, is not. The
-app bar says "Missed a call". Whether a lead's own agent, switched off, is still
-rung alone for that lead's calls waits on Jeel (the tracker's "Waiting on").
+app bar says "Missed a call". A lead's own agent with Taking calls off is no
+longer rung alone for that lead's calls: the call rings everyone free, so someone
+can pick up at once.
 
 ## Rules
 
@@ -236,7 +237,9 @@ the ticket that adds it.
 | The next-day call's yes is transferred; no answer, a voicemail with the day - its words drafted here, for Jeel to check | Jeel | 2026-12-26 |
 | An agent who lets a call to us ring out has Taking calls turned off, as for a transfer | Jeel | 2026-12-26 |
 | Seri cannot take it: today's line, the text if they may be texted, and first in the queue | Jeel | 2026-12-26 |
+| A lead's own agent with Taking calls off is not rung alone: the call rings everyone free | Jeel | 2026-12-26 |
 
 ## History
 
+- 2026-12-26 · Decided: a lead's own agent with Taking calls off is not rung alone - everyone free rings · Jeel · F06
 - 2026-12-26 · Written: the design and the tickets F01-F29, read against the code by a review before they were final · the client asked for Seri to answer the calls nobody takes and call back those who hang up, and for texts to go only to SMS leads · Phase 11
