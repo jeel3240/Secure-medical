@@ -4,7 +4,7 @@
  * the note of who is there.
  */
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
-import { CALL_HEADING, callPart, cleanFirstName, welcomeGreeting, whoIsThereNote, type CallDetails } from './instructions';
+import { CALL_HEADING, callPart, cleanFirstName, greetingFor, intakeGreeting, welcomeGreeting, whoIsThereNote, type CallDetails } from './instructions';
 
 // Wednesday 2026-11-11, noon in Arizona.
 const NOW = new Date('2026-11-11T19:00:00Z');
@@ -134,5 +134,36 @@ describe('who is there, noted with each turn', () => {
     expect(whoIsThereNote('free')).toBe('[Who is there: someone free]');
     expect(whoIsThereNote('coming')).toBe('[Who is there: someone coming]');
     expect(whoIsThereNote('nobody')).toBe('[Who is there: nobody]');
+  });
+});
+
+describe('her greeting on a call to us (F14)', () => {
+  it('who she is, everyone busy, then the first question: the name we hold checked, or asked', () => {
+    expect(intakeGreeting('eDrugstore', { firstName: 'ana' })).toBe(
+      "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with Ana?"
+    );
+    expect(intakeGreeting('eDrugstore', { firstName: null })).toBe(
+      "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?"
+    );
+  });
+
+  it('a hidden number: the number asked first', () => {
+    expect(intakeGreeting('eDrugstore', { firstName: null, numberNeeded: true })).toMatch(/What's the best number to reach you\?$/);
+  });
+
+  it('back on the line after a transfer nobody took: nobody could pick up', () => {
+    expect(intakeGreeting('eDrugstore', { firstName: 'Ana' }, true)).toBe(
+      "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with Ana?"
+    );
+  });
+
+  it('by why the call is hers: her own call\'s greeting as before', () => {
+    expect(greetingFor('sales', 'eDrugstore', { firstName: 'John' })).toBe(welcomeGreeting('John'));
+    expect(greetingFor('intake', 'eDrugstore', { firstName: 'John' })).toContain('Thanks for calling eDrugstore');
+  });
+
+  it('the call\'s details name the greeting she said', () => {
+    const greeting = intakeGreeting('eDrugstore', { firstName: null });
+    expect(callPart({ lead: { firstName: null, phone: '+14805551234' }, now: new Date('2026-11-11T19:00:00Z'), hours: DEFAULT_CALL_HOURS, greeting })).toContain(greeting);
   });
 });

@@ -30,7 +30,7 @@ applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
 | `partialPrompts` | `true` | The lead's words while they are still speaking, `last` false: understanding starts on them, and is kept when the final words match | A33 |
 | `eotThreshold` | `0.6` | How sure Flux must be that the lead has finished before Twilio sends their words - 0.5 to 0.9, Twilio's default 0.8. Lower sends them sooner, but may take a pause mid-sentence for the end; a pause of about a second said on purpose mid-question still came as one turn | A33, call 119 |
 
-**The greeting** is not in `RELAY_SETTINGS`: `seriTwiml` sets `welcomeGreeting` for each call, below. Like every other line it can be talked over (Twilio's default, `welcomeGreetingInterruptible="any"`).
+**The greeting** is not in `RELAY_SETTINGS`: `seriTwiml` sets `welcomeGreeting` for each call, below - on a call to us her own (F14). Like every other line it can be talked over (Twilio's default, `welcomeGreetingInterruptible="any"`).
 
 **Not used:** Smart Turn Detection (`turnDetection="true"`) does not apply with Flux, which keeps its own end of turn; only `nova-3` can use it, and `nova-3` without it cut sentences in half.
 
@@ -53,7 +53,7 @@ applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
 |---|---|
 | `action` | `/auto/ai-after` (`AUTO_AI_AFTER_PATH`) with our `calls` row - where Twilio posts when the session ends; a call to us names its own (`actionPath`, F18) |
 | `url` | `PUBLIC_URL` as `wss://`, then `RELAY_PATH`, `/api/ai/relay` (`relayUrl`). Under `/api`, so Caddy's `/api/*` rule passes the WebSocket as it is. It carries no query: Twilio signs the address as written |
-| `welcomeGreeting` | "Hi, is this Dana?" with the lead's first name made fit to say (`cleanFirstName`), "Hi there!" without one (`welcomeGreeting`, `backend/src/ai/instructions.ts`), with her friendly tone (`greetingWithTone`). Twilio says it the moment the relay is connected, with no wait on OpenAI |
+| `welcomeGreeting` | "Hi, is this Dana?" with the lead's first name made fit to say (`cleanFirstName`), "Hi there!" without one (`welcomeGreeting`, `backend/src/ai/instructions.ts`), with her friendly tone (`greetingWithTone`). On a call to us (`mode` `intake`, F14) her own - "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now..." with the brand of the call's pack, then the first question; after a transfer nobody took (`back`), "Sorry, nobody could pick up just now..." (`intakeGreeting`). Which, by the mode: `greetingFor`, through `seriGreeting` (`backend/src/ai/answer.ts`); the relay builds the same one from the same mode and name as her first turn and hands it to her brain. Twilio says it the moment the relay is connected, with no wait on OpenAI |
 | `<Parameter name="call">` | Our row (`CALL_PARAMETER`); it arrives in `setup` under `customParameters` |
 | `<Parameter name="mode">` | Why the call is hers (F10, `SERI_MODES`): `intake` - a call nobody took - or `call_back` - the next-day call. Not written for her own call: none means `sales`, so a call placed before F10 that reconnects goes on as it began. A mode nobody knows is refused at setup (`bad_mode`) |
 | `<Parameter name="back" value="1">` | Her comeback on the call after a transfer nobody took (F10): setup starts it as one (`startComeback`) - its own start and end (`ai_back_at`, `ai_back_ended_with`), its own turns on a reconnect - never her first part again |
@@ -180,6 +180,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-26 · The greeting by the call's mode - a call to us's own, her comeback's - the same in the TwiML and her first turn · F14
 - 2026-12-26 · A detail kept mid-call: written by the relay, nothing sent to Twilio · F13
 - 2026-12-26 · The TwiML's `mode` and `back` parameters and the action path; two sessions on one call - her first part and her comeback · F10
 - 2026-12-26 · Setup starts her on a call to us handed to her and on a list customer's call, with whom she is talking to · F09

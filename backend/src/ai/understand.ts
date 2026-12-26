@@ -19,6 +19,7 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { Knowledge } from './knowledge';
 import { REAL_PERSON, UNCOVERED, type Act, type NoReason, type OpenQuestion, type SaidTime } from './policy';
+import type { SeriMode } from './relay-messages';
 
 /** The acts that take no topic. */
 const PLAIN_ACTS = [
@@ -42,13 +43,17 @@ const PLAIN_ACTS = [
   'other',
 ] as const;
 
+/** On a call to us (F14): what fills the intake's slots - a name, an email, a number - each with its value. */
+const INTAKE_ACTS = ['gives_name', 'gives_email', 'gives_number'] as const;
+
 /** Objections that are already a plain act - offered once, as the act, so there is one way to write each. */
 const OBJECTIONS_AS_ACTS = new Set(['not_interested', 'wrong_person']);
 
-/** Every label the answer may hold: the plain acts, "asks:<topic>", "objection:<id>". */
-export function actLabels(knowledge: Knowledge): string[] {
+/** Every label the answer may hold: the plain acts, "asks:<topic>", "objection:<id>" - and on a call to us, the intake's (F14). */
+export function actLabels(knowledge: Knowledge, mode: SeriMode = 'sales'): string[] {
   return [
     ...PLAIN_ACTS,
+    ...(mode === 'intake' ? INTAKE_ACTS : []),
     ...[...knowledge.answers.map((a) => a.id), UNCOVERED, REAL_PERSON].map((t) => `asks:${t}`),
     ...objectionIds(knowledge).map((id) => `objection:${id}`),
   ];
@@ -80,11 +85,25 @@ function productNo(knowledge: Knowledge): string {
   return objection.leadSays[0];
 }
 
-/** The first part: the same on every call of a pack, so OpenAI keeps it read. */
-export function understandSystem(knowledge: Knowledge): string {
+/** On a call to us (F14): how the intake's acts are labelled, and what the other labels mean there. */
+const INTAKE_LABELS = [
+  '',
+  '## On this call',
+  'The caller rang us and nobody on the team was free, so Seri is taking their details for a call back - their name, an email, and when to call.',
+  '- gives_name: they say their name ("It\'s Ben", "Ben Cole", "This is Ben speaking") - fill `name` with the first and last name as said, null for one not said.',
+  '- gives_email: they say an email, spoken or spelled ("ben at example dot com", "b e n at gmail dot com"), or a corrected one ("No, it\'s ...") - fill `email` written as an address: lower case, no spaces, "at" as @ and "dot" as a full stop. Words said one after another with no "dot" between them are written together ("ben cole at example dot com" is bencole@example.com): never add a dot, dash or underscore they did not say. A name inside an email is not gives_name.',
+  '- gives_number: they say a phone number to call them back on - fill `number` with its digits.',
+  '- confirm_identity: "Yes, that\'s me" when Seri asks "Am I speaking with Ana?". "No" is declines; "No, this is her husband" is wrong_person; "No, this is her husband, Mark" is wrong_person and gives_name with his name.',
+  '- agrees / declines: yes or no to the email or number Seri read back. "I\'d rather not" to an email is declines.',
+];
+
+/** The first part: the same on every call of a pack, so OpenAI keeps it read - a call to us has its own (F14). */
+export function understandSystem(knowledge: Knowledge, mode: SeriMode = 'sales'): string {
   const { campaign } = knowledge;
   return [
-    `You read what a caller just said on a sales phone call from Seri, the virtual assistant of ${campaign.brand}, and label it. You never reply to the caller: you only label.`,
+    mode === 'intake'
+      ? `You read what a caller just said on a call they made to ${campaign.brand}, answered by Seri, its virtual assistant, and label it. You never reply to the caller: you only label.`
+      : `You read what a caller just said on a sales phone call from Seri, the virtual assistant of ${campaign.brand}, and label it. You never reply to the caller: you only label.`,
     '',
     'Label only what the caller just said - the earlier lines are there to show what they are answering, not to be labelled again. Return every act in it, in the order said, each with exactly one label from the list, each label once. Most lines are one act.',
     "Their words reach you as speech turned into text, and are sometimes misheard. Read them as they were most likely meant, using what Seri had just said; a line that still makes no sense where it comes is \"unclear\" - never guess what it meant.",
@@ -111,6 +130,7 @@ export function understandSystem(knowledge: Knowledge): string {
     '- backchannel: "Okay", "Uh huh", "Hmm", "Mm-hmm" on their own - listening, not a yes to anything.',
     '- machine: a voicemail greeting or menu ("Please leave a message after the tone", "To review your message, press 1").',
     '- other: anything else.',
+    ...(mode === 'intake' ? INTAKE_LABELS : []),
     '',
     '## Answer topics',
     ...knowledge.answers.map((a) => `- ${a.id}: ${a.questions.slice(0, 3).join(' / ')}`),
@@ -129,17 +149,18 @@ export interface UnderstandInput {
   before: { who: 'lead' | 'seri'; text: string }[];
 }
 
-export function understandMessages(knowledge: Knowledge, input: UnderstandInput): ChatCompletionMessageParam[] {
+export function understandMessages(knowledge: Knowledge, input: UnderstandInput, mode: SeriMode = 'sales'): ChatCompletionMessageParam[] {
   const line = (t: { who: 'lead' | 'seri'; text: string }) => `${t.who === 'seri' ? 'Seri' : 'Caller'}: ${t.text}`;
   const earlier = input.before.length ? `Earlier:\n${input.before.map(line).join('\n')}\n\n` : '';
   return [
-    { role: 'system', content: understandSystem(knowledge) },
+    { role: 'system', content: understandSystem(knowledge, mode) },
     { role: 'user', content: `${earlier}Seri just said: ${input.seri}\n\nThe caller just said: ${input.said}` },
   ];
 }
 
-/** The answer's shape - strict, so it always reads back. */
-export function understandFormat(knowledge: Knowledge) {
+/** The answer's shape - strict, so it always reads back; on a call to us with the intake's values (F14). */
+export function understandFormat(knowledge: Knowledge, mode: SeriMode = 'sales') {
+  const intake = mode === 'intake';
   return {
     type: 'json_schema' as const,
     json_schema: {
@@ -148,9 +169,26 @@ export function understandFormat(knowledge: Knowledge) {
       schema: {
         type: 'object',
         additionalProperties: false,
-        required: ['acts', 'reason', 'time'],
+        required: ['acts', 'reason', 'time', ...(intake ? ['name', 'email', 'number'] : [])],
         properties: {
-          acts: { type: 'array', items: { type: 'string', enum: actLabels(knowledge) } },
+          ...(intake
+            ? {
+                name: {
+                  anyOf: [
+                    { type: 'null' },
+                    {
+                      type: 'object',
+                      additionalProperties: false,
+                      required: ['first', 'last'],
+                      properties: { first: { type: ['string', 'null'] }, last: { type: ['string', 'null'] } },
+                    },
+                  ],
+                },
+                email: { type: ['string', 'null'] },
+                number: { type: ['string', 'null'] },
+              }
+            : {}),
+          acts: { type: 'array', items: { type: 'string', enum: actLabels(knowledge, mode) } },
           reason: { type: ['string', 'null'], enum: ['closed', 'timing', 'product', null] },
           time: {
             anyOf: [
@@ -185,7 +223,7 @@ export class UnderstandError extends Error {
 }
 
 /** The acts in OpenAI's answer. Throws `UnderstandError` on anything it does not know. */
-export function parseActs(answer: string, knowledge: Knowledge): Act[] {
+export function parseActs(answer: string, knowledge: Knowledge, mode: SeriMode = 'sales'): Act[] {
   let raw: unknown;
   try {
     raw = JSON.parse(answer);
@@ -193,8 +231,15 @@ export function parseActs(answer: string, knowledge: Knowledge): Act[] {
     throw new UnderstandError('not JSON');
   }
   if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { acts?: unknown }).acts)) throw new UnderstandError('no acts');
-  const { acts, reason, time } = raw as { acts: unknown[]; reason?: unknown; time?: unknown };
-  const labels = new Set(actLabels(knowledge));
+  const { acts, reason, time, name, email, number } = raw as {
+    acts: unknown[];
+    reason?: unknown;
+    time?: unknown;
+    name?: unknown;
+    email?: unknown;
+    number?: unknown;
+  };
+  const labels = new Set(actLabels(knowledge, mode));
   const noReason: NoReason | null = reason === 'closed' || reason === 'timing' || reason === 'product' ? reason : null;
   return [...new Set(acts)].map((label): Act => {
     if (typeof label !== 'string' || !labels.has(label)) throw new UnderstandError(`an unknown label ${JSON.stringify(label)}`);
@@ -202,8 +247,44 @@ export function parseActs(answer: string, knowledge: Knowledge): Act[] {
     if (label.startsWith('objection:')) return { act: 'objection', id: label.slice(10) };
     if (label === 'not_interested') return { act: 'not_interested', reason: noReason };
     if (label === 'wants_callback') return { act: 'wants_callback', time: saidTime(time) };
+    if (label === 'gives_name') return { act: 'gives_name', ...saidName(name) };
+    if (label === 'gives_email') return { act: 'gives_email', email: emailAsWritten(email) };
+    if (label === 'gives_number') return { act: 'gives_number', number: numberAsWritten(number) };
     return { act: label } as Act;
-  });
+  }).filter((a) => (a.act === 'gives_email' ? a.email !== '' : a.act === 'gives_number' ? a.number !== '' : a.act !== 'gives_name' || a.first !== null || a.last !== null));
+}
+
+/** A name as said: first and last, trimmed, each null when not said. */
+function saidName(raw: unknown): { first: string | null; last: string | null } {
+  const part = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : null);
+  if (typeof raw !== 'object' || raw === null) return { first: null, last: null };
+  const n = raw as Record<string, unknown>;
+  return { first: part(n.first), last: part(n.last) };
+}
+
+/**
+ * An email as an address, however the model wrote it: lower case, no spaces, " at "
+ * as @ and " dot " as a full stop - "Ben at Example dot com" is "ben@example.com".
+ * Empty when there is none.
+ */
+export function emailAsWritten(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s+at\s+/g, '@')
+    .replace(/\s+dot\s+/g, '.')
+    .replace(/\s+/g, '')
+    .slice(0, 200);
+}
+
+/** A phone number as E.164 when it is a US one - "480 555 0123" is "+14805550123" - else its digits. Empty when there is none. */
+export function numberAsWritten(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
+  return digits.slice(0, 20);
 }
 
 function saidTime(raw: unknown): SaidTime | null {
@@ -222,9 +303,12 @@ function saidTime(raw: unknown): SaidTime | null {
 // ---------------------------------------------------------------------------
 // The fast path
 
-/** Her questions a bare "yes" or "no" answers. */
+/** Her questions a bare "yes" or "no" answers - the intake's read-backs and name check among them (F14). */
 const YES_NO_QUESTIONS: ReadonlySet<OpenQuestion> = new Set([
   'identity',
+  'intake_name_check',
+  'intake_email_confirm',
+  'intake_number_confirm',
   'interest',
   'offer_connect',
   'offer_callback',
@@ -246,7 +330,7 @@ const BARE_NO = new RegExp(String.raw`^${LEAD_IN}(?:no|nope|nah|no thanks|no tha
 export function fastPath(said: string, open: OpenQuestion | null): Act[] | null {
   if (!open || !YES_NO_QUESTIONS.has(open)) return null;
   const words = said.trim().replace(/[’]/g, "'");
-  if (BARE_YES.test(words)) return [open === 'identity' ? { act: 'confirm_identity' } : { act: 'agrees' }];
+  if (BARE_YES.test(words)) return [open === 'identity' || open === 'intake_name_check' ? { act: 'confirm_identity' } : { act: 'agrees' }];
   if (BARE_NO.test(words)) return [{ act: 'declines' }];
   return null;
 }

@@ -6,7 +6,7 @@ import { packsWithCases, understandSet } from './evals/sets';
 import { criticalPrecision, gradeUnderstand, type UnderstandCase } from './evals/understand-grade';
 import { pack } from './knowledge';
 import { REAL_PERSON, REQUIRED_IDS, UNCOVERED, type Act } from './policy';
-import { actLabel, actLabels, fastPath, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError } from './understand';
+import { actLabel, actLabels, emailAsWritten, fastPath, numberAsWritten, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError } from './understand';
 
 const knowledge = pack('antibiotics');
 
@@ -30,11 +30,11 @@ describe('the labels', () => {
     expect(format.json_schema.schema.properties.acts.items.enum).toEqual(actLabels(knowledge));
   });
 
-  it('every label in each pack\'s labelled set - its own and the shared - is one OpenAI can write with that pack (B42): a typo there would fail for ever', () => {
+  it('every label in each pack\'s labelled set - its own and the shared - is one OpenAI can write with that pack and that call (B42, F14): a typo there would fail for ever', () => {
     for (const key of packsWithCases('understand')) {
       const set = understandSet(key);
-      const known = new Set([...actLabels(set.knowledge), 'not_interested:closed', 'not_interested:timing', 'not_interested:product']);
       for (const c of set.cases) {
+        const known = new Set([...actLabels(set.knowledge, c.mode), 'not_interested:closed', 'not_interested:timing', 'not_interested:product']);
         for (const label of [...c.want.flatMap((g) => g.split('|')), ...c.allow]) expect([key, c.id, label, known.has(label)]).toEqual([key, c.id, label, true]);
       }
     }
@@ -152,6 +152,17 @@ describe('marking an answer (evals/understand-grade.ts)', () => {
     expect(gradeUnderstand(want, [{ act: 'wants_callback', time: { day: 'tomorrow', hour: 3, minute: null, ampm: null } }]).problems).toEqual(['time hour: 3, wanted 2']);
   });
 
+  it('a name, email or number given must be read as the case has it; a part not named is not checked (F14)', () => {
+    const name = c({ want: ['gives_name'], values: { name: { first: 'Ben', last: null } } });
+    expect(gradeUnderstand(name, [{ act: 'gives_name', first: 'ben', last: null }]).pass).toBe(true);
+    expect(gradeUnderstand(name, [{ act: 'gives_name', first: 'Ben', last: 'Cole' }]).problems).toEqual(['name last: "Cole", wanted null']);
+    expect(gradeUnderstand(c({ want: ['gives_name'], values: { name: { first: 'Ana' } } }), [{ act: 'gives_name', first: 'Ana', last: 'Cole' }]).pass).toBe(true);
+    const email = c({ want: ['gives_email'], values: { email: 'ben@example.com' } });
+    expect(gradeUnderstand(email, [{ act: 'gives_email', email: 'ben@example.com' }]).pass).toBe(true);
+    expect(gradeUnderstand(email, [{ act: 'gives_email', email: 'bem@example.com' }]).problems).toEqual(['email: "bem@example.com", wanted "ben@example.com"']);
+    expect(gradeUnderstand(c({ want: ['gives_number'], values: { number: '+14805550123' } }), []).problems).toEqual(['missing gives_number', 'number: null, wanted "+14805550123"']);
+  });
+
   it('how often the acts that end or move a call were right when read', () => {
     const results = [
       { c: c({ want: ['stop'] }), labels: ['stop'] },
@@ -172,5 +183,57 @@ describe('the ids its labels name (B39)', () => {
     // Named bare: "who will call them back ... (never customer_service)".
     expect(labels).toMatch(/\bcustomer_service\b/);
     expect(REQUIRED_IDS.answers).toContain('customer_service');
+  });
+});
+
+describe('a call to us - the intake (F14)', () => {
+  const k = pack('antibiotics');
+  const answer = (over: Record<string, unknown>) => JSON.stringify({ acts: [], reason: null, time: null, name: null, email: null, number: null, ...over });
+
+  it('its labels only on a call to us; her own calls as before', () => {
+    expect(actLabels(k, 'intake')).toEqual(expect.arrayContaining(['gives_name', 'gives_email', 'gives_number']));
+    expect(actLabels(k)).not.toContain('gives_name');
+    expect(understandSystem(k)).not.toContain('## On this call');
+    expect(understandSystem(k, 'intake')).toContain('## On this call');
+    expect(understandSystem(k, 'intake')).toContain('a call they made to eDrugstore');
+    expect(Object.keys(understandFormat(k).json_schema.schema.properties)).toEqual(['acts', 'reason', 'time']);
+    expect(understandFormat(k, 'intake').json_schema.schema.required).toEqual(['acts', 'reason', 'time', 'name', 'email', 'number']);
+    expect(understandMessages(k, { said: 'Ben', seri: 'May I have your name?', before: [] }, 'intake')[0].content).toContain('## On this call');
+  });
+
+  it('a name, an email, a number - read back with their values', () => {
+    expect(parseActs(answer({ acts: ['gives_name'], name: { first: 'Ben', last: 'Cole' } }), k, 'intake')).toEqual([{ act: 'gives_name', first: 'Ben', last: 'Cole' }]);
+    expect(parseActs(answer({ acts: ['gives_email'], email: 'Ben at Example dot com' }), k, 'intake')).toEqual([{ act: 'gives_email', email: 'ben@example.com' }]);
+    expect(parseActs(answer({ acts: ['gives_number'], number: '(480) 555-0123' }), k, 'intake')).toEqual([{ act: 'gives_number', number: '+14805550123' }]);
+  });
+
+  it('a label with no value is dropped, not invented', () => {
+    expect(parseActs(answer({ acts: ['gives_email'], email: null }), k, 'intake')).toEqual([]);
+    expect(parseActs(answer({ acts: ['gives_name'], name: { first: null, last: null } }), k, 'intake')).toEqual([]);
+  });
+
+  it('on her own call, an intake label is one it does not know', () => {
+    expect(() => parseActs(answer({ acts: ['gives_name'], name: { first: 'Ben', last: null } }), k)).toThrow(UnderstandError);
+  });
+
+  it('an email and a number as written', () => {
+    expect(emailAsWritten(' B E N at gmail dot com ')).toBe('ben@gmail.com');
+    expect(emailAsWritten('ben@example.com')).toBe('ben@example.com');
+    expect(emailAsWritten(42)).toBe('');
+    expect(numberAsWritten('1 480 555 0123')).toBe('+14805550123');
+    expect(numberAsWritten('480-555-0123')).toBe('+14805550123');
+    expect(numberAsWritten('12345')).toBe('12345');
+  });
+
+  it('a bare yes or no to her read-backs and her name check, without OpenAI', () => {
+    expect(fastPath('Yes.', 'intake_name_check')).toEqual([{ act: 'confirm_identity' }]);
+    expect(fastPath('Yes.', 'intake_email_confirm')).toEqual([{ act: 'agrees' }]);
+    expect(fastPath('No.', 'intake_number_confirm')).toEqual([{ act: 'declines' }]);
+    expect(fastPath('Ben', 'intake_name')).toBeNull();
+  });
+
+  it('the labels as written for the record', () => {
+    expect(actLabel({ act: 'gives_name', first: 'Ben', last: null })).toBe('gives_name');
+    expect(actLabel({ act: 'gives_email', email: 'b@x.com' })).toBe('gives_email');
   });
 });

@@ -6,6 +6,8 @@
  *
  * One pack a run (B42): its cases and the shared ones, with that pack - its
  * persona, campaign and percentage (`sets.ts`). A pack with no cases is refused.
+ * A case on a call to us (`mode: 'intake'`, F14) is run with that call's persona
+ * and record, from a number we do not know.
  *
  * Each reply is marked as the call would say it - her tones taken out, every
  * sentence through the safety check - and must hold what the case asks and
@@ -17,7 +19,9 @@ import OpenAI from 'openai';
 import type { ReasoningEffort } from 'openai/resources/shared';
 import { DEFAULT_CALL_HOURS } from '../../core/auto-dial';
 import { SERI_MODEL } from '../model';
-import { startState } from '../policy';
+import { intakeGreeting } from '../instructions';
+import { startIntake, startState } from '../policy';
+import type { SeriMode } from '../relay-messages';
 import { codeLines, replyBrief, speakMessages, speakSystem } from '../speak';
 import { EvalSetError, speakSet, takePack } from './sets';
 import { gradeSpeak } from './speak-grade';
@@ -36,7 +40,11 @@ async function main(): Promise<void> {
   const runs = Math.max(1, Number(arg('--runs') ?? 3));
   const prefixes = arg('--case', true) as string[];
   // Wednesday noon in Arizona, unless a case is set on its own day (call 129: a Saturday).
-  const systemAt = (now = '2026-11-11T19:00:00Z') => speakSystem({ knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS });
+  // A call to us: from a number we do not know, her greeting on such a call said (F14).
+  const systemAt = (now = '2026-11-11T19:00:00Z', mode: SeriMode = 'sales') =>
+    mode === 'intake'
+      ? speakSystem({ knowledge, lead: { firstName: null, phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS, mode, greeting: intakeGreeting(knowledge.campaign.brand, { firstName: null }) })
+      : speakSystem({ knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS });
   const cases = all.filter((c) => prefixes.length === 0 || prefixes.some((p) => c.id.startsWith(p)));
   const client = new OpenAI({ apiKey, timeout: 30_000, maxRetries: 0 });
   const jobs = cases.flatMap((c) => Array.from({ length: runs }, () => c));
@@ -56,7 +64,14 @@ async function main(): Promise<void> {
             stream: true,
             max_completion_tokens: 200,
             prompt_cache_key: 'seri-speak',
-            messages: speakMessages(systemAt(c.now), c.recent, replyBrief(knowledge.campaign, c.moves, { ...startState(), ...c.state }, c.who, 'John'), codeLines(knowledge.campaign, c.moves, 'four eight zero, four seven zero, eight two five nine')),
+            messages: speakMessages(
+              systemAt(c.now, c.mode),
+              c.recent,
+              c.mode === 'intake'
+                ? replyBrief(knowledge.campaign, c.moves, { ...startIntake({ firstName: null, email: null }), ...c.state }, c.who, null)
+                : replyBrief(knowledge.campaign, c.moves, { ...startState(), ...c.state }, c.who, 'John'),
+              codeLines(knowledge.campaign, c.moves, 'four eight zero, four seven zero, eight two five nine')
+            ),
           });
           for await (const chunk of stream) {
             const delta = chunk.choices[0]?.delta?.content;

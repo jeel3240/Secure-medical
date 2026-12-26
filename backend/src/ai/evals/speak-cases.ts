@@ -6,12 +6,15 @@
  * Since B42 each pack has its own (`<pack>/speak-cases.ts`), and every pack also
  * runs the shared ones (`shared/speak-cases.ts`) - what she does the same on any
  * campaign's call - with its own introduction in the turns before them
- * (`opened`). Which pack has which: `sets.ts`.
+ * (`opened`). Which pack has which: `sets.ts`. A case on a call to us nobody
+ * could take (`mode: 'intake'`, F14) opens with her greeting on such a call
+ * (`intakeOpened`), and is run with that call's persona.
  */
 
-import type { WhoIsThere } from '../instructions';
+import { intakeGreeting, type WhoIsThere } from '../instructions';
 import type { Campaign } from '../knowledge';
 import type { CallState, Move } from '../policy';
+import type { SeriMode } from '../relay-messages';
 import { spokenWords } from '../tone';
 
 export interface SpeakCase {
@@ -30,6 +33,8 @@ export interface SpeakCase {
   now?: string;
   /** The call's record, where it differs from a call just started (call 137: the team said to be busy already). */
   state?: Partial<CallState>;
+  /** Why the call is hers - her own call when not given (F14). */
+  mode?: SeriMode;
 }
 
 /** The greeting, and the lead saying it is them. */
@@ -38,4 +43,9 @@ export const GREETED = [{ who: 'seri' as const, text: 'Hi, is this John?' }, { w
 /** Greeted, then her introduction as the lead heard it: the campaign's opening line, her tones taken out. */
 export function opened(campaign: Campaign): { who: 'lead' | 'seri'; text: string }[] {
   return [...GREETED, { who: 'seri' as const, text: spokenWords(campaign.openingLine) }];
+}
+
+/** A call to us nobody could take, from a number we do not know - or a hidden one: her greeting, the call's own brand in it (F14). */
+export function intakeOpened(campaign: Campaign, numberNeeded = false): { who: 'lead' | 'seri'; text: string }[] {
+  return [{ who: 'seri' as const, text: intakeGreeting(campaign.brand, { firstName: null, numberNeeded }) }];
 }

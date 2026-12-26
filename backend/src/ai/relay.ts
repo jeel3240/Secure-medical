@@ -48,7 +48,7 @@ import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { errText, log } from '../lib/log';
 import type { CallLines } from '../core/call-script';
 import { Conversation, type Timers } from './conversation';
-import { welcomeGreeting, type WhoIsThere } from './instructions';
+import { greetingFor, type WhoIsThere } from './instructions';
 import type { Knowledge } from './knowledge';
 import type { SeriModel } from './openai';
 import { RECORD_NOTE, recordFromTurns, type BrainSetup } from './brain';
@@ -196,6 +196,10 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
   let call: AiCall | null = null;
   /** Why the call is hers (F10) - from setup; `sales` until it is read. */
   let mode: SeriMode = 'sales';
+  /** Her comeback after a transfer nobody took (F10) - from setup. */
+  let back = false;
+  /** The greeting Twilio said on this call (F14): her own call's, or a call to us's - the same function as the TwiML's. */
+  const greetingOf = (aiCall: AiCall, knowledge: Knowledge) => greetingFor(mode, knowledge.campaign.brand, { firstName: aiCall.firstName }, back);
   let conversation: Conversation | null = null;
   let setupSeen = false;
   /** Her part had already ended when this connection picked the call up: it carried her action out, and nothing more. */
@@ -300,7 +304,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
         callId: aiCall.callId,
         // Twilio says the greeting itself, the moment the lead picks up (A13),
         // from the same function: it is what she has said so far.
-        greeting: welcomeGreeting(aiCall.firstName),
+        greeting: greetingOf(aiCall, knowledge),
         hours: settings.hours,
         stopLine: lines.optOutBody,
         optOutWords: lines.optOutWords,
@@ -313,6 +317,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
           callId: aiCall.callId,
           knowledge,
           mode,
+          greeting: greetingOf(aiCall, knowledge),
           lead: {
             firstName: aiCall.firstName,
             phone: aiCall.phone,
@@ -374,14 +379,14 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       // Nobody, so she never promises a transfer that cannot happen.
       log.error('ai_relay.who_failed', { callId: aiCall.callId, err: errText(err) });
     }
-    const earlier: Earlier = {
-      ...earlierConversation(resumed.turns, welcomeGreeting(aiCall.firstName), who),
-      startedAt: resumed.startedAt,
-    };
     if (dropped) return;
     // The pack she started with - every call she took names it (045, B13).
     const knowledge = packFor(aiCall.callId, resumed.knowledgeKey);
     if (!knowledge) return;
+    const earlier: Earlier = {
+      ...earlierConversation(resumed.turns, greetingOf(aiCall, knowledge), who),
+      startedAt: resumed.startedAt,
+    };
     conversation = begin(aiCall, lines, settings, knowledge, earlier, recordFromTurns(resumed.turns));
     log.info('ai_relay.resumed', { ...fields, answering: earlier.pending.length > 0 });
     conversation.start();
@@ -407,6 +412,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       // A mode nobody knows (F10): never guessed at - the call is not hers.
       if (msg.mode === null) return refuse('bad_mode', { callId: msg.callId });
       mode = msg.mode;
+      back = msg.back;
       const settings = await deps.store.callSettings(msg.callId);
       const lines = settings.lines;
       if (!lines) {
@@ -449,7 +455,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       log.info('ai_relay.started', { callId: aiCall.callId, leadId: aiCall.leadId, callSid: msg.callSid, pack: knowledge.key, mode, back: msg.back });
       if (dropped) return;
       conversation = begin(aiCall, lines, settings, knowledge);
-      keep({ who: 'seri', text: welcomeGreeting(aiCall.firstName) });
+      keep({ who: 'seri', text: greetingOf(aiCall, knowledge) });
       conversation.start();
       return;
     }

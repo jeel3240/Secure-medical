@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13) ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13), her words, the pack and the evals for the intake (F14) ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -67,8 +67,8 @@ A call a person wanted goes to Seri when nobody takes it, in four places:
 1. **Says who she is** and that everyone is busy, so she will take their details.
 2. **Checks who it is.** A name we hold is checked, never assumed: "Am I speaking
    with Ana?" - the phone may be a spouse's. No name: she asks for it.
-3. **Asks only for what we do not hold:** the email, read back letter by letter
-   and confirmed. A caller who would rather not give one is not pressed.
+3. **Asks only for what we do not hold:** the email, read back - the part before
+   the @ spelled letter by letter - and confirmed. A caller who would rather not give one is not pressed.
 4. **Asks when to call them back** - always. She says the time back and books it
    when they agree, as her callbacks are booked today.
 5. **A hidden number** - "No Caller ID", nothing we could call back: she asks for
@@ -234,6 +234,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-26 · F14 built: the intake's greeting, prompts, pack rule and evals · F14
 - 2026-12-26 · F13 built: a detail kept mid-call, `call_details_heard` · F13
 - 2026-12-26 · F12 built: the intake's rules in Seri's policy · F12
 - 2026-12-26 · F11 built: whether Seri can take a call to us, asked by the api at once · F11

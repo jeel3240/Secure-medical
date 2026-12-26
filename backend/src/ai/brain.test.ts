@@ -12,10 +12,10 @@ import { Conversation } from './conversation';
 import { SPECIALIST_LINE } from './safety';
 import type { Turn } from './relay-store';
 import { FakeClock } from './fake-clock';
-import type { WhoIsThere } from './instructions';
+import { intakeGreeting, type WhoIsThere } from './instructions';
 import { pack, type Knowledge } from './knowledge';
 import { testPack } from './pack-fixtures';
-import type { SpeakModel, UnderstandModel } from './openai';
+import type { HeardDetail, SpeakModel, UnderstandModel } from './openai';
 
 /** Thursday 2026-11-12, noon in Arizona. */
 const NOW = new Date('2026-11-12T19:00:00Z');
@@ -529,5 +529,70 @@ describe('what is kept of each reply (A31)', () => {
     const ending: Move = { move: 'end', handoff: { action: 'end_call', reason: 'other' } };
     expect(saidWithSpecialistLine([answer, { move: 'anything_else' }, ending], 'free')).toEqual([answer, { move: 'specialist', again: false }, { move: 'offer', kind: 'connect' }]);
     expect(saidWithSpecialistLine([answer], 'nobody')).toEqual([answer, { move: 'specialist', again: false }, { move: 'busy' }, { move: 'ask_time', day: null }]);
+  });
+});
+
+describe('a call to us: what she hears kept as it is said (F13, F14)', () => {
+  const greeting = intakeGreeting('eDrugstore', { firstName: null });
+  let details: HeardDetail[];
+  let call: Conversation;
+  beforeEach(() => {
+    details = [];
+    const intake = new Brain(
+      { callId: 8, knowledge, lead: { firstName: null, phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259', mode: 'intake', greeting },
+      { understand, speak }
+    );
+    call = new Conversation(
+      { callId: 8, greeting, hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords, offerPercentage: knowledge.campaign.offerPercentage },
+      {
+        model: intake,
+        whoIsThere: async () => who,
+        keep: (turn) => kept.push(turn),
+        ended: (handoff) => ended.push(handoff),
+        send: (message) => sent.push(JSON.parse(message)),
+        heard: (detail) => details.push(detail),
+        now: () => NOW,
+        timers: new FakeClock(),
+      }
+    );
+    call.start();
+  });
+
+  async function tells(words: string): Promise<string> {
+    const before = hers().length;
+    call.heard(words);
+    await until(() => hers().length > before || call.isOver, 'her reply');
+    await new Promise((r) => setTimeout(r, 5));
+    return hers()[before] ?? '';
+  }
+
+  it('a name given: kept before her reply, then the email asked - understand and speak told it is a call to us', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: 'Cole' }, email: null, number: null }));
+    speak.replies.push("[friendly] Thanks, Ben. [curious] What's the best email to reach you?");
+    expect(await tells('Ben Cole.')).toBe("Thanks, Ben. What's the best email to reach you?");
+    expect(details).toEqual([
+      { field: 'first_name', value: 'Ben', confirmed: false },
+      { field: 'last_name', value: 'Cole', confirmed: false },
+    ]);
+    expect(understand.systems[0]).toContain('## On this call');
+    expect(String(speak.messages[0][0].content)).toContain('the caller - the lead, below - made to eDrugstore');
+    expect(speak.briefs[0]).toContain('Ask for the best email to reach them - the question is the last thing you say.');
+  });
+
+  it('an email spelled: kept as heard, read back; a yes keeps it confirmed, with no OpenAI', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
+    await tells('Ben.');
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'ben at example dot com', number: null }));
+    speak.replies.push('[friendly] So that is b-e-n at example dot com - is that right?');
+    await tells('Ben at example dot com.');
+    expect(speak.briefs.at(-1)).toContain('"ben@example.com"');
+    const asked = understand.asked.length;
+    speak.replies.push("[friendly] Got it. [curious] When's a good time for us to call you back?");
+    await tells('Yes.');
+    expect(understand.asked.length).toBe(asked);
+    expect(details.filter((d) => d.field === 'email')).toEqual([
+      { field: 'email', value: 'ben@example.com', confirmed: false },
+      { field: 'email', value: 'ben@example.com', confirmed: true },
+    ]);
   });
 });

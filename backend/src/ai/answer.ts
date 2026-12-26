@@ -18,8 +18,9 @@
 
 import { callCallsOnSql, callPackKeySql } from '../db/buckets';
 import type { Db } from '../db/flows';
-import { welcomeGreeting } from './instructions';
-import { packKeys } from './knowledge';
+import { greetingFor } from './instructions';
+import { pack, packKeys } from './knowledge';
+import type { SeriMode } from './relay-messages';
 import { onWithKey } from './settings';
 
 /**
@@ -28,7 +29,7 @@ import { onWithKey } from './settings';
  * builds the same greeting from the same name, as her first turn. The greeting
  * holds nothing of a campaign, so it is the same for every pack.
  */
-export async function seriGreeting(q: Db, callId: number, apiKey: string): Promise<string | null> {
+export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: { mode?: SeriMode; back?: boolean } = {}): Promise<string | null> {
   const { rows } = await q.query(
     `SELECT COALESCE(l.first_name, lc.first_name) AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callCallsOnSql('c.id')} AS "callsOn"
      FROM calls c LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
@@ -40,5 +41,6 @@ export async function seriGreeting(q: Db, callId: number, apiKey: string): Promi
   if (!call || !onWithKey(call.callsOn, apiKey)) return null;
   // No pack: not hers. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
   if (!packKeys().includes(call.packKey)) return null;
-  return welcomeGreeting(call.firstName);
+  // A call to us has its own (F14): the brand, and the intake's first question.
+  return greetingFor(opts.mode ?? 'sales', pack(call.packKey).campaign.brand, { firstName: call.firstName }, opts.back);
 }

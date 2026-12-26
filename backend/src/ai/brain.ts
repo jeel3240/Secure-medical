@@ -29,7 +29,7 @@ import { FILLER_LINE, REPLACED_NOTE, STILL_THERE_LINE, WRAP_UP_NOTE } from './co
 import type { WhoIsThere } from './instructions';
 import type { Knowledge } from './knowledge';
 import type { ModelEvent, SeriModel, SpeakModel, UnderstandModel } from './openai';
-import { asks, decide, markOpening, markSaid, POLICY_VERSION, startState, wrapUpDue, type Act, type CallState, type Move } from './policy';
+import { asks, decide, markOpening, markSaid, POLICY_VERSION, startIntake, startState, wrapUpDue, type Act, type CallState, type Move } from './policy';
 import { INTERRUPTED_PREFIX } from './relay-messages';
 import type { KeptTurn } from './resume';
 import { SentenceSplitter } from './sentences';
@@ -44,6 +44,8 @@ export interface BrainSetup {
   knowledge: Knowledge;
   /** Why the call is hers (F10): `sales` when not given - her own call, as before. */
   mode?: SeriMode;
+  /** The greeting Twilio said (F14) - her own call's when not given. */
+  greeting?: string;
   /**
    * Whom she is talking to, and what we hold of them (F09): a lead - a new caller
    * among them - or a list customer. The intake asks only for what is missing
@@ -198,8 +200,15 @@ export class Brain implements SeriModel {
     const zone = leadTimeZone(setup.lead.phone);
     this.leadZone = zone.zone;
     this.leadZoneKnown = zone.known;
-    this.system = speakSystem({ knowledge: setup.knowledge, lead: setup.lead, now: setup.now(), hours: setup.hours });
-    this.state = setup.record ?? (setup.resumed ? { ...startState(), stage: 'talking', identity: true, open: null } : startState());
+    this.system = speakSystem({ knowledge: setup.knowledge, lead: setup.lead, now: setup.now(), hours: setup.hours, mode: setup.mode, greeting: setup.greeting });
+    // A call to us starts from what we hold (F12, F14): her greeting asked the first question.
+    this.state =
+      setup.record ??
+      (setup.mode === 'intake'
+        ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null })
+        : setup.resumed
+          ? { ...startState(), stage: 'talking', identity: true, open: null }
+          : startState());
   }
 
   /** The call's record as it stands - kept with each reply (A31). */
@@ -425,10 +434,11 @@ export class Brain implements SeriModel {
 
   /** The understand step, asked - the same request whether started early or not. */
   private async askUnderstand(input: { said: string; seri: string; before: { who: 'lead' | 'seri'; text: string }[] }, signal: AbortSignal): Promise<Act[]> {
-    const messages = understandMessages(this.setup.knowledge, input);
-    const answer = await this.models.understand.understand(messages, understandFormat(this.setup.knowledge), signal);
+    const mode = this.setup.mode ?? 'sales';
+    const messages = understandMessages(this.setup.knowledge, input, mode);
+    const answer = await this.models.understand.understand(messages, understandFormat(this.setup.knowledge, mode), signal);
     try {
-      return parseActs(answer, this.setup.knowledge);
+      return parseActs(answer, this.setup.knowledge, mode);
     } catch (err) {
       if (!(err instanceof UnderstandError)) throw err;
       // An answer it cannot read: treated as a line not made out - she asks them to say it again.

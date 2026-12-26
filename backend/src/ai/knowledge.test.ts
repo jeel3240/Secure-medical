@@ -30,7 +30,7 @@ describe('the real files', () => {
   const knowledge = pack('antibiotics');
 
   it('load, at one version', () => {
-    expect(knowledge.version).toBe('approved-2026-11-23');
+    expect(knowledge.version).toBe('approved-2026-12-26');
   });
 
   it('hold what the design says: 10 rules, 37 answers, 30 products, 9 objections, 3 closing questions', () => {
@@ -97,7 +97,7 @@ describe('a broken file is refused, by file and field', () => {
     const files = copies();
     files.products.version = 'approved-2026-11-14';
     expect(problemsOf(files)).toEqual([
-      'the four files must share one version: answers.json approved-2026-11-23, products.json approved-2026-11-14, sales-playbook.json approved-2026-11-23, campaign.json approved-2026-11-23',
+      'the four files must share one version: answers.json approved-2026-12-26, products.json approved-2026-11-14, sales-playbook.json approved-2026-12-26, campaign.json approved-2026-12-26',
     ]);
   });
 
@@ -365,7 +365,7 @@ describe('the campaign - what makes her the bucket\'s (B37)', () => {
     const files = copies();
     files.campaign.version = 'approved-2026-11-30';
     expect(problemsOf(files)).toEqual([
-      'the four files must share one version: answers.json approved-2026-11-23, products.json approved-2026-11-23, sales-playbook.json approved-2026-11-23, campaign.json approved-2026-11-30',
+      'the four files must share one version: answers.json approved-2026-12-26, products.json approved-2026-12-26, sales-playbook.json approved-2026-12-26, campaign.json approved-2026-11-30',
     ]);
     delete files.campaign.version;
     expect(problemsOf(files)).toEqual(['campaign.json: version is missing']);
