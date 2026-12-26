@@ -154,7 +154,7 @@ team member is not available right now. Goodbye."
 | | |
 |---|---|
 | **The call is saved** | `calls` row with `direction = 'inbound'`, `outcome = 'missed'`, whatever Twilio called it (no-answer, busy, canceled). `agent_id` is the agent it rang, or null when it rang nobody or everyone free |
-| **The lead is texted** | Their bucket's text, `buckets.missed_call_text` (`sendMissedCallText`, `db/lead-texts.ts`, B33), sent through EZ Texting like every other text and saved in `messages` - for antibiotics: "eDrugstore: Sorry we missed your call. A team member will call you back shortly." Once per call; none for a lead with no conversation, and so no bucket. Not sent to a blocked number - the do-not-call check is inside the sender |
+| **The lead is texted** | Their bucket's text, `buckets.missed_call_text` (`sendMissedCallText`, `db/lead-texts.ts`, B33), sent through EZ Texting like every other text and saved in `messages` - for antibiotics: "eDrugstore: Sorry we missed your call. A team member will call you back shortly." Once per call; none for a lead with no conversation, and so no bucket. Only to a lead who may be texted - one from EZ Texting: one who called us has no permission (`PERMISSIONS.md`), and gets nothing, no message kept. Not sent to a blocked number - the do-not-call check is inside the sender |
 | **The lead goes to the queue** | Tagged **Missed call**, in bold - unless an agent holds the lead, when the queue still says Working – name and the lead's page and the callback carry it. A closed lead is reopened by it; a lead with no score is in the queue for it too, at the bottom - but one its own call made (`called_in`), which is first, as a promised call (`PAY-PER-CALL.md`). `QUEUE.md`, "The tag" |
 | **The agent gets a callback** | One for the agent it rang, `callbacks.reason = 'missed_call'`, due at once (`finishCall`, `db/calls.ts`) - how My Callbacks shows it: `CALLBACKS.md`, "A missed call's callback". The queue tag says a lead needs calling; this says whose job it is. One per lead however many times they ring. Not booked when the call rang nobody, or everyone free - the lead waits in the queue for anyone - for a deactivated agent, or for a number on the do-not-call list. An agent who pressed Decline gets it too: the lead was still told we would call back |
 | **The agent is told** | The card on their screen becomes a notice: "Missed call · Leo M. · Rang for 20s", with **Call back** ("On the screen") |
@@ -501,6 +501,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-26 · The missed-call text only to a lead who may be texted - never one who called us · F02
 - 2026-12-24 · A caller who hangs up during the notice is missed, ended by the sweep two minutes on with its callback and text; before, it was saved answered, 15 minutes on, with no text · seen on production · E12
 - 2026-12-22 · The lead paragraph, the queue's note, the card's two new lines - "New caller", "List · calling back" - and `callBack` among the markers · docs audit, Phase 10
 - 2026-12-22 · A call-list customer calling back rings everyone free as theirs, the card "List · calling back" · E09

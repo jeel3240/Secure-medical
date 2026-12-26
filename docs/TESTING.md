@@ -301,7 +301,7 @@ aside in words and the number on the DNC list now. Last, someone we do not know
 (`PAY-PER-CALL.md`): a stranger rings our number, is made a lead in the first
 bucket, antibiotics - called in, never texted - and rings Maya, who takes the call
 and the lead; a second, with nobody free, hears antibiotics' missed-call line, is
-texted its missed-call text once, and is in the queue with the promised calls. Then
+never texted - no permission (F02) - and is in the queue with the promised calls. Then
 Cal, from the call list, rings back: Maya is rung as his, the ring naming his list,
 and takes it - no lead made, no try counted; then he rings again with nobody free,
 hears the neutral line and is on the queue's Missed calls card, until Maya calls him
@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-26 · `lead-texts-live-check` and `agent-sms-live-check` prove a lead who called us is never texted; `retry-openers-live-check`'s lead with no arrival has no permission, so its retry is refused; the end-to-end script's second stranger is never texted · F02
 - 2026-12-26 · `permissions-live-check` and `permissions-upgrade-check`, new; the end-to-end script checks each event's permissions - 273 checks · F01
 - 2026-12-24 · `missed-calls-saved-answered-upgrade-check`, new; `calls-live-check` runs the real left-open sweep with Twilio stood in - a call to us the caller hung up on during the notice, missed and texted or on the card, a taken one answered - seen to fail on the sweep before · E12
 - 2026-12-24 · `calls-live-check` proves who is on the queue's Missed calls card and each way off it, on 055's index; the speed check times the card; the end-to-end script's Cal is missed, on the card, called back, off it - 269 checks · E10

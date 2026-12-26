@@ -191,6 +191,10 @@ export function leadWorkspaceRoutes(router: Router): void {
             'This number is on the do-not-call list. Nothing was sent.'
           );
         }
+        if (result.reason === 'no_text_permission') {
+          // 409: a lead who may not be texted - one who called us (F02).
+          throw new HttpError(409, 'no_text_permission', 'This lead may not be texted. Nothing was sent.');
+        }
         // Kept in the thread as a failed message, with a red "!" - the screen
         // shows that rather than an error box. Nothing reached the lead.
         throw new HttpError(502, 'send_failed', 'EZ Texting did not accept the message. It was not sent.');

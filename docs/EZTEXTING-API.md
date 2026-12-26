@@ -153,7 +153,10 @@ second group, "<main group> - In app" ("Groups") - never touching the rest.
 ## Sending
 
 `POST /v1/messages` with `toNumbers` without the `+`, as contacts come back
-(`fromE164`). The response carries the message's id, stored in
+(`fromE164`). Before it, `sendMessage` refuses a number on the DNC list
+(`BlockedNumberError`) and then one with no permission to be texted
+(`NoTextPermissionError`, `PERMISSIONS.md`) - every text the app sends passes
+there. The response carries the message's id, stored in
 `messages.ezt_message_id`. Whether `+1…` is also accepted is not checked - the app
 never sends it.
 
@@ -430,6 +433,7 @@ never reaches us as a reply to our question, which is why the antibiotics flow s
 
 ## History
 
+- 2026-12-26 · `sendMessage` refuses a number with no permission to be texted · F02
 - 2026-12-17 · No `EZT_GROUP`: the test group given by the bucket command; a return seen by reading the group whole; the switch-over in the past tense · audit
 - 2026-12-15 · A text to a number the account does not hold: a contact in no group, source `OUTBOUND`; a deleted contact texted again comes back new - "Sending", "Findings" · C17's probe
 - 2026-12-15 · "Sending": a list customer's form text, to a number the account may not hold · C17

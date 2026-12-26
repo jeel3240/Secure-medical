@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** In progress - F01 built on `dev` (2026-12-26): the permissions list ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01) and every text checked against it (F02) ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -233,6 +233,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-26 · F02 built: every text checked against the permissions list · F02
 - 2026-12-26 · F01 built: the permissions list, owned by `PERMISSIONS.md` from here · F01
 - 2026-12-26 · The next-day voicemail's words checked · Jeel · F28
 - 2026-12-26 · Decided: a lead's own agent with Taking calls off is not rung alone - everyone free rings · Jeel · F06

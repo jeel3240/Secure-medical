@@ -178,6 +178,10 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   again the next calling day, the try counted; if they press 2 again, a new text
   goes, with the same code and a new month.
 
+  The 2 gives the customer permission to be texted before the text goes, so the
+  text passes the permission check every text does (`PERMISSIONS.md`); were it
+  refused for that, it would be kept as any refused text.
+
   How it is built (C17): the 2, the code and its month, Form sent,
   `list_call.pressed` and the customer's permission to be texted (F01,
   `PERMISSIONS.md`) are written in the key's own transaction (`listCallResult`);
@@ -799,6 +803,7 @@ tickets.
 
 ## History
 
+- 2026-12-26 · The form's text passes the permission check, the 2 having granted it · F02
 - 2026-12-26 · The upload grants a call, a 2 a text · F01
 - 2026-12-24 · A call back hung up during the recording notice is missed, not answered - on the Missed calls card · seen on production · E12
 - 2026-12-24 · The Status line: E10 and E11 on `main` (PR #41) · release

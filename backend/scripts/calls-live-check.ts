@@ -1310,7 +1310,9 @@ async function main(): Promise<void> {
     await backdate('IN-E12-2', 3);
     const newLead = (await pool.query(`SELECT id FROM leads WHERE phone = '+15559990052'`)).rows[0].id;
     await sweep([{ to: `client:${identityFor(tam, '')}`, status: 'canceled', durationSec: 0 }])('IN-E12-2', (await callOf('IN-E12-2')).id, { agentId: null });
-    check('a new caller who hung up while it rang: missed, and texted the bucket\'s missed-call text', [(await callOf('IN-E12-2')).outcome, texted], ['missed', [newLead]]);
+    // Handed to the missed-call text, which sends one who called us nothing (F02) -
+    // proved where the text is sent (`lead-texts-live-check`); stood in for here.
+    check('a new caller who hung up while it rang: missed, and handed to the missed-call text', [(await callOf('IN-E12-2')).outcome, texted], ['missed', [newLead]]);
     check('in the queue, tagged Missed call', (await listQueue({})).leads.find((l) => l.id === newLead)?.tag?.kind, 'missed_call');
 
     // A lead whose call rang their own agent - the agent named from the start.

@@ -41,13 +41,25 @@ export async function permissionsOf(q: Db, phone: string): Promise<(Grant & { so
 
 /**
  * `mayText` and `mayCall` (core/permissions.ts) in SQL, for a query that holds the
- * phone as `phoneExpr` - a column or a parameter, never text from outside: a grant
- * of the kind, and the number not on the DNC list. The live check proves each
- * gives the pure rule's answer.
+ * phone as `phoneExpr` - a parameter or a column qualified by its table's alias
+ * (`l.phone`), never text from outside. A bare `phone` would be read inside the
+ * subquery as the grant's own phone, and match every grant. A grant of the kind,
+ * and the number not on the DNC list. The live check proves each gives the pure
+ * rule's answer.
  */
 const maySql = (kind: PermissionKind) => (phoneExpr: string): string =>
-  `(EXISTS (SELECT 1 FROM contact_permissions cp WHERE cp.phone = ${phoneExpr} AND cp.kind = '${kind}')
+  `(${grantedSql(kind)(phoneExpr)}
     AND NOT EXISTS (SELECT 1 FROM dnc_list cpd WHERE cpd.phone = ${phoneExpr} AND cpd.released_at IS NULL))`;
+
+/**
+ * Whether the phone was granted the kind at all, the DNC list aside - for a sender
+ * that leaves a blocked number to `sendMessage`, which refuses and records it.
+ */
+const grantedSql = (kind: PermissionKind) => (phoneExpr: string): string =>
+  `EXISTS (SELECT 1 FROM contact_permissions cp WHERE cp.phone = ${phoneExpr} AND cp.kind = '${kind}')`;
+
+/** Whether the phone was ever granted a text, the DNC list aside, in SQL. */
+export const textGrantedSql = grantedSql('text');
 
 /** Whether the phone may be texted, in SQL. */
 export const mayTextSql = maySql('text');

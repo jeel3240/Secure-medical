@@ -31,6 +31,7 @@ export type SendAgentSmsResult =
   | { ok: true; message: AgentMessage }
   | { ok: false; reason: 'lead_not_found' }
   | { ok: false; reason: 'blocked'; phone: string }
+  | { ok: false; reason: 'no_text_permission' }
   | { ok: false; reason: 'send_failed'; detail: string };
 
 /** Longer than one segment costs a second one on every send. The screen counts down to this. */
@@ -79,6 +80,12 @@ export async function sendAgentSms(
       // record that an agent tried to text a blocked number - docs/AUDIT.md.
       await recordActivity(pool, { action: 'sms.blocked', actorId: agentId, leadId });
       return { ok: false, reason: 'blocked', phone };
+    }
+    if (err instanceof ezt.NoTextPermissionError) {
+      // A lead who may not be texted - one who called us (F02, docs/PERMISSIONS.md):
+      // the same record, saying why.
+      await recordActivity(pool, { action: 'sms.blocked', actorId: agentId, leadId, detail: { because: 'no_text_permission' } });
+      return { ok: false, reason: 'no_text_permission' };
     }
     const detail =
       (err as { response?: { data?: unknown } })?.response?.data ??

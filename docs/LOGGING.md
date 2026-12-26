@@ -96,7 +96,8 @@ a reply and the next question; the text after a missed call logs
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
 | `sms.sent` | info | A text went out: `eztMessageId`, with `key` or `flow`; `retry` on a retried first question | `worker/poller.ts`, `worker/retry-openers.ts`, `api/reply-flow.ts`, `db/lead-texts.ts` |
-| `sms.failed` | error, warn | A text did not go out: `blocked` when refused for a blocked number, `err`; `agentSms: true` for an agent's own. **At `warn` for the missed-call text and the call's link**, a real refusal by EZ Texting included - an alarm on `level=error` alone does not catch them | `worker/poller.ts`, `worker/retry-openers.ts`, `api/reply-flow.ts`, `db/agent-sms.ts`, `db/lead-texts.ts` |
+| `sms.failed` | error, warn | A text did not go out: `blocked` when refused for a blocked number or one with no permission to be texted, `err`; `agentSms: true` for an agent's own. **At `warn` for the missed-call text and the call's link**, a real refusal by EZ Texting included - an alarm on `level=error` alone does not catch them | `worker/poller.ts`, `worker/retry-openers.ts`, `api/reply-flow.ts`, `db/agent-sms.ts`, `db/lead-texts.ts` |
+| `sms.no_permission` | info | The missed-call text or the call's link not sent: the lead may not be texted - one who called us (`PERMISSIONS.md`). `leadId`, `key`. Nothing tried, no message kept | `db/lead-texts.ts` |
 | `sms.unconfirmed` | warn | A send to EZ Texting timed out: it may or may not have gone. Not retried, and the only line for it - no `sms.failed` beside it, nor `opener.gave_up` on the last try | `db/outbound.ts` |
 | `sms.no_template` | error | No words to send - no active flow question, or no missed-call or link text: `key` | `worker/poller.ts`, `db/lead-texts.ts` |
 | `sms.name_dropped` | info | A first name too long for one segment, sent as "there" instead | `worker/opener.ts` |
@@ -356,6 +357,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-26 · `sms.no_permission`; `sms.failed`'s `blocked` covers a number with no permission to be texted · F02
 - 2026-12-24 · `call.closed_late` for a call to us after 2 minutes; `twilio.request_failed`'s `incoming_rings` · E12
 - 2026-12-24 · `call.started`, `call.refused` and `call.failed_to_start` name a list customer a rep calls, `listCustomerId` · E11
 - 2026-12-22 · `call.incoming` and `call.taken` name a call-list customer calling back, `listCustomerId` · E09
