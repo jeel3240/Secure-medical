@@ -3,7 +3,9 @@
  * like every automated text (`db/outbound.ts`), so it is on the lead's thread
  * and cannot go out twice. A number on the do-not-call list gets nothing -
  * `sendMessage` refuses it, as it does every other text - and that is not an
- * error: they asked not to be texted.
+ * error: they asked not to be texted. Nor does a lead with no permission to be
+ * texted - one who called us (F02, docs/PERMISSIONS.md): looked at first, nothing
+ * sent and no message row.
  *
  * - **The text after a missed call** - Jeel, 2026-10-01; TWILIO.md, "Incoming
  *   calls". "Our team member is not available right now and will call you
@@ -22,6 +24,7 @@ import { renderMessage } from '../core/messages';
 import { errText, log } from '../lib/log';
 import { leadBucketIdSql } from './buckets';
 import { sendAndRecord } from './outbound';
+import { textGrantedSql } from './permissions';
 import { pool } from './pool';
 
 /**
@@ -37,12 +40,19 @@ async function sendLeadText(leadId: number, key: string, template: string | null
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const ezt = require('../integrations/ezt-client') as typeof import('../integrations/ezt-client');
 
-    const { rows } = await pool.query<{ phone: string; first_name: string | null }>(
-      `SELECT phone, first_name FROM leads WHERE id = $1`,
+    const { rows } = await pool.query<{ phone: string; first_name: string | null; text_granted: boolean }>(
+      `SELECT l.phone, l.first_name, ${textGrantedSql('l.phone')} AS text_granted FROM leads l WHERE l.id = $1`,
       [leadId]
     );
     const lead = rows[0];
     if (!lead) return false;
+    // A lead who may not be texted - one who called us (F02, docs/PERMISSIONS.md):
+    // nothing sent, no message row. A blocked number is left to `sendMessage`,
+    // which refuses and records it.
+    if (!lead.text_granted) {
+      log.info('sms.no_permission', { leadId, key });
+      return false;
+    }
 
     const { text } = renderMessage(template, lead.first_name);
     const result = await sendAndRecord(pool, { leadId, body: text, send: () => ezt.sendMessage([lead.phone], text) });

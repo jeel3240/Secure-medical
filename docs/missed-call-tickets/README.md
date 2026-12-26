@@ -73,7 +73,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 |---|---|---|---|---|
 | | **A. Who may be texted or called** | | | |
 | F01 | [The permissions list](F01-permissions-list.md) | - | M | Done 2026-12-26 |
-| F02 | [Every text checks it](F02-texts-check-permission.md) | F01 | M | To do |
+| F02 | [Every text checks it](F02-texts-check-permission.md) | F01 | M | Done 2026-12-26 |
 | F03 | [The SMS box shut without it](F03-sms-box-shut.md) | F02 | S | To do |
 | F04 | [Every automated call checks it](F04-calls-check-permission.md) | F01 | S | To do |
 | F05 | [The missed-call text after Twilio's answer](F05-text-after-answer.md) | - | S | To do |

@@ -261,6 +261,34 @@ export class BlockedNumberError extends Error {
 }
 
 /**
+ * Raised when a send is refused because a number has no permission to be texted
+ * (F01, F02; docs/PERMISSIONS.md): only a lead from EZ Texting, or a list
+ * customer who pressed 2, may be texted. As with `BlockedNumberError`, the numbers
+ * are on `phones`, never in the message.
+ */
+export class NoTextPermissionError extends Error {
+  constructor(readonly phones: string[]) {
+    super(`Refusing to send: ${phones.length === 1 ? 'the number has' : `${phones.length} numbers have`} no permission to be texted`);
+    this.name = 'NoTextPermissionError';
+  }
+}
+
+/**
+ * The numbers among these with no permission to be texted - no `text` grant in
+ * `contact_permissions` - read immediately before sending, after the DNC check.
+ * Lazily loaded, as `blockedAmong`.
+ */
+async function unpermittedAmong(phones: string[]): Promise<string[]> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { pool } = require('../db/pool') as typeof import('../db/pool');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { mayTextSql } = require('../db/permissions') as typeof import('../db/permissions');
+  const normalised = phones.map((p) => (p.startsWith('+') ? p : toE164(p)));
+  const { rows } = await pool.query(`SELECT p AS phone FROM unnest($1::text[]) AS p WHERE NOT ${mayTextSql('p')}`, [normalised]);
+  return rows.map((r: { phone: string }) => r.phone);
+}
+
+/**
  * The opted-out numbers among these, read immediately before sending.
  *
  * Loaded lazily so this module stays importable without a database - it is
@@ -285,7 +313,8 @@ async function blockedAmong(phones: string[]): Promise<string[]> {
 /**
  * Sends one SMS to one or more numbers.
  *
- * Checks `dnc_list` immediately before sending, every time. The poller checks
+ * Checks `dnc_list` immediately before sending, every time, then that every number
+ * may be texted (F02). The poller checks
  * before it creates a lead, which covers the opener, but that leaves the gap
  * this closes: a reply in the flow going out minutes after a STOP that arrived
  * from somewhere else. Honouring an opt-out is a compliance obligation, not a
@@ -302,6 +331,12 @@ export async function sendMessage(toPhones: string[], message: string): Promise<
   const blocked = await blockedAmong(toPhones);
   if (blocked.length > 0) {
     throw new BlockedNumberError(blocked);
+  }
+  // Only a phone with a text permission is texted (F02, docs/PERMISSIONS.md) - here,
+  // beside the DNC check, so no caller can forget it.
+  const unpermitted = await unpermittedAmong(toPhones);
+  if (unpermitted.length > 0) {
+    throw new NoTextPermissionError(unpermitted);
   }
 
   return ezt(() =>

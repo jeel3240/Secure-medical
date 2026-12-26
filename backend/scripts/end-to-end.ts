@@ -1866,7 +1866,7 @@ async function main(): Promise<void> {
   check('Quinn has one conversation, antibiotics\'', (await pool.query(`SELECT count(*)::int AS n FROM conversations WHERE lead_id = $1`, [quinn])).rows[0].n, 1);
 
   // ------------------------------------- 29b. someone we do not know (E04, E08)
-  step('29b. A stranger rings our number: made a lead in the first bucket, Maya rung, she takes it; a second, nobody free, texted and first');
+  step('29b. A stranger rings our number: made a lead in the first bucket, Maya rung, she takes it; a second, nobody free, first - never texted');
   await browser.post('/api/calls/ringable').send({ available: true });
   const textsBeforeStranger = sent.length;
   const strangerRings = `CA${'e'.repeat(32)}`;
@@ -1893,9 +1893,11 @@ async function main(): Promise<void> {
   const secondRings = `CA${'9'.repeat(31)}e`;
   const secondIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: secondRings, From: STRANGER_TWO, To: TWILIO.callerId, CallStatus: 'ringing' });
   check('a second, nobody free: antibiotics\' missed-call line at once', [secondIn.twiml.includes('<Dial'), secondIn.twiml.includes('Thank you for calling eDrugstore')], [false, true]);
-  const secondText = await eventually(async () => sent.slice(textsBeforeStranger), (after) => after.length > 0);
-  check('and texted antibiotics\' missed-call text, once', secondText.map((t) => [t.to, t.body.includes('missed your call')]), [[STRANGER_TWO.slice(1), true]]);
   const second = await leadOf(STRANGER_TWO);
+  check('never texted: they called us, and may not be texted (F02) - nothing sent, no message kept', [
+    sent.length,
+    (await pool.query(`SELECT count(*)::int AS n FROM messages WHERE lead_id = $1`, [second])).rows[0].n,
+  ], [textsBeforeStranger, 0]);
   const queueAfterSecond = (await listQueue({})).leads;
   const secondAt = queueAfterSecond.findIndex((r) => r.id === second);
   check('in the queue, Missed call, with the promised calls - nobody but them before it', [

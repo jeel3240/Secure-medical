@@ -36,8 +36,28 @@ list. `mayTextSql(phone)` and `mayCallSql(phone)` are the same rule in SQL, for 
 query that holds the phone; the live check proves they agree for every case.
 `permissionsOf(phone)` lists a phone's grants.
 
-Nothing reads them yet to refuse a text or a call: texts are checked from F02 and
-automated calls from F04 (`MISSED-CALLS.md`).
+### Every text is checked
+
+`sendMessage` (`backend/src/integrations/ezt-client.ts`), which every text the app
+sends goes through, refuses a number on the DNC list (`BlockedNumberError`) and
+then one with no permission to be texted (`NoTextPermissionError`) - so no caller
+can forget it. Each caller treats the second as a blocked number:
+
+- **An automated text** - the first question, a reply in the flow, the missed-call
+  text, Seri's link - keeps no message row and records `sms.blocked`, by nobody,
+  `because: 'no_text_permission'` (`sendAndRecord`, `backend/src/db/outbound.ts`); it
+  is not tried again.
+- **The missed-call text and Seri's link** look first (`sendMissedCallText`,
+  `sendCallLinkText`, `backend/src/db/lead-texts.ts`): to a lead with no text
+  permission nothing is tried, no row kept - `sms.no_permission` in the log.
+- **An agent's text** (`sendAgentSms`) is refused - 409 `no_text_permission` - with
+  `sms.blocked` by the agent, saying why.
+- **The form's text** has its permission from the 2; refused for want of one, it
+  would be kept as any refused text (`sendFormText`).
+
+So a pay-per-call caller and a list customer are never texted, but for the form's
+link the customer asked for. Automated calls are checked from F04
+(`MISSED-CALLS.md`).
 
 ### What was there before
 
@@ -70,6 +90,8 @@ every 2 pressed.
 | `backend/src/db/arrivals.ts` | `recordArrival` writes an arrival's grants with it |
 | `backend/src/db/call-lists.ts` | `createList` grants each customer with a phone a call |
 | `backend/src/db/auto-calls.ts` | `listCallResult` grants a 2 a text |
+| `backend/src/integrations/ezt-client.ts` | `sendMessage` refuses a number with no text permission - `NoTextPermissionError` |
+| `backend/src/db/outbound.ts`, `backend/src/db/lead-texts.ts`, `backend/src/db/agent-sms.ts`, `backend/src/db/list-texts.ts` | Each sender's handling of it |
 
 ## Tests
 
@@ -78,7 +100,9 @@ every 2 pressed.
 | What each source gives; the rule, the DNC list overriding it | `backend/src/core/permissions.test.ts` |
 | Each event writes its grants; what the table refuses; the SQL agreeing with the rule | `backend/scripts/permissions-live-check.ts` |
 | 057's fill over 056's database, every other row as it was | `backend/scripts/permissions-upgrade-check.ts` |
-| A lead from EZ Texting, a list and a 2, a stranger calling - each its grants | `npm run e2e` |
+| A lead from EZ Texting, a list and a 2, a stranger calling - each its grants; the stranger never texted | `npm run e2e` |
+| `sendMessage` refuses a number with no text grant, after the DNC check | `backend/src/integrations/ezt-client.test.ts` |
+| The missed-call text to an SMS lead, never to one who called us; an agent's text to them refused and recorded | `backend/scripts/lead-texts-live-check.ts`, `backend/scripts/agent-sms-live-check.ts` |
 
 ## Not done
 
@@ -95,4 +119,5 @@ every 2 pressed.
 
 ## History
 
+- 2026-12-26 · Every text checked: `sendMessage` refuses a number with no text permission · F02
 - 2026-12-26 · Written: the permissions list, its writers and migration 057 · Jeel: "store which we have permission call or text" · F01
