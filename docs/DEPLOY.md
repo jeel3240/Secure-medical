@@ -197,6 +197,17 @@ is on the Queue page's Missed calls card, unless someone has got back to them
 since. One test, any time: call our number from a phone in a call list and hang up
 during the recording notice - in two or three minutes they are on the card.
 
+### Phase 11's deploy
+
+Being built (`MISSED-CALLS.md`); each ticket adds what its deploy does here, and
+F29 writes the whole runbook. So far:
+
+- 057 (F01) fills in the permissions list for everything already held - every
+  arrival, list customer and 2 pressed. Nothing reads it yet. A lead taken in, or a
+  list uploaded, between `migrate` and `up` has no grant until the new code runs,
+  so the steps go in the usual order with nothing in between. Nothing is run by
+  hand, and nothing is set.
+
 ### During a deploy
 
 **A call with Seri is picked back up.** As the api stops, it hands her line back
@@ -504,6 +515,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-26 · Phase 11's deploy, begun: 057 · F01
 - 2026-12-24 · E12's deploy: 056, nothing to run or set, what the sweep logs now; Phase 10's deploy run, seen on production · E12
 - 2026-12-24 · Phase 10's deploy: 055, the Missed calls card's index · E10
 - 2026-12-24 · Phase 10's deploy: 054, a rep's call to a list customer · E11

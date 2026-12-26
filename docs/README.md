@@ -45,6 +45,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | [`AI-BRAIN.md`](AI-BRAIN.md) | area | Her brain: understand, decide, speak - the policy's rules, the record of each reply, the two models and how fast they are, the understand and speak test sets and the replays | `ai/brain.ts`, `understand.ts`, `policy.ts`, `speak.ts`, `model.ts` or a prompt changes |
 | [`BUCKETS.md`](BUCKETS.md) | area | Phase 8's design, with its Status line: several buckets - campaigns - at once, the setup screens | Any decision or ticket about buckets or the setup screens; a change to what adding a bucket takes - a column it must fill, a step, a switch, the gate |
 | [`CALL-LISTS.md`](CALL-LISTS.md) | area | Phase 9's design, with its Status line: uploaded lists of the client's past customers, called by the robot - the file, what is set aside, the call and its key, the tries, Seri first, the transfer, the customer's page and status, the Lists page, the results | Any decision or ticket about call lists, or a change to the robot's traffic or transfer that list calls share |
+| [`PERMISSIONS.md`](PERMISSIONS.md) | area | Who may be texted or called: each permission - call or text - where it came from and when, its writers, the rule and its SQL | A change to what gives a permission, or to what checks one |
 | [`MISSED-CALLS.md`](MISSED-CALLS.md) | area | Phase 11's design, with its Status line: Seri answering a call a person wanted that nobody takes - a call to us, a list customer's 1, her own yes - taking only what we do not hold and booking their time; the next-day call to one who hung up first; the permissions list deciding who may be texted or called; an agent who lets a call to us ring out switched off | Any decision or ticket about a call nobody takes, the next-day call, or who may be texted or called |
 | [`PAY-PER-CALL.md`](PAY-PER-CALL.md) | area | Phase 10's design, with its Status line: our one number answering anyone - a caller we hold no lead for made a lead and rung to everyone free, a call-list customer calling back rung the same, the `called_in` conversation, a missed new caller first in the queue, a missed list call back on the queue's card, a rep calling a list customer, an agent typing a lead's name and email | Any decision or ticket about callers we do not know, or a change to how a stranger's call is answered |
 | [`FRONTEND.md`](FRONTEND.md) | area | The React app as built: the stack, the screens and routes, the app shell, the polling hook, the one-agent lock on screen, the types it shares with the backend, building and serving, where it differs from the brief | A frontend change that is not one area's screen |
@@ -78,6 +79,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 
 ## History
 
+- 2026-12-26 · `PERMISSIONS.md`, new · F01
 - 2026-12-26 · `MISSED-CALLS.md` and `missed-call-tickets/`, new · Phase 11
 - 2026-12-24 · `PAY-PER-CALL.md`'s row: a missed list call back, a rep calling a list customer; `pay-per-call-tickets/` E01 to E11 · E10, E11
 - 2026-12-22 · `INCOMING-CALLS.md`'s row: anyone calling; `AGENT-WORKSPACE.md`'s: the lead's name and email · docs audit, Phase 10

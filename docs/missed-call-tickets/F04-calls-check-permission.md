@@ -15,7 +15,7 @@ F01's upgrade check proved every callable person has a call permission.
 ## Build
 
 - `backend/src/db/auto-calls.ts` `startAutomatedCall`: a new refusal,
-  `no_permission`, after `blocked` - `MAY_CALL_SQL` on the lead's phone; recorded as
+  `no_permission`, after `blocked` - `mayCallSql` on the lead's phone; recorded as
   every refusal is (`call.refused`).
 - `backend/src/db/list-calls.ts` `startListCall`: the same for a list customer.
 - `backend/src/db/auto-dial.ts` `leadsToCall` and `stillDue`, and

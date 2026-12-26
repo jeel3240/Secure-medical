@@ -190,6 +190,7 @@ import { placeAutoCall, placeListCall } from '../src/worker/place-auto-call';
 import { listCustomersToCall, tidyLists } from '../src/db/list-dial';
 import type { AutoCallNumbers } from '../src/auto-calls-settings';
 import type { TwilioSettings } from '../src/twilio-settings';
+import { permissionsOf } from '../src/db/permissions';
 
 
 /**
@@ -400,6 +401,11 @@ function api() {
   return cachedApp;
 }
 
+/** A phone's grants, as `source:kind`, each once, sorted (F01) - a number on two rows of a list has a grant for each. */
+async function grantsOf(phone: string): Promise<string[]> {
+  return [...new Set((await permissionsOf(pool, phone)).map((g) => `${g.source}:${g.kind}`))].sort();
+}
+
 function step(title: string): void {
   console.log(`\n${title}`);
 }
@@ -581,6 +587,7 @@ async function main(): Promise<void> {
   check('the first question goes out', [opener.sent, sent.length], [true, 1]);
 
   check('the lead is stored', leadId > 0, true);
+  check('from EZ Texting: it may be called and texted (F01)', await grantsOf(PHONE), ['ezt_arrival:call', 'ezt_arrival:text']);
   check('nothing is scored yet', (await getLeadDetail(leadId))?.conversation?.score, 0);
   check('and it is not in the queue', (await listQueue({})).leads.length, 0);
 
@@ -1575,6 +1582,7 @@ async function main(): Promise<void> {
     uploaded.body.toCall,
     uploaded.body.setAside,
   ], [201, 'draft', 11, 6, { dnc: 1, bad_number: 1, duplicate: 1, already_lead: 1, other_list: 1 }]);
+  check('each customer with a phone may be called - the upload grants it (F01)', [await grantsOf(ANA), await grantsOf(BEN)], [['list_upload:call'], ['list_upload:call']]);
   check('she starts it', [(await browser.post(`/api/call-lists/${listId}/start`)).body.state], ['calling']);
   const customerOf = async (phone: string): Promise<number> =>
     (await pool.query(`SELECT id FROM list_customers WHERE list_id = $1 AND phone = $2 ORDER BY row_number LIMIT 1`, [listId, phone])).rows[0].id;
@@ -1685,6 +1693,7 @@ async function main(): Promise<void> {
     'link_sent',
     'form_sent',
   ]);
+  check('his 2 grants a text (F01)', await grantsOf(BEN), ['list_upload:call', 'pressed_2:text']);
   const benText = await eventually(
     async () => sent.slice(textsBeforeBen),
     (texts) => texts.length > 0
@@ -1869,6 +1878,7 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT source, result, moved_at IS NOT NULL AS moved FROM bucket_arrivals WHERE lead_id = $1`, [stranger])).rows,
     sent.length,
   ], [[{ status: 'called_in', key: 'antibiotics' }], [{ source: 'called_in', result: 'started', moved: true }], textsBeforeStranger]);
+  check('they called us: they may be called, not texted (F01)', await grantsOf(STRANGER), ['called_us:call']);
   const strangerTaken = await twilioAsks(attribute(strangerIn.twiml, 'Client', 'url'), {
     CallSid: `CA${'f'.repeat(32)}`,
     ParentCallSid: strangerRings,

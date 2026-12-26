@@ -25,6 +25,7 @@ import { bookAiCallback } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
 import { takeCallWithLead, type TakeCallResult } from './claims';
 import { settleListTry } from './list-tries';
+import { grantPermission } from './permissions';
 import { pool } from './pool';
 
 /**
@@ -282,6 +283,11 @@ export async function listCallResult(
       : false;
     if (keySaved) {
       await recordActivity(client, { action: 'list_call.pressed', actorId: null, listCustomerId: call.listCustomerId, detail: { callId, key: keep.key } });
+    }
+    // A 2 asks for the form's text: from it, the customer may be texted (F01) -
+    // granted before the text is sent, in the 2's own transaction.
+    if (keySaved && keep.key === '2' && call.phone !== null) {
+      await grantPermission(client, call.phone, 'pressed_2', { callId });
     }
     // A 2 (C17): the customer's link made ready for its text - their code, given
     // once and kept, and a month from now - and Form sent, a stop or a filled form

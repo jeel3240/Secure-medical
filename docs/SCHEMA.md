@@ -45,6 +45,7 @@ written.
 | `list_customer_notes` | A rep's notes on a list customer - add-only | `CALL-LISTS.md` |
 | `list_customer_details` | Every version of a list customer's details, from the form or a rep - add-only | `CALL-LISTS.md`, "The form" |
 | `list_texts` | The form's text to a list customer - never deleted | `CALL-LISTS.md`, "The form" |
+| `contact_permissions` | Who may be texted or called: each grant, where it came from and when - add-only | `PERMISSIONS.md` |
 | `schema_migrations` | Which migration files have run | `WORKFLOW.md`, "Migrations" |
 
 ## `users`
@@ -732,6 +733,34 @@ before the send, then its answer.
 Index: `list_texts_one_live_per_customer`, unique on `list_customer_id` where
 `state` is not `failed` (049).
 
+## `contact_permissions`
+
+One row per permission a phone was given - `call` or `text` - by the event that
+gave it, written in that event's transaction (`PERMISSIONS.md`): an arrival
+(`recordArrival`) - from EZ Texting call and text, from a call to us call; an upload
+(`createList`) - call for each customer with a phone; a 2 pressed (`listCallResult`)
+- text. Read by `mayTextSql` and `mayCallSql` (`backend/src/db/permissions.ts`).
+
+Add-only (`AUDIT.md`): `contact_permissions_add_only` refuses every change and
+delete.
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key, bigserial | 057 |
+| `phone` | The phone it is for, E.164 - the lead's or the list customer's | not null | 057 |
+| `kind` | `call` or `text` | not null, `contact_permissions_kind_known` | 057 |
+| `source` | `ezt_arrival`, `called_us`, `list_upload`, `pressed_2` - and what each gives: EZ Texting both, an upload and a call to us a call, a 2 a text | not null, `contact_permissions_source_known`, `contact_permissions_source_gives_kind` | 057 |
+| `arrival_id`, `list_customer_id`, `call_id` | The event it came from - an arrival for `ezt_arrival` and `called_us`, a list customer for `list_upload`, the call a 2 was pressed on for `pressed_2`; only that one | references `bucket_arrivals`, `list_customers`, `calls`; `contact_permissions_names_its_event` | 057 |
+| `granted_at` | When - the event's time | not null, default now() | 057 |
+
+Indexes: `contact_permissions_once_per_arrival`, `_once_per_customer` and
+`_once_per_call`, unique on the event and `kind` - one grant of a kind per event;
+`contact_permissions_phone_idx` on `(phone, kind)`, how every check reads it.
+
+**Filled in by 057:** every arrival's grants, dated `arrived_at`; every list
+customer with a phone, a call, dated by its list's `created_at`; every 2 pressed, a
+text, dated `pressed_at`.
+
 ## `schema_migrations`
 
 Made by `backend/scripts/migrate.js`, not by a migration. The runner takes an
@@ -808,6 +837,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-26 · `contact_permissions`, new: who may be texted or called · F01
 - 2026-12-24 · `001` to `056`; `calls.outcome`: every inbound call saved `answered` with no agent made `missed`, each kept in `call.outcome_corrected` · 056, E12
 - 2026-12-24 · `001` to `055`; `calls_list_call_backs_missed`, the Missed calls card's index · 055, E10
 - 2026-12-24 · `001` to `054`; `calls`: a rep's call to a list customer, `outbound`, since `calls_list_call_automated_or_inbound` was dropped · 054, E11

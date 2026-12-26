@@ -7,6 +7,7 @@
  * "- In app" group (B24). The database refuses anything else.
  */
 import type { ArrivalResult } from '../core/arrivals';
+import { arrivalGrants } from '../core/permissions';
 import type { Db } from './flows';
 
 /**
@@ -55,16 +56,37 @@ export interface Arrival {
 
 /**
  * Writes one arrival, dated now - when we took them in - unless it says
- * otherwise. In the caller's transaction, so a person is never in the database
- * without the arrival that brought them, nor the arrival without the person.
+ * otherwise, with the permissions it gives the lead's phone (F01,
+ * `arrivalGrants`): from EZ Texting a call and a text, from a call to us a call.
+ * In the caller's transaction, so a person is never in the database without the
+ * arrival that brought them, nor the arrival without the person or its grants.
  * Returns its id.
  */
 export async function recordArrival(q: Db, arrival: Arrival): Promise<number> {
+  const grants = arrivalGrants(arrival.source);
   const { rows } = await q.query(
-    `INSERT INTO bucket_arrivals (lead_id, bucket_id, ezt_added_at, source, result, conversation_id, arrived_at, moved_at)
-     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()), CASE WHEN $8::boolean THEN COALESCE($7::timestamptz, now()) END)
-     RETURNING id`,
-    [arrival.leadId, arrival.bucketId, arrival.eztAddedAt, arrival.source, arrival.result, arrival.conversationId, arrival.arrivedAt ?? null, arrival.moved ?? false]
+    `WITH arrived AS (
+       INSERT INTO bucket_arrivals (lead_id, bucket_id, ezt_added_at, source, result, conversation_id, arrived_at, moved_at)
+       VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()), CASE WHEN $8::boolean THEN COALESCE($7::timestamptz, now()) END)
+       RETURNING id, lead_id, arrived_at
+     ), granted AS (
+       INSERT INTO contact_permissions (phone, kind, source, arrival_id, granted_at)
+       SELECT l.phone, k.kind, $9, arrived.id, arrived.arrived_at
+       FROM arrived JOIN leads l ON l.id = arrived.lead_id CROSS JOIN unnest($10::text[]) AS k(kind)
+     )
+     SELECT id FROM arrived`,
+    [
+      arrival.leadId,
+      arrival.bucketId,
+      arrival.eztAddedAt,
+      arrival.source,
+      arrival.result,
+      arrival.conversationId,
+      arrival.arrivedAt ?? null,
+      arrival.moved ?? false,
+      grants.source,
+      grants.kinds,
+    ]
   );
   return Number(rows[0].id);
 }

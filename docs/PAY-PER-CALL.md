@@ -86,6 +86,7 @@ text, and the queue - first, as a promised call
 - **Its arrival:** in that bucket, `source = 'called_in'`, started, with that
   conversation, and moved at once - it never came from an EZ Texting group, so the
   poller has nothing to move and a later arrival from the group is not taken for it.
+  It gives the phone permission to be called, never to be texted (`PERMISSIONS.md`).
 - **The queue:** in, with no score, until closed - they asked for us by calling. A
   missed call while the newest conversation is `called_in` ranks as a promised
   call, first, from the time of the missed call: the line promised a call back, and
@@ -195,6 +196,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-26 · The arrival grants a call only · F01
 - 2026-12-26 · Not done: Seri answering when nobody is free points to Phase 11 · Phase 11 planned
 - 2026-12-24 · On `main` (PR #43): E12 in the Status line · release
 - 2026-12-24 · E12: a call to us that ended before anyone took it is missed, not answered; 056 puts right those saved answered · seen on production, a list customer's call back saved answered and never on the card · E12

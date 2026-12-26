@@ -33,7 +33,7 @@ that adds a column and narrows an index's reach; nothing is placed until F26.
   missed (Seri hung up on, or the caller gone before she answered), a list
   customer's 1 or Seri's own transfer nobody took; nobody got back since
   (`nobodyGotBackSince` for a lead; the card's rule for a list customer); a call
-  permission (`MAY_CALL_SQL`); not on the DNC list; no next-day call for it yet; no
+  permission (`mayCallSql`); not on the DNC list; no next-day call for it yet; no
   robot retry already due for a list customer; its time come. Oldest first.
 
 ## Done when

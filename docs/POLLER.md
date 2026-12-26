@@ -276,6 +276,9 @@ In practice EZ Texting removes an opted-out contact from every group, so the
 poller usually never sees one at all; the check is the second line of defence
 for a contact that arrives with the flag anyway.
 
+Every person taken in is given permission to be called and texted, with their
+arrival (`recordArrival`; `PERMISSIONS.md`).
+
 ### Reading the log
 
 ```
@@ -421,6 +424,7 @@ buckets' group columns and their `activity_log` rows.
 
 ## History
 
+- 2026-12-26 · An arrival grants call and text · F01
 - 2026-12-17 · List calls in the look from Phase 9's deploy, not "on `dev`" · C29
 - 2026-12-17 · The look places list calls too; `lagging` in the sample line; rule 11 and the lag note without the switch-over; the e2e steps as numbered now · audit
 - 2026-12-12 · The switch-over a record: its code gone, the old checkpoint and overlap rows deleted (046) once it is finished and its record keeps the checkpoint; the look fills no group from `EZT_GROUP`, which is gone; `poll.tick` without `switchingOver` and `fromBefore` · B55

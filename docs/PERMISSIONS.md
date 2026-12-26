@@ -1,0 +1,98 @@
+# Who may be texted or called
+
+Every phone the app holds has a list of permissions - `call`, `text` - each with
+where it came from and when. Only a lead from EZ Texting may be texted; anyone the
+app may call by itself has a call permission; the DNC list says no to both. The
+rule is `backend/src/core/permissions.ts`; the table and its SQL
+`backend/src/db/permissions.ts`.
+
+## How it works
+
+### Where each permission comes from
+
+A permission is written once, by the event that gives it, in that event's own
+transaction - never by hand, never changed afterwards.
+
+| Event | Call | Text | Written by |
+|---|---|---|---|
+| A lead taken in from EZ Texting - any arrival but one a call made | yes | yes | `recordArrival` (`backend/src/db/arrivals.ts`), from `takeIn` |
+| Someone we do not know calling us - an arrival with `source = 'called_in'` (`PAY-PER-CALL.md`) | yes | no | `recordArrival`, from `startIncomingCall` |
+| A customer with a phone on an uploaded list | yes | no | `createList` (`backend/src/db/call-lists.ts`) |
+| A list customer pressing 2 for the form's text (`CALL-LISTS.md`) | - | yes, from then | `listCallResult` (`backend/src/db/auto-calls.ts`), before the text is sent |
+
+A number on the DNC list - a STOP, an opt-out on a call, a rep's Remove - may be
+neither texted nor called, whatever it was granted (`AGENT-WORKSPACE.md`,
+"Blocking a number"). A release from the DNC list gives back what the grants
+allowed.
+
+What each source gives is `SOURCE_GRANTS`; which source an arrival is,
+`arrivalGrants` - one whose source is our own `called_in` is someone who called us,
+any other came from EZ Texting.
+
+### Reading it
+
+`mayText` and `mayCall` decide from a phone's grants and whether it is on the DNC
+list. `mayTextSql(phone)` and `mayCallSql(phone)` are the same rule in SQL, for a
+query that holds the phone; the live check proves they agree for every case.
+`permissionsOf(phone)` lists a phone's grants.
+
+Nothing reads them yet to refuse a text or a call: texts are checked from F02 and
+automated calls from F04 (`MISSED-CALLS.md`).
+
+### What was there before
+
+Migration 057 gave everything already held its permissions, each dated by its
+event: every arrival (028 gave every lead one), every list customer with a phone,
+every 2 pressed.
+
+## Rules
+
+1. **A permission is only added**, by the event that gives it, in that event's
+   transaction. The table refuses every change and delete.
+2. **Each permission names its event** - the arrival, the list customer, or the
+   call a 2 was pressed on - and a source gives only its own kinds.
+3. **The DNC list overrides every permission.**
+4. **No activity row of its own:** a grant is part of an action already recorded in
+   its transaction - the arrival, the upload (`list.uploaded`), the 2
+   (`list_call.pressed`) (`AUDIT.md`).
+
+## Data
+
+`contact_permissions` (057): phone, kind, source, the event it names, when -
+`SCHEMA.md`. It reads `dnc_list`.
+
+## Code
+
+| File | What it does |
+|---|---|
+| `backend/src/core/permissions.ts` | `SOURCE_GRANTS`, `arrivalGrants`, `mayText`, `mayCall` |
+| `backend/src/db/permissions.ts` | `grantPermission`, `permissionsOf`, `mayTextSql`, `mayCallSql` |
+| `backend/src/db/arrivals.ts` | `recordArrival` writes an arrival's grants with it |
+| `backend/src/db/call-lists.ts` | `createList` grants each customer with a phone a call |
+| `backend/src/db/auto-calls.ts` | `listCallResult` grants a 2 a text |
+
+## Tests
+
+| What | Where |
+|---|---|
+| What each source gives; the rule, the DNC list overriding it | `backend/src/core/permissions.test.ts` |
+| Each event writes its grants; what the table refuses; the SQL agreeing with the rule | `backend/scripts/permissions-live-check.ts` |
+| 057's fill over 056's database, every other row as it was | `backend/scripts/permissions-upgrade-check.ts` |
+| A lead from EZ Texting, a list and a 2, a stranger calling - each its grants | `npm run e2e` |
+
+## Not done
+
+- **A grant from an agent's word** - "they said we may text them": not asked for.
+- **Withdrawing one permission alone** - text but not call: the DNC list takes
+  both away, as it always has.
+
+## Decisions
+
+| Decision | By | Date |
+|---|---|---|
+| A list of permissions - call or text, where each came from, when - checked before every text and automated call: EZ Texting lead call and text; uploaded list call; a 2 text; called us call; the DNC list neither | Jeel | 2026-12-26 |
+| Only leads from EZ Texting are texted; pay-per-call callers and list customers never get the missed-call text - the client's decision; a list customer's 2 still sends the form's link, which they asked for | Jeel | 2026-12-26 |
+
+## History
+
+- 2026-12-26 · Written: the permissions list, its writers and migration 057 · Jeel: "store which we have permission call or text" · F01
