@@ -93,6 +93,8 @@ export interface LeadDetail {
     missedCall: boolean;
     /** They said yes on the robot's call, nobody took it, and nobody has called or texted back (T22). */
     missedYes: boolean;
+    /** A permission to be texted: a lead from EZ Texting has one, one who called us none (F03). */
+    mayText: boolean;
   };
 }
 

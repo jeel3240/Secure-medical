@@ -7,6 +7,7 @@
  */
 
 import { pool } from './pool';
+import { textGrantedSql } from './permissions';
 import { recordActivity } from './activity';
 import { detailsChanged, type LeadDetails, type LeadDetailsField } from '../core/lead-details';
 import { questionShort } from '../core/questions';
@@ -99,6 +100,12 @@ export interface LeadDetail {
      * card once the lead is picked up and the queue says Working.
      */
     missedYes: boolean;
+    /**
+     * A permission to be texted - a lead from EZ Texting has one, one who called
+     * us none (F03, docs/PERMISSIONS.md). The DNC list is `dnc`, apart: a lead may
+     * have the permission and be blocked.
+     */
+    mayText: boolean;
   };
 }
 
@@ -129,6 +136,7 @@ const SQL = `
     u.name AS holder_name,
     l.assigned_at,
     (d.id IS NOT NULL) AS on_dnc,
+    ${textGrantedSql('l.phone')} AS text_granted,
     ${CLOSED_SQL} AS is_closed,
     ${MISSED_CALL_SQL} AS missed_call,
     ${MISSED_YES_SQL} AS missed_yes,
@@ -264,6 +272,7 @@ export async function getLeadDetail(leadId: number): Promise<LeadDetail | null> 
       expired: r.status === 'expired',
       missedCall: r.missed_call,
       missedYes: r.missed_yes,
+      mayText: r.text_granted,
     },
   };
 }

@@ -36,7 +36,7 @@ const CALLER: LeadDetail = {
   claimedBy: null,
   closed: null,
   aiCallback: null,
-  flags: { dnc: false, needsReview: false, unread: false, expired: false, missedCall: false, missedYes: false },
+  flags: { dnc: false, needsReview: false, unread: false, expired: false, missedCall: false, missedYes: false, mayText: true },
 };
 
 /** A 400 `invalid_details`, as the server answers one. */

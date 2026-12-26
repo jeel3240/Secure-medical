@@ -49,7 +49,7 @@ const A_LEAD: LeadDetail = {
   claimedBy: null,
   closed: null,
   aiCallback: null,
-  flags: { dnc: false, needsReview: false, unread: false, expired: false, missedCall: false, missedYes: false },
+  flags: { dnc: false, needsReview: false, unread: false, expired: false, missedCall: false, missedYes: false, mayText: true },
 };
 
 beforeEach(() => {
@@ -113,7 +113,7 @@ describe('the lead card', () => {
     const { agent } = await setup();
     getLeadDetail.mockResolvedValue({
       ...A_LEAD,
-      flags: { dnc: true, needsReview: true, unread: true, expired: true, missedCall: true, missedYes: true },
+      flags: { dnc: true, needsReview: true, unread: true, expired: true, missedCall: true, missedYes: true, mayText: false },
     });
 
     const res = await agent.get('/api/leads/7');
@@ -124,6 +124,7 @@ describe('the lead card', () => {
       expired: true,
       missedCall: true,
       missedYes: true,
+      mayText: false,
     });
   });
 

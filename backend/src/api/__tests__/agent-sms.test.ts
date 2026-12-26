@@ -132,6 +132,16 @@ describe('sending an agent SMS', () => {
     expect(res.body.message).toMatch(/nothing was sent/i);
   });
 
+  it('answers 409 for a lead with no permission to be texted - one who called us (F03)', async () => {
+    const { agent } = await setup();
+    sendAgentSms.mockResolvedValue({ ok: false, reason: 'no_text_permission' });
+
+    const res = await agent.post('/api/leads/7/messages').send({ body: 'Hello' });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('no_text_permission');
+    expect(res.body.message).toMatch(/nothing was sent/i);
+  });
+
   it('answers 502 when EZ Texting refuses it', async () => {
     const { agent } = await setup();
     sendAgentSms.mockResolvedValue({ ok: false, reason: 'send_failed', detail: 'upstream 500' });

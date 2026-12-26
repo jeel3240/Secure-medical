@@ -143,6 +143,7 @@ chips, the score breakdown, the person's `buckets` and `bucketCount`, the holder
 | `expired` | The conversation went quiet past its deadline |
 | `missedCall` | The lead rang us, nobody answered, and nobody has got back to them - `MISSED_CALL_SQL` |
 | `missedYes` | A "yes" on the automated call nobody took, and nobody has got back to them - the queue's Wants a call (`QUEUE.md`, "The tag"), kept on the card once the lead is picked up and the queue says Working |
+| `mayText` | The lead has a permission to be texted - one from EZ Texting does, one who called us does not (`PERMISSIONS.md`). Apart from `dnc`: a lead may have it and be blocked |
 
 - **The newest conversation is the card.** A lateral join picks it, as the queue
   and Admin > Leads do. Earlier ones stay as history; the flags follow the newest,
@@ -366,6 +367,10 @@ outcome, and a list customer's Remove from list (C24).
   immediately before every send, so the agent's text box is not shown on a DNC
   lead - in its place, "Texting is blocked - this number is on the do-not-call
   list." (`SmsCompose.tsx`) - rather than failing at send time.
+- **Nothing is sent to a lead with no permission to be texted** - one who called
+  us (`PERMISSIONS.md`). The box is not shown either: "Texting is off - no
+  permission to text this number." (`flags.mayText`). A blocked number's line is
+  shown first.
 
 ### Agent SMS
 
@@ -388,6 +393,10 @@ outcome, and a list customer's Remove from list (C24).
 - **A blocked number is refused by `sendMessage` itself.** The route answers 409
   `number_blocked`; no message is written, no take-over recorded, and `sms.blocked`
   goes to the activity log - its only record, shown on the timeline.
+- **A lead with no permission to be texted is refused before EZ Texting is
+  asked** (`sendAgentSms` looks first). The route answers 409 `no_text_permission`;
+  nothing is written but `sms.blocked`, by the agent, `because:
+  'no_text_permission'`.
 - **A text EZ Texting refuses stays in the thread, marked not sent.** The route
   answers 502 `send_failed`, and the message is kept with `delivery_status =
   'failed'` in the same statement as its `sms.failed` record
@@ -637,6 +646,7 @@ action recorded.
 
 ## History
 
+- 2026-12-26 · The card's `flags.mayText`; the SMS box shut, and the send refused 409 `no_text_permission`, for a lead with no permission to be texted · F03
 - 2026-12-22 · The header's Edit and email, the write guard, a `called_in` conversation's words, and the name-and-email code and tests in their sections · docs audit, E06
 - 2026-12-22 · `POST /api/leads/:id/details` and the header's Edit: the agent holding a lead types its name and email, each change kept; the email on the header's line · E06
 - 2026-12-17 · `closed` carries its reason; the poller's block is `takeIn`'s; Remove from list the second way a number reaches the list by hand; the card's reads in full; "Seen before" as returns are now taken in · audit
