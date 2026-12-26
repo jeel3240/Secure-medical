@@ -51,7 +51,7 @@ whose agent is switched off rings everyone free.
 ## Tests
 
 Route tests with Twilio's rings stood in; a live check of the switch and its record;
-the upgrade check; the component's test. F19 runs these again with Seri taking the
+the upgrade check; the component's test. F20 runs these again with Seri taking the
 call.
 
 ## Docs to update in the same commit
