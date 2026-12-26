@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-26 · `call-details-heard-upgrade-check`, new; `ai-agent-live-check` keeps details; `actions.test.ts`, `conversation.test.ts`: a detail kept, the call going on · F13
 - 2026-12-26 · `policy.test.ts`: the intake - each slot, read-backs, a time agreed early, a hidden number, a stop, her own calls unchanged · F12
 - 2026-12-26 · `health.test.ts`: the background probe and each reason she cannot take a call to us; `health-live-check`: `seriCanTake` against Postgres · F11
 - 2026-12-26 · `ai-agent-live-check` proves her comeback - start, refusals, its own turns, its own end; `presence-live-check`: a comeback rings nobody; `relay.test.ts`, `relay-messages.test.ts`, `twilio.test.ts`: the mode and the comeback · F10

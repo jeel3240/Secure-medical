@@ -38,6 +38,7 @@ written.
 | `call_answers` | Each answer on a past robot call - add-only; nothing writes it since B54 | `AUTO-CALL-SCRIPT.md`, "Understanding an answer" |
 | `call_offers` | Each ring of a lead on hold to someone who came free | `AUTO-CALL-TRANSFER.md`, "The hold line" |
 | `call_ai_turns` | Each turn of Seri's conversation - add-only | `AI-AGENT.md` |
+| `call_details_heard` | Each detail Seri heard on a call - a name, an email, a number - as heard - add-only | `AI-AGENT.md`, "A detail she keeps - not an ending" |
 | `buckets` | One per campaign: antibiotics, so far. Every flow and call script is in one | `BUCKETS.md` |
 | `bucket_arrivals` | Each time a person is taken into a bucket - add-only | `BUCKETS.md`; written by `POLLER.md`, and by a call that makes a lead (`PAY-PER-CALL.md`) |
 | `call_lists` | An uploaded call list - never deleted | `CALL-LISTS.md` |
@@ -508,6 +509,23 @@ One row per answer on a robot call of the script's - written until B54, kept as 
 One answer per asking: unique `(call_id, step_id, attempt)`, so a request Twilio
 sends twice saves one row. Index: `call_answers_lead` (015).
 
+## `call_details_heard`
+
+One row per detail Seri heard on a call to us (F13; `MISSED-CALLS.md`): written the
+moment she hears it (`saveHeard`), as heard - a read-back confirmed is a new row.
+Add-only (`AUDIT.md`): `call_details_heard_add_only` refuses every change and delete.
+
+| Column | What | Constraint | Migration |
+|---|---|---|---|
+| `id` | | primary key, bigserial | 061 |
+| `call_id` | The call she heard it on | not null, references `calls` (`call_details_heard_call_fk`) | 061 |
+| `field` | `first_name`, `last_name`, `email`, `callback_number` - the only fields she may take | `call_details_heard_field_known` | 061 |
+| `value` | As she heard it | not null, 1 to 200 characters (`call_details_heard_value_length`) | 061 |
+| `confirmed` | She read it back and they said it was right | not null, default false | 061 |
+| `heard_at` | When | not null, default now() | 061 |
+
+Index: `call_details_heard_call_idx` on `(call_id, id)` - a call's details, in order.
+
 ## `call_offers`
 
 Each time a lead waiting on hold rang one person who came free. Written before
@@ -842,6 +860,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-26 · `call_details_heard`, new (061) · F13
 - 2026-12-26 · `callbacks.list_customer_id`, `lead_id` nullable, one open per list customer (060) · F08
 - 2026-12-26 · `calls`: Seri's columns on a call to us and a list customer's call, `seri_ready_at`, her comeback's columns (059) · F07
 - 2026-12-26 · `users.taking_calls_why`: `missed_ring`, the check named `users_taking_calls_why_known` (058) · F06

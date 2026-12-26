@@ -26,6 +26,7 @@ import { TEST_PACK_KEY, testPack } from './pack-fixtures';
 import { attachRelay, type Relay } from './relay';
 import { reconnectedNote, RELAY_PATH } from './relay-messages';
 import type { AiCall, CallSettings, RelayStore, ResumeResult, StartResult, Turn } from './relay-store';
+import type { HeardDetail } from './openai';
 
 const KNOWLEDGE = pack('antibiotics');
 /** The test pack - Acme Health, up to 30% off (pack-fixtures.ts). */
@@ -58,6 +59,12 @@ class FakeStore implements RelayStore {
     if (this.startDelayMs) await new Promise((r) => setTimeout(r, this.startDelayMs));
     if (this.startFails) throw new Error('database down');
     return input.callId in this.byCall ? { ok: true, call: this.byCall[input.callId] } : this.result;
+  }
+
+  /** Details kept (F13). */
+  heard: { callId: number; detail: HeardDetail }[] = [];
+  async saveHeard(callId: number, detail: HeardDetail): Promise<void> {
+    this.heard.push({ callId, detail });
   }
 
   /** Comebacks asked for (F10), and what they get. */

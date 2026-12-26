@@ -21,6 +21,7 @@ import { isTimeZone } from '../db/sql';
 import { atLocalTime, checkCallbackTime, MAX_AHEAD_DAYS, MIN_AHEAD_MINUTES, saysClock, spokenTime, toLocalTime, type CallbackRefusal } from './callback-time';
 import type { WhoIsThere } from './instructions';
 import { asks } from './sentences';
+import type { HeardDetail } from './openai';
 
 export const ACTIONS = ['transfer_to_agent', 'book_callback', 'send_link', 'opt_out', 'end_call'] as const;
 export type ActionName = (typeof ACTIONS)[number];
@@ -55,6 +56,26 @@ export type Handoff =
   | { action: 'opt_out' }
   | { action: 'end_call'; reason: EndReason | RelayEndReason }
   | { action: 'fallback'; why: string };
+
+// ---------------------------------------------------------------------------
+// A detail kept mid-call (F13) - not an ending: the call goes on
+
+/** The only fields she may keep - a name, an email, and from a hidden number a number. Never medical or payment details. */
+export const DETAIL_FIELDS = ['first_name', 'last_name', 'email', 'callback_number'] as const;
+
+/** The longest detail kept (`call_details_heard_value_length`). */
+export const MAX_DETAIL_LENGTH = 200;
+
+/**
+ * A detail as kept, or null when it may not be: a field not hers to take, an empty
+ * value, or one too long. Pure.
+ */
+export function toDetail(raw: { field: string; value: string; confirmed: boolean }): HeardDetail | null {
+  if (!(DETAIL_FIELDS as readonly string[]).includes(raw.field)) return null;
+  const value = raw.value.trim();
+  if (value === '' || value.length > MAX_DETAIL_LENGTH) return null;
+  return { field: raw.field as HeardDetail['field'], value, confirmed: raw.confirmed === true };
+}
 
 // ---------------------------------------------------------------------------
 // A tool call, turned into a handoff - or refused, for Seri to put right

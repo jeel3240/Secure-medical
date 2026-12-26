@@ -10,7 +10,7 @@ brain yields a tool only when the call ends (`backend/src/ai/brain.ts`), and
 `recordedHandoff` (`backend/src/ai/relay-store.ts`) takes the last action turn as
 the ending. "Every call ends with exactly one" (`backend/src/ai/actions.ts`).
 
-**Depends on:** F12 · **Size:** M · **Status:** To do · **Deploy note:** a migration
+**Depends on:** F12 · **Size:** M · **Status:** Done 2026-12-26 - proved under As built · **Deploy note:** a migration
 that adds a table; nothing writes it until F18.
 
 ## Build
@@ -29,13 +29,13 @@ that adds a table; nothing writes it until F18.
 
 ## Done when
 
-- [ ] `ai/actions.test.ts`: `save_detail` for each field; an unknown field refused.
-- [ ] `ai/conversation.test.ts`: a `save_detail` kept and the call goes on; an
+- [x] `ai/actions.test.ts`: `save_detail` for each field; an unknown field refused.
+- [x] `ai/conversation.test.ts`: a `save_detail` kept and the call goes on; an
       ending after it still ends it.
-- [ ] `ai/brain.test.ts`: the action yielded mid-call with her line.
-- [ ] `backend/scripts/ai-agent-live-check.ts`: `saveHeard` writes the row and turn;
+- [x] `ai/brain.test.ts`: the action yielded mid-call with her line.
+- [x] `backend/scripts/ai-agent-live-check.ts`: `saveHeard` writes the row and turn;
       `recordedHandoff` ignores it; the table refuses UPDATE and DELETE.
-- [ ] An upgrade check for the migration.
+- [x] An upgrade check for the migration.
 
 ## Tests
 
@@ -54,7 +54,29 @@ Filling a lead's or list customer's fields from it (F15).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-26. Migration 061, as the ticket, with these differences:
+
+- **A `detail` event, not a tool**: the brain yields `{ type: 'detail' }` for each
+  `save` move, before the reply's words; the conversation hands it to `heard` and
+  goes on. Tools stay her endings alone, so nothing that reads an action - the
+  session's end, `recordedHandoff`, a reconnect - ever meets a detail, and none of
+  them needed to skip one.
+- **`toDetail`** in `actions.ts` checks each one: the four fields, 1 to 200
+  characters, trimmed.
+- **No action turn and no activity row per detail**: `call_details_heard` is its own
+  add-only record, as her turns are.
+- **The brain's yield is proved end to end in F14**, once `understand` reads the
+  acts that fill the slots; here the conversation is proved with a model that
+  yields details.
+
+Proved by:
+- `actions.test.ts` (67): each field; never another, empty or too long;
+- `conversation.test.ts`: a detail kept, nothing ended, the call going on - and an
+  ending after it still ending;
+- `ai-agent-live-check` (197): details kept in order, a refused field, add-only,
+  her recorded ending untouched;
+- `call-details-heard-upgrade-check` (11, new);
+- every live check; the backend at 2,659, lint, types; the e2e at 273.
 
 ---
 

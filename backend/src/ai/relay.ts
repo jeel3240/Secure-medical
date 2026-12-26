@@ -334,6 +334,12 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
             () => deps.store.endAiCall(aiCall.callId, handoff),
             (err) => log.error('ai_relay.end_not_saved', { callId: aiCall.callId, action: handoff.action, err: errText(err) })
           ),
+        // A detail she heard (F13): kept at once; never the value in a log line.
+        heard: (detail) =>
+          write(
+            () => deps.store.saveHeard(aiCall.callId, detail),
+            (err) => log.error('ai_relay.detail_not_saved', { callId: aiCall.callId, field: detail.field, err: errText(err) })
+          ),
         send,
         // A call to us has no machine verdict to wait for: Twilio's detection runs
         // on calls we place (F09). Her endings there are not held.

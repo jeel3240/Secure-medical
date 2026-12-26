@@ -96,6 +96,9 @@ Three things the messages do not say:
 | `text` | `{ "type": "text", "token": "...", "last": false }` (`textMessage`) | Her reply a sentence at a time, then an empty `last: true` to close it; a line said on its own is one message, `last: true` |
 | `end` | `{ "type": "end", "handoffData": "<her action as JSON>" }` (`endMessage`) | Her part is over. Twilio says the whole line first: a 13-second line with `end` sent straight after it was heard to the last word; Twilio ends the session about a second after `agentSpeaking` off |
 
+A detail she keeps mid-call (F13) is the brain's `detail` event: the relay writes it
+(`saveHeard`), never its value in a log line, and nothing is sent to Twilio for it.
+
 ## How a session ends
 
 Twilio requests the `<Connect>` action URL, `/auto/ai-after`, with `SessionStatus`:
@@ -177,6 +180,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-26 · A detail kept mid-call: written by the relay, nothing sent to Twilio · F13
 - 2026-12-26 · The TwiML's `mode` and `back` parameters and the action path; two sessions on one call - her first part and her comeback · F10
 - 2026-12-26 · Setup starts her on a call to us handed to her and on a list customer's call, with whom she is talking to · F09
 - 2026-12-02 · `/auto/answer` sends her TwiML for every call it can, not "in place of the script's first question"; a call with no pack gets the goodbye, not the script · Jeel: no bucket keeps a robot script · B54

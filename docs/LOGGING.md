@@ -222,6 +222,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `ai_relay.socket_error` | warn | Her part ends with the fallback (`socket_error`) | `ai/relay.ts` |
 | `ai_relay.no_lines` | error | No lines for the call at `setup` - only a row that is not the robot's call; the session closed before she started. `ai_relay.no_script` until B53, when she needed a script | `ai/relay.ts` |
 | `ai_relay.no_pack` | error | No knowledge pack for the call: `pack` - the key its bucket names, null for none, or, picked back up, the one it started with - not in this build. The session closed (1011) before she took the call - or, picked back up, before she went on. A fault: a bucket with no pack is never sent to her - `seriGreeting` gives the goodbye, `auto_call.seri_unavailable` - and the api refuses to start on a bucket naming a pack it lacks (B40) | `ai/relay.ts` |
+| `ai_relay.detail_not_saved` | error | A detail she heard could not be written: `field` - never its value. The call goes on (F13) | `ai/relay.ts` |
 | `ai_relay.end_not_saved` | error | Her action could not be recorded on the call: `action`. The call ends as she chose all the same | `ai/relay.ts` |
 | `ai_relay.who_failed` | error | Who is there could not be read; taken as nobody | `ai/relay.ts`, `ai/conversation.ts` |
 | `ai_relay.resumed` | info | Twilio reconnected and the call was picked back up: `leadId`, `attempt` (Twilio's count, or null), `turns` (kept so far), and `answering` - the lead had said something she then answered at once - or `ended`, the action she had already chosen, carried out | `ai/relay.ts` |
@@ -361,6 +362,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-26 · `ai_relay.detail_not_saved` · F13
 - 2026-12-26 · `call.ring_missed`, `call.rings_unread`, `call.switch_off_failed` · F06
 - 2026-12-26 · `call.missed_text_failed` · F05
 - 2026-12-26 · `sms.no_permission`; `sms.failed`'s `blocked` covers a number with no permission to be texted · F02

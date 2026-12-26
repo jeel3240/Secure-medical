@@ -74,6 +74,9 @@ the pack on the way; a stop blocks the number; asking for a person with nobody f
 is told so, once; three lines she cannot make out end it. Her greeting - said by
 Twilio - asks the first question (F14); a transfer when someone comes free is F15's.
 
+A `save` move (F12) becomes a `detail` event, yielded before the reply's words (F13);
+it says nothing.
+
 ### 4. Say
 
 - **By code first** (`codeLines`, `speak.ts`): each approved answer exactly as the client wrote it, in a tone chosen for it, `{callback_number}` read digit by digit (`answerLine`); then her introduction - the campaign's `opening_line`, the call's pack's (B38) - when nothing else in the reply needs her words - a bare "Yes." to the greeting, or an approved answer and the introduction. Antibiotics':
@@ -205,6 +208,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-26 · A `save` move yielded as a `detail` event, before her words · F13
 - 2026-12-26 · The intake on a call to us: its record, its path through `decide`, the details kept · F12
 - 2026-12-26 · `BrainSetup.lead` carries whom she is talking to and what we hold - last name, email, a lead or a list customer - for the intake (F12) · F09
 - 2026-12-17 · An opt-out says the bucket's stop line, not the script's; understand failing falls back to a goodbye and a call back; two references pointed at real headings · audit

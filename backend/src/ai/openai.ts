@@ -25,7 +25,19 @@ export interface ModelToolCall {
  * "okay" with no question open), so the call does not warn of an empty reply
  * (review R9, 2026-11-23).
  */
-export type ModelEvent = { type: 'text'; text: string } | { type: 'tool'; call: ModelToolCall } | { type: 'quiet' };
+export type ModelEvent =
+  | { type: 'text'; text: string }
+  | { type: 'tool'; call: ModelToolCall }
+  | { type: 'quiet' }
+  /** A detail she keeps mid-call (F13) - kept at once; her reply and the call go on. */
+  | { type: 'detail'; detail: HeardDetail };
+
+/** A detail Seri heard on a call to us (F13): a field she may take, its value as heard, read back and confirmed or not. */
+export interface HeardDetail {
+  field: 'first_name' | 'last_name' | 'email' | 'callback_number';
+  value: string;
+  confirmed: boolean;
+}
 
 /** Her brain, as the call asks it (brain.ts). */
 export interface SeriModel {

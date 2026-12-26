@@ -25,6 +25,7 @@ import { fallbackHandoff, fromHandoff, type Handoff } from './actions';
 import type { VerdictState } from './conversation';
 import type { WhoIsThere } from './instructions';
 import { newestGivenEmailSql } from '../db/list-customers';
+import type { HeardDetail } from './openai';
 
 /**
  * The call Seri has just taken, and what we hold of whom she is talking to - a
@@ -117,6 +118,8 @@ export interface RelayStore {
   startAiCall(input: { callId: number; callSid: string; knowledgeKey: string; knowledgeVersion: string }): Promise<StartResult>;
   /** Her comeback on the call after a transfer nobody took (F10). */
   startComeback(input: { callId: number; callSid: string }): Promise<StartResult>;
+  /** Keeps a detail she heard on the call (F13). */
+  saveHeard(callId: number, detail: HeardDetail): Promise<void>;
   resumeAiCall(input: { callId: number; callSid: string; attempt: number | null }): Promise<ResumeResult>;
   saveTurn(turn: Turn): Promise<void>;
   callSettings(callId: number): Promise<CallSettings>;
@@ -344,6 +347,20 @@ export async function resumeAiCall(
   }
 }
 
+/**
+ * Keeps a detail Seri heard (F13) - `call_details_heard`, add-only: a name, an
+ * email, a number, as heard, read back and confirmed or not. Its record is itself:
+ * kept, like her turns, for the agent to read; F15 fills a lead's empty fields from it.
+ */
+export async function saveHeard(q: Db, callId: number, detail: HeardDetail): Promise<void> {
+  await q.query(`INSERT INTO call_details_heard (call_id, field, value, confirmed) VALUES ($1, $2, $3, $4)`, [
+    callId,
+    detail.field,
+    detail.value,
+    detail.confirmed,
+  ]);
+}
+
 export async function saveTurn(q: Db, turn: Turn): Promise<void> {
   await q.query(`INSERT INTO call_ai_turns (call_id, who, text, latency_ms, data) VALUES ($1, $2, $3, $4, $5)`, [
     turn.callId,
@@ -454,6 +471,7 @@ export function pgRelayStore(pool: Pool): RelayStore {
   return {
     startAiCall: (input) => startAiCall(pool, input),
     startComeback: (input) => startComeback(pool, input),
+    saveHeard: (callId, detail) => saveHeard(pool, callId, detail),
     resumeAiCall: (input) => resumeAiCall(pool, input),
     saveTurn: (turn) => saveTurn(pool, turn),
     callSettings: async (callId) => {

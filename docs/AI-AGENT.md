@@ -103,6 +103,16 @@ Before each reply the server works out who could take the call now (`whoIsThere`
 
 If it changes between her words and the transfer, the transfer's own rules decide: the hold line, or the busy line and **Wants a call** in the queue (`QUEUE.md`, "The order"). Her own transfer counts as ringing for another call's "yes" until it is taken, held or missed (`TRANSFER_RINGING_SQL`, `db/presence.ts`; `AUTO-CALL-TRANSFER.md`, "Who is free").
 
+#### A detail she keeps - not an ending
+
+On a call to us (F12) she keeps each detail the moment she hears it - a name, an
+email, from a hidden number a number - while the call goes on: her brain yields it
+before a word of the reply (`detail`, `toDetail` in `backend/src/ai/actions.ts` - only
+those four fields, never medical or payment details, 1 to 200 characters), the
+conversation keeps it and goes on, and the relay writes it (`saveHeard`) to
+`call_details_heard` - add-only, as heard, with whether she read it back and they
+confirmed it. It is no action and no turn: her recorded ending never meets it.
+
 #### The five actions
 
 She ends every call with exactly one. She says her last line herself, in her voice; the relay ends the session with the action as `handoffData`, and Twilio posts to `/auto/ai-after`, which carries it out and says nothing more of its own - only the recording notice before a transfer, and the hold or busy line when the transfer reaches them.
@@ -360,6 +370,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-26 · A detail she keeps mid-call - not an ending: `call_details_heard` · F13
 - 2026-12-26 · Whether she can take a call to us, asked by the api at once - `seriCanTake`, OpenAI's probe in the background · F11
 - 2026-12-26 · Each session knows why the call is hers - `sales`, `intake`, `call_back` - and a call can hold her comeback after a transfer nobody took (`AI-RELAY.md`, "The TwiML"); a comeback rings nobody (`TRANSFER_RINGING_SQL`) · F10
 - 2026-12-26 · A call's bucket for any call she takes - a call to us, a list customer's (`callBucketIdSql`); her streak counts them; a call to us waits on no machine verdict · F09

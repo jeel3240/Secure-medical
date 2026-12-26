@@ -37,6 +37,7 @@ import { codeLines, needsSpeak, replyBrief, speakMessages, speakSystem, timesNam
 import { spokenWords } from './tone';
 import { actLabel, fastPath, parseActs, understandFormat, understandMessages, UnderstandError } from './understand';
 import type { SeriMode } from './relay-messages';
+import { toDetail } from './actions';
 
 export interface BrainSetup {
   callId: number;
@@ -308,6 +309,13 @@ export class Brain implements SeriModel {
     if (moves.length === 0) {
       yield { type: 'quiet' };
       return;
+    }
+
+    // A detail heard on a call to us (F13): kept at once, before a word of the reply - the call goes on.
+    for (const m of moves) {
+      if (m.move !== 'save') continue;
+      const detail = toDetail(m.detail);
+      if (detail) yield { type: 'detail', detail };
     }
 
     // Said by code first: the approved answers - the client's words exactly - then her saved introduction, when nothing else needs her words.
