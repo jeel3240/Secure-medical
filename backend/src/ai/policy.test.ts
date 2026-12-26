@@ -13,6 +13,7 @@ import {
   markSaid,
   REAL_PERSON,
   resolveTime,
+  startIntake,
   startState,
   UNCOVERED,
   wrapUpDue,
@@ -700,5 +701,120 @@ describe('a no to the product itself is the pack\'s own objection (B39)', () => 
 
   it('antibiotics\' objection is nothing to it', () => {
     expect(names(turn(opened(ctx), [{ act: 'objection', id: 'dont_need_antibiotics' }], ctx).moves)).not.toContain('offer:products');
+  });
+});
+
+describe('a call to us - the intake (F12)', () => {
+  /** What she says, with each detail she keeps named `save:<field>`. */
+  const said = (moves: Move[]) =>
+    moves.map((m) => {
+      if (m.move === 'save') return `save:${m.detail.field}${m.detail.confirmed ? ':confirmed' : ''}`;
+      if (m.move === 'end') return `end:${m.handoff.action}${'reason' in m.handoff && m.handoff.action !== 'book_callback' ? `:${m.handoff.reason}` : ''}`;
+      if (m.move === 'return_to') return `return_to:${m.open}`;
+      return m.move;
+    });
+  const tomorrowAt2: Act = { act: 'wants_callback', time: { day: 'tomorrow', hour: 2, minute: null, ampm: 'pm' } };
+
+  it('a lead we hold a name and an email for: the name checked, then only the time', () => {
+    const start = startIntake({ firstName: 'Ana', email: 'ana@example.com' });
+    expect(start.open).toBe('intake_name_check');
+    const checked = turn(start, [{ act: 'confirm_identity' }]);
+    expect(said(checked.moves)).toEqual(['ask_time']);
+    const timed = turn(checked.state, [tomorrowAt2]);
+    expect(said(timed.moves)).toEqual(['confirm_time']);
+    const booked = turn(timed.state, [yes]);
+    expect(said(booked.moves)).toEqual(['end:book_callback']);
+    expect(booked.moves[0]).toMatchObject({ handoff: { reason: 'Called us; nobody was free - wants a call back.' } });
+  });
+
+  it('a new caller: the name, the email read back and kept, then the time', () => {
+    const start = startIntake({ firstName: null, email: null });
+    expect(start.open).toBe('intake_name');
+    const named = turn(start, [{ act: 'gives_name', first: 'Ben', last: 'Cole' }]);
+    expect(said(named.moves)).toEqual(['save:first_name', 'save:last_name', 'ask_email']);
+    const emailed = turn(named.state, [{ act: 'gives_email', email: 'ben@example.com' }]);
+    expect(said(emailed.moves)).toEqual(['save:email', 'read_back_email']);
+    expect(emailed.moves.find((m) => m.move === 'read_back_email')).toMatchObject({ email: 'ben@example.com' });
+    const confirmed = turn(emailed.state, [yes]);
+    expect(said(confirmed.moves)).toEqual(['save:email:confirmed', 'ask_time']);
+    const timed = turn(confirmed.state, [tomorrowAt2]);
+    const booked = turn(timed.state, [yes]);
+    expect(said(booked.moves)).toEqual(['end:book_callback']);
+  });
+
+  it('an email read back and denied: asked again', () => {
+    const named = turn(startIntake({ firstName: null, email: null }), [{ act: 'gives_name', first: 'Ben', last: null }]).state;
+    const emailed = turn(named, [{ act: 'gives_email', email: 'ben@exmaple.com' }]).state;
+    expect(said(turn(emailed, [no]).moves)).toEqual(['ask_email']);
+  });
+
+  it('"I\'d rather not" give an email: on to the time', () => {
+    const named = turn(startIntake({ firstName: null, email: null }), [{ act: 'gives_name', first: 'Ben', last: null }]).state;
+    expect(said(turn(named, [no]).moves)).toEqual(['ask_time']);
+  });
+
+  it('"no, this isn\'t Ana": their name asked, never the call ended', () => {
+    const start = startIntake({ firstName: 'Ana', email: 'ana@example.com' });
+    expect(said(turn(start, [{ act: 'wrong_person' }]).moves)).toEqual(['ask_name']);
+    expect(said(turn(start, [no]).moves)).toEqual(['ask_name']);
+  });
+
+  it('a time outside the agents\' hours: the nearest that can be booked, said back', () => {
+    const checked = turn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }), [yes]).state;
+    const late = turn(checked, [{ act: 'wants_callback', time: { day: 'tomorrow', hour: 9, minute: null, ampm: 'pm' } }]);
+    const back = late.moves.find((m) => m.move === 'confirm_time');
+    expect(back && back.move === 'confirm_time' && back.instead).not.toBeNull();
+  });
+
+  it('the time agreed early: the details still taken, then the call back booked', () => {
+    const start = startIntake({ firstName: null, email: null });
+    const timed = turn(start, [tomorrowAt2]);
+    expect(said(timed.moves)).toEqual(['confirm_time']);
+    const agreed = turn(timed.state, [yes]);
+    expect(said(agreed.moves)).toEqual(['ask_name']);
+    const named = turn(agreed.state, [{ act: 'gives_name', first: 'Cy', last: null }]);
+    expect(said(named.moves)).toEqual(['save:first_name', 'ask_email']);
+    const noEmail = turn(named.state, [no]);
+    expect(said(noEmail.moves)).toEqual(['end:book_callback']);
+  });
+
+  it('a question about the offer is answered, then her question again', () => {
+    const start = startIntake({ firstName: 'Ana', email: 'ana@example.com' });
+    const asked = turn(start, [asking('offer')]);
+    expect(said(asked.moves)).toEqual(['answer', 'check_name']);
+  });
+
+  it('asking for a person with nobody free: told so once, and on', () => {
+    const checked = turn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }), [yes], context('nobody')).state;
+    const first = turn(checked, [{ act: 'wants_person' }], context('nobody'));
+    expect(said(first.moves)).toEqual(['busy', 'ask_time']);
+    expect(said(turn(first.state, [{ act: 'wants_person' }], context('nobody')).moves)).toEqual(['ask_time']);
+  });
+
+  it('a stop: the number blocked, as on her own calls', () => {
+    expect(said(turn(startIntake({ firstName: 'Ana', email: null }), [{ act: 'stop' }]).moves)).toEqual(['end:opt_out']);
+  });
+
+  it('a hidden number: the number asked first, read back, kept', () => {
+    const start = startIntake({ firstName: null, email: null, numberNeeded: true });
+    expect(start.open).toBe('intake_number');
+    const given = turn(start, [{ act: 'gives_number', number: '+15555550123' }]);
+    expect(said(given.moves)).toEqual(['save:callback_number', 'read_back_number']);
+    expect(said(turn(given.state, [no]).moves)).toEqual(['ask_number']);
+    expect(said(turn(given.state, [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+  });
+
+  it('three lines she cannot make out: a goodbye', () => {
+    let s = startIntake({ firstName: 'Ana', email: null });
+    const unclear: Act = { act: 'unclear' };
+    expect(said(turn(s, [unclear]).moves)).toEqual(['ask_repeat']);
+    s = turn(s, [unclear]).state;
+    s = turn(s, [unclear]).state;
+    expect(said(turn(s, [unclear]).moves)).toEqual(['end:end_call:other']);
+  });
+
+  it('her own calls are not intakes: the record starts as before', () => {
+    expect(startState().mode).toBeUndefined();
+    expect(startState().intake).toBeUndefined();
   });
 });

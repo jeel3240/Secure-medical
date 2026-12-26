@@ -21,6 +21,7 @@ import type { EndReason, Handoff } from './actions';
 import { MAX_AHEAD_DAYS, atLocalTime, bookableAt, checkCallbackTime, dateAfter, spokenTime, toLocalTime, type CallbackRefusal } from './callback-time';
 import type { WhoIsThere } from './instructions';
 import type { AnswerOffer, Knowledge } from './knowledge';
+import type { SeriMode } from './relay-messages';
 
 /** Kept with every record (A31): a record from another version is read with care, not trusted. */
 export const POLICY_VERSION = 1;
@@ -62,6 +63,12 @@ export type Act =
   | { act: 'repeat' }
   | { act: 'backchannel' }
   | { act: 'machine' }
+  /** On a call to us (F12): the name they gave - first, last, or both. */
+  | { act: 'gives_name'; first: string | null; last: string | null }
+  /** On a call to us (F12): an email, as they spelled it. */
+  | { act: 'gives_email'; email: string }
+  /** On a call to us from a hidden number (F12, F24): a number to call them back on. */
+  | { act: 'gives_number'; number: string }
   | { act: 'other' };
 
 /** A question no approved answer covers - our specialists can tell them. */
@@ -127,7 +134,14 @@ export type OpenQuestion =
   | 'offer_products'
   | 'time' // "What time works for you?"
   | 'confirm' // "So that's Monday at 2 PM your time?"
-  | 'anything_else';
+  | 'anything_else'
+  // On a call to us (F12):
+  | 'intake_name_check' // "Am I speaking with Ana?"
+  | 'intake_name' // "May I have your name?"
+  | 'intake_email' // "What's the best email for you?"
+  | 'intake_email_confirm' // the email read back
+  | 'intake_number' // a hidden number: "What's the best number to reach you?"
+  | 'intake_number_confirm'; // the number read back
 
 export interface CallState {
   version: number;
@@ -164,6 +178,53 @@ export interface CallState {
   wrapUp: 'not_yet' | 'due' | 'offered';
   /** How her last two replies began - so the next does not begin the same way (A29). */
   openings: string[];
+  /** Why the call is hers (F10, F12): her own call - `sales` - when absent. */
+  mode?: SeriMode;
+  /** On a call to us (F12): what she still has to take down. */
+  intake?: IntakeSlots;
+}
+
+/** A detail Seri keeps on a call to us (F12, F13): the fields she may take, never another. */
+export type DetailField = 'first_name' | 'last_name' | 'email' | 'callback_number';
+
+/**
+ * What a call to us still needs (F12): the name - checked when we hold one,
+ * asked when not; the email - asked when we hold none, read back; a number -
+ * only from a hidden number (F24), read back; and the time to call back, always.
+ */
+export interface IntakeSlots {
+  /** The first name we hold, checked rather than assumed - the phone may be a spouse's. */
+  heldName: string | null;
+  name: 'to_check' | 'to_ask' | 'done';
+  email: 'to_ask' | 'reading_back' | 'done';
+  emailHeard: string | null;
+  number: 'not_needed' | 'to_ask' | 'reading_back' | 'done';
+  numberHeard: string | null;
+  /** They agreed a time while details were still to take: booked once those are done. */
+  timeAgreed: boolean;
+}
+
+/**
+ * The record a call to us starts with (F12): what we hold decides what she asks.
+ * Her greeting - said by Twilio - already asks the first question (F14), so it
+ * is open: the number from a hidden number, else the name - checked or asked.
+ */
+export function startIntake(held: { firstName: string | null; email: string | null; numberNeeded?: boolean }): CallState {
+  const s = startState();
+  s.mode = 'intake';
+  s.stage = 'talking';
+  const heldName = held.firstName?.trim() ? held.firstName.trim() : null;
+  s.intake = {
+    heldName,
+    name: heldName ? 'to_check' : 'to_ask',
+    email: held.email?.trim() ? 'done' : 'to_ask',
+    emailHeard: null,
+    number: held.numberNeeded ? 'to_ask' : 'not_needed',
+    numberHeard: null,
+    timeAgreed: false,
+  };
+  s.open = held.numberNeeded ? 'intake_number' : heldName ? 'intake_name_check' : 'intake_name';
+  return s;
 }
 
 export function startState(): CallState {
@@ -231,12 +292,41 @@ export type Move =
   /** Her open question again, briefly and in new words. */
   | { move: 'return_to'; open: OpenQuestion }
   | { move: 'anything_else' }
+  /** On a call to us (F12): "Am I speaking with Ana?" */
+  | { move: 'check_name'; name: string }
+  | { move: 'ask_name' }
+  /** The best email for them - not pressed when they would rather not. */
+  | { move: 'ask_email' }
+  /** The email read back, letter by letter, as a question. */
+  | { move: 'read_back_email'; email: string }
+  /** A hidden number's: the best number to reach them (F24). */
+  | { move: 'ask_number' }
+  /** The number read back, digit by digit, as a question. */
+  | { move: 'read_back_number'; number: string }
+  /** A detail kept as she heard it (F13) - nothing said for it; the call goes on. */
+  | { move: 'save'; detail: { field: DetailField; value: string; confirmed: boolean } }
   /** The call ends: her last line, then the action. */
   | { move: 'end'; handoff: Handoff };
 
 /** The moves that ask the lead something: at most one in a reply, and it comes last. */
 export function asks(move: Move): boolean {
-  return ['opening', 'ask_why', 'offer', 'ask_time', 'confirm_time', 'ask_repeat', 'return_to', 'anything_else', 'which_next'].includes(move.move);
+  return [
+    'opening',
+    'ask_why',
+    'offer',
+    'ask_time',
+    'confirm_time',
+    'ask_repeat',
+    'return_to',
+    'anything_else',
+    'which_next',
+    'check_name',
+    'ask_name',
+    'ask_email',
+    'read_back_email',
+    'ask_number',
+    'read_back_number',
+  ].includes(move.move);
 }
 
 export interface PolicyContext {
@@ -271,6 +361,7 @@ const copy = (s: CallState): CallState => ({
   callback: { ...s.callback },
   answered: { ...s.answered },
   openings: [...s.openings],
+  ...(s.intake ? { intake: { ...s.intake } } : {}),
 });
 
 const UNDERSTOOD_NOTHING = new Set<Act['act']>(['unclear', 'other', 'backchannel', 'checking_line']);
@@ -286,6 +377,7 @@ const ROUTING = new Set<Act['act']>([
 ]);
 
 export function decide(previous: CallState, acts: readonly Act[], context: PolicyContext): Decision {
+  if (previous.mode === 'intake' && previous.intake) return decideIntake(copy(previous), acts, context);
   const s = copy(previous);
   const has = <K extends Act['act']>(name: K) => acts.find((a): a is Extract<Act, { act: K }> => a.act === name);
   const open = s.open;
@@ -409,6 +501,136 @@ export function decide(previous: CallState, acts: readonly Act[], context: Polic
   }
   if (has('unclear') && acts.every((a) => UNDERSTOOD_NOTHING.has(a.act))) return done(misheard(s));
   return done(followUp(s, [], context));
+}
+
+// ---------------------------------------------------------------------------
+// A call to us (F12): take down what we do not hold, then the time
+
+/**
+ * The intake: what the caller said fills the slot her open question was for - a
+ * name, an email read back, a number read back, a time said back - each detail kept
+ * as heard (`save`, F13), then the next question: the number (a hidden number's),
+ * the name, the email, the time. With the time agreed and nothing left, the call
+ * back is booked and the call ends. A question about the offer is answered from the
+ * pack on the way; a stop is a stop; asking for a person with nobody free is told
+ * so, once. A transfer offer when someone comes free is F15's.
+ */
+function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext): Decision {
+  const i = s.intake as IntakeSlots;
+  const has = <K extends Act['act']>(name: K) => acts.find((a): a is Extract<Act, { act: K }> => a.act === name);
+  const open = s.open;
+  const done = (moves: Move[]) => ({ state: s, moves: shape(moves) });
+  const agrees = has('agrees') !== undefined || has('confirm_identity') !== undefined;
+  const declines = has('declines') !== undefined;
+  if (acts.some((a) => !UNDERSTOOD_NOTHING.has(a.act))) s.misheard = 0;
+
+  if (has('stop')) return done([{ move: 'end', handoff: { action: 'opt_out' } }]);
+  if (has('emergency')) return done([answer(s, EMERGENCY_ANSWER, context), end('end_call', 'emergency')]);
+  if (acts.length > 0 && acts.every((a) => a.act === 'machine')) return done([]);
+
+  const saves: Move[] = [];
+  const keep = (field: DetailField, value: string, confirmed: boolean) => saves.push({ move: 'save', detail: { field, value, confirmed } });
+
+  // A number - a hidden number's (F24): kept, read back, confirmed.
+  const number = has('gives_number');
+  if (number && i.number !== 'not_needed') {
+    i.number = 'reading_back';
+    i.numberHeard = number.number;
+    keep('callback_number', number.number, false);
+    return done([...saves, { move: 'read_back_number', number: number.number }]);
+  }
+  if (open === 'intake_number_confirm' && i.numberHeard) {
+    if (agrees) {
+      i.number = 'done';
+      keep('callback_number', i.numberHeard, true);
+    } else if (declines) {
+      i.number = 'to_ask';
+      i.numberHeard = null;
+      return done([{ move: 'ask_number' }]);
+    }
+  }
+
+  // The name - given, or the one we hold checked: kept as given; a "no, that's not me" asks theirs.
+  const name = has('gives_name');
+  if (name && (name.first || name.last) && i.name !== 'done') {
+    i.name = 'done';
+    if (name.first) keep('first_name', name.first, false);
+    if (name.last) keep('last_name', name.last, false);
+  } else if (open === 'intake_name_check') {
+    if (agrees) i.name = 'done';
+    else if (declines || has('wrong_person')) {
+      i.name = 'to_ask';
+      return done([...saves, { move: 'ask_name' }]);
+    }
+  }
+
+  // The email - kept as spelled, read back, confirmed; "I'd rather not" moves on.
+  const email = has('gives_email');
+  if (email && i.email !== 'done') {
+    i.email = 'reading_back';
+    i.emailHeard = email.email;
+    keep('email', email.email, false);
+    return done([...saves, { move: 'read_back_email', email: email.email }]);
+  }
+  if (open === 'intake_email_confirm' && i.emailHeard) {
+    if (agrees) {
+      i.email = 'done';
+      keep('email', i.emailHeard, true);
+    } else if (declines) {
+      i.email = 'to_ask';
+      i.emailHeard = null;
+      return done([...saves, { move: 'ask_email' }]);
+    }
+  }
+  if (open === 'intake_email' && declines && !email) i.email = 'done';
+
+  // The time - said back, and agreed; booked once nothing else is left to take.
+  const time = has('wants_callback')?.time ?? null;
+  if (time && (time.hour !== null || time.day !== null)) return done([...saves, ...answersFor(s, acts, context), ...timeMoves(s, time, context)]);
+  if (open === 'confirm' && (agrees || has('wants_callback')) && s.callback.proposed) {
+    if (s.callback.unheard) return done([...saves, sayTimeAgain(s.callback.proposed, context)]);
+    i.timeAgreed = true;
+    const next = nextIntake(s);
+    return done([...saves, next ?? book(s, context)]);
+  }
+  if (open === 'confirm' && declines) {
+    s.callback.proposed = null;
+    delete s.callback.unheard;
+    return done([...saves, { move: 'ask_time', day: s.callback.day }]);
+  }
+
+  // They no longer want a call: a goodbye.
+  if (has('not_interested') && saves.length === 0) return done([end('end_call', 'not_interested')]);
+
+  if (has('repeat') && saves.length === 0) return done([{ move: 'say_again' }]);
+  if (has('checking_line') && saves.length === 0) return done([{ move: 'still_here' }, ...(open ? [{ move: 'return_to' as const, open }] : [])]);
+  if (has('unclear') && acts.every((a) => UNDERSTOOD_NOTHING.has(a.act)) && saves.length === 0) {
+    s.misheard += 1;
+    if (s.misheard < 3) return done([{ move: 'ask_repeat' }]);
+    return done([i.timeAgreed && s.callback.proposed ? book(s, context) : end('end_call', 'other')]);
+  }
+
+  const statements = answersFor(s, acts, context);
+  const busy: Move[] = has('wants_person') && !s.busySaid ? [{ move: 'busy' }] : [];
+  const next = nextIntake(s);
+  // The three minutes: a time agreed is booked; none, the next question is the last.
+  if (s.wrapUp === 'due') s.wrapUp = 'offered';
+  else if (s.wrapUp === 'offered' && !next) return done([...saves, ...statements, i.timeAgreed && s.callback.proposed ? book(s, context) : end('end_call', 'other')]);
+  if (!next) return done([...saves, ...statements, book(s, context)]);
+  return done([...saves, ...busy, ...statements, next]);
+}
+
+/** Her next question on a call to us, or null when nothing is left but to book the time agreed. */
+function nextIntake(s: CallState): Move | null {
+  const i = s.intake as IntakeSlots;
+  if (i.number === 'to_ask') return { move: 'ask_number' };
+  if (i.number === 'reading_back' && i.numberHeard) return { move: 'read_back_number', number: i.numberHeard };
+  if (i.name === 'to_check' && i.heldName) return { move: 'check_name', name: i.heldName };
+  if (i.name === 'to_ask') return { move: 'ask_name' };
+  if (i.email === 'to_ask') return { move: 'ask_email' };
+  if (i.email === 'reading_back' && i.emailHeard) return { move: 'read_back_email', email: i.emailHeard };
+  if (!i.timeAgreed) return s.callback.proposed ? { move: 'return_to', open: 'confirm' } : { move: 'ask_time', day: s.callback.day };
+  return null;
 }
 
 /** How many different questions and objections were said - more than `answersFor` answers in one reply, and the rest wait. */
@@ -697,6 +919,11 @@ function sayTimeAgain(at: string, context: PolicyContext): Move {
 
 /** The call back, booked: at the time she said back and they agreed, with a reason from the record. */
 function book(s: CallState, context: PolicyContext): Move {
+  // On a call to us (F12): they rang, nobody was free - why they are waiting for a call.
+  if (s.mode === 'intake') {
+    const why = s.wantsSpecialist ? 'Called us with a question for a specialist; nobody was free.' : 'Called us; nobody was free - wants a call back.';
+    return { move: 'end', handoff: { action: 'book_callback', at: s.callback.proposed as string, timeZone: context.leadZone, reason: why } };
+  }
   const reason = s.wantsSpecialist
     ? 'Has a question for a specialist.'
     : s.interest === 'yes'
@@ -782,11 +1009,30 @@ export function markSaid(previous: CallState, moves: readonly Move[]): CallState
         s.askedAnythingElse = true;
         s.open = 'anything_else';
         break;
+      case 'check_name':
+        s.open = 'intake_name_check';
+        break;
+      case 'ask_name':
+        s.open = 'intake_name';
+        break;
+      case 'ask_email':
+        s.open = 'intake_email';
+        break;
+      case 'read_back_email':
+        s.open = 'intake_email_confirm';
+        break;
+      case 'ask_number':
+        s.open = 'intake_number';
+        break;
+      case 'read_back_number':
+        s.open = 'intake_number_confirm';
+        break;
       case 'virtual':
       case 'objection':
       case 'ask_repeat':
       case 'still_here':
       case 'say_again':
+      case 'save':
         break;
       default: {
         const never: never = m;

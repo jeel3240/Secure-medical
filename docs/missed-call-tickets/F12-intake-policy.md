@@ -9,7 +9,7 @@ she checks a name rather than assume (`MISSED-CALLS.md`, "What Seri does on a ca
 to us"). Her policy (`decide`, `backend/src/ai/policy.ts`) knows only the sales
 call.
 
-**Depends on:** F10 · **Size:** M · **Status:** To do · **Deploy note:** none - no
+**Depends on:** F10 · **Size:** M · **Status:** Done 2026-12-26 - proved under As built · **Deploy note:** none - no
 call is in `intake` mode until F18.
 
 ## Build
@@ -30,7 +30,7 @@ call is in `intake` mode until F18.
 
 ## Done when
 
-- [ ] `ai/policy.test.ts`: a lead with a name and an email - name checked, only the
+- [x] `ai/policy.test.ts`: a lead with a name and an email - name checked, only the
       time asked; a new caller - name, email, time; an email read back and denied -
       asked again; "rather not" - moves on; a time outside agent hours - another
       asked; a comeback - "nobody could pick up" first; a stop - opt-out; every
@@ -51,7 +51,30 @@ offer (F21).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-26. As the ticket, with these differences:
+
+- **A path of its own**: `decide` hands an intake record to `decideIntake`, so her
+  own calls go exactly as before - every earlier test passes unchanged.
+- **The greeting asks the first question**: `startIntake` opens on it - the number,
+  the name checked, or the name asked - as the sales record opens on "is this
+  John?". So "nobody could pick up" in a comeback is the greeting's words (F14), not
+  a move of the policy's; that test is F14's.
+- **New moves** - `check_name`, `ask_name`, `ask_email`, `read_back_email`,
+  `ask_number`, `read_back_number`, and `save`, which says nothing - with brief
+  words in `speak.ts` for F14 to refine; `replyBrief` leaves `save` out of her steps.
+- **New acts** - `gives_name`, `gives_email`, `gives_number` - for `understand` to
+  make in F14.
+- **The call back's note** on a call to us: "Called us; nobody was free - wants a
+  call back.", or the specialist's.
+- **The evals are left to F14**: nothing here changes what her own calls say, and
+  the intake is reached only once `understand` reads its acts.
+
+Proved by:
+- `policy.test.ts` (109): a lead with a name and an email; a new caller; an email
+  denied; "rather not"; "that's not me"; a time outside the hours; a time agreed
+  early; a question on the way; a person asked for with nobody free; a stop; a
+  hidden number; three lines unclear; her own calls' record unchanged;
+- the backend at 2,656, lint, types; the e2e at 273.
 
 ---
 
