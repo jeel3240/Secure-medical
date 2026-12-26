@@ -16,7 +16,7 @@
  *
  * Re-running needs a fresh database: DROP and re-migrate.
  */
-import { check, failureCount, refusedBy as refusal, verdict } from './check';
+import { check, failureCount, refusedBy as refusal, rolledBack, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import { listCustomerPage, setListStatus } from '../src/db/list-customers';
@@ -613,7 +613,7 @@ async function main(): Promise<void> {
     check(
       'a script result only on an automated call',
       await refusedBy(`UPDATE calls SET script_result = 'link_sent' WHERE twilio_call_sid = 'CA-1'`, []),
-      'calls_script_result_automated'
+      'calls_script_result_automated_or_seri'
     );
     check(
       'and only one of the results the script can end in',
@@ -873,15 +873,17 @@ async function main(): Promise<void> {
       await refusal(() => pool.query(`INSERT INTO calls (lead_id, conversation_id, direction) VALUES ($1, ${leadConversation}, 'automated')`, [lead])),
       'allowed'
     );
+    // Allowed since F07 - Seri answers a list customer's 1 nobody took (F22) - and
+    // rolled back, so the customer has no call under way after it.
     check(
-      'a list call Seri took',
-      await refusal(() =>
-        pool.query(
+      'a list call Seri took: allowed',
+      await rolledBack(pool, (tried) =>
+        tried(
           `INSERT INTO calls (list_customer_id, direction, ai_started_at, ai_knowledge_version, ai_knowledge_key) VALUES ($1, 'automated', now(), 'v1', 'antibiotics')`,
           [other]
         )
       ),
-      'calls_list_call_not_seri'
+      'allowed'
     );
     check(
       "a key on a lead's call",
