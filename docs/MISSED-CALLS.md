@@ -234,12 +234,13 @@ the ticket that adds it.
 | A hidden number: Seri asks for a number to call back, and only then | Jeel | 2026-12-26 |
 | The next-day call says the day only - "yesterday", "on Friday" - never the time | Jeel | 2026-12-26 |
 | The next-day call waits until an agent has Taking calls on; calling with nobody to take the transfer would make a bad impression | Jeel | 2026-12-26 |
-| The next-day call's yes is transferred; no answer, a voicemail with the day - its words drafted here, for Jeel to check | Jeel | 2026-12-26 |
+| The next-day call's yes is transferred; no answer, a voicemail with the day - its words, above, checked by Jeel | Jeel | 2026-12-26 |
 | An agent who lets a call to us ring out has Taking calls turned off, as for a transfer | Jeel | 2026-12-26 |
 | Seri cannot take it: today's line, the text if they may be texted, and first in the queue | Jeel | 2026-12-26 |
 | A lead's own agent with Taking calls off is not rung alone: the call rings everyone free | Jeel | 2026-12-26 |
 
 ## History
 
+- 2026-12-26 · The next-day voicemail's words checked · Jeel · F28
 - 2026-12-26 · Decided: a lead's own agent with Taking calls off is not rung alone - everyone free rings · Jeel · F06
 - 2026-12-26 · Written: the design and the tickets F01-F29, read against the code by a review before they were final · the client asked for Seri to answer the calls nobody takes and call back those who hang up, and for texts to go only to SMS leads · Phase 11

@@ -5,13 +5,12 @@ voicemail, with the person's first name and the day they called, and no offer - 
 list customer's included.
 
 **Why:** Jeel, 2026-12-26: if nobody answers, leave a voicemail; its words drafted in
-`MISSED-CALLS.md`, "The next-day call", for Jeel to check. Today the voicemail is
+`MISSED-CALLS.md`, "The next-day call", and checked by Jeel the same day. Today the voicemail is
 chosen in `/auto/amd` (`backend/src/api/twilio-webhooks.ts`): a list call's line
 first (`listSaid`), else the bucket's one line (`voicemail_body`) with only
 `{callback_number}` to fill (`voicemailLine`, `backend/src/core/call-script.ts`).
 
-**Depends on:** F26 · **Size:** S · **Status:** Waits on Jeel's check of the
-voicemail's words · **Deploy note:** a migration that adds a column and fills
+**Depends on:** F26 · **Size:** S · **Status:** To do · **Deploy note:** a migration that adds a column and fills
 antibiotics' line.
 
 ## Build
