@@ -51,6 +51,29 @@ Before each reply the brain reads, from the call's own history, what happened si
 - **A call-back time is worked out here, never by the model** (`resolveTime`, `timeMoves`): the parts the lead said, on their own clock - no AM or PM read as people mean it, 8 to 11 the morning, 12 noon, 1 to 7 the afternoon; no day named, today if the time is still ahead, else tomorrow - then checked by `checkCallbackTime` (`callback-time.ts`, `AI-AGENT.md` section 4).
 - **`markSaid(record, moves)`** adds what she said, once the lead has heard it; `markOpening` keeps the first two words of each reply, for speak.
 
+#### On a call to us - the intake (F12)
+
+A call nobody took (`MISSED-CALLS.md`) starts from `startIntake`, its record
+`mode: 'intake'` with what is still to take (`IntakeSlots`), and `decide` runs its
+own path (`decideIntake`): what the caller says fills the slot her open question was
+for, each detail kept as heard (`save` - the action F13 makes of it), then the next
+question, in order:
+
+1. **a number** - only from a hidden number (F24): asked, read back digit by digit,
+   confirmed;
+2. **the name** - the one we hold checked ("Am I speaking with Ana?"), or asked; a
+   "no, that's not me" asks theirs - never ends the call, as on her own calls;
+3. **the email** - only when we hold none: asked, read back letter by letter,
+   confirmed; "I'd rather not" moves on;
+4. **the time** - always: said back and agreed, as on her own calls (`timeMoves`); a
+   time agreed early is kept while the details are taken.
+
+With the time agreed and nothing left, the call back is booked - "Called us; nobody
+was free" its note - and the call ends. A question about the offer is answered from
+the pack on the way; a stop blocks the number; asking for a person with nobody free
+is told so, once; three lines she cannot make out end it. Her greeting - said by
+Twilio - asks the first question (F14); a transfer when someone comes free is F15's.
+
 ### 4. Say
 
 - **By code first** (`codeLines`, `speak.ts`): each approved answer exactly as the client wrote it, in a tone chosen for it, `{callback_number}` read digit by digit (`answerLine`); then her introduction - the campaign's `opening_line`, the call's pack's (B38) - when nothing else in the reply needs her words - a bare "Yes." to the greeting, or an approved answer and the introduction. Antibiotics':
@@ -182,6 +205,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-26 · The intake on a call to us: its record, its path through `decide`, the details kept · F12
 - 2026-12-26 · `BrainSetup.lead` carries whom she is talking to and what we hold - last name, email, a lead or a list customer - for the intake (F12) · F09
 - 2026-12-17 · An opt-out says the bucket's stop line, not the script's; understand failing falls back to a goodbye and a call back; two references pointed at real headings · audit
 - 2026-12-02 · OpenAI failing falls back to a goodbye and a call back due now - it said "falls back to the script", which B54 removed; the voicemail's menu was seen on that script · Jeel: no bucket keeps a robot script · B54

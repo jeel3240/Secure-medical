@@ -86,6 +86,12 @@ const OPEN: Record<OpenQuestion, string> = {
   time: 'what time would suit them for a call back',
   confirm: 'whether the time you said back works',
   anything_else: 'whether there is anything else they would like to know',
+  intake_name_check: 'whether you are speaking with the person whose name you have',
+  intake_name: 'their name',
+  intake_email: 'the best email for them - only if they are happy to give one',
+  intake_email_confirm: 'whether the email you read back is right',
+  intake_number: 'the best number to call them back on',
+  intake_number_confirm: 'whether the number you read back is right',
 };
 
 /** Why a day said alone has no call back (call 122). */
@@ -179,6 +185,20 @@ export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, first
       return `Come back, briefly and in new words, to your question: ${OPEN[move.open]}.`;
     case 'anything_else':
       return "Ask if there's anything else they'd like to know.";
+    case 'check_name':
+      return `Check, as a question, that you are speaking with ${move.name} - for example "Am I speaking with ${move.name}?".`;
+    case 'ask_name':
+      return 'Ask for their name.';
+    case 'ask_email':
+      return "Ask for the best email to reach them. If they'd rather not give one, that's fine - say so and go on.";
+    case 'read_back_email':
+      return `Read the email back to check it, spelling it out letter by letter - "${move.email}" - and ask if that's right.`;
+    case 'ask_number':
+      return 'Ask for the best number to call them back on.';
+    case 'read_back_number':
+      return `Read the number back digit by digit - "${move.number}" - and ask if that's right.`;
+    case 'save':
+      return '';
     case 'end':
       return endLine(move.handoff, firstName);
     default: {
@@ -218,7 +238,8 @@ export function replyBrief(
 ): string {
   const named = namesSaid >= 1;
   const name = named ? null : cleanFirstName(firstName);
-  const steps = moves.map((m, i) => `${i + 1}. ${moveBrief(campaign, m, who, name)}`);
+  // A detail kept (F13) says nothing: only the moves she speaks are steps.
+  const steps = moves.filter((m) => m.move !== 'save').map((m, i) => `${i + 1}. ${moveBrief(campaign, m, who, name)}`);
   const ending = moves.some((m) => m.move === 'end');
   return [
     'Your reply now - do these, in order, and nothing else:',
