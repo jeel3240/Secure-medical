@@ -14,6 +14,7 @@ import { blockNumber, DNC_REASONS, isBlockedNow } from './dnc';
 import { pool } from './pool';
 import { inTransaction, LIST_DUE_PARTS } from './list-dial';
 import type { PoolClient } from 'pg';
+import { finishListCustomerCallbacks } from './callbacks';
 
 /** What stands in a form text's link for its code. */
 export const HIDDEN_CODE = '••••';
@@ -320,6 +321,8 @@ export async function setListStatus(id: number, status: CustomerStatus, by: numb
         ...(status === 'remove' ? { blocked } : {}),
       },
     });
+    // Someone has their answer: their callback is done (F08).
+    await finishListCustomerCallbacks(q, id, by, 'status_set');
     return { changed: true, blocked };
   });
 }

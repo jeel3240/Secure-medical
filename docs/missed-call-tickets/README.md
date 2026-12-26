@@ -81,7 +81,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F06 | [An agent who lets a call to us ring out is switched off](F06-ring-out-switches-off.md) | - | M | Done 2026-12-26 |
 | | **C. Seri on any call** | | | |
 | F07 | [The database lets Seri be on any call, and come back](F07-seri-on-any-call-database.md) | - | S | Done 2026-12-26 |
-| F08 | [A callback for a list customer](F08-list-customer-callback.md) | - | M | To do |
+| F08 | [A callback for a list customer](F08-list-customer-callback.md) | - | M | Done 2026-12-26 |
 | F09 | [Seri's session: whom she is talking to](F09-seri-session-party.md) | F07 | M | To do |
 | F10 | [Seri's session: why the call is hers, and her comeback](F10-seri-session-mode.md) | F09 | M | To do |
 | F11 | [Seri's readiness, in the api](F11-seri-readiness-in-api.md) | F09 | S | To do |

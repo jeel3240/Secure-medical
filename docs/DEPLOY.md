@@ -213,6 +213,8 @@ F29 writes the whole runbook. So far:
   agents.
 - 059 (F07) only adds and widens checks on `calls`; nothing writes the new columns
   yet.
+- 060 (F08) lets a callback name a list customer; nothing books one until Seri
+  answers them (F15, F22).
 
 ### During a deploy
 
@@ -521,6 +523,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-26 · Phase 11's deploy: 060 · F08
 - 2026-12-26 · Phase 11's deploy: 059 · F07
 - 2026-12-26 · Phase 11's deploy: 058 · F06
 - 2026-12-26 · Phase 11's deploy, begun: 057 · F01

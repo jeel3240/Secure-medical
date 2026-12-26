@@ -427,7 +427,8 @@ history.
   their page (Call, E11), takes a later call of theirs, or sets their status - or
   their number goes on the DNC list (E10, `QUEUE.md`, "Missed calls"). One who hangs
   up during the recording notice, before anything rang, is missed too, two or three
-  minutes on (E12).
+  minutes on (E12). A callback Seri booked for them is theirs, done when someone gets
+  back to them the same way (`CALLBACKS.md`, "A list customer's callback").
 - **Never a try:** tries are the robot's. A call back settles none and sets no
   result; the results file's Last Call is the robot's last (`settleListTry`,
   `settleOpenListTries` and the results read only automated calls).
@@ -806,6 +807,7 @@ tickets.
 
 ## History
 
+- 2026-12-26 · A list customer's callback, done when someone gets back to them · F08
 - 2026-12-26 · Who is due: a permission to be called; `startListCall` refuses without one, `no_permission` · F04
 - 2026-12-26 · The form's text passes the permission check, the 2 having granted it · F02
 - 2026-12-26 · The upload grants a call, a 2 a text · F01

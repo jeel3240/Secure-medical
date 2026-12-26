@@ -135,6 +135,24 @@ check.
 - **Who takes it:** while it has no agent, the first agent to pick the lead up -
   "A call back nobody has", below.
 
+### A list customer's callback
+
+A list customer stays a list customer (`CALL-LISTS.md`, rule 1), and their
+callback is theirs (`callbacks.list_customer_id`, F08): Seri's kind alone, booked on
+a call of theirs at the time they gave (`bookAiCallback`, with `listCustomerId`),
+nobody's - it is shown on the Queue page's Missed calls card for everyone, not on My
+Callbacks. One open each: a newer time they give replaces theirs - the older done,
+`because: 'rebooked'`.
+
+It is done when someone gets back to them - the card's own rule - each in the
+transaction that does it, recorded `callback.done` (`finishListCustomerCallbacks`):
+a rep's call from their page (`called_back`), their call back taken (`answered`),
+their 1 taken (`transfer_taken`), their status set (`status_set`), or the form
+filled (`form_filled`, nobody's doing).
+
+My Callbacks, a callback's edit and the dashboard's counts read a lead's callbacks
+alone.
+
 ### A call back nobody has
 
 A call back is nobody's when it is open and either Seri booked it and no agent has
@@ -283,6 +301,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-12-26 · A list customer's callback: Seri's, one open each, done when someone gets back to them · F08
 - 2026-12-17 · The refusal for a call back nobody has taken quoted whole · audit
 - 2026-12-02 · The call back due now is booked in every bucket, when Seri fails and when she cannot take an answered call - before, only in a bucket with no robot script, and "in a bucket with a script, the script takes the call as before, and nothing is booked" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · The Seri live check waits for "due now" too: it failed every run once the database's clock was 14 ms behind · fix after B44

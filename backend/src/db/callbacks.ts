@@ -7,7 +7,7 @@
 
 import { newestConversation, SOURCE_SQL } from './lead-state';
 import { startOfTodaySql, startOfTomorrowSql } from './sql';
-import { activityInsertSql, type ActivityWriter } from './activity';
+import { activityInsertSql, activityInsertWithCustomerSql, type ActivityWriter } from './activity';
 import type { Db } from './flows';
 import { pool } from './pool';
 
@@ -77,7 +77,8 @@ async function readCallback(id: number): Promise<Callback | null> {
     `SELECT cb.id, cb.lead_id, cb.agent_id, cb.scheduled_at, cb.done_at, cb.reason, cb.note, u.name
      FROM callbacks cb
      LEFT JOIN users u ON u.id = cb.agent_id
-     WHERE cb.id = $1`,
+     -- A lead's: a list customer's (F08) is the Missed calls card's, never changed here.
+     WHERE cb.id = $1 AND cb.lead_id IS NOT NULL`,
     [id]
   );
   if (rows.length === 0) return null;
@@ -138,29 +139,86 @@ export async function finishMissedCallCallbacks(
  */
 export async function bookAiCallback(
   q: Db,
-  opts: { leadId: number; callId: number; at: Date; note: string; timeZone: string }
+  opts: {
+    /** The lead's - or, with `listCustomerId`, none. */
+    leadId: number | null;
+    /** A list customer's (F08): theirs, nobody's - the card shows it, for everyone. */
+    listCustomerId?: number | null;
+    callId: number;
+    at: Date;
+    note: string;
+    timeZone: string;
+  }
 ): Promise<{ callbackId: number; agentId: number | null } | null> {
+  const listCustomerId = opts.listCustomerId ?? null;
+  // One open per list customer (060): a newer time they gave replaces theirs - the
+  // older one done, recorded, before the new one is written. Not again for a
+  // Twilio retry of the same call, which books nothing.
+  if (listCustomerId !== null) {
+    await q.query(
+      `WITH finished AS (
+         UPDATE callbacks SET done_at = now()
+         WHERE list_customer_id = $1 AND done_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM callbacks b WHERE b.booked_by_call_id = $2)
+         RETURNING id, agent_id, scheduled_at, list_customer_id
+       )
+       ${activityInsertWithCustomerSql}
+       SELECT NULL::int, 'callback.done', NULL, agent_id,
+              jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'because', 'rebooked'), list_customer_id
+       FROM finished`,
+      [listCustomerId, opts.callId]
+    );
+  }
   const { rows } = await q.query(
     `WITH holder AS (
        SELECT u.id FROM leads l JOIN users u ON u.id = l.assigned_to AND u.is_active WHERE l.id = $1
      ),
      booked AS (
-       INSERT INTO callbacks (lead_id, agent_id, scheduled_at, reason, booked_by_call_id, note)
-       VALUES ($1, (SELECT id FROM holder), $3, 'ai_booked', $2, $4)
+       INSERT INTO callbacks (lead_id, list_customer_id, agent_id, scheduled_at, reason, booked_by_call_id, note)
+       VALUES ($1, $6, (SELECT id FROM holder), $3, 'ai_booked', $2, $4)
        ON CONFLICT (booked_by_call_id) WHERE booked_by_call_id IS NOT NULL DO NOTHING
        RETURNING id, agent_id, scheduled_at
      ),
      logged AS (
-       ${activityInsertSql}
+       ${activityInsertWithCustomerSql}
        SELECT NULL::int, 'callback.booked', $1, agent_id,
               jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'via', 'seri',
-                                 'callId', $2::int, 'timeZone', $5::text)
+                                 'callId', $2::int, 'timeZone', $5::text),
+              $6::int
        FROM booked
      )
      SELECT id, agent_id FROM booked`,
-    [opts.leadId, opts.callId, opts.at, opts.note, opts.timeZone]
+    [opts.leadId, opts.callId, opts.at, opts.note, opts.timeZone, listCustomerId]
   );
   return rows[0] ? { callbackId: rows[0].id, agentId: rows[0].agent_id } : null;
+}
+
+/**
+ * Finishes a list customer's open callback because someone got back to them (F08)
+ * - the Missed calls card's own rule (`db/missed-list-calls.ts`): a rep called them
+ * (`called_back`), took their call back (`answered`) or their 1 (`transfer_taken`),
+ * or set their status (`status_set`) - or they gave it on the form (`form_filled`). In the caller's transaction, the record in
+ * the same statement; `actorId` is who got back to them.
+ */
+export async function finishListCustomerCallbacks(
+  q: ActivityWriter,
+  listCustomerId: number,
+  /** Who got back to them; none when the customer gave their answer on the form. */
+  actorId: number | null,
+  because: 'called_back' | 'answered' | 'transfer_taken' | 'status_set' | 'form_filled'
+): Promise<void> {
+  await q.query(
+    `WITH finished AS (
+       UPDATE callbacks SET done_at = now()
+       WHERE list_customer_id = $1 AND done_at IS NULL
+       RETURNING id, agent_id, scheduled_at, list_customer_id
+     )
+     ${activityInsertWithCustomerSql}
+     SELECT $2::int, 'callback.done', NULL, agent_id,
+            jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'because', $3::text), list_customer_id
+     FROM finished`,
+    [listCustomerId, actorId, because]
+  );
 }
 
 /**
@@ -317,7 +375,8 @@ export async function listCallbacks(opts: {
   const WHEN_SQL = whenSql(opts.timeZone);
   const where = opts.when === 'all' ? 'true' : WHEN_SQL[opts.when];
   const everyone = opts.agentId === 'all';
-  const whose = everyone ? 'true' : 'cb.agent_id = $1';
+  // A lead's callbacks only: a list customer's (F08) is on the Missed calls card.
+  const whose = `${everyone ? 'true' : 'cb.agent_id = $1'} AND cb.lead_id IS NOT NULL`;
   const params = everyone ? [] : [opts.agentId];
 
   const { rows } = await pool.query(

@@ -96,8 +96,9 @@ export async function getDashboard(viewer: Viewer, period: DashboardPeriod, time
         (SELECT count(*)::int FROM calls k WHERE k.direction = 'outbound' AND ${CALL_AT('k')} >= ${since}) AS calls_made,
         (SELECT count(DISTINCT k.lead_id)::int FROM calls k WHERE ${TALKED('k')} AND ${CALL_AT('k')} >= ${since}) AS talked_to,
         (SELECT count(DISTINCT d.lead_id)::int FROM dispositions d WHERE d.created_at >= ${since} AND ${soldSql('d')}) AS sold,
-        (SELECT count(*)::int FROM callbacks cb WHERE cb.done_at IS NULL AND cb.scheduled_at < ${tomorrow}) AS callbacks_due,
-        (SELECT count(*)::int FROM callbacks cb WHERE cb.done_at IS NULL AND cb.scheduled_at < now()) AS callbacks_overdue,
+        -- A lead's callbacks: a list customer's (F08) is the Queue page's Missed calls card's.
+        (SELECT count(*)::int FROM callbacks cb WHERE cb.done_at IS NULL AND cb.scheduled_at < ${tomorrow} AND cb.lead_id IS NOT NULL) AS callbacks_due,
+        (SELECT count(*)::int FROM callbacks cb WHERE cb.done_at IS NULL AND cb.scheduled_at < now() AND cb.lead_id IS NOT NULL) AS callbacks_overdue,
         ${since} AS since
       FROM (
         SELECT
