@@ -207,6 +207,10 @@ F29 writes the whole runbook. So far:
   list uploaded, between `migrate` and `up` has no grant until the new code runs,
   so the steps go in the usual order with nothing in between. Nothing is run by
   hand, and nothing is set.
+- 058 (F06) widens the switch's reasons by `missed_ring`. From `up`, an agent who
+  lets a call to us ring out has Taking calls turned off ("Missed a call" in the app
+  bar), and a lead whose own agent is switched off rings everyone free. Tell the
+  agents.
 
 ### During a deploy
 
@@ -515,6 +519,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-26 · Phase 11's deploy: 058 · F06
 - 2026-12-26 · Phase 11's deploy, begun: 057 · F01
 - 2026-12-24 · E12's deploy: 056, nothing to run or set, what the sweep logs now; Phase 10's deploy run, seen on production · E12
 - 2026-12-24 · Phase 10's deploy: 055, the Missed calls card's index · E10

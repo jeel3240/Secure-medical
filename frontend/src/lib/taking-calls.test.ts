@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PublicUser } from '../api/types';
 import { useAuth } from '../auth/store';
-import { markSwitchedHere, missedTransfer, switchMark, takeServerSwitch } from './taking-calls';
+import { markSwitchedHere, missedRing, switchMark, takeServerSwitch } from './taking-calls';
 
 const MAYA: PublicUser = {
   id: 21,
@@ -51,9 +51,10 @@ describe('the server\'s word, from the report', () => {
 
 describe('whether to say "Missed a transfer"', () => {
   it('only when off for that reason', () => {
-    expect(missedTransfer(MISSED)).toBe(true);
-    expect(missedTransfer({ takingCalls: true, takingCallsWhy: 'missed_transfer' })).toBe(false);
-    expect(missedTransfer({ takingCalls: false, takingCallsWhy: 'sign_in' })).toBe(false);
-    expect(missedTransfer({ takingCalls: false, takingCallsWhy: null })).toBe(false);
+    expect(missedRing(MISSED)).toBe('transfer');
+    expect(missedRing({ takingCalls: false, takingCallsWhy: 'missed_ring' })).toBe('call');
+    expect(missedRing({ takingCalls: true, takingCallsWhy: 'missed_transfer' })).toBeNull();
+    expect(missedRing({ takingCalls: false, takingCallsWhy: 'sign_in' })).toBeNull();
+    expect(missedRing({ takingCalls: false, takingCallsWhy: null })).toBeNull();
   });
 });

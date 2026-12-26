@@ -79,9 +79,10 @@ it already off records nothing.
 
 ### Letting a transfer ring out turns it off
 
-A desk left with the switch on stops being rung after one missed transfer: one lead
-is affected, not every lead until they return. It only happens to someone who was
-free when rung; someone on a call is never rung, so a call never turns it off.
+A desk left with the switch on stops being rung after one missed transfer - or one
+missed call to us (F06, below): one caller is affected, not every caller until they
+return. It only happens to someone who was free when rung; someone on a call is
+never rung, so a call never turns it off.
 
 It is decided when the ringing is over (`/auto/after`, `rangOut` in
 `core/call-script.ts`), never from one person's ring on its own: Twilio reports a
@@ -101,20 +102,28 @@ ring cut short by someone else answering exactly as one that ran its course -
   their own while it rang keeps it on. The browser's word is not asked: the ring
   itself made it busy.
 - **One statement with its record**: `calls.availability_changed`, `on: false`,
-  `why: missed_transfer` and the `callId` - the system's doing, so no actor; the
-  person is its subject.
+  `why: missed_transfer` - or `missed_ring` for a call to us - and the `callId` - the
+  system's doing, so no actor; the person is its subject.
 - **Why it is so is kept with it**: `users.taking_calls_why` - `by_hand`, `sign_in`,
-  `sign_out` or `missed_transfer` - written on every write of the switch. Sign-in
-  always writes `sign_in`, so yesterday's missed transfer is never shown today.
+  `sign_out`, `missed_transfer` or `missed_ring` - written on every write of the
+  switch. Sign-in always writes `sign_in`, so yesterday's missed ring is never shown
+  today.
 - **The screen learns it from the browser's 30-second report**:
   `POST /api/calls/ringable` answers with the switch and why (`setRingable`); the
   browser takes it into the signed-in user's `takingCalls` and `takingCallsWhy`
   (`lib/taking-calls.ts`), unless a switch made in that browser crossed that report -
   the switch's own answer is newer. The app bar then shows "Missed a transfer ·
-  Taking calls off" beside the switch, in the app's warning colour, until it is
-  switched on again - also after a reload. It shows within about ten seconds.
+  Taking calls off" - or "Missed a call · Taking calls off" - beside the switch, in
+  the app's warning colour, until it is switched on again - also after a reload. It
+  shows within about ten seconds.
 - A deactivated account is never free; signing in again after reactivation turns it
-  off. A call back's ring let run out turns no switch off - only a transfer does.
+  off.
+- **A call to us let ring out does the same** (F06): `/incoming/after`, once the
+  lead has heard the line - a ring to one agent that ran out (`no-answer`) switches
+  that agent off; a ring to everyone is asked of Twilio, the call's child calls
+  (`incomingRings`), each agent by their latest ring, as for a transfer; nobody when
+  the caller hung up while it rang, or when someone accepted, or when Twilio cannot
+  say (`call.rings_unread`). Logged `call.ring_missed`.
 
 ### The app is open
 
@@ -480,7 +489,7 @@ The columns are in `SCHEMA.md`.
 | The switch's routes and records | `src/api/__tests__/taking-calls.test.ts` |
 | What keeps the browser busy: several reasons at once, listeners told only of a change, `useBusyWhile` following its component | `frontend/src/lib/presence.test.ts` |
 | Telling the server whether it can take a call: registered or not, busy at once, every 30 seconds, in order | `frontend/src/lib/calling.device.test.ts` |
-| The switch: shown only with automated calls on, flips once saved, one save at a time, a failure leaves it as it was; the server's word taken from the report unless a switch here crossed it; "Missed a transfer" shown for that reason only, gone once switched on | `frontend/src/layout/TakingCalls.test.tsx`, `frontend/src/lib/taking-calls.test.ts` |
+| The switch: shown only with automated calls on, flips once saved, one save at a time, a failure leaves it as it was; the server's word taken from the report unless a switch here crossed it; "Missed a transfer" or "Missed a call" shown for those reasons only, gone once switched on | `frontend/src/layout/TakingCalls.test.tsx`, `frontend/src/lib/taking-calls.test.ts` |
 | Seri's yes put through and taken | `npm run e2e` (`TESTING.md`) |
 
 ## Not done
@@ -504,6 +513,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-26 · A call to us let ring out turns the switch off too, `missed_ring`; "Missed a call" in the app bar · F06
 - 2026-12-22 · A new caller and a call-list customer calling back ring everyone free as a lead nobody owns does · docs audit, Phase 10
 - 2026-12-17 · A list customer's 1 put through by `/auto/list-key` (`planListYes`), and counted as a "yes" ringing · audit
 - 2026-12-15 · "The transfer" and "The hold line": the webhooks and the ring for a list customer - `reason=list`, their name and list · C14

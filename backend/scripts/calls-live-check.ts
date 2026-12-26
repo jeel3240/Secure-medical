@@ -337,6 +337,30 @@ async function main(): Promise<void> {
     check('and the activity log records it, once', gaveUp.rows, [{ actor_id: null, subject_user_id: maya }]);
   }
 
+  console.log('\na lead whose own agent is switched off rings everyone free (F06)');
+  {
+    const owen = await makeUser('Owen');
+    const fay = await makeUser('Fia');
+    await pool.query(`UPDATE users SET taking_calls = true, ringable_until = now() + interval '2 minutes' WHERE id = $1`, [fay]);
+    const owned = await makeLead('+15550000671', 'OwnedByOwen', owen);
+    await pool.query(`UPDATE users SET taking_calls = false WHERE id = $1`, [owen]);
+    const off = await startIncomingCall({ callSid: 'IN-F06-1', fromPhone: '+15550000671', ringFree: true });
+    check('switched off: everyone free rings - not them', off.kind === 'group' && [off.agentIds.includes(fay), off.agentIds.includes(owen)], [true, false]);
+    check(
+      'recorded, whose switch was off',
+      (await pool.query(`SELECT detail->>'ownerOff' AS owner FROM activity_log WHERE action = 'call.incoming' AND detail->>'callSid' = 'IN-F06-1'`)).rows.map((r) => Number(r.owner)),
+      [owen]
+    );
+    check('the call names nobody yet: whoever accepts takes it', (await pool.query(`SELECT agent_id FROM calls WHERE twilio_call_sid = 'IN-F06-1'`)).rows[0].agent_id, null);
+    await finishCall({ callSid: 'IN-F06-1', outcome: 'no_answer', durationSec: 0 });
+    await pool.query(`UPDATE users SET taking_calls = true WHERE id = $1`, [owen]);
+    const on = await startIncomingCall({ callSid: 'IN-F06-2', fromPhone: '+15550000671', ringFree: true });
+    check('switched on: rung alone, as before', on.kind === 'ring' && on.agentId, owen);
+    await finishCall({ callSid: 'IN-F06-2', outcome: 'no_answer', durationSec: 0 });
+    await pool.query(`UPDATE users SET taking_calls = false, ringable_until = NULL WHERE id = ANY($1)`, [[owen, fay]]);
+    await pool.query(`UPDATE leads SET assigned_to = NULL, assigned_at = NULL WHERE id = $1`, [owned]);
+  }
+
   console.log('\na lead calling our number: who rings');
   {
     const held = await makeLead('+15550000611', 'HeldBySam', sam);
@@ -760,7 +784,9 @@ async function main(): Promise<void> {
 
     const deesLead = await makeLead('+15550000903', 'HeldByDee', dee);
     const own = await startIncomingCall({ callSid: 'IN-T19-3', fromPhone: '+15550000903', ringFree: true });
-    check('a lead someone holds still rings them alone, switch or not', [own.kind, own.kind === 'ring' && own.agentId], ['ring', dee]);
+    // Dee's switch is off: not rung alone, since F06 - everyone free instead.
+    check('a lead someone holds whose switch is off rings everyone free, not them (F06)', [own.kind, own.kind === 'group' && own.agentIds.includes(dee)], ['group', false]);
+    await finishCall({ callSid: 'IN-T19-3', outcome: 'no_answer', durationSec: 0 });
     void deesLead;
 
     // Rang everyone, then Twilio asks again with nobody free any more: the

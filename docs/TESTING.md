@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-26 · `missed-ring-upgrade-check`, new; `calls.test.ts` switches off who let a call to us ring out; `calls-live-check` rings everyone free for a lead whose agent is switched off; `presence-live-check` `missed_ring`; the app bar's words · F06
 - 2026-12-26 · `calls.test.ts`: a missed-call text that never finishes, or fails, keeps no caller from the line · F05
 - 2026-12-26 · `auto-calls`, `auto-dial`, `list-dial` and `list-calls` live checks: a phone with no call permission never picked, refused `no_permission`; `seedListCustomer`'s `grant: false` · F04
 - 2026-12-26 · `lead-detail-live-check` reads `flags.mayText`; `SmsCompose.test.tsx`, new; the route's 409 `no_text_permission` · F03

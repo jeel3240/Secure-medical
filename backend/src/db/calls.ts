@@ -292,7 +292,10 @@ export type IncomingCall =
  *
  * **Whose.** The agent holding the lead; failing that, the agent who last
  * called them, since theirs is the call being returned. Only an active agent
- * counts, switch or not. With neither, and `ringFree` - automated calls on
+ * counts - and, with automated calls on, only while their "Taking calls" switch
+ * is on (F06): switched off, they are not rung alone; the call rings everyone
+ * free, and whoever accepts takes the lead from them. With neither, and
+ * `ringFree` - automated calls on
  * (T19, AUTO-CALL-TRANSFER.md "A lead calling back") - everyone free rings together
  * (`FREE_SQL`, at most ten): a lead returning the robot's voicemail has no
  * agent yet. With nobody to ring, the call is saved as missed straight away,
@@ -329,20 +332,27 @@ export async function startIncomingCall(opts: {
       last_name: string | null;
       phone: string;
       agent_id: number | null;
+      owner_off: number | null;
     }>(
       `SELECT l.id, l.first_name, l.last_name, l.phone,
-              COALESCE(
+              -- With automated calls on, their own agent rings alone only while
+              -- taking calls (F06): switched off, the call rings everyone free,
+              -- and the record says whose switch was off. With them off there
+              -- is no switch to look at, and their own agent rings as before.
+              CASE WHEN NOT $2::boolean OR own.taking_calls THEN own.id END AS agent_id,
+              CASE WHEN $2::boolean AND NOT own.taking_calls THEN own.id END AS owner_off
+       FROM leads l
+       LEFT JOIN users own ON own.id = COALESCE(
                 (SELECT u.id FROM users u WHERE u.id = l.assigned_to AND u.is_active),
                 (SELECT c.agent_id FROM calls c
                  JOIN users u ON u.id = c.agent_id AND u.is_active
                  -- An automated call counts once a person took it (T4).
                  WHERE c.lead_id = l.id AND c.direction IN ('outbound', 'automated')
                  ORDER BY c.id DESC LIMIT 1)
-              ) AS agent_id
-       FROM leads l
+              )
        WHERE l.phone = $1
        FOR UPDATE OF l`,
-      [opts.fromPhone]
+      [opts.fromPhone, opts.ringFree === true]
     );
     let lead = (await findLead()).rows[0];
 
@@ -446,6 +456,7 @@ export async function startIncomingCall(opts: {
           callSid: opts.callSid,
           ...(nobody ? { because: 'no_agent' } : {}),
           ...(free.length > 0 ? { ring: 'group', rung: free.length } : {}),
+          ...(lead.owner_off !== null ? { ownerOff: lead.owner_off } : {}),
           ...(newLead ? { newLead: true } : {}),
         },
       });
@@ -660,6 +671,19 @@ export async function missedCallSpeech(who: { leadId?: number | null; callSid?: 
  * everyone free `completed` when someone accepted, even if that accept was
  * refused (`takeIncomingCall`) and their leg hung up (review H9, 2026-11-22).
  */
+/**
+ * A call to us, by Twilio's id: its row and the agent on it - the one it rang
+ * alone, or the one who took a ring to everyone. Null when we hold no row for it.
+ * F06 reads it to switch off an agent who let the ring run out.
+ */
+export async function incomingCallOf(callSid: string): Promise<{ callId: number; agentId: number | null } | null> {
+  const { rows } = await pool.query<{ id: number; agent_id: number | null }>(
+    `SELECT id, agent_id FROM calls WHERE twilio_call_sid = $1 AND direction = 'inbound'`,
+    [callSid]
+  );
+  return rows[0] ? { callId: rows[0].id, agentId: rows[0].agent_id } : null;
+}
+
 export async function incomingTakenBy(callSid: string): Promise<number | null> {
   const { rows } = await pool.query<{ agent_id: number | null }>(`SELECT agent_id FROM calls WHERE twilio_call_sid = $1`, [callSid]);
   return rows[0]?.agent_id ?? null;

@@ -130,6 +130,9 @@ a reply and the next question; the text after a missed call logs
 | `call.incoming` | info | A lead rang us: `leadId` and the `agentId` rung; or `ring: 'group'` and `rung`, how many, when everyone free rang for a lead nobody owns; or `missed: true` and `known` when nobody could be rung. A call-list customer calling back: `listCustomerId`, with `ring` and `rung`, or `missed` | `api/twilio-webhooks.ts` |
 | `call.incoming_failed` | error | The database failed on an incoming call | `api/twilio-webhooks.ts` |
 | `call.missed_not_recorded` | error | A missed call's end could not be saved | `api/twilio-webhooks.ts` |
+| `call.ring_missed` | info | An agent let a call to us ring out: `callId`, `agentId`, `switchedOff` - whether their switch went off (F06) | `api/twilio-webhooks.ts` |
+| `call.rings_unread` | warn | Twilio could not say how each ring of a call to us ended, so nobody was switched off: `callId` (F06) | `api/twilio-webhooks.ts` |
+| `call.switch_off_failed` | error | Switching off an agent who let a call to us ring out threw: `callSid`, `err` (F06) | `api/twilio-webhooks.ts` |
 | `call.missed_text_failed` | error | The missed-call text, sent after Twilio had the line, threw: `leadId`, `err` (F05) | `api/twilio-webhooks.ts` |
 | `call.missed_line_failed` | error | The missed-call line could not be read, so the caller heard the neutral one: `leadId`, `callSid` (B33) | `api/twilio-webhooks.ts` |
 | `call.ring_not_taken` | warn | A ring to everyone free that Twilio said `completed` but nobody took - its only accept refused: a missed call. `dialStatus` | `api/twilio-webhooks.ts` |
@@ -358,6 +361,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-26 · `call.ring_missed`, `call.rings_unread`, `call.switch_off_failed` · F06
 - 2026-12-26 · `call.missed_text_failed` · F05
 - 2026-12-26 · `sms.no_permission`; `sms.failed`'s `blocked` covers a number with no permission to be texted · F02
 - 2026-12-24 · `call.closed_late` for a call to us after 2 minutes; `twilio.request_failed`'s `incoming_rings` · E12

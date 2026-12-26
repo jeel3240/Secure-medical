@@ -140,6 +140,13 @@ describe('turned off for a missed transfer (T15c)', () => {
     expect(useAuth.getState().user?.takingCallsWhy).toBe('by_hand');
   });
 
+  it('a call to us let ring out (F06): says a call, not a transfer', async () => {
+    useAuth.setState({ status: 'authenticated', user: { ...MAYA, takingCallsWhy: 'missed_ring' } });
+    const toggle = await shown();
+    expect(screen.getByRole('status').textContent).toBe('Missed a call · Taking calls off');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+  });
+
   it('not for any other reason it is off', async () => {
     for (const why of ['sign_in', 'sign_out', 'by_hand', null] as const) {
       useAuth.setState({ status: 'authenticated', user: { ...MAYA, takingCallsWhy: why } });

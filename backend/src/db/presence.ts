@@ -14,7 +14,7 @@
  * off after a missed transfer (T15c) is recorded: it is a change to it.
  */
 
-import type { TakingCallsWhy } from '../api/users/types';
+import type { MissedRingWhy, TakingCallsWhy } from '../api/users/types';
 import { UNDER_WAY_MINUTES } from '../core/auto-dial';
 import { activityInsertSql } from './activity';
 import { CALL_UNDER_WAY_HOURS } from './lead-state';
@@ -151,9 +151,10 @@ export async function setRingable(q: Querier, userId: number, available: boolean
 }
 
 /**
- * `userId` let a transfer's ring run its course, untouched - T15c,
- * AUTO-CALL-TRANSFER.md "Who is free": their "Taking calls" switch goes off, so a desk
- * left with it on stops being rung, and their screen says why.
+ * `userId` let a ring run its course, untouched - a transfer's (T15c,
+ * `missed_transfer`) or a call to us (F06, `missed_ring`; AUTO-CALL-TRANSFER.md,
+ * "Letting a transfer ring out turns it off"): their "Taking calls" switch goes
+ * off, so a desk left with it on stops being rung, and their screen says why.
  *
  * Only if it is still on, the account active, and they are not on a call by
  * now - someone who started a call of their own while it rang keeps it on.
@@ -162,20 +163,25 @@ export async function setRingable(q: Querier, userId: number, available: boolean
  * so no actor; the person is its subject, the call in `detail`. True when it
  * was switched off.
  */
-export async function switchOffAfterMissedRing(q: Querier, userId: number, callId: number): Promise<boolean> {
+export async function switchOffAfterMissedRing(
+  q: Querier,
+  userId: number,
+  callId: number,
+  why: MissedRingWhy = 'missed_transfer'
+): Promise<boolean> {
   const { rows } = await q.query(
     `WITH off AS (
        UPDATE users u
-       SET taking_calls = false, taking_calls_at = now(), taking_calls_why = 'missed_transfer', updated_at = now()
+       SET taking_calls = false, taking_calls_at = now(), taking_calls_why = $3, updated_at = now()
        WHERE u.id = $1 AND u.taking_calls AND u.is_active AND NOT ${ON_A_CALL_SQL}
        RETURNING u.id
      )
      ${activityInsertSql}
      SELECT NULL, 'calls.availability_changed', NULL, off.id,
-            jsonb_build_object('on', false, 'why', 'missed_transfer', 'callId', $2::int)
+            jsonb_build_object('on', false, 'why', $3::text, 'callId', $2::int)
      FROM off
      RETURNING subject_user_id`,
-    [userId, callId]
+    [userId, callId, why]
   );
   return rows.length > 0;
 }

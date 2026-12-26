@@ -74,8 +74,9 @@ export const ACTIVITY_ACTIONS = [
   /**
    * The "Taking calls" switch went on or off - `detail.on`, and `detail.why`:
    * `by_hand`, `sign_in` or `sign_out` (T10, AUTO-CALL-TRANSFER.md "Who is free"), or
-   * `missed_transfer` - the server turned it off after a ring was let run out,
-   * with `detail.callId` (T15c).
+   * `missed_transfer` - the server turned it off after a transfer's ring was let
+   * run out (T15c) - or `missed_ring` - after a call to us was (F06), each with
+   * `detail.callId`.
    */
   'calls.availability_changed',
   /**

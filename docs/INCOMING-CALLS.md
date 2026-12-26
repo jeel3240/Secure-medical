@@ -63,9 +63,17 @@ short enough that the lead is not left listening to ringing.
    call it is; it goes straight to missed and into the queue. With automated
    calls off, step 3 is skipped.
 
-The first two are rung switch or not, and alone: it is their lead, or their
-call being returned. A ring they miss is a missed call - their callback - not
-passed on to everyone free.
+The first two are rung alone: it is their lead, or their call being returned. A
+ring they miss is a missed call - their callback - not passed on to everyone free.
+With automated calls on, only while their "Taking calls" switch is on (F06): an
+agent who switched it off - or whom a ring let run out switched off - is not rung
+alone; the call rings everyone free, as step 3, and whoever accepts takes the call
+and the lead from them. `call.incoming` names them, `ownerOff`. With automated calls
+off there is no switch to look at, and they are rung switch or not.
+
+An agent rung who lets the ring run out is switched off, so the next caller is not
+kept ringing someone who is not there (`AUTO-CALL-TRANSFER.md`, "Letting a transfer
+ring out turns it off").
 
 **A ring to everyone** (`ringEveryoneTwiml`): each browser is marked
 `ring=group`, so a ring someone else took clears with no "Missed call", and a
@@ -507,6 +515,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-26 · A lead's own agent with Taking calls off is not rung alone - everyone free rings; an agent who lets a call ring out is switched off · F06
 - 2026-12-26 · The line first, the missed-call text after Twilio's answer · F05
 - 2026-12-26 · The missed-call text only to a lead who may be texted - never one who called us · F02
 - 2026-12-24 · A caller who hangs up during the notice is missed, ended by the sweep two minutes on with its callback and text; before, it was saved answered, 15 minutes on, with no text · seen on production · E12

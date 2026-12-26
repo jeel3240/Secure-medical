@@ -12,7 +12,7 @@ alone. Today only a transfer rung out switches anyone off
 with the reason `missed_transfer`; and a lead's own agent is rung alone "switch or
 not" (`startIncomingCall`, `backend/src/db/calls.ts`).
 
-**Depends on:** - · **Size:** M · **Status:** To do · **Deploy note:** production
+**Depends on:** - · **Size:** M · **Status:** Done 2026-12-26 - proved under As built · **Deploy note:** production
 agents start being switched off when they let a call to us ring out, and a lead
 whose agent is switched off rings everyone free.
 
@@ -38,15 +38,15 @@ whose agent is switched off rings everyone free.
 
 ## Done when
 
-- [ ] `api/__tests__/calls.test.ts`: one agent rung out - switched off; the caller
+- [x] `api/__tests__/calls.test.ts`: one agent rung out - switched off; the caller
       hung up first - not; a group ring - each one rung out off, the one who refused
       not; rings unreadable - nobody.
-- [ ] `backend/scripts/presence-live-check.ts`: the switch off with `missed_ring` and
+- [x] `backend/scripts/presence-live-check.ts`: the switch off with `missed_ring` and
       its record, against Postgres.
-- [ ] An upgrade check for the migration.
-- [ ] `backend/scripts/calls-live-check.ts`: a lead whose own agent is switched off
+- [x] An upgrade check for the migration.
+- [x] `backend/scripts/calls-live-check.ts`: a lead whose own agent is switched off
       rings everyone free, recorded; switched on - rung alone, as today.
-- [ ] `TakingCalls` test: the words.
+- [x] `TakingCalls` test: the words.
 
 ## Tests
 
@@ -67,7 +67,37 @@ Who answers when nobody does - Seri (F18, F19).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-26. As the ticket, with these differences:
+
+- **The owner's switch is read only with automated calls on** (`ringFree`): with them
+  off the switch is not shown, so nobody could turn it on, and their own agent
+  rings switch or not, as before.
+- **Whoever accepts the ring to everyone takes the lead** from its owner
+  (`takeCallWithLead`, `tookOverFrom` recorded) - the design's "the lead stays
+  theirs" holds only while nobody accepts. `MISSED-CALLS.md` says so.
+- **`call.incoming` names the owner switched off** - `ownerOff`.
+- **Who let it ring out**: a ring to one agent is the call's `agent_id`
+  (`incomingCallOf`, new); a ring to everyone is Twilio's child calls, through the
+  transfer's own `latestRingByAgent` and `rangOut`. The caller still there is read
+  from the parent call's `CallStatus`; a ring "completed" but not taken (an accept
+  refused) switches nobody off.
+- **`switchOffAfterMissedRing` takes the reason**, `missed_transfer` by default.
+- **An old check changed with the rule**: `calls-live-check`'s "a lead someone holds
+  still rings them alone, switch or not" now proves the opposite with automated
+  calls on.
+- **`FRONTEND.md` is unchanged**: the app bar's words are `AUTO-CALL-TRANSFER.md`'s.
+
+Proved by:
+- `api/__tests__/calls.test.ts` (97): one agent rung out, the caller gone, declined,
+  a ring to everyone, an accept refused, Twilio unable - seen to fail on the code
+  before;
+- `calls-live-check` (260): the owner switched off - everyone free, recorded, the
+  call naming nobody; switched on - rung alone; seen to fail on the code before;
+- `presence-live-check` (74): `missed_ring` and its record;
+- `missed-ring-upgrade-check` (8, new);
+- `TakingCalls.test.tsx`, `taking-calls.test.ts`: "Missed a call";
+- the backend at 2,633, the frontend at 739, lint, types, the build; every live
+  check; the e2e at 273.
 
 ---
 
