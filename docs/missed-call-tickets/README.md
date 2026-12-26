@@ -76,7 +76,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F02 | [Every text checks it](F02-texts-check-permission.md) | F01 | M | Done 2026-12-26 |
 | F03 | [The SMS box shut without it](F03-sms-box-shut.md) | F02 | S | Done 2026-12-26 |
 | F04 | [Every automated call checks it](F04-calls-check-permission.md) | F01 | S | Done 2026-12-26 |
-| F05 | [The missed-call text after Twilio's answer](F05-text-after-answer.md) | - | S | To do |
+| F05 | [The missed-call text after Twilio's answer](F05-text-after-answer.md) | - | S | Done 2026-12-26 |
 | | **B. The ring** | | | |
 | F06 | [An agent who lets a call to us ring out is switched off](F06-ring-out-switches-off.md) | - | M | To do |
 | | **C. Seri on any call** | | | |

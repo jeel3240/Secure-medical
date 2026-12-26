@@ -330,13 +330,32 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     }
   };
 
-  const recordEnd = async (callSid: string, status: unknown, duration: unknown): Promise<void> => {
+  /**
+   * Records how the call ended. Returns the lead to text the missed-call text, for
+   * the caller to send once Twilio has its answer (`textAfterAnswer`, F05) - never
+   * before, so the caller never waits on EZ Texting.
+   */
+  const recordEnd = async (callSid: string, status: unknown, duration: unknown): Promise<number | null> => {
     const outcome = outcomeForStatus(status);
-    if (!callSid || !outcome) return;
+    if (!callSid || !outcome) return null;
     const durationSec = talkSeconds(outcome, duration);
     const { recorded, missedLeadId } = await db().finishCall({ callSid, outcome, durationSec });
     log.info('call.finished', { callSid, outcome, durationSec, recorded, missed: missedLeadId !== null });
-    if (missedLeadId !== null) await leadTexts().sendMissedCallText(missedLeadId);
+    return missedLeadId;
+  };
+
+  /**
+   * The missed-call text, sent after Twilio has its answer (F05): the caller hears
+   * the line at once, whatever EZ Texting takes. Its failure is logged, never
+   * thrown into the finished response.
+   */
+  const textAfterAnswer = async (leadId: number | null): Promise<void> => {
+    if (leadId === null) return;
+    try {
+      await leadTexts().sendMissedCallText(leadId);
+    } catch (err) {
+      log.error('call.missed_text_failed', { leadId, err: errText(err) });
+    }
   };
 
   router.post(
@@ -347,11 +366,12 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       // agent's browser for one we received; our row is keyed by the first
       // leg, which Twilio sends as the parent. (A ring to everyone free, T19,
       // has none: its end is `/incoming/after`'s.)
-      await recordEnd(field(body, 'ParentCallSid'), body.CallStatus, body.CallDuration);
+      const missedLeadId = await recordEnd(field(body, 'ParentCallSid'), body.CallStatus, body.CallDuration);
 
       // Always 204: there is nothing for Twilio to retry, even for a status we
       // do not record.
       res.sendStatus(204);
+      await textAfterAnswer(missedLeadId);
     })
   );
 
@@ -445,10 +465,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       }
 
       log.info('call.incoming', { callSid, missed: true, known: incoming.kind === 'missed' });
-      if (incoming.kind === 'missed' && incoming.firstReport) {
-        await leadTexts().sendMissedCallText(incoming.leadId);
-      }
       res.send(missedCallTwiml(incoming.kind === 'missed' ? await missedLine({ leadId: incoming.leadId }) : NEUTRAL_MISSED_CALL_SPEECH));
+      // The line first, the text after (F05).
+      if (incoming.kind === 'missed' && incoming.firstReport) await textAfterAnswer(incoming.leadId);
     })
   );
 
@@ -498,13 +517,16 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         log.warn('call.ring_not_taken', { callSid, dialStatus: status });
         status = 'no-answer';
       }
+      let missedLeadId: number | null = null;
       try {
-        await recordEnd(field(body, 'CallSid'), status, 0);
+        missedLeadId = await recordEnd(field(body, 'CallSid'), status, 0);
       } catch (err) {
         // The lead is listening: they still hear the message.
         log.error('call.missed_not_recorded', { callSid: field(body, 'CallSid'), err: errText(err) });
       }
       res.send(missedCallTwiml(await missedLine({ callSid: field(body, 'CallSid') })));
+      // The line first, the text after (F05).
+      await textAfterAnswer(missedLeadId);
     })
   );
 

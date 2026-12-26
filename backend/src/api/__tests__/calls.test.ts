@@ -515,6 +515,26 @@ describe('a lead calling our number', () => {
     expect(sendMissedCallText).toHaveBeenCalledWith(7);
   });
 
+  it('the line first, the text after (F05): a text that never finishes keeps nobody waiting', async () => {
+    startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 7, firstReport: true });
+    sendMissedCallText.mockReturnValue(new Promise<boolean>(() => undefined));
+    const { app } = await buildApp({ twilio: SETTINGS });
+    const res = await fromTwilio(app, INCOMING, A_RING);
+
+    expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+    expect(sendMissedCallText).toHaveBeenCalledWith(7);
+  });
+
+  it('a text that fails after the line: the caller heard the line all the same', async () => {
+    startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 7, firstReport: true });
+    sendMissedCallText.mockRejectedValue(new Error('EZ Texting down'));
+    const { app } = await buildApp({ twilio: SETTINGS });
+    const res = await fromTwilio(app, INCOMING, A_RING);
+
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+  });
+
   it('a lead whose bucket line cannot be found - no conversation: the neutral line', async () => {
     startIncomingCall.mockResolvedValue({ kind: 'missed', leadId: 7, firstReport: true });
     missedCallSpeech.mockResolvedValue(null);
@@ -584,6 +604,24 @@ describe('a lead calling our number', () => {
       await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
       expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0 });
       expect(sendMissedCallText).toHaveBeenCalledWith(7);
+    });
+
+    it('the line first, the text after (F05): a text that never finishes keeps nobody waiting', async () => {
+      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+      sendMissedCallText.mockReturnValue(new Promise<boolean>(() => undefined));
+      const { app } = await buildApp({ twilio: SETTINGS });
+      const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
+      expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+      expect(sendMissedCallText).toHaveBeenCalledWith(7);
+    });
+
+    it('a text that fails after the line: the lead heard it all the same', async () => {
+      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+      sendMissedCallText.mockRejectedValue(new Error('EZ Texting down'));
+      const { app } = await buildApp({ twilio: SETTINGS });
+      const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
+      expect(res.status).toBe(200);
+      expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
     });
 
     it('the lead still hears the message when that record fails', async () => {

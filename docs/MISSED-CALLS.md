@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04) ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05) ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -233,6 +233,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-26 · F05 built: the missed-call text after Twilio's answer · F05
 - 2026-12-26 · F04 built: every automated call checked against the permissions list · F04
 - 2026-12-26 · F03 built: the SMS box shut for a lead with no text permission · F03
 - 2026-12-26 · F02 built: every text checked against the permissions list · F02
