@@ -73,7 +73,7 @@ The WebSocket request carries `X-Twilio-Signature`, signed for the `wss://` addr
 
 | Message | As it arrives | Read as (`parseRelayMessage`) | The relay |
 |---|---|---|---|
-| `setup` | `sessionId`, `callSid`, `parentCallSid`, `from`, `to`, `forwardedFrom`, `callerName`, `direction`, `callType` (`PSTN`), `callStatus` (`IN_PROGRESS`), `accountSid`, and `customParameters` - each `<Parameter>` by name. After a drop, also `connectionType: "reconnect"` and `reconnectAttempt` | `setup` - `callSid`, `callId`, `reconnect`, `attempt` | Starts her on the call, or picks it back up |
+| `setup` | `sessionId`, `callSid`, `parentCallSid`, `from`, `to`, `forwardedFrom`, `callerName`, `direction`, `callType` (`PSTN`), `callStatus` (`IN_PROGRESS`), `accountSid`, and `customParameters` - each `<Parameter>` by name. After a drop, also `connectionType: "reconnect"` and `reconnectAttempt` | `setup` - `callSid`, `callId`, `reconnect`, `attempt` | Starts her on the call, or picks it back up (`startAiCall`, `resumeAiCall`): her own automated call - a lead's or a list customer's - or a call to us handed to her, `seri_ready_at` set (F09); never an agent's own (`not_automated`). She is told whom she is talking to - the lead or list customer, with the first name, last name, email and phone we hold |
 | `prompt` | `{ "type": "prompt", "voicePrompt": "How can you help me?", "lang": "en-US", "last": true }` - `lang` is `en` with `flux`; `last: false` is a partial, sent with `partialPrompts` | `prompt` - `text`, `last` | Final words: a turn, hers to answer. Partial: a head start for understanding, nothing else |
 | `info` | `{ "type": "info", "name": "agentSpeaking", "value": "on" }` - `clientSpeaking` the same way, `off` when it stops | `speaking` - `who`, `on` | The silence count; not kept |
 | `interrupt` | `{ "type": "interrupt", "utteranceUntilInterrupt": "...what she had said...", "durationUntilInterruptMs": 8636 }` | `interrupt` - `heard`, `durationMs` | Her reply stops; only what was heard counts as said |
@@ -175,6 +175,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-26 · Setup starts her on a call to us handed to her and on a list customer's call, with whom she is talking to · F09
 - 2026-12-02 · `/auto/answer` sends her TwiML for every call it can, not "in place of the script's first question"; a call with no pack gets the goodbye, not the script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · Close 1011 also when the call has no knowledge pack (`ai_relay.no_pack`) - read with its lines, its bucket's · B40
 - 2026-11-30 · Closed with `ai_relay.no_lines` when the call has no lines; a bucket with no script is no reason to close any more · B53

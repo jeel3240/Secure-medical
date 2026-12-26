@@ -12,6 +12,7 @@ import { DEFAULT_CALL_HOURS, parseClock, parseDays, type CallHours } from '../co
 import type { CallLines } from '../core/call-script';
 import type { Db } from './flows';
 import { isTimeZone } from './sql';
+import { callBucketIdSql } from './buckets';
 
 /** How long a transfer rings people - `auto_call_ring_seconds`, T15a. */
 export const DEFAULT_RING_SECONDS = 25;
@@ -124,22 +125,19 @@ const LINES_SQL = `b.voice, b.opt_out_words AS "optOutWords", b.opt_out_body AS 
                    b.hold_next_body AS "holdNextBody", b.hold_place_body AS "holdPlaceBody"`;
 
 /**
- * The call lines of the automated call `callId` - its conversation's bucket's
- * (B50, B53), or a list customer's call's, its list's bucket's (C13): the voice
+ * The call lines of the call `callId` - its bucket's (`callBucketIdSql`): a lead's
+ * automated call's conversation's (B50, B53), a list customer's call's list's
+ * (C13), or a call to us from a lead, its newest conversation's (F09) - the voice
  * everything is said in, what it says on a stop, leaves as a voicemail, texts as
  * the link, says on hold and when nobody is coming - read fresh on every webhook.
- * Null when the row is not an automated call.
+ * Null when the row is an agent's own call, or has no bucket.
  */
 export async function loadCallLines(q: Db, callId: number): Promise<CallLines | null> {
   const { rows } = await q.query(
     `SELECT ${LINES_SQL}
      FROM calls k
-     LEFT JOIN conversations v ON v.id = k.conversation_id
-     LEFT JOIN flows f ON f.id = v.flow_id
-     LEFT JOIN list_customers lc ON lc.id = k.list_customer_id
-     LEFT JOIN call_lists cl ON cl.id = lc.list_id
-     JOIN buckets b ON b.id = COALESCE(f.bucket_id, cl.bucket_id)
-     WHERE k.id = $1 AND k.direction = 'automated'`,
+     JOIN buckets b ON b.id = ${callBucketIdSql('k.id')}
+     WHERE k.id = $1 AND k.direction IN ('automated', 'inbound')`,
     [callId]
   );
   return rows[0] ?? null;

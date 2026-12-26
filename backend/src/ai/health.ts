@@ -27,6 +27,7 @@ import OpenAI from 'openai';
 import type { Db } from '../db/flows';
 import { SERI_MODEL, UNDERSTAND_EFFORT, UNDERSTAND_MODEL } from './model';
 import { plainError } from './openai';
+import { callBucketIdSql } from '../db/buckets';
 
 /**
  * A bucket whose calls are held back for Seri: OpenAI did not answer, or
@@ -108,8 +109,8 @@ export function cachedProbe(probe: () => Promise<Probe>, opts: { ttlMs?: number;
 /**
  * Whether the last `FALLBACK_STREAK` calls of hers in the bucket `bucketId` whose
  * part has ended all ended with the fallback, the latest started within
- * `pauseMinutes` (B41: a bucket's own - a call's bucket is its conversation's,
- * B15). A call the lead hung up on before she ended it has no `ai_ended_with`,
+ * `pauseMinutes` (B41: a bucket's own - a call's bucket is `callBucketIdSql`'s,
+ * F09, so her calls to us and to list customers count too). A call the lead hung up on before she ended it has no `ai_ended_with`,
  * and neither breaks nor adds to the streak.
  */
 export async function fallbackStreak(q: Db, pauseMinutes: number, bucketId: number): Promise<boolean> {
@@ -118,11 +119,10 @@ export async function fallbackStreak(q: Db, pauseMinutes: number, bucketId: numb
             count(*) FILTER (WHERE ai_ended_with = 'fallback')::int AS fallbacks,
             COALESCE(max(ai_started_at) > now() - make_interval(mins => $2), false) AS recent
      FROM (
-       -- Through the conversation: leads' calls only - a list call is never hers (C05).
+       -- Every call of hers in the bucket: a lead's, a list customer's, a call to us
+       -- (F09) - each by its own bucket (callBucketIdSql).
        SELECT c.ai_ended_with, c.ai_started_at FROM calls c
-       JOIN conversations v ON v.id = c.conversation_id
-       JOIN flows f ON f.id = v.flow_id
-       WHERE c.ai_ended_with IS NOT NULL AND f.bucket_id = $3
+       WHERE c.ai_ended_with IS NOT NULL AND ${callBucketIdSql('c.id')} = $3
        ORDER BY c.ai_started_at DESC, c.id DESC
        LIMIT $1
      ) last`,

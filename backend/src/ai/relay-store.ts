@@ -24,19 +24,41 @@ import { freePeople, someoneOnOrJustOffCall } from '../db/presence';
 import { fallbackHandoff, fromHandoff, type Handoff } from './actions';
 import type { VerdictState } from './conversation';
 import type { WhoIsThere } from './instructions';
+import { newestGivenEmailSql } from '../db/list-customers';
 
-/** The call Seri has just taken, and what she needs to know of the lead. */
+/**
+ * The call Seri has just taken, and what we hold of whom she is talking to - a
+ * lead, a new caller (a lead its call made), or a list customer (F09).
+ */
 export interface AiCall {
   callId: number;
-  leadId: number;
+  /** The lead's - none on a list customer's call. */
+  leadId: number | null;
+  /** The list customer's - none on a lead's call. */
+  listCustomerId: number | null;
+  /** Her own call, or a call to us nobody took (F09). */
+  direction: 'automated' | 'inbound';
   firstName: string | null;
+  /** A lead's; a list customer's file has none. */
+  lastName: string | null;
+  /** A lead's, or a list customer's newest - null when we hold none. */
+  email: string | null;
   phone: string;
 }
+
+/**
+ * Whom the call `c` (so aliased) is with, as `AiCall` holds it - its lead `l` and
+ * list customer `lc`, each LEFT JOINed - for `startAiCall` and `resumeAiCall`.
+ */
+const PARTY_SQL = `c.id AS "callId", c.lead_id AS "leadId", c.list_customer_id AS "listCustomerId", c.direction,
+       COALESCE(l.first_name, lc.first_name) AS "firstName", l.last_name AS "lastName",
+       COALESCE(l.email, ${newestGivenEmailSql('lc.id')}, lc.email) AS email,
+       COALESCE(l.phone, lc.phone) AS phone`;
 
 /** Why a `setup` does not start Seri. */
 export type StartRefusal =
   | 'no_such_call'
-  /** An agent's call, or a lead calling in: never hers. */
+  /** An agent's own call, or a call to us not handed to her (`seri_ready_at`): never hers. */
   | 'not_automated'
   /** The row is another Twilio call's: the `<Parameter>` and the call disagree. */
   | 'other_call'
@@ -102,7 +124,9 @@ export interface RelayStore {
 /**
  * Marks the call as Seri's - `ai_started_at`, and the knowledge pack and its
  * version she uses (B36) - and records `ai_agent.started`, together. One UPDATE
- * decides, so two connections for one call cannot both start it.
+ * decides, so two connections for one call cannot both start it. Her own
+ * automated call - a lead's or a list customer's - or a call to us handed to her,
+ * marked `seri_ready_at` (F09); never an agent's own.
  */
 export async function startAiCall(
   pool: Pool,
@@ -111,29 +135,33 @@ export async function startAiCall(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { rows } = await client.query(
+    const started = await client.query(
       `UPDATE calls c
           SET ai_started_at = now(), ai_knowledge_version = $3, ai_knowledge_key = $4
-         FROM leads l
         WHERE c.id = $1
-          AND l.id = c.lead_id
-          AND c.direction = 'automated'
+          AND (c.direction = 'automated' OR (c.direction = 'inbound' AND c.seri_ready_at IS NOT NULL))
+          AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL)
           AND c.twilio_call_sid = $2
           AND c.ai_started_at IS NULL
           AND c.ended_at IS NULL
           AND c.script_result IS NULL
-        RETURNING c.id AS "callId", c.lead_id AS "leadId", l.first_name AS "firstName", l.phone`,
+        RETURNING c.id`,
       [input.callId, input.callSid, input.knowledgeVersion, input.knowledgeKey]
     );
-    if (rows.length === 0) {
+    if (started.rows.length === 0) {
       await client.query('ROLLBACK');
       return { ok: false, reason: await whyNotStarted(pool, input) };
     }
-    const call = rows[0] as AiCall;
+    const call = (await client.query(
+      `SELECT ${PARTY_SQL} FROM calls c LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
+       WHERE c.id = $1`,
+      [input.callId]
+    )).rows[0] as AiCall;
     await recordActivity(client, {
       action: 'ai_agent.started',
       actorId: null,
       leadId: call.leadId,
+      listCustomerId: call.listCustomerId,
       detail: { callId: call.callId, knowledgeKey: input.knowledgeKey, knowledgeVersion: input.knowledgeVersion },
     });
     await client.query('COMMIT');
@@ -146,15 +174,20 @@ export async function startAiCall(
   }
 }
 
+/** A call she may take: her own automated call, or a call to us handed to her (F09). */
+function mayBeHers(c: { direction: string; seri_ready_at: Date | null }): boolean {
+  return c.direction === 'automated' || (c.direction === 'inbound' && c.seri_ready_at !== null);
+}
+
 /** For the log: which of the UPDATE's conditions failed. */
 async function whyNotStarted(q: Db, input: { callId: number; callSid: string }): Promise<StartRefusal> {
   const { rows } = await q.query(
-    `SELECT direction, twilio_call_sid, ai_started_at, ended_at, script_result FROM calls WHERE id = $1`,
+    `SELECT direction, seri_ready_at, twilio_call_sid, ai_started_at, ended_at, script_result FROM calls WHERE id = $1`,
     [input.callId]
   );
   const c = rows[0];
   if (!c) return 'no_such_call';
-  if (c.direction !== 'automated') return 'not_automated';
+  if (!mayBeHers(c)) return 'not_automated';
   if (c.twilio_call_sid !== input.callSid) return 'other_call';
   if (c.ai_started_at !== null) return 'already_started';
   return 'over';
@@ -175,19 +208,20 @@ export async function resumeAiCall(
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `SELECT c.id AS "callId", c.lead_id AS "leadId", l.first_name AS "firstName", l.phone,
-              c.direction, c.twilio_call_sid AS "callSid", c.ai_started_at AS "startedAt",
+      `SELECT ${PARTY_SQL}, c.seri_ready_at,
+              c.twilio_call_sid AS "callSid", c.ai_started_at AS "startedAt",
               c.ai_knowledge_key AS "knowledgeKey", c.ai_ended_with AS "endedWith", c.ended_at IS NOT NULL OR c.script_result IS NOT NULL AS over
          FROM calls c
-         JOIN leads l ON l.id = c.lead_id
-        WHERE c.id = $1
+         LEFT JOIN leads l ON l.id = c.lead_id
+         LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
+        WHERE c.id = $1 AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL)
           FOR UPDATE OF c`,
       [input.callId]
     );
     const c = rows[0];
     const refused: ResumeRefusal | null = !c
       ? 'no_such_call'
-      : c.direction !== 'automated'
+      : !mayBeHers({ direction: c.direction, seri_ready_at: c.seri_ready_at })
         ? 'not_automated'
         : c.callSid !== input.callSid
           ? 'other_call'
@@ -211,12 +245,22 @@ export async function resumeAiCall(
       action: 'ai_agent.reconnected',
       actorId: null,
       leadId: c.leadId,
+      listCustomerId: c.listCustomerId,
       detail: { callId: input.callId, attempt: input.attempt, ended: ended !== null },
     });
     await client.query('COMMIT');
     return {
       ok: true,
-      call: { callId: c.callId, leadId: c.leadId, firstName: c.firstName, phone: c.phone },
+      call: {
+        callId: c.callId,
+        leadId: c.leadId,
+        listCustomerId: c.listCustomerId,
+        direction: c.direction,
+        firstName: c.firstName,
+        lastName: c.lastName,
+        email: c.email,
+        phone: c.phone,
+      },
       startedAt: c.startedAt,
       knowledgeKey: c.knowledgeKey,
       // A record only where one was kept (A31): the lead's turns and hers carry words alone.

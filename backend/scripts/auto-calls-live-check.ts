@@ -852,8 +852,12 @@ async function main(): Promise<void> {
       [`Skin care: ${ab.optOutBody}`, `Skin care: ${ab.voicemailBody}`, `Skin care: ${ab.linkText}`, ab.optOutWords.length]);
     // Antibiotics' call: its bucket's lines - the only copy since B13 dropped the old script's.
     check('antibiotics\' call: its bucket\'s lines', (await lines(antibioticsCall.callId))?.[0], ab.optOutBody);
-    const theirs = (await pool.query(`INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'CA-B50-IN', 'inbound', now()) RETURNING id`, [bare, bareConversation])).rows[0].id;
-    check('no lines for a call that is not the robot\'s, nor for none', [await loadCallLines(pool, theirs), await loadCallLines(pool, 999999)], [null, null]);
+    // A call to us from the lead: its bucket's lines, for Seri answering it (F09).
+    const theirs = (await pool.query(`INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, 'CA-B50-IN', 'inbound', now()) RETURNING id`, [bare])).rows[0].id;
+    check('a call to us: its bucket\'s lines - the lead\'s newest conversation\'s (F09)', (await loadCallLines(pool, theirs))?.optOutBody, `Skin care: ${ab.optOutBody}`);
+    const agent = (await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('lines-agent@example.com', 'x', 'Lines', 'agent') RETURNING id`)).rows[0].id;
+    const own = (await pool.query(`INSERT INTO calls (lead_id, agent_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'CA-B50-OUT', 'outbound', now()) RETURNING id`, [bare, agent])).rows[0].id;
+    check('no lines for an agent\'s own call, nor for none', [await loadCallLines(pool, own), await loadCallLines(pool, 999999)], [null, null]);
   }
 
   console.log('\na bucket\'s calls switched off - refused under the lead\'s lock (B34)');

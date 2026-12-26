@@ -327,9 +327,18 @@ export async function setListStatus(id: number, status: CustomerStatus, by: numb
   });
 }
 
+/**
+ * The newest email the list customer `customer` (an SQL expression for its id) has
+ * given in a version of their details - null when none has one; the file's is the
+ * caller's to fall back on. Shared with Seri's call (`startAiCall`, F09).
+ */
+export function newestGivenEmailSql(customer: string): string {
+  return `(SELECT d.email FROM list_customer_details d
+           WHERE d.list_customer_id = ${customer} AND d.email IS NOT NULL ORDER BY d.created_at DESC, d.id DESC LIMIT 1)`;
+}
+
 /** The newest email a list customer has given: their newest version with one, else the file's. */
-const NEWEST_EMAIL_SQL = `SELECT d.email FROM list_customer_details d
-  WHERE d.list_customer_id = $1 AND d.email IS NOT NULL ORDER BY d.created_at DESC, d.id DESC LIMIT 1`;
+const NEWEST_EMAIL_SQL = `SELECT ${newestGivenEmailSql('$1')} AS email`;
 
 /**
  * A rep confirms a list customer's newest email (C24): `email_checked` names the

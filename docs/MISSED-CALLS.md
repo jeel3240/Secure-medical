@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08) ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09) ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -234,6 +234,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-26 · F09 built: Seri's session on a call to us and a list customer's call, whom she talks to, its bucket · F09
 - 2026-12-26 · F08 built: a callback for a list customer · F08
 - 2026-12-26 · F07 built: the database lets Seri be on a call to us or a list customer's, and come back · F07
 - 2026-12-26 · F06 built: a ring let run out switches the agent off; a lead's own agent switched off is not rung alone · F06
