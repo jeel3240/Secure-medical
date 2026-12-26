@@ -15,6 +15,7 @@ import { activityInsertWithCustomerSql } from './activity';
 import { settleAutomatedCall } from './auto-calls';
 import { finishDoneLists } from './call-lists';
 import { readListCallTries } from './call-script';
+import { callGrantedSql } from './permissions';
 import { pool } from './pool';
 
 /** A list customer due a call now. */
@@ -40,6 +41,8 @@ export interface DueListCustomer {
 export const LIST_DUE_PARTS = {
   /** Their phone on a live DNC row. */
   blocked: `EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = lc.phone AND d.released_at IS NULL)`,
+  /** Their phone holds a permission to be called (F04, docs/PERMISSIONS.md) - the upload gave every customer with a phone one. */
+  permitted: callGrantedSql('lc.phone'),
   /** Their phone a lead's. */
   lead: `EXISTS (SELECT 1 FROM leads ld WHERE ld.phone = lc.phone)`,
   /** A call under way to them, or to their phone from any list. */
@@ -54,6 +57,7 @@ const DUE_SQL = `
   l.state = 'calling' AND ${LIST_DUE_PARTS.waiting('$1')}
   AND NOT ${LIST_DUE_PARTS.underWay}
   AND NOT ${LIST_DUE_PARTS.blocked}
+  AND ${LIST_DUE_PARTS.permitted}
   AND NOT ${LIST_DUE_PARTS.lead}
   AND ($2::text[] IS NULL OR lc.phone = ANY($2::text[]))`;
 

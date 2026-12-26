@@ -463,6 +463,8 @@ export interface SeedListCustomer {
   tries?: number;
   notPlaced?: number;
   result?: 'reached' | 'form_sent' | 'form_filled' | 'not_reached' | 'stopped_dnc' | 'stopped_lead';
+  /** `false`: no permission to be called, which the upload would have given (F01) - for a check of the refusal (F04). */
+  grant?: false;
 }
 
 /** Makes one customer in a list - a row of its file. Returns its id. */
@@ -493,7 +495,7 @@ export function seedListCustomer(db: Pool | PoolClient, listId: number, customer
       )
     ).rows[0].id;
     // As the upload grants it (F01): a customer with a phone may be called.
-    if (customer.phone !== null) await grantPermission(q, customer.phone, 'list_upload', { listCustomerId: id });
+    if (customer.phone !== null && customer.grant !== false) await grantPermission(q, customer.phone, 'list_upload', { listCustomerId: id });
     return id;
   });
 }

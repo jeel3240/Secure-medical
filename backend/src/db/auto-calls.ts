@@ -25,7 +25,7 @@ import { bookAiCallback } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
 import { takeCallWithLead, type TakeCallResult } from './claims';
 import { settleListTry } from './list-tries';
-import { grantPermission } from './permissions';
+import { callGrantedSql, grantPermission } from './permissions';
 import { pool } from './pool';
 
 /**
@@ -47,8 +47,12 @@ import { pool } from './pool';
  *   since B54, which removed the robot's script; `no_script` until B53;
  * - `not_test_number` - outside production, the number is not one of ours
  *   (`AUTO_CALL_TEST_NUMBERS`).
+ *
+ * After `blocked`: `no_permission` - the phone holds no permission to be called
+ * (F04, docs/PERMISSIONS.md). Every lead from EZ Texting has one, so the dialler,
+ * which leaves such a phone out, never meets it.
  */
-export type AutoCallRefusal = 'not_found' | 'blocked' | 'already_called' | 'bucket_off' | 'no_caller' | 'not_test_number';
+export type AutoCallRefusal = 'not_found' | 'blocked' | 'no_permission' | 'already_called' | 'bucket_off' | 'no_caller' | 'not_test_number';
 
 export type StartAutoCallResult = { ok: true; callId: number; phone: string } | { ok: false; reason: AutoCallRefusal };
 
@@ -101,12 +105,14 @@ export async function startAutomatedCall(opts: {
     const { rows } = await client.query<{
       phone: string;
       blocked: boolean;
+      permitted: boolean;
       called: boolean;
       calls_on: boolean;
       packed: boolean;
     }>(
       `SELECT l.phone,
               EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL) AS blocked,
+              ${callGrantedSql('l.phone')} AS permitted,
               ${automatedCallUsedSql('$2::int')} AS called,
               ${conversationCallsOnSql('$2::int')} AS calls_on,
               ${conversationPackedSql('$2::int')} AS packed
@@ -121,7 +127,9 @@ export async function startAutomatedCall(opts: {
       ? 'not_found'
       : lead.blocked
         ? 'blocked'
-        : lead.called
+        : !lead.permitted
+          ? 'no_permission'
+          : lead.called
           ? 'already_called'
           : !lead.calls_on
             ? 'bucket_off'

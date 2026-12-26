@@ -61,6 +61,9 @@ const grantedSql = (kind: PermissionKind) => (phoneExpr: string): string =>
 /** Whether the phone was ever granted a text, the DNC list aside, in SQL. */
 export const textGrantedSql = grantedSql('text');
 
+/** Whether the phone was ever granted a call, the DNC list aside, in SQL - for a lock that refuses a blocked number first. */
+export const callGrantedSql = grantedSql('call');
+
 /** Whether the phone may be texted, in SQL. */
 export const mayTextSql = maySql('text');
 

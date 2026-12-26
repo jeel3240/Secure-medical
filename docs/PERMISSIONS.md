@@ -58,8 +58,19 @@ can forget it. Each caller treats the second as a blocked number:
   would be kept as any refused text (`sendFormText`).
 
 So a pay-per-call caller and a list customer are never texted, but for the form's
-link the customer asked for. Automated calls are checked from F04
-(`MISSED-CALLS.md`).
+link the customer asked for.
+
+### Every automated call is checked
+
+The dialler picks only a phone with a permission to be called - a lead
+(`leadsToCall`, `mayCallSql`) and a list customer (`listCustomersToCall`,
+`LIST_DUE_PARTS.permitted`) - and each call's lock asks again
+(`startAutomatedCall`, `startListCall`): a phone with none is refused as
+`no_permission`, after `blocked`, recorded as `call.refused`; a list customer is
+not stopped for it. Every lead from EZ Texting and every uploaded customer with a
+phone has one, so neither is met today; the check makes it a rule. An agent's own
+call is not checked: a person decides, and the DNC list still stops it
+(`TWILIO.md`).
 
 ### What was there before
 
@@ -95,6 +106,7 @@ every 2 pressed.
 | `backend/src/integrations/ezt-client.ts` | `sendMessage` refuses a number with no text permission - `NoTextPermissionError` |
 | `backend/src/db/outbound.ts`, `backend/src/db/lead-texts.ts`, `backend/src/db/agent-sms.ts`, `backend/src/db/list-texts.ts` | Each sender's handling of it |
 | `backend/src/db/lead-detail.ts`, `frontend/src/pages/workspace/SmsCompose.tsx` | `flags.mayText`, and the SMS box shut without it |
+| `backend/src/db/auto-dial.ts`, `backend/src/db/list-dial.ts`, `backend/src/db/auto-calls.ts`, `backend/src/db/list-calls.ts` | The dialler picks, and each call's lock refuses, by the call permission |
 
 ## Tests
 
@@ -106,6 +118,7 @@ every 2 pressed.
 | A lead from EZ Texting, a list and a 2, a stranger calling - each its grants; the stranger never texted | `npm run e2e` |
 | `sendMessage` refuses a number with no text grant, after the DNC check | `backend/src/integrations/ezt-client.test.ts` |
 | The missed-call text to an SMS lead, never to one who called us; an agent's text to them refused and recorded | `backend/scripts/lead-texts-live-check.ts`, `backend/scripts/agent-sms-live-check.ts` |
+| A lead and a list customer with no call permission never picked, refused `no_permission` if asked | `backend/scripts/auto-dial-live-check.ts`, `backend/scripts/auto-calls-live-check.ts`, `backend/scripts/list-dial-live-check.ts`, `backend/scripts/list-calls-live-check.ts` |
 | `flags.mayText`; the route's 409; the box shut, saying why | `backend/scripts/lead-detail-live-check.ts`, `backend/src/api/__tests__/agent-sms.test.ts`, `frontend/src/pages/workspace/SmsCompose.test.tsx` |
 
 ## Not done
@@ -123,6 +136,7 @@ every 2 pressed.
 
 ## History
 
+- 2026-12-26 · Every automated call checked: the dialler picks, and each lock refuses, by the call permission · F04
 - 2026-12-26 · The SMS box shut, and an agent's text refused before EZ Texting, for a lead with no text permission · F03
 - 2026-12-26 · Every text checked: `sendMessage` refuses a number with no text permission · F02
 - 2026-12-26 · Written: the permissions list, its writers and migration 057 · Jeel: "store which we have permission call or text" · F01
