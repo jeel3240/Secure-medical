@@ -37,7 +37,13 @@ export function takeServerSwitch(state: TakingCallsState, mark: number): void {
   setUser({ ...user, takingCalls: state.takingCalls, takingCallsWhy: state.takingCallsWhy });
 }
 
-/** Off because the person let a transfer ring out: the app bar says so (T15c). */
-export function missedTransfer(state: TakingCallsState): boolean {
-  return !state.takingCalls && state.takingCallsWhy === 'missed_transfer';
+/**
+ * Off because the person let a ring run out - a transfer (T15c) or a call to us
+ * (F06): which, for the app bar to say so; null for any other reason.
+ */
+export function missedRing(state: TakingCallsState): 'transfer' | 'call' | null {
+  if (state.takingCalls) return null;
+  if (state.takingCallsWhy === 'missed_transfer') return 'transfer';
+  if (state.takingCallsWhy === 'missed_ring') return 'call';
+  return null;
 }

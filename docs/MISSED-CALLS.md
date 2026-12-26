@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05) ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06) ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -144,9 +144,10 @@ agent's Taking calls off, as a transfer rung out does today
 (`AUTO-CALL-TRANSFER.md`, "Letting a transfer ring out turns it off"): the next caller is not kept ringing
 someone who is not there. Each agent of a ring to everyone whose ring ran out is
 switched off; one who accepted, or whose ring the caller hung up on, is not. The
-app bar says "Missed a call". A lead's own agent with Taking calls off is no
-longer rung alone for that lead's calls: the call rings everyone free, so someone
-can pick up at once.
+app bar says "Missed a call". With automated calls on, a lead's own agent with
+Taking calls off is no longer rung alone for that lead's calls: the call rings
+everyone free, so someone can pick up at once - and whoever accepts takes the lead
+from them.
 
 ## Rules
 
@@ -233,6 +234,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-26 · F06 built: a ring let run out switches the agent off; a lead's own agent switched off is not rung alone · F06
 - 2026-12-26 · F05 built: the missed-call text after Twilio's answer · F05
 - 2026-12-26 · F04 built: every automated call checked against the permissions list · F04
 - 2026-12-26 · F03 built: the SMS box shut for a lead with no text permission · F03

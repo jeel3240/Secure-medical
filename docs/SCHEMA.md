@@ -65,7 +65,7 @@ written.
 | `ringable_until` | Until when this person's browser can be rung: each open browser says so every 30 seconds, and its word holds two minutes; NULL is not available. Cleared whenever `session_version` is bumped. The present moment, not a record, so not in the activity log (`AUTO-CALL-TRANSFER.md`, "Who is free") | | 016 |
 | `taking_calls` | The "Taking calls" switch; turned off at every sign-in and sign-out | not null, default false | 017 |
 | `taking_calls_at` | When the switch last changed, either way. Every change is also a `calls.availability_changed` row | | 017 |
-| `taking_calls_why` | Why it is as it is now: `by_hand`, `sign_in`, `sign_out`, or `missed_transfer` - the server turned it off after the person let a transfer ring out. The screen reads it to say "Missed a transfer" | check | 017 |
+| `taking_calls_why` | Why it is as it is now: `by_hand`, `sign_in`, `sign_out`, `missed_transfer` - the server turned it off after the person let a transfer ring out - or `missed_ring` - after they let a call to us ring out (F06). The screen reads it to say "Missed a transfer" or "Missed a call" | `users_taking_calls_why_known` (058; 017's inline check before) | 017, 058 |
 
 ## `leads`
 
@@ -837,6 +837,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-26 · `users.taking_calls_why`: `missed_ring`, the check named `users_taking_calls_why_known` (058) · F06
 - 2026-12-26 · `contact_permissions`, new: who may be texted or called · F01
 - 2026-12-24 · `001` to `056`; `calls.outcome`: every inbound call saved `answered` with no agent made `missed`, each kept in `call.outcome_corrected` · 056, E12
 - 2026-12-24 · `001` to `055`; `calls_list_call_backs_missed`, the Missed calls card's index · 055, E10

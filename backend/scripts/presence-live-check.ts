@@ -295,6 +295,13 @@ async function main(): Promise<void> {
     check('the same report again changes nothing, and records nothing', await switchOffAfterMissedRing(pool, ray, transfer), false);
     check('still one record', (await records(ray)).length, 1);
 
+    // A call to us let ring out (F06): the same, said as a call, not a transfer.
+    const zoe = await makeUser('zoe-f06@example.com');
+    await pgUserStore.update(zoe, { takingCalls: { on: true, why: 'by_hand' } });
+    check('a call to us rung out: switched off', await switchOffAfterMissedRing(pool, zoe, transfer, 'missed_ring'), true);
+    check('off, and why - missed_ring', await switchOf(zoe), [false, 'missed_ring']);
+    check('recorded, saying so', (await records(zoe)).map((r) => r.detail), [{ on: false, why: 'missed_ring', callId: transfer }]);
+
     // Sue started a call of her own while it rang.
     await pool.query(
       `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'CA-rang-2', 'outbound', now())`,

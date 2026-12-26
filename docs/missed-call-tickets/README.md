@@ -78,7 +78,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F04 | [Every automated call checks it](F04-calls-check-permission.md) | F01 | S | Done 2026-12-26 |
 | F05 | [The missed-call text after Twilio's answer](F05-text-after-answer.md) | - | S | Done 2026-12-26 |
 | | **B. The ring** | | | |
-| F06 | [An agent who lets a call to us ring out is switched off](F06-ring-out-switches-off.md) | - | M | To do |
+| F06 | [An agent who lets a call to us ring out is switched off](F06-ring-out-switches-off.md) | - | M | Done 2026-12-26 |
 | | **C. Seri on any call** | | | |
 | F07 | [The database lets Seri be on any call, and come back](F07-seri-on-any-call-database.md) | - | S | To do |
 | F08 | [A callback for a list customer](F08-list-customer-callback.md) | - | M | To do |

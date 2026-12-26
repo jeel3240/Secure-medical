@@ -121,6 +121,20 @@ function leadTexts() {
   return require('../db/lead-texts') as typeof import('../db/lead-texts');
 }
 
+/** Who rang, and switching off one who let it ring out (F06) - loaded lazily, as above. */
+function ringing() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const presence = require('../db/presence') as typeof import('../db/presence');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const twilioCalls = require('../integrations/twilio-calls') as typeof import('../integrations/twilio-calls');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { pool } = require('../db/pool') as typeof import('../db/pool');
+  return {
+    incomingRings: twilioCalls.incomingRings,
+    switchOff: (agentId: number, callId: number) => presence.switchOffAfterMissedRing(pool, agentId, callId, 'missed_ring'),
+  };
+}
+
 /** The automated call's row, its lines and settings, and Seri - loaded lazily, as above. */
 function autoCalls() {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -485,11 +499,45 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   // no browser reports its own end (`ringEveryoneTwiml`): taken and over, with
   // the call's length, or not taken, a missed call. Twilio asks this however it
   // ends, the lead hanging up included.
+  /**
+   * After Twilio has its answer (F06): an agent who let a call to us ring its whole
+   * time is switched off, `missed_ring` - as for a transfer rung out. Only a ring
+   * that ran out (`no-answer`): not one taken, declined, or that the caller hung up
+   * on. A ring to one agent names them on the call; a ring to everyone is asked of
+   * Twilio, each agent by their ring (`rangOut`). Never throws.
+   */
+  const switchOffRungOut = async (callSid: string, dialStatus: string, group: boolean, hungUp: boolean): Promise<void> => {
+    if (dialStatus !== 'no-answer' || !deps.twilio) return;
+    try {
+      const call = await db().incomingCallOf(callSid);
+      if (!call) return;
+      let rung: number[] = call.agentId === null ? [] : [call.agentId];
+      let byAgent: Map<number, string> | null = null;
+      if (group) {
+        const rings = await ringing().incomingRings(deps.twilio, callSid);
+        if (rings === null) {
+          log.warn('call.rings_unread', { callId: call.callId });
+          return;
+        }
+        byAgent = latestRingByAgent(rings, deps.twilio.identityPrefix);
+        rung = [...byAgent.keys()];
+      }
+      for (const agentId of rangOut({ dialStatus, hungUp, rung, rings: byAgent })) {
+        const switchedOff = await ringing().switchOff(agentId, call.callId);
+        log.info('call.ring_missed', { callId: call.callId, agentId, switchedOff });
+      }
+    } catch (err) {
+      log.error('call.switch_off_failed', { callSid, err: errText(err) });
+    }
+  };
+
   router.post(
     '/incoming/after',
     asyncHandler(async (req, res) => {
       const body = (req.body ?? {}) as Record<string, unknown>;
       let status = field(body, 'DialCallStatus');
+      /** As Twilio said it: the switch-off reads this, never the "not taken" below. */
+      const dialStatus = status;
       res.type('text/xml');
 
       if (status === 'completed' || status === 'answered') {
@@ -525,8 +573,10 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         log.error('call.missed_not_recorded', { callSid: field(body, 'CallSid'), err: errText(err) });
       }
       res.send(missedCallTwiml(await missedLine({ callSid: field(body, 'CallSid') })));
-      // The line first, the text after (F05).
+      // The line first, the text after (F05), and anyone who let it ring out switched off (F06).
       await textAfterAnswer(missedLeadId);
+      // The caller still there when it ran out: Twilio says the call is over when they hung up.
+      await switchOffRungOut(field(body, 'CallSid'), dialStatus, req.query.ring === 'group', field(body, 'CallStatus') === 'completed');
     })
   );
 

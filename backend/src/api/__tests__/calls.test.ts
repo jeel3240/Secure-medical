@@ -28,8 +28,10 @@ jest.mock('../../db/calls', () => ({
   recordAnsweredBy: (...a: AnsweredArgs) => recordAnsweredBy(...a),
   takeIncomingCall: (callSid: string, agentId: number) => takeIncomingCall(callSid, agentId),
   incomingTakenBy: (callSid: string) => incomingTakenBy(callSid),
+  incomingCallOf: (callSid: string) => incomingCallOf(callSid),
   missedCallSpeech: (who: SpeechArgs[0]) => missedCallSpeech(who),
 }));
+const incomingCallOf = jest.fn<Promise<{ callId: number; agentId: number | null } | null>, [string]>();
 const incomingTakenBy = jest.fn<Promise<number | null>, [string]>();
 type SpeechArgs = Parameters<typeof import('../../db/calls').missedCallSpeech>;
 const missedCallSpeech = jest.fn<Promise<string | null>, SpeechArgs>();
@@ -54,7 +56,11 @@ jest.mock('../../db/lead-texts', () => ({
 type RingableArgs = Parameters<typeof import('../../db/presence').setRingable>;
 type Switch = Awaited<ReturnType<typeof import('../../db/presence').setRingable>>;
 const setRingable = jest.fn<Promise<Switch>, RingableArgs>();
-jest.mock('../../db/presence', () => ({ setRingable: (...a: RingableArgs) => setRingable(...a) }));
+const switchOffAfterMissedRing = jest.fn<Promise<boolean>, unknown[]>();
+jest.mock('../../db/presence', () => ({
+  setRingable: (...a: RingableArgs) => setRingable(...a),
+  switchOffAfterMissedRing: (...a: unknown[]) => switchOffAfterMissedRing(...a.slice(1)),
+}));
 type Offer = NonNullable<Awaited<ReturnType<typeof import('../../db/hold-offers').startOffer>>>;
 const startOffer = jest.fn<Promise<Offer | null>, [number | null]>();
 const endOffer = jest.fn();
@@ -63,7 +69,12 @@ jest.mock('../../db/hold-offers', () => ({
   endOffer: (...a: unknown[]) => endOffer(...a),
 }));
 const sendToOffer = jest.fn<Promise<boolean>, unknown[]>();
-jest.mock('../../integrations/twilio-calls', () => ({ sendToOffer: (...a: unknown[]) => sendToOffer(...a) }));
+type Ring = { to: string; status: string; startedAt: Date | null; durationSec: number };
+const incomingRings = jest.fn<Promise<Ring[] | null>, [unknown, string]>();
+jest.mock('../../integrations/twilio-calls', () => ({
+  sendToOffer: (...a: unknown[]) => sendToOffer(...a),
+  incomingRings: (settings: unknown, callSid: string) => incomingRings(settings, callSid),
+}));
 
 // The raw archive writes through the pool; here it only has to be called.
 const poolQuery = jest.fn(async (_sql: string, _values?: unknown[]) => ({ rows: [], rowCount: 1 }));
@@ -78,6 +89,9 @@ beforeEach(() => {
   recordAnsweredBy.mockReset().mockResolvedValue(true);
   takeIncomingCall.mockReset().mockResolvedValue({ ok: true, leadId: 7, tookOverFrom: null });
   incomingTakenBy.mockReset().mockResolvedValue(19);
+  incomingCallOf.mockReset().mockResolvedValue(null);
+  switchOffAfterMissedRing.mockReset().mockResolvedValue(true);
+  incomingRings.mockReset().mockResolvedValue([]);
   saveRecording.mockReset().mockResolvedValue(true);
   sendMissedCallText.mockReset().mockResolvedValue(true);
   missedCallSpeech.mockReset().mockResolvedValue(BUCKET_LINE);
@@ -679,6 +693,62 @@ describe('a lead calling our number', () => {
       expect(res.text).toMatch(/<Response\/>$/);
       expect(info.mock.calls.find(([event]) => event === 'call.taken')?.[1]).toMatchObject({ listCustomerId: 9 });
       info.mockRestore();
+    });
+  });
+
+  describe('an agent who lets a call to us ring out is switched off (F06)', () => {
+    const ring = (to: string, status: string): Ring => ({ to, status, startedAt: new Date(), durationSec: 0 });
+
+    it('one agent rung out: switched off, missed_ring, after the lead heard the line', async () => {
+      incomingCallOf.mockResolvedValue({ callId: 30, agentId: 21 });
+      const { app } = await buildApp({ twilio: SETTINGS });
+      const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+      expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+      expect(switchOffAfterMissedRing).toHaveBeenCalledWith(21, 30, 'missed_ring');
+      expect(incomingRings).not.toHaveBeenCalled();
+    });
+
+    it('the caller hung up first: nobody switched off', async () => {
+      incomingCallOf.mockResolvedValue({ callId: 30, agentId: 21 });
+      const { app } = await buildApp({ twilio: SETTINGS });
+      await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer', CallStatus: 'completed' });
+      expect(switchOffAfterMissedRing).not.toHaveBeenCalled();
+    });
+
+    it('declined, or failed: nobody switched off', async () => {
+      incomingCallOf.mockResolvedValue({ callId: 30, agentId: 21 });
+      const { app } = await buildApp({ twilio: SETTINGS });
+      await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'busy', CallStatus: 'in-progress' });
+      await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'failed', CallStatus: 'in-progress' });
+      expect(switchOffAfterMissedRing).not.toHaveBeenCalled();
+    });
+
+    it('a ring to everyone run out: each whose own ring ran out, not one who declined', async () => {
+      incomingCallOf.mockResolvedValue({ callId: 31, agentId: null });
+      incomingRings.mockResolvedValue([ring('client:agent-16', 'no-answer'), ring('client:agent-19', 'busy'), ring('client:agent-22', 'no-answer')]);
+      const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
+      await fromTwilio(app, `${AFTER}?ring=group`, { CallSid: 'CA301', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+      expect(incomingRings).toHaveBeenCalledWith(expect.anything(), 'CA301');
+      expect(switchOffAfterMissedRing.mock.calls).toEqual([
+        [16, 31, 'missed_ring'],
+        [22, 31, 'missed_ring'],
+      ]);
+    });
+
+    it('someone accepted but was refused - not taken: nobody switched off', async () => {
+      incomingTakenBy.mockResolvedValue(null);
+      incomingCallOf.mockResolvedValue({ callId: 31, agentId: null });
+      const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
+      await fromTwilio(app, `${AFTER}?ring=group`, { CallSid: 'CA301', DialCallStatus: 'completed', CallStatus: 'in-progress' });
+      expect(switchOffAfterMissedRing).not.toHaveBeenCalled();
+    });
+
+    it('Twilio cannot say who rang: nobody switched off', async () => {
+      incomingCallOf.mockResolvedValue({ callId: 31, agentId: null });
+      incomingRings.mockResolvedValue(null);
+      const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
+      await fromTwilio(app, `${AFTER}?ring=group`, { CallSid: 'CA301', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+      expect(switchOffAfterMissedRing).not.toHaveBeenCalled();
     });
   });
 
