@@ -353,6 +353,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-26 · Each session knows why the call is hers - `sales`, `intake`, `call_back` - and a call can hold her comeback after a transfer nobody took (`AI-RELAY.md`, "The TwiML"); a comeback rings nobody (`TRANSFER_RINGING_SQL`) · F10
 - 2026-12-26 · A call's bucket for any call she takes - a call to us, a list customer's (`callBucketIdSql`); her streak counts them; a call to us waits on no machine verdict · F09
 - 2026-12-26 · Not done: Seri answering a call nobody takes points to Phase 11 · Phase 11 planned
 - 2026-12-17 · Her switches on production since 2026-12-12; a list call never hers, and list calls take the room when she cannot call; switching her on done - her first real calls still to watch; the migrations behind her columns · audit

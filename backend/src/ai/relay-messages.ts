@@ -25,6 +25,20 @@ export function relayUrl(publicUrl: string): string {
 export const CALL_PARAMETER = 'call';
 
 /**
+ * Why a call is hers (F10, docs/MISSED-CALLS.md): `sales` - her own call to a lead
+ * who never replied, as since Phase 7; `intake` - a call nobody took, where she
+ * takes down what we do not hold; `call_back` - the next-day call to one who hung
+ * up first. The TwiML's `<Parameter name="mode">`; none means `sales`, so a call
+ * placed before F10 that reconnects to the new api goes on as it began.
+ */
+export const SERI_MODES = ['sales', 'intake', 'call_back'] as const;
+export type SeriMode = (typeof SERI_MODES)[number];
+export const MODE_PARAMETER = 'mode';
+
+/** `<Parameter name="back" value="1">`: her comeback on the call after a transfer nobody took (F10). */
+export const BACK_PARAMETER = 'back';
+
+/**
  * How ConversationRelay listens and speaks on Seri's calls - the settings
  * heard together on the dev number (A02; docs/AI-AGENT.md section 1, "The
  * settings A13 starts from"), written as the test calls wrote them:
@@ -84,9 +98,11 @@ export type RelayMessage =
    * `<Parameter name="call">`; null when it is missing or not a row id.
    * `reconnect`: Twilio opened this connection again after ours dropped
    * (`connectionType: "reconnect"`, `applicationReconnect`), its `attempt`-th
-   * time on this call - the call is picked back up, not started.
+   * time on this call - the call is picked back up, not started. `mode` is why
+   * the call is hers - `sales` when the TwiML names none, null when it names one
+   * nobody knows; `back`, her comeback after a transfer nobody took (F10).
    */
-  | { type: 'setup'; callSid: string; callId: number | null; reconnect: boolean; attempt: number | null }
+  | { type: 'setup'; callSid: string; callId: number | null; reconnect: boolean; attempt: number | null; mode: SeriMode | null; back: boolean }
   /** What the lead said. `last` false is a partial, only sent if asked for. */
   | { type: 'prompt'; text: string; last: boolean }
   | { type: 'dtmf'; digit: string }
@@ -107,6 +123,12 @@ function rowId(v: unknown): number | null {
 }
 
 /** Null when it is not JSON, or not an object with a `type`. */
+/** The mode a `<Parameter>` names: none - `sales`; one nobody knows - null. */
+function modeOf(value: unknown): SeriMode | null {
+  if (value === undefined || value === null || value === '') return 'sales';
+  return (SERI_MODES as readonly unknown[]).includes(value) ? (value as SeriMode) : null;
+}
+
 export function parseRelayMessage(raw: string): RelayMessage | null {
   let m: unknown;
   try {
@@ -125,6 +147,8 @@ export function parseRelayMessage(raw: string): RelayMessage | null {
         type: 'setup',
         callSid: text(msg.callSid),
         callId: rowId((params as Record<string, unknown>)[CALL_PARAMETER]),
+        mode: modeOf((params as Record<string, unknown>)[MODE_PARAMETER]),
+        back: (params as Record<string, unknown>)[BACK_PARAMETER] === '1',
         reconnect,
         attempt: reconnect && Number.isInteger(attempt) && attempt > 0 ? attempt : null,
       };

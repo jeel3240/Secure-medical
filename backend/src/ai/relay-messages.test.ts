@@ -64,7 +64,7 @@ describe('a connection signed by Twilio', () => {
 
 describe('reading what Twilio sends', () => {
   const read = (m: unknown) => parseRelayMessage(JSON.stringify(m));
-  const setup = (callSid: string, callId: number | null) => ({ type: 'setup', callSid, callId, reconnect: false, attempt: null });
+  const setup = (callSid: string, callId: number | null) => ({ type: 'setup', callSid, callId, mode: 'sales', back: false, reconnect: false, attempt: null });
 
   it('setup: Twilio\'s call, and our row from the <Parameter>', () => {
     expect(
@@ -80,7 +80,17 @@ describe('reading what Twilio sends', () => {
         callStatus: 'IN_PROGRESS',
         customParameters: { call: '52' },
       })
-    ).toEqual({ type: 'setup', callSid: 'CA1', callId: 52, reconnect: false, attempt: null });
+    ).toEqual({ type: 'setup', callSid: 'CA1', callId: 52, mode: 'sales', back: false, reconnect: false, attempt: null });
+  });
+
+  it('setup: why the call is hers (F10) - none is sales; intake, call_back; one nobody knows is null; her comeback', () => {
+    const base = { type: 'setup', callSid: 'CA1' };
+    expect(read({ ...base, customParameters: { call: '52' } })).toMatchObject({ mode: 'sales', back: false });
+    expect(read({ ...base, customParameters: { call: '52', mode: 'intake' } })).toMatchObject({ mode: 'intake' });
+    expect(read({ ...base, customParameters: { call: '52', mode: 'call_back' } })).toMatchObject({ mode: 'call_back' });
+    expect(read({ ...base, customParameters: { call: '52', mode: 'chat' } })).toMatchObject({ mode: null });
+    expect(read({ ...base, customParameters: { call: '52', mode: 'intake', back: '1' } })).toMatchObject({ mode: 'intake', back: true });
+    expect(read({ ...base, customParameters: { call: '52', back: 'yes' } })).toMatchObject({ back: false });
   });
 
   it('setup after a drop: a reconnect, and which attempt - Twilio\'s `connectionType` and `reconnectAttempt`', () => {
@@ -89,6 +99,8 @@ describe('reading what Twilio sends', () => {
       type: 'setup',
       callSid: 'CA1',
       callId: 52,
+      mode: 'sales',
+      back: false,
       reconnect: true,
       attempt: 2,
     });

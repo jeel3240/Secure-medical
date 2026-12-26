@@ -12,7 +12,7 @@ a comeback would replay the first part's transfer and ring again
 (`afterSeriTwiml`, `backend/src/api/twilio-webhooks.ts`); `TRANSFER_RINGING_SQL`
 (`backend/src/db/presence.ts`) would count a comeback as a transfer ringing.
 
-**Depends on:** F09 · **Size:** M · **Status:** To do · **Deploy note:** none - a
+**Depends on:** F09 · **Size:** M · **Status:** Done 2026-12-26 - proved under As built · **Deploy note:** none - a
 call already in flight reconnects with no mode, which means `sales`.
 
 ## Build
@@ -34,14 +34,14 @@ call already in flight reconnects with no mode, which means `sales`.
 
 ## Done when
 
-- [ ] `ai/relay-messages.test.ts`, `ai/relay.test.ts`: each mode read; none - `sales`;
+- [x] `ai/relay-messages.test.ts`, `ai/relay.test.ts`: each mode read; none - `sales`;
       unknown - refused.
-- [ ] `ai/resume.test.ts`: a comeback resumed with its own turns, never the first
+- [x] `ai/resume.test.ts`: a comeback resumed with its own turns, never the first
       part's transfer.
-- [ ] `backend/scripts/ai-agent-live-check.ts`: a comeback started after a first
+- [x] `backend/scripts/ai-agent-live-check.ts`: a comeback started after a first
       part, refused before one and a second time; its end and `ai_agent.ended`
       recorded.
-- [ ] `backend/scripts/presence-live-check.ts`: a comeback leaves nobody "ringing".
+- [x] `backend/scripts/presence-live-check.ts`: a comeback leaves nobody "ringing".
 
 ## Tests
 
@@ -60,7 +60,31 @@ F19, F22, F23, F26).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-26. As the ticket, with these differences:
+
+- **The comeback is its own `<Parameter name="back">`**, and its own store call,
+  `startComeback`, rather than a second `startAiCall`: setup says which, so the
+  relay never guesses from the row.
+- **No `mode` parameter is written for her own call**: none means `sales`, so the
+  TwiML of her calls is as before and a call in flight at the deploy reconnects as
+  it began.
+- **`endAiCall` writes whichever part is going**: `ai_ended_with` for her first,
+  `ai_back_ended_with` once she is back - each once.
+- **`TRANSFER_RINGING_SQL`** leaves out a comeback, and also a list customer's 1
+  that Seri has taken (`ai_started_at` set) - the same rule, ahead of F22.
+- **The fallback section of `ai-agent-live-check`** clears the comeback's columns
+  with the rest when it starts clean.
+
+Proved by:
+- `relay-messages.test.ts`: each mode, none, one nobody knows, the comeback;
+  `relay.test.ts` (60): the mode to her brain, an unknown one refused, a comeback
+  started as one; `twilio.test.ts` (36): the parameters and the action path;
+- `ai-agent-live-check` (192): a comeback refused before and during her first part,
+  started after it, refused twice and for another call; recorded; her first part's
+  transfer never hers again; resumed with its own turns; ended in its own column,
+  once;
+- `presence-live-check` (75): a comeback rings nobody;
+- every live check; the backend at 2,639, lint, types; the e2e at 273.
 
 ---
 

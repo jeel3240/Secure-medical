@@ -23,7 +23,7 @@ import { loadCallLines } from '../src/db/call-script';
 import { DROPPED_CALLBACK_NOTE } from '../src/ai/after';
 import { seriGreeting } from '../src/ai/answer';
 import { fallbackStreak, seriReadiness } from '../src/ai/health';
-import { endAiCall, pgRelayStore, recordedHandoff, resumeAiCall, saveTurn, startAiCall, verdictState, whoIsThere } from '../src/ai/relay-store';
+import { endAiCall, pgRelayStore, recordedHandoff, resumeAiCall, saveTurn, startAiCall, startComeback, verdictState, whoIsThere } from '../src/ai/relay-store';
 import { seriBucketIds } from '../src/ai/settings';
 import { actOnVerdict, keepCallResult, transferContext } from '../src/db/auto-calls';
 import { callCallsOnSql, callPackKeySql, switchCalls } from '../src/db/buckets';
@@ -313,6 +313,50 @@ async function main(): Promise<void> {
       }
       check('three fallbacks on calls to us: she is held back for the bucket', await fallbackStreak(client, 15, antibiotics), true);
     });
+  }
+
+  console.log('\nher comeback after a transfer nobody took (F10)');
+  {
+    const lead = await makeLead();
+    const call = await makeCall(lead, 'automated');
+    const sid = `CA-check-${lead}-automated`;
+    const back = () => startComeback(pool, { callId: call, callSid: sid });
+    check('before her first part: refused', await back(), { ok: false, reason: 'not_started' });
+    await startAiCall(pool, { callId: call, callSid: sid, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-test' });
+    check('her first part still going: refused', await back(), { ok: false, reason: 'not_started' });
+    await saveTurn(pool, { callId: call, who: 'seri', text: 'Let me connect you.' });
+    await saveTurn(pool, { callId: call, who: 'action', text: JSON.stringify({ action: 'transfer_to_agent' }) });
+    await endAiCall(pool, call, { action: 'transfer_to_agent' });
+    check('her first part ended with the transfer: back on the call', (await back()).ok, true);
+    check('a second comeback: refused', await back(), { ok: false, reason: 'already_started' });
+    check('another Twilio call naming the row: refused', await startComeback(pool, { callId: call, callSid: 'CA-other' }), { ok: false, reason: 'other_call' });
+    check(
+      'recorded as her comeback, with the pack she started with',
+      (await pool.query(`SELECT detail FROM activity_log WHERE action = 'ai_agent.started' AND (detail->>'callId')::int = $1 ORDER BY id`, [call])).rows.map((r) => r.detail.back ?? false),
+      [false, true]
+    );
+    check('in the comeback, her first part\'s transfer is not hers to carry out again', await recordedHandoff(pool, call), null);
+    await saveTurn(pool, { callId: call, who: 'seri', text: 'Nobody could pick up. When is good?' });
+    const resumed = await resumeAiCall(pool, { callId: call, callSid: sid, attempt: 1 });
+    check(
+      'picked back up: only the comeback\'s turns, nothing ended',
+      resumed.ok && [resumed.turns.map((t) => t.text), resumed.ended],
+      [['Nobody could pick up. When is good?'], null]
+    );
+    await saveTurn(pool, { callId: call, who: 'action', text: JSON.stringify({ action: 'end_call', reason: 'other' }) });
+    check('her comeback\'s own action: recorded', await recordedHandoff(pool, call), { action: 'end_call', reason: 'other' });
+    check('ended: in its own column', await endAiCall(pool, call, { action: 'end_call', reason: 'other' }), true);
+    check(
+      'her first part\'s ending kept as it was',
+      (await pool.query(`SELECT ai_ended_with, ai_back_ended_with FROM calls WHERE id = $1`, [call])).rows[0],
+      { ai_ended_with: 'transfer_to_agent', ai_back_ended_with: 'end_call' }
+    );
+    check(
+      'ai_agent.ended for each part, the comeback\'s said so',
+      (await pool.query(`SELECT detail FROM activity_log WHERE action = 'ai_agent.ended' AND (detail->>'callId')::int = $1 ORDER BY id`, [call])).rows.map((r) => [r.detail.action, r.detail.back ?? false]),
+      [['transfer_to_agent', false], ['end_call', true]]
+    );
+    check('the comeback ended once', await endAiCall(pool, call, { action: 'end_call', reason: 'other' }), false);
   }
 
   console.log('\nhow her part ended (A11)');
@@ -707,7 +751,11 @@ async function main(): Promise<void> {
   console.log('\nher fallbacks pause the robot - per bucket (A17, B41)');
   {
     // Every earlier section's calls are hers no longer: only these count.
-    await pool.query(`UPDATE calls SET ai_started_at = NULL, ai_knowledge_version = NULL, ai_knowledge_key = NULL, ai_ended_with = NULL WHERE ai_started_at IS NOT NULL`);
+    await pool.query(
+      `UPDATE calls SET ai_started_at = NULL, ai_knowledge_version = NULL, ai_knowledge_key = NULL, ai_ended_with = NULL,
+                        ai_back_at = NULL, ai_back_ended_with = NULL
+       WHERE ai_started_at IS NOT NULL`
+    );
     const skin = (await seedBucket(pool, { key: 'skincare', name: 'Skin care' })).bucketId;
     /** One call of hers that ended `endedWith`, started `minutesAgo` - in antibiotics, or the bucket given. */
     const seriCall = async (endedWith: string | null, minutesAgo: number, bucket?: number) => {

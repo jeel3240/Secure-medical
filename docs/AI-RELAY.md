@@ -51,10 +51,12 @@ applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
 
 | Part | What it is |
 |---|---|
-| `action` | `/auto/ai-after` (`AUTO_AI_AFTER_PATH`) with our `calls` row - where Twilio posts when the session ends |
+| `action` | `/auto/ai-after` (`AUTO_AI_AFTER_PATH`) with our `calls` row - where Twilio posts when the session ends; a call to us names its own (`actionPath`, F18) |
 | `url` | `PUBLIC_URL` as `wss://`, then `RELAY_PATH`, `/api/ai/relay` (`relayUrl`). Under `/api`, so Caddy's `/api/*` rule passes the WebSocket as it is. It carries no query: Twilio signs the address as written |
 | `welcomeGreeting` | "Hi, is this Dana?" with the lead's first name made fit to say (`cleanFirstName`), "Hi there!" without one (`welcomeGreeting`, `backend/src/ai/instructions.ts`), with her friendly tone (`greetingWithTone`). Twilio says it the moment the relay is connected, with no wait on OpenAI |
 | `<Parameter name="call">` | Our row (`CALL_PARAMETER`); it arrives in `setup` under `customParameters` |
+| `<Parameter name="mode">` | Why the call is hers (F10, `SERI_MODES`): `intake` - a call nobody took - or `call_back` - the next-day call. Not written for her own call: none means `sales`, so a call placed before F10 that reconnects goes on as it began. A mode nobody knows is refused at setup (`bad_mode`) |
+| `<Parameter name="back" value="1">` | Her comeback on the call after a transfer nobody took (F10): setup starts it as one (`startComeback`) - its own start and end (`ai_back_at`, `ai_back_ended_with`), its own turns on a reconnect - never her first part again |
 
 ## Who may connect
 
@@ -175,6 +177,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-26 · The TwiML's `mode` and `back` parameters and the action path; two sessions on one call - her first part and her comeback · F10
 - 2026-12-26 · Setup starts her on a call to us handed to her and on a list customer's call, with whom she is talking to · F09
 - 2026-12-02 · `/auto/answer` sends her TwiML for every call it can, not "in place of the script's first question"; a call with no pack gets the goodbye, not the script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · Close 1011 also when the call has no knowledge pack (`ai_relay.no_pack`) - read with its lines, its bucket's · B40

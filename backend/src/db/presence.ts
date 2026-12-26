@@ -97,8 +97,10 @@ export const TRANSFER_RINGING_SQL = `EXISTS (
     AND tc.script_result IS NULL AND tc.outcome IS NULL
     AND tc.started_at > now() - interval '${UNDER_WAY_MINUTES} minutes'
     AND tc.id IS DISTINCT FROM $1::int
-    -- Seri's "yes", or a list customer's 1 (C13): either rings a transfer.
-    AND (tc.ai_ended_with = 'transfer_to_agent' OR tc.key_pressed = '1')
+    -- Seri's "yes", or a list customer's 1 (C13): either rings a transfer - but not
+    -- once Seri is back on the call after it (F10), nor a 1 she has taken (F22).
+    AND tc.ai_back_at IS NULL
+    AND (tc.ai_ended_with = 'transfer_to_agent' OR (tc.key_pressed = '1' AND tc.ai_started_at IS NULL))
 )`;
 
 /**

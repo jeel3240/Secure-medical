@@ -394,7 +394,10 @@ async function main(): Promise<void> {
     check('never the call asking itself', await someoneOnOrJustOffCall(pool, yesCall), false);
     await pool.query(`UPDATE calls SET held_at = now() WHERE id = $1`, [yesCall]);
     check('on hold, it rings nobody', await someoneOnOrJustOffCall(pool, null), false);
-    await pool.query(`UPDATE calls SET held_at = NULL, script_result = 'transfer_missed' WHERE id = $1`, [yesCall]);
+    // Nobody took it, and Seri came back on the call (F10): her comeback rings nobody.
+    await pool.query(`UPDATE calls SET held_at = NULL, ai_back_at = now() WHERE id = $1`, [yesCall]);
+    check('Seri back on the call after it: rings nobody (F10)', await someoneOnOrJustOffCall(pool, null), false);
+    await pool.query(`UPDATE calls SET script_result = 'transfer_missed' WHERE id = $1`, [yesCall]);
     check('over, nobody took it: rings nobody', await someoneOnOrJustOffCall(pool, null), false);
 
     // Seri's transfer (Phase 7), from the start of her call: still talking, then

@@ -345,6 +345,16 @@ describe('the call connected to Seri, in Twilio\'s words (A13)', () => {
     expect(xml).toContain('<Parameter name="call" value="7"/>');
   });
 
+  it('why the call is hers, her comeback, and where her part ends (F10)', () => {
+    const own = seriTwiml(SETTINGS, { callId: 7, greeting: 'Hi there!' });
+    expect(own).not.toContain('name="mode"');
+    expect(own).not.toContain('name="back"');
+    const intake = seriTwiml(SETTINGS, { callId: 7, greeting: 'Hi there!', mode: 'intake', back: true, actionPath: '/api/webhooks/twilio/incoming/seri-after' });
+    expect(intake).toContain('<Parameter name="mode" value="intake"/>');
+    expect(intake).toContain('<Parameter name="back" value="1"/>');
+    expect(intake).toContain('action="https://calls.example.com/api/webhooks/twilio/incoming/seri-after?call=7"');
+  });
+
   it('a name with a character XML would break on is escaped, not cut', () => {
     expect(seriTwiml(SETTINGS, { callId: 42, greeting: 'Hi, is this Mary & Jo?' })).toContain(
       'welcomeGreeting="[friendly] Hi, is this Mary &amp; Jo?"'
