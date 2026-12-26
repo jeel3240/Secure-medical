@@ -39,7 +39,8 @@ const STOP = ANTIBIOTICS_LINES.optOutBody;
 
 const TOKEN = 'test-auth-token';
 const PUBLIC = 'https://calls.example.test';
-const JOHN: AiCall = { callId: 7, leadId: 3, firstName: 'john', phone: '+15550001111' };
+const party = { listCustomerId: null, direction: 'automated' as const, lastName: null, email: null };
+const JOHN: AiCall = { callId: 7, leadId: 3, firstName: 'john', phone: '+15550001111', ...party };
 const SETUP = { type: 'setup', sessionId: 'VX1', callSid: 'CA1', callType: 'PSTN', customParameters: { call: '7' } };
 
 class FakeStore implements RelayStore {
@@ -372,7 +373,7 @@ describe('a call Seri takes', () => {
 });
 
 describe('each call its bucket\'s pack (B40)', () => {
-  const ANNA: AiCall = { callId: 8, leadId: 4, firstName: 'anna', phone: '+15550002222' };
+  const ANNA: AiCall = { callId: 8, leadId: 4, firstName: 'anna', phone: '+15550002222', ...party };
   const ANNA_SETUP = { ...SETUP, callSid: 'CA2', customParameters: { call: '8' } };
   const replaced = (callId: number) => store.turns.filter((t) => t.callId === callId && t.who === 'system').map((t) => t.text);
 
@@ -779,6 +780,14 @@ describe('Twilio\'s verdict before an ending action (A18)', () => {
     clock.advance(500);
     await until(() => gotEnd(c0) && store.endedWith.length === 1, 'the end');
     expect(store.endedWith).toEqual([{ callId: 7, handoff: { action: 'end_call', reason: 'wrong_person' } }]);
+  });
+
+  it('a call to us (F09): no verdict is ever asked for - the end straight after her last line', async () => {
+    store.result = { ok: true, call: { ...JOHN, direction: 'inbound' } };
+    store.verdictNow = 'pending';
+    c0 = await endsOnTheGreeting();
+    await until(() => gotEnd(c0) && store.endedWith.length === 1, 'the end');
+    expect(store.verdictAsked).toBe(0);
   });
 
   it('never - no verdict in 15 seconds: the end all the same', async () => {

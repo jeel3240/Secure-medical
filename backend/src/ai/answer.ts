@@ -30,8 +30,9 @@ import { onWithKey } from './settings';
  */
 export async function seriGreeting(q: Db, callId: number, apiKey: string): Promise<string | null> {
   const { rows } = await q.query(
-    `SELECT l.first_name AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callCallsOnSql('c.id')} AS "callsOn"
-     FROM calls c JOIN leads l ON l.id = c.lead_id WHERE c.id = $1`,
+    `SELECT COALESCE(l.first_name, lc.first_name) AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callCallsOnSql('c.id')} AS "callsOn"
+     FROM calls c LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
+     WHERE c.id = $1 AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL)`,
     [callId]
   );
   const call = rows[0];

@@ -182,6 +182,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-26 · `BrainSetup.lead` carries whom she is talking to and what we hold - last name, email, a lead or a list customer - for the intake (F12) · F09
 - 2026-12-17 · An opt-out says the bucket's stop line, not the script's; understand failing falls back to a goodbye and a call back; two references pointed at real headings · audit
 - 2026-12-02 · OpenAI failing falls back to a goodbye and a call back due now - it said "falls back to the script", which B54 removed; the voicemail's menu was seen on that script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · The test sets per pack: a run names its pack, `npm run ai:eval:speak -- antibiotics`; antibiotics' own cases in `evals/antibiotics/`, the ones every pack runs in `evals/shared/` - each case unchanged, every prompt the same byte for byte; a pack with no cases refused · B42

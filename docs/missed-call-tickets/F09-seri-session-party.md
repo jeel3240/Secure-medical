@@ -14,7 +14,7 @@ the call's conversation, which a call to us never has; `book_callback` and
 `backend/src/ai/conversation.ts`) that a call to us never gets; `fallbackStreak`
 (`backend/src/ai/health.ts`) finds her bucket through `conversations`.
 
-**Depends on:** F07 · **Size:** M · **Status:** To do · **Deploy note:** none -
+**Depends on:** F07 · **Size:** M · **Status:** Done 2026-12-26 - proved under As built · **Deploy note:** none -
 nothing sends such a call to the relay until F18.
 
 ## Build
@@ -36,13 +36,13 @@ nothing sends such a call to the relay until F18.
 
 ## Done when
 
-- [ ] `ai/relay.test.ts`, `ai/resume.test.ts`: a call to us and a list customer's
+- [x] `ai/relay.test.ts`, `ai/resume.test.ts`: a call to us and a list customer's
       call taken and resumed; an ending on a call to us not held for a verdict.
-- [ ] `backend/scripts/ai-agent-live-check.ts`: `startAiCall` on each kind of call,
+- [x] `backend/scripts/ai-agent-live-check.ts`: `startAiCall` on each kind of call,
       against Postgres; the bucket, pack and lines found for each.
-- [ ] `backend/scripts/health-live-check.ts` (or `ai/health.test.ts` with its SQL in
+- [x] `backend/scripts/health-live-check.ts` (or `ai/health.test.ts` with its SQL in
       a live check): three fallbacks on calls to us hold her back for that bucket.
-- [ ] `ai/brain.test.ts`: `BrainSetup` carries the party; her own calls unchanged.
+- [x] `ai/brain.test.ts`: `BrainSetup` carries the party; her own calls unchanged.
 
 ## Tests
 
@@ -60,7 +60,31 @@ The mode and the comeback (F10); her readiness in the api (F11).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-26. As the ticket, with these differences:
+
+- **One SQL for a call's bucket**, `callBucketIdSql` (`backend/src/db/buckets.ts`):
+  the conversation's, else the list's, else - for a call to us only - the lead's
+  newest conversation's. `callCallsOnSql`, `callPackKeySql`, `loadCallLines` and
+  `fallbackStreak` read it. An agent's own call has none: the lead fallback is a
+  call to us's alone, which the live checks caught.
+- **A call to us must be marked `seri_ready_at`** for `startAiCall` and
+  `resumeAiCall` to take it - Seri never answers one she was not handed.
+- **A list customer's email** is their newest given, else the file's, through
+  `newestGivenEmailSql`, now shared with `confirmEmail`.
+- **`BrainSetup.lead`** gains `lastName`, `email` and `party`, optional, so her own
+  calls read as before.
+- **Two checks changed with the rule**: `auto-calls-live-check`'s "no lines for a
+  call that is not the robot's" now proves a call to us has its bucket's lines and
+  an agent's own call none.
+
+Proved by:
+- `relay.test.ts` (57): a call to us waits on no verdict; `resume.test.ts`,
+  `brain.test.ts` unchanged and passing;
+- `ai-agent-live-check` (179): a call to us refused until handed to her, then
+  started with all we hold; resumed; a list customer's call started with their
+  newest email, recorded naming them; each call's pack, switch, lines and greeting;
+  three fallbacks on calls to us hold her back;
+- every live check; the backend at 2,634, lint, types; the e2e at 273.
 
 ---
 

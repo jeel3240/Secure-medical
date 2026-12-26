@@ -309,7 +309,13 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
         model: deps.brain({
           callId: aiCall.callId,
           knowledge,
-          lead: { firstName: aiCall.firstName, phone: aiCall.phone },
+          lead: {
+            firstName: aiCall.firstName,
+            phone: aiCall.phone,
+            lastName: aiCall.lastName,
+            email: aiCall.email,
+            party: aiCall.listCustomerId !== null ? 'list_customer' : 'lead',
+          },
           now: () => deps.now?.() ?? new Date(),
           hours: settings.hours,
           callbackNumber: deps.twilio.callerId,
@@ -325,7 +331,9 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
             (err) => log.error('ai_relay.end_not_saved', { callId: aiCall.callId, action: handoff.action, err: errText(err) })
           ),
         send,
-        verdict: () => deps.store.verdict(aiCall.callId),
+        // A call to us has no machine verdict to wait for: Twilio's detection runs
+        // on calls we place (F09). Her endings there are not held.
+        verdict: aiCall.direction === 'automated' ? () => deps.store.verdict(aiCall.callId) : undefined,
         now: deps.now,
         timers: deps.timers,
       }

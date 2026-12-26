@@ -40,7 +40,18 @@ import { actLabel, fastPath, parseActs, understandFormat, understandMessages, Un
 export interface BrainSetup {
   callId: number;
   knowledge: Knowledge;
-  lead: { firstName: string | null; phone: string };
+  /**
+   * Whom she is talking to, and what we hold of them (F09): a lead - a new caller
+   * among them - or a list customer. The intake asks only for what is missing
+   * (F12); her own calls read the first name and the phone, as before.
+   */
+  lead: {
+    firstName: string | null;
+    phone: string;
+    lastName?: string | null;
+    email?: string | null;
+    party?: 'lead' | 'list_customer';
+  };
   now: () => Date;
   hours: CallHours;
   /** The number she gives when asked how to call back, E.164. */

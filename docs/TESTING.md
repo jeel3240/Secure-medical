@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-26 · `ai-agent-live-check` starts her on a call to us and a list customer's call, each with its bucket, and counts her fallbacks on calls to us; `relay.test.ts`: a call to us waits on no verdict; `auto-calls-live-check`: a call to us has its bucket's lines · F09
 - 2026-12-26 · `list-callbacks-live-check` and `list-callbacks-upgrade-check`, new · F08
 - 2026-12-26 · `seri-any-call-upgrade-check`, new; `ai-agent-live-check` and `calls-live-check` read the new constraint names, and a list call of Seri's is allowed · F07
 - 2026-12-26 · `missed-ring-upgrade-check`, new; `calls.test.ts` switches off who let a call to us ring out; `calls-live-check` rings everyone free for a lead whose agent is switched off; `presence-live-check` `missed_ring`; the app bar's words · F06
