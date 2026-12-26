@@ -28,6 +28,7 @@ import type { Db } from '../db/flows';
 import { SERI_MODEL, UNDERSTAND_EFFORT, UNDERSTAND_MODEL } from './model';
 import { plainError } from './openai';
 import { callBucketIdSql } from '../db/buckets';
+import { onWithKey } from './settings';
 
 /**
  * A bucket whose calls are held back for Seri: OpenAI did not answer, or
@@ -130,6 +131,58 @@ export async function fallbackStreak(q: Db, pauseMinutes: number, bucketId: numb
   );
   const r = rows[0];
   return r.n === FALLBACK_STREAK && r.fallbacks === FALLBACK_STREAK && r.recent;
+}
+
+/**
+ * A probe never waited on - F11, for the api: a call to us cannot sit through
+ * OpenAI's five seconds. Each look answers at once with the last answer - up when
+ * none has come yet, since a failing call says goodbye and books a callback - and,
+ * when that answer is older than `ttlMs`, asks again in the background. One
+ * request at a time. A probe that throws is down.
+ */
+export function backgroundProbe(probe: () => Promise<Probe>, opts: { ttlMs?: number; now?: () => number } = {}): () => Probe {
+  const ttl = opts.ttlMs ?? PROBE_CACHE_MS;
+  const now = opts.now ?? Date.now;
+  let last: { at: number; result: Probe } | null = null;
+  let asking = false;
+  return () => {
+    if (!asking && (last === null || now() - last.at >= ttl)) {
+      asking = true;
+      void probe()
+        .catch((): Probe => ({ ok: false, err: 'OpenAI failed' }))
+        .then((result) => {
+          last = { at: now(), result };
+          asking = false;
+        });
+    }
+    return last?.result ?? { ok: true };
+  };
+}
+
+/**
+ * Whether Seri can take a call to us for the bucket `bucketId` now - F11, asked by
+ * the api inside the transaction that decides the call, once its bucket is known:
+ * automated calls on (`enabled`), the bucket's calls switched on with a pack this
+ * build holds, her key (`onWithKey`), her fallback streak not holding the bucket
+ * back, and OpenAI up by the last answer of a probe never waited on
+ * (`backgroundProbe`).
+ */
+export function seriCanTake(deps: {
+  enabled: boolean;
+  apiKey: string;
+  packs: () => readonly string[];
+  probe: () => Probe;
+  pauseMinutes: number;
+}): (q: Db, bucketId: number) => Promise<boolean> {
+  return async (q, bucketId) => {
+    if (!deps.enabled) return false;
+    const { rows } = await q.query(`SELECT calls_on, knowledge_key FROM buckets WHERE id = $1`, [bucketId]);
+    const bucket = rows[0] as { calls_on: boolean; knowledge_key: string | null } | undefined;
+    if (!bucket || !onWithKey(bucket.calls_on, deps.apiKey)) return false;
+    if (bucket.knowledge_key === null || !deps.packs().includes(bucket.knowledge_key)) return false;
+    if (await fallbackStreak(q, deps.pauseMinutes, bucketId)) return false;
+    return deps.probe().ok;
+  };
 }
 
 /**

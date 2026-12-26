@@ -22,6 +22,8 @@ import { watchHolds } from './hold-watch';
 import { closeFromTwilio, INCOMING_LEFT_OPEN_MINUTES, LEFT_OPEN_MINUTES, watchLeftOpen } from './left-open';
 import { errText, log } from '../lib/log';
 import { startupProblems } from './startup-checks';
+import { backgroundProbe, openAiProbe, seriCanTake } from '../ai/health';
+import { REFUSED_PAUSE_MINUTES } from '../db/auto-dial';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -80,6 +82,14 @@ const app = createApp({
   twilio: config.twilio.status === 'on' ? config.twilio.settings : null,
   autoCalls,
   openAiKey: config.openai.apiKey,
+  // Seri on calls to us (F11): her readiness asked at once, OpenAI's probe in the background.
+  seriCanTake: seriCanTake({
+    enabled: autoCalls,
+    apiKey: config.openai.apiKey,
+    packs: packKeys,
+    probe: backgroundProbe(openAiProbe(config.openai.apiKey)),
+    pauseMinutes: REFUSED_PAUSE_MINUTES,
+  }),
   textsSending: Boolean(config.ezt.sendGroup),
   activity: { record: (entry) => recordActivity(pool, entry) },
 });
