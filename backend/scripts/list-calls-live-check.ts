@@ -68,6 +68,13 @@ async function main(): Promise<void> {
     check('their phone now on the DNC list: blocked', await startListCall(blocked, anyone), { ok: false, reason: 'blocked' });
     check('and stopped - stopped_dnc - with its record', [await resultOf(blocked), (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'list_customer.stopped' AND list_customer_id = $1`, [blocked])).rows[0].n], ['stopped_dnc', 1]);
 
+    const ungranted = await customer({ phone: phone(), grant: false });
+    check('no permission to be called (F04): no_permission', await startListCall(ungranted, anyone), { ok: false, reason: 'no_permission' });
+    check('recorded, not stopped', [
+      (await pool.query(`SELECT detail->>'reason' AS reason FROM activity_log WHERE action = 'call.refused' AND list_customer_id = $1`, [ungranted])).rows.map((r) => r.reason),
+      await resultOf(ungranted),
+    ], [['no_permission'], null]);
+
     const leadPhone = phone();
     const aLead = await customer({ phone: leadPhone });
     await seedLead(pool, { phone: leadPhone, firstName: 'Lead', conversation: { start: 'open' } });

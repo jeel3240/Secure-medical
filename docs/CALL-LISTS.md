@@ -325,8 +325,11 @@ ends a call: `/auto/status` and the left-open sweep and hold watcher
 
 **Who is due** (`listCustomersToCall`): a customer of a list calling - not set
 aside, no result, fewer tries than the setting, due by `next_try_at` - with no call
-under way to them or to their phone from any list, the phone on no live DNC row and
-no lead's, and outside production one of the test numbers. A list call still open
+under way to them or to their phone from any list, the phone on no live DNC row, with
+a permission to be called - which the upload gave it (`PERMISSIONS.md`) - and no
+lead's, and outside production one of the test numbers. `startListCall` asks the
+same, and refuses a phone with no permission as `no_permission`, recorded, the
+customer not stopped. A list call still open
 past 15 minutes holds its customer until the left-open sweep closes it from
 Twilio's record; the pick counts those for the worker to log (C11). Read on
 `list_customers_due_idx` once most of the table is finished lists; with half the
@@ -803,6 +806,7 @@ tickets.
 
 ## History
 
+- 2026-12-26 · Who is due: a permission to be called; `startListCall` refuses without one, `no_permission` · F04
 - 2026-12-26 · The form's text passes the permission check, the 2 having granted it · F02
 - 2026-12-26 · The upload grants a call, a 2 a text · F01
 - 2026-12-24 · A call back hung up during the recording notice is missed, not answered - on the Missed calls card · seen on production · E12

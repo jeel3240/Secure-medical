@@ -9,7 +9,7 @@ texted (`MISSED-CALLS.md`, Decisions). Every automated call today has a permissi
 by how it came to us (F01's fill), so nothing should be refused - the check makes it
 a rule, not a coincidence.
 
-**Depends on:** F01 · **Size:** S · **Status:** To do · **Deploy note:** none -
+**Depends on:** F01 · **Size:** S · **Status:** Done 2026-12-26 - proved under As built · **Deploy note:** none -
 F01's upgrade check proved every callable person has a call permission.
 
 ## Build
@@ -26,11 +26,11 @@ F01's upgrade check proved every callable person has a call permission.
 
 ## Done when
 
-- [ ] `backend/scripts/auto-calls-live-check.ts`: a lead with no call grant refused
+- [x] `backend/scripts/auto-calls-live-check.ts`: a lead with no call grant refused
       `no_permission`, `call.refused` recorded; with one, placed.
-- [ ] `backend/scripts/list-dial-live-check.ts`: a list customer with no call grant
+- [x] `backend/scripts/list-dial-live-check.ts`: a list customer with no call grant
       never due, and refused if asked.
-- [ ] `backend/scripts/auto-dial-live-check.ts`: `leadsToCall` leaves them out.
+- [x] `backend/scripts/auto-dial-live-check.ts`: `leadsToCall` leaves them out.
 
 ## Tests
 
@@ -48,7 +48,23 @@ The next-day call's own lock (F26), which uses the same check.
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-26. As the ticket, with these differences:
+
+- **The locks read the grant alone** (`callGrantedSql`), after their own DNC check,
+  so `blocked` is still said first; the dialler's pick reads `mayCallSql`, the DNC
+  list and the grant together, in place of its own DNC line.
+- **A list customer refused `no_permission` is not stopped** - recorded, and left
+  out of the pick (`LIST_DUE_PARTS.permitted`), so it is never asked again.
+- **The list's refusal is proved in `list-calls-live-check`**, beside the other
+  refusals of `startListCall`; `list-dial-live-check` proves the pick leaves such a
+  customer out. `seedListCustomer` takes `grant: false` for it.
+- **A lead with no grant is one with no arrival** - none since 045 - so the checks
+  seed one so.
+
+Proved by:
+- `auto-calls-live-check` (196), `auto-dial-live-check` (131), `list-dial-live-check`
+  (46), `list-calls-live-check` (80) - each new check seen to fail on the code before;
+- the backend at 2,623, lint, types; every live check; the e2e at 273.
 
 ---
 

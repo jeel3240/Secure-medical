@@ -12,6 +12,7 @@ import { SERI_CALLS_BUCKET_SQL } from './buckets';
 import { readCallListsOn, readCallsPerPerson, readHoldMaxSeconds } from './call-script';
 import { isNewestConversationSql, sinceConversationSql, workedSinceSql } from './lead-state';
 import { withTryLock } from './locks';
+import { mayCallSql } from './permissions';
 import { pool } from './pool';
 import { FREE_SQL } from './presence';
 
@@ -278,7 +279,7 @@ export async function leadsToCall(opts: {
        AND NOT EXISTS (SELECT 1 FROM messages m WHERE ${sinceConversationSql('m', 'c')} AND m.direction = 'inbound')
        AND NOT EXISTS (SELECT 1 FROM calls ic WHERE ${sinceConversationSql('ic', 'c')} AND ic.direction = 'inbound')
        AND NOT ${automatedCallUsedSql('c.id')}
-       AND NOT EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL)
+       AND ${mayCallSql('l.phone')}
        AND ($4::text[] IS NULL OR l.phone = ANY($4::text[]))
      ORDER BY c.created_at > GREATEST($2::timestamptz, ${BUCKET_CALLS_SINCE_SQL}) DESC,
               (SELECT count(*) FROM calls nc WHERE nc.conversation_id = c.id AND nc.direction = 'automated'

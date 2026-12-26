@@ -197,12 +197,15 @@ async function main(): Promise<void> {
     );
     const called = await lead({ sent });
     await startRobotCall(called);
+    // With no arrival - none since 045 - no permission to be called (F04).
+    const { leadId: ungranted } = await seedLead(pool, { phone: `+1555000${String(1000 + ++phones)}`, firstName: 'Pat', received: ARRIVED, conversation: { start: 'open' }, arrival: false });
+    await pool.query(`UPDATE conversations SET question_sent_at = $2 WHERE lead_id = $1`, [ungranted, sent]);
     const finished = await lead({ sent, status: 'completed' });
     const expired = await lead({ sent, status: 'expired' });
     const stopped = await lead({ sent, status: 'suppressed' });
 
     const picked = await due();
-    const excluded = { notYet, neverTexted, texted, rang, held, noted, closed, blocked, called, finished, expired, stopped };
+    const excluded = { notYet, neverTexted, texted, rang, held, noted, closed, blocked, called, ungranted, finished, expired, stopped };
     for (const [why, id] of Object.entries(excluded)) {
       check(`not picked: ${why}`, picked.includes(id), false);
     }

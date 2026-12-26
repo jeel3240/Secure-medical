@@ -84,8 +84,10 @@ decision 4). It is called when:
   (`workedSinceSql`, `db/lead-state.ts`: a note, a callback, an outcome - Closed
   among them - an agent's call or text);
 - its number is not blocked (a block lifted by START is not) - a block is the
-  person's, whatever the bucket - and the conversation has not had its robot call: a
-  call Twilio never placed is not one, up to three ("When Twilio refuses");
+  person's, whatever the bucket - and holds a permission to be called, which every
+  lead from EZ Texting has (`mayCallSql`; `PERMISSIONS.md`); and the conversation has
+  not had its robot call: a call Twilio never placed is not one, up to three ("When
+  Twilio refuses");
 - **its bucket places calls** - the bucket of the conversation's flow (B34):
   its calls switched on ("A bucket's switch") - the one switch, Seri's too since
   B58 - and Seri able to answer them: a knowledge pack for it (B36: without one she
@@ -326,6 +328,7 @@ command:
    with the lead locked: the call's `calls` row (`direction = 'automated'`, no
    agent) and its `call.started` record. It refuses, writing no row and recording
    `call.refused` with why: `not_found`; `blocked` (the do-not-call list);
+   `no_permission` (the number holds no permission to be called - `PERMISSIONS.md`);
    `already_called` (the conversation has had its call, asked of that conversation -
    B17); `bucket_off` (the conversation's bucket has its calls switched off - since
    the dialler looked, B34 - Seri's too since B58); `no_caller` (Seri cannot take the
@@ -688,6 +691,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-26 · A lead is called only with a permission to be called; `no_permission`, a refusal · F04
 - 2026-12-17 · What stops only Seri's leads and what stops the lists (C11); one Calls switch (B58); `ai_agent` gone from `settings` (045); `NOT_PLACED_LIMIT` and `listRoom` where the code has them · audit
 - 2026-12-15 · "The call's webhooks": a list customer's 2 - the form-sent line, then the form's text · C17
 - 2026-12-15 · "Voicemail": a list call's voicemail line, its shorter machine detection and the wait before its goodbye; "When Twilio refuses" and `/auto/status`: a list call's try settled with its end · C16

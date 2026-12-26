@@ -23,12 +23,14 @@ import { pool } from './pool';
  * - `not_found` - no such customer;
  * - `list_not_calling` - their list paused, done or cancelled since the pick;
  * - `blocked` - their phone now on the DNC list: stopped, `stopped_dnc`;
+ * - `no_permission` - their phone holds no permission to be called (F04,
+ *   docs/PERMISSIONS.md) - every uploaded customer with a phone has one;
  * - `lead` - their phone now a lead's: stopped, `stopped_lead`;
  * - `not_due` - set aside, with a result, out of tries, or due later;
  * - `under_way` - a call already under way to them or to their phone;
  * - `not_test_number` - outside production, not one of our test numbers.
  */
-export type ListCallRefusal = 'not_found' | 'list_not_calling' | 'blocked' | 'lead' | 'not_due' | 'under_way' | 'not_test_number';
+export type ListCallRefusal = 'not_found' | 'list_not_calling' | 'blocked' | 'no_permission' | 'lead' | 'not_due' | 'under_way' | 'not_test_number';
 
 export type StartListCallResult = { ok: true; callId: number; phone: string } | { ok: false; reason: ListCallRefusal };
 
@@ -56,12 +58,14 @@ export async function startListCall(listCustomerId: number, mayRing: (phone: str
       phone: string | null;
       state: string;
       blocked: boolean;
+      permitted: boolean;
       lead: boolean;
       waiting: boolean;
       under_way: boolean;
     }>(
       `SELECT lc.phone, l.state,
               ${LIST_DUE_PARTS.blocked} AS blocked,
+              ${LIST_DUE_PARTS.permitted} AS permitted,
               ${LIST_DUE_PARTS.lead} AS lead,
               ${LIST_DUE_PARTS.waiting('$2')} AS waiting,
               ${LIST_DUE_PARTS.underWay} AS under_way
@@ -76,7 +80,9 @@ export async function startListCall(listCustomerId: number, mayRing: (phone: str
         ? 'list_not_calling'
         : c.blocked
           ? 'blocked'
-          : c.lead
+          : c.phone !== null && !c.permitted
+            ? 'no_permission'
+            : c.lead
             ? 'lead'
             : !c.waiting || c.phone === null
               ? 'not_due'

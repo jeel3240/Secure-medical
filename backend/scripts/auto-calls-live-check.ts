@@ -162,6 +162,12 @@ async function main(): Promise<void> {
     });
     check('no row for it', await automatedCalls(blocked), 0);
 
+    // With no arrival - which no lead holds since 045 - a lead has no permission to be called (F04).
+    const ungranted = (await seedLead(pool, { phone: '+15550000598', firstName: 'Pat', conversation: { start: 'open' }, arrival: false })).leadId;
+    check('no permission to be called', await startRobotCall(ungranted), { ok: false, reason: 'no_permission' });
+    check('recorded, why', (await lastRecord(ungranted)).detail, { reason: 'no_permission', direction: 'automated' });
+    check('no row for it', await automatedCalls(ungranted), 0);
+
     const released = await makeLead('+15550000503');
     await pool.query(
       `INSERT INTO dnc_list (phone, reason, released_at, released_reason) VALUES ('+15550000503', 'sms_stop', now(), 'sms_start')`

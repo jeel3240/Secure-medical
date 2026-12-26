@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-26 · `auto-calls`, `auto-dial`, `list-dial` and `list-calls` live checks: a phone with no call permission never picked, refused `no_permission`; `seedListCustomer`'s `grant: false` · F04
 - 2026-12-26 · `lead-detail-live-check` reads `flags.mayText`; `SmsCompose.test.tsx`, new; the route's 409 `no_text_permission` · F03
 - 2026-12-26 · `lead-texts-live-check` and `agent-sms-live-check` prove a lead who called us is never texted; `retry-openers-live-check`'s lead with no arrival has no permission, so its retry is refused; the end-to-end script's second stranger is never texted · F02
 - 2026-12-26 · `permissions-live-check` and `permissions-upgrade-check`, new; the end-to-end script checks each event's permissions - 273 checks · F01
