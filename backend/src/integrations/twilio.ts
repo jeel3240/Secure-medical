@@ -9,7 +9,7 @@
 
 import twilio from 'twilio';
 import type VoiceResponse from 'twilio/lib/twiml/VoiceResponse';
-import { CALL_PARAMETER, RELAY_SETTINGS, relayUrl } from '../ai/relay-messages';
+import { BACK_PARAMETER, CALL_PARAMETER, MODE_PARAMETER, RELAY_SETTINGS, relayUrl, type SeriMode } from '../ai/relay-messages';
 import { greetingWithTone } from '../ai/tone';
 import { voicemailLine, type CallLines, type EndAction } from '../core/call-script';
 import { identityFor, INCOMING_RING_SECONDS, RECORDING_NOTICE } from '../core/calls';
@@ -401,10 +401,22 @@ export function endTwiml(lines: Pick<CallLines, 'voice'>, action: EndAction): st
  * number. When her part ends - her action, a failure, or the lead hanging up -
  * Twilio asks `/auto/ai-after` (A14) with the session's status.
  */
-export function seriTwiml(settings: TwilioSettings, opts: { callId: number; greeting: string }): string {
+export function seriTwiml(
+  settings: TwilioSettings,
+  opts: {
+    callId: number;
+    greeting: string;
+    /** Why the call is hers (F10): her own call when not given - no `<Parameter>` written for it. */
+    mode?: SeriMode;
+    /** Her comeback on the call after a transfer nobody took (F10). */
+    back?: boolean;
+    /** Where her part's end goes; `/auto/ai-after` when not given - a call to us has its own (F18). */
+    actionPath?: string;
+  }
+): string {
   const response = new twilio.twiml.VoiceResponse();
   const connect = response.connect({
-    action: autoCallUrl(settings, AUTO_AI_AFTER_PATH, opts.callId),
+    action: autoCallUrl(settings, opts.actionPath ?? AUTO_AI_AFTER_PATH, opts.callId),
     method: 'POST',
   });
   // Written as A02's test calls wrote them; the library's typings spell a few
@@ -415,6 +427,8 @@ export function seriTwiml(settings: TwilioSettings, opts: { callId: number; gree
     ...RELAY_SETTINGS,
   } as VoiceResponse.ConversationRelayAttributes);
   relay.parameter({ name: CALL_PARAMETER, value: String(opts.callId) });
+  if (opts.mode && opts.mode !== 'sales') relay.parameter({ name: MODE_PARAMETER, value: opts.mode });
+  if (opts.back) relay.parameter({ name: BACK_PARAMETER, value: '1' });
   return response.toString();
 }
 

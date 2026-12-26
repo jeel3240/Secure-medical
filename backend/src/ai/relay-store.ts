@@ -65,7 +65,9 @@ export type StartRefusal =
   /** She already took it: a second connection for the same call. */
   | 'already_started'
   /** It has ended, or has its result already. */
-  | 'over';
+  | 'over'
+  /** A comeback (F10) on a call whose first part never ran, or has not ended. */
+  | 'not_started';
 
 export type StartResult = { ok: true; call: AiCall } | { ok: false; reason: StartRefusal };
 
@@ -113,6 +115,8 @@ export interface CallSettings {
 /** What the relay needs of the database - faked in its tests. */
 export interface RelayStore {
   startAiCall(input: { callId: number; callSid: string; knowledgeKey: string; knowledgeVersion: string }): Promise<StartResult>;
+  /** Her comeback on the call after a transfer nobody took (F10). */
+  startComeback(input: { callId: number; callSid: string }): Promise<StartResult>;
   resumeAiCall(input: { callId: number; callSid: string; attempt: number | null }): Promise<ResumeResult>;
   saveTurn(turn: Turn): Promise<void>;
   callSettings(callId: number): Promise<CallSettings>;
@@ -174,6 +178,65 @@ export async function startAiCall(
   }
 }
 
+/**
+ * Her comeback on the call - F10: after a transfer nobody took, she comes back on
+ * the same call. `ai_back_at`, once, only after her first part ended and while the
+ * call is going with no result; `ai_agent.started` with `back`, together. The pack
+ * is the one she started the call with.
+ */
+export async function startComeback(pool: Pool, input: { callId: number; callSid: string }): Promise<StartResult> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const back = await client.query(
+      `UPDATE calls c SET ai_back_at = now()
+        WHERE c.id = $1 AND c.twilio_call_sid = $2
+          AND c.ai_started_at IS NOT NULL AND c.ai_ended_with IS NOT NULL AND c.ai_back_at IS NULL
+          AND c.ended_at IS NULL AND c.script_result IS NULL
+        RETURNING c.ai_knowledge_key AS "knowledgeKey"`,
+      [input.callId, input.callSid]
+    );
+    if (back.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { ok: false, reason: await whyNoComeback(pool, input) };
+    }
+    const call = (await client.query(
+      `SELECT ${PARTY_SQL} FROM calls c LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
+       WHERE c.id = $1`,
+      [input.callId]
+    )).rows[0] as AiCall;
+    await recordActivity(client, {
+      action: 'ai_agent.started',
+      actorId: null,
+      leadId: call.leadId,
+      listCustomerId: call.listCustomerId,
+      detail: { callId: call.callId, back: true, knowledgeKey: back.rows[0].knowledgeKey },
+    });
+    await client.query('COMMIT');
+    return { ok: true, call };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** For the log: why a comeback did not start. */
+async function whyNoComeback(q: Db, input: { callId: number; callSid: string }): Promise<StartRefusal> {
+  const { rows } = await q.query(
+    `SELECT direction, seri_ready_at, twilio_call_sid, ai_started_at, ai_ended_with, ai_back_at FROM calls WHERE id = $1`,
+    [input.callId]
+  );
+  const c = rows[0];
+  if (!c) return 'no_such_call';
+  if (!mayBeHers(c)) return 'not_automated';
+  if (c.twilio_call_sid !== input.callSid) return 'other_call';
+  if (c.ai_back_at !== null) return 'already_started';
+  if (c.ai_started_at === null || c.ai_ended_with === null) return 'not_started';
+  return 'over';
+}
+
 /** A call she may take: her own automated call, or a call to us handed to her (F09). */
 function mayBeHers(c: { direction: string; seri_ready_at: Date | null }): boolean {
   return c.direction === 'automated' || (c.direction === 'inbound' && c.seri_ready_at !== null);
@@ -209,8 +272,10 @@ export async function resumeAiCall(
     await client.query('BEGIN');
     const { rows } = await client.query(
       `SELECT ${PARTY_SQL}, c.seri_ready_at,
-              c.twilio_call_sid AS "callSid", c.ai_started_at AS "startedAt",
-              c.ai_knowledge_key AS "knowledgeKey", c.ai_ended_with AS "endedWith", c.ended_at IS NOT NULL OR c.script_result IS NOT NULL AS over
+              c.twilio_call_sid AS "callSid", COALESCE(c.ai_back_at, c.ai_started_at) AS "startedAt", c.ai_back_at AS "backAt",
+              c.ai_knowledge_key AS "knowledgeKey",
+              CASE WHEN c.ai_back_at IS NULL THEN c.ai_ended_with ELSE c.ai_back_ended_with END AS "endedWith",
+              c.ended_at IS NOT NULL OR c.script_result IS NOT NULL AS over
          FROM calls c
          LEFT JOIN leads l ON l.id = c.lead_id
          LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
@@ -234,7 +299,11 @@ export async function resumeAiCall(
       await client.query('ROLLBACK');
       return { ok: false, reason: refused };
     }
-    const turns = await client.query(`SELECT who, text, data FROM call_ai_turns WHERE call_id = $1 ORDER BY id`, [input.callId]);
+    // In a comeback (F10), only its own turns: her first part's transfer is not hers to carry out again.
+    const turns = await client.query(
+      `SELECT who, text, data FROM call_ai_turns WHERE call_id = $1 AND ($2::timestamptz IS NULL OR created_at >= $2) ORDER BY id`,
+      [input.callId, c.backAt]
+    );
     const lastAction = [...turns.rows].reverse().find((t) => t.who === 'action');
     const ended: Handoff | null = lastAction
       ? fromHandoff(lastAction.text)
@@ -246,7 +315,7 @@ export async function resumeAiCall(
       actorId: null,
       leadId: c.leadId,
       listCustomerId: c.listCustomerId,
-      detail: { callId: input.callId, attempt: input.attempt, ended: ended !== null },
+      detail: { callId: input.callId, attempt: input.attempt, ended: ended !== null, ...(c.backAt ? { back: true } : {}) },
     });
     await client.query('COMMIT');
     return {
@@ -306,10 +375,14 @@ export async function endAiCall(pool: Pool, callId: number, handoff: Handoff): P
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // Her comeback (F10) ends in its own column; her first part's ending stays as it was.
     const { rows } = await client.query(
-      `UPDATE calls SET ai_ended_with = $2
-        WHERE id = $1 AND ai_started_at IS NOT NULL AND ai_ended_with IS NULL
-        RETURNING lead_id AS "leadId"`,
+      `UPDATE calls
+          SET ai_ended_with = CASE WHEN ai_back_at IS NULL THEN $2 ELSE ai_ended_with END,
+              ai_back_ended_with = CASE WHEN ai_back_at IS NULL THEN ai_back_ended_with ELSE $2 END
+        WHERE id = $1 AND ai_started_at IS NOT NULL
+          AND CASE WHEN ai_back_at IS NULL THEN ai_ended_with IS NULL ELSE ai_back_ended_with IS NULL END
+        RETURNING lead_id AS "leadId", list_customer_id AS "listCustomerId", ai_back_at IS NOT NULL AS back`,
       [callId, handoff.action]
     );
     if (rows.length === 0) {
@@ -320,8 +393,10 @@ export async function endAiCall(pool: Pool, callId: number, handoff: Handoff): P
       action: 'ai_agent.ended',
       actorId: null,
       leadId: rows[0].leadId,
+      listCustomerId: rows[0].listCustomerId,
       detail: {
         callId,
+        ...(rows[0].back ? { back: true } : {}),
         action: handoff.action,
         ...(handoff.action === 'end_call' ? { reason: handoff.reason } : {}),
         ...(handoff.action === 'fallback' ? { why: handoff.why } : {}),
@@ -359,8 +434,11 @@ export async function verdictState(q: Db, callId: number): Promise<VerdictState>
  * carried out. Null when she ended with none - the lead hung up first.
  */
 export async function recordedHandoff(q: Db, callId: number): Promise<Handoff | null> {
+  // In a comeback (F10), only its own: her first part's transfer was carried out already.
   const { rows } = await q.query(
-    `SELECT text FROM call_ai_turns WHERE call_id = $1 AND who = 'action' ORDER BY id DESC LIMIT 1`,
+    `SELECT t.text FROM call_ai_turns t JOIN calls c ON c.id = t.call_id
+     WHERE t.call_id = $1 AND t.who = 'action' AND (c.ai_back_at IS NULL OR t.created_at >= c.ai_back_at)
+     ORDER BY t.id DESC LIMIT 1`,
     [callId]
   );
   return rows[0] ? fromHandoff(rows[0].text) : null;
@@ -375,6 +453,7 @@ async function callPackKey(q: Db, callId: number): Promise<string | null> {
 export function pgRelayStore(pool: Pool): RelayStore {
   return {
     startAiCall: (input) => startAiCall(pool, input),
+    startComeback: (input) => startComeback(pool, input),
     resumeAiCall: (input) => resumeAiCall(pool, input),
     saveTurn: (turn) => saveTurn(pool, turn),
     callSettings: async (callId) => {

@@ -63,6 +63,7 @@ import {
   relaySigned,
   twilioErrorNote,
   type RelayMessage,
+  type SeriMode,
 } from './relay-messages';
 import type { AiCall, CallSettings, RelayStore, Resumed, Turn } from './relay-store';
 import { earlierConversation, type Earlier } from './resume';
@@ -193,6 +194,8 @@ function refuseUpgrade(socket: Duplex, status: 403 | 404 | 503): void {
 function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
   /** Set once `setup` has started Seri on the call, or picked it back up. */
   let call: AiCall | null = null;
+  /** Why the call is hers (F10) - from setup; `sales` until it is read. */
+  let mode: SeriMode = 'sales';
   let conversation: Conversation | null = null;
   let setupSeen = false;
   /** Her part had already ended when this connection picked the call up: it carried her action out, and nothing more. */
@@ -309,6 +312,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
         model: deps.brain({
           callId: aiCall.callId,
           knowledge,
+          mode,
           lead: {
             firstName: aiCall.firstName,
             phone: aiCall.phone,
@@ -394,6 +398,9 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       clearTimeout(setupTimer);
       if (msg.type !== 'setup') return refuse('no_setup', { first: msg.type });
       if (msg.callId === null || msg.callSid === '') return refuse('bad_setup');
+      // A mode nobody knows (F10): never guessed at - the call is not hers.
+      if (msg.mode === null) return refuse('bad_mode', { callId: msg.callId });
+      mode = msg.mode;
       const settings = await deps.store.callSettings(msg.callId);
       const lines = settings.lines;
       if (!lines) {
@@ -419,18 +426,21 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       // Her call's bucket's pack (B40) - before she takes the call, so a fault takes nothing.
       const knowledge = packFor(msg.callId, settings.knowledgeKey);
       if (!knowledge) return;
-      const started = await deps.store.startAiCall({
-        callId: msg.callId,
-        callSid: msg.callSid,
-        // The pack and its version she uses, recorded with the call (B36).
-        knowledgeKey: knowledge.key,
-        knowledgeVersion: knowledge.version,
-      });
+      // Her comeback after a transfer nobody took (F10), or her first part.
+      const started = msg.back
+        ? await deps.store.startComeback({ callId: msg.callId, callSid: msg.callSid })
+        : await deps.store.startAiCall({
+            callId: msg.callId,
+            callSid: msg.callSid,
+            // The pack and its version she uses, recorded with the call (B36).
+            knowledgeKey: knowledge.key,
+            knowledgeVersion: knowledge.version,
+          });
       if (!started.ok) return refuse(started.reason, { callId: msg.callId, callSid: msg.callSid });
       const aiCall = started.call;
       call = aiCall;
       if (!msg.reconnect) await takeCall(aiCall.callId, msg.callSid);
-      log.info('ai_relay.started', { callId: aiCall.callId, leadId: aiCall.leadId, callSid: msg.callSid, pack: knowledge.key });
+      log.info('ai_relay.started', { callId: aiCall.callId, leadId: aiCall.leadId, callSid: msg.callSid, pack: knowledge.key, mode, back: msg.back });
       if (dropped) return;
       conversation = begin(aiCall, lines, settings, knowledge);
       keep({ who: 'seri', text: welcomeGreeting(aiCall.firstName) });

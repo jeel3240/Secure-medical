@@ -36,10 +36,13 @@ import { SentenceSplitter } from './sentences';
 import { codeLines, needsSpeak, replyBrief, speakMessages, speakSystem, timesNamed } from './speak';
 import { spokenWords } from './tone';
 import { actLabel, fastPath, parseActs, understandFormat, understandMessages, UnderstandError } from './understand';
+import type { SeriMode } from './relay-messages';
 
 export interface BrainSetup {
   callId: number;
   knowledge: Knowledge;
+  /** Why the call is hers (F10): `sales` when not given - her own call, as before. */
+  mode?: SeriMode;
   /**
    * Whom she is talking to, and what we hold of them (F09): a lead - a new caller
    * among them - or a list customer. The intake asks only for what is missing

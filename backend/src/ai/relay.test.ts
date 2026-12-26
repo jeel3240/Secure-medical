@@ -60,6 +60,14 @@ class FakeStore implements RelayStore {
     return input.callId in this.byCall ? { ok: true, call: this.byCall[input.callId] } : this.result;
   }
 
+  /** Comebacks asked for (F10), and what they get. */
+  comebacks: { callId: number; callSid: string }[] = [];
+  comebackResult: StartResult = { ok: true, call: JOHN };
+  async startComeback(input: { callId: number; callSid: string }): Promise<StartResult> {
+    this.comebacks.push(input);
+    return this.comebackResult;
+  }
+
   /** A reconnect: the call so far, unless a test says otherwise. */
   resumed: ResumeResult = { ok: false, reason: 'not_started' };
   resumes: { callId: number; callSid: string; attempt: number | null }[] = [];
@@ -243,7 +251,30 @@ describe('a call Seri takes', () => {
     expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeKey: 'antibiotics', knowledgeVersion: KNOWLEDGE.version }]);
     expect(store.settingsFor).toEqual([7]);
     expect(store.turns).toEqual([{ callId: 7, who: 'seri', text: 'Hi, is this John?' }]);
-    expect(events('ai_relay.started')).toEqual([{ callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics' }]);
+    expect(events('ai_relay.started')).toEqual([{ callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics', mode: 'sales', back: false }]);
+  });
+
+  it('the mode the TwiML names reaches her brain (F10); none is her own call', async () => {
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake' } });
+    await until(() => brains.length === 1, 'her brain');
+    expect(brains[0].mode).toBe('intake');
+  });
+
+  it('a mode nobody knows: closed, never started (F10)', async () => {
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'chat' } });
+    await c.closed;
+    expect(store.started).toEqual([]);
+    expect(events('ai_relay.refused').at(-1)).toMatchObject({ reason: 'bad_mode' });
+  });
+
+  it('her comeback (F10): started as one, not as a new call', async () => {
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake', back: '1' } });
+    await until(() => store.comebacks.length === 1, 'the comeback');
+    expect(store.comebacks).toEqual([{ callId: 7, callSid: 'CA1' }]);
+    expect(store.started).toEqual([]);
   });
 
   it('a lead with no usable name was greeted "Hi there!"', async () => {
@@ -397,8 +428,8 @@ describe('each call its bucket\'s pack (B40)', () => {
     expect(brains.find((b) => b.callId === 8)?.knowledge).toBe(ACME);
     expect(events('ai_relay.started')).toEqual(
       expect.arrayContaining([
-        { callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics' },
-        { callId: 8, leadId: 4, callSid: 'CA2', pack: TEST_PACK_KEY },
+        { callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics', mode: 'sales', back: false },
+        { callId: 8, leadId: 4, callSid: 'CA2', pack: TEST_PACK_KEY, mode: 'sales', back: false },
       ])
     );
 
