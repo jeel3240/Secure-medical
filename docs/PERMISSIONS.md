@@ -50,8 +50,10 @@ can forget it. Each caller treats the second as a blocked number:
 - **The missed-call text and Seri's link** look first (`sendMissedCallText`,
   `sendCallLinkText`, `backend/src/db/lead-texts.ts`): to a lead with no text
   permission nothing is tried, no row kept - `sms.no_permission` in the log.
-- **An agent's text** (`sendAgentSms`) is refused - 409 `no_text_permission` - with
-  `sms.blocked` by the agent, saying why.
+- **An agent's text** (`sendAgentSms`) is refused before EZ Texting is asked - 409
+  `no_text_permission` - with `sms.blocked` by the agent, saying why. The lead's
+  page shows no box for such a lead (`flags.mayText`; `AGENT-WORKSPACE.md`, "Blocking
+  a number").
 - **The form's text** has its permission from the 2; refused for want of one, it
   would be kept as any refused text (`sendFormText`).
 
@@ -92,6 +94,7 @@ every 2 pressed.
 | `backend/src/db/auto-calls.ts` | `listCallResult` grants a 2 a text |
 | `backend/src/integrations/ezt-client.ts` | `sendMessage` refuses a number with no text permission - `NoTextPermissionError` |
 | `backend/src/db/outbound.ts`, `backend/src/db/lead-texts.ts`, `backend/src/db/agent-sms.ts`, `backend/src/db/list-texts.ts` | Each sender's handling of it |
+| `backend/src/db/lead-detail.ts`, `frontend/src/pages/workspace/SmsCompose.tsx` | `flags.mayText`, and the SMS box shut without it |
 
 ## Tests
 
@@ -103,6 +106,7 @@ every 2 pressed.
 | A lead from EZ Texting, a list and a 2, a stranger calling - each its grants; the stranger never texted | `npm run e2e` |
 | `sendMessage` refuses a number with no text grant, after the DNC check | `backend/src/integrations/ezt-client.test.ts` |
 | The missed-call text to an SMS lead, never to one who called us; an agent's text to them refused and recorded | `backend/scripts/lead-texts-live-check.ts`, `backend/scripts/agent-sms-live-check.ts` |
+| `flags.mayText`; the route's 409; the box shut, saying why | `backend/scripts/lead-detail-live-check.ts`, `backend/src/api/__tests__/agent-sms.test.ts`, `frontend/src/pages/workspace/SmsCompose.test.tsx` |
 
 ## Not done
 
@@ -119,5 +123,6 @@ every 2 pressed.
 
 ## History
 
+- 2026-12-26 · The SMS box shut, and an agent's text refused before EZ Texting, for a lead with no text permission · F03
 - 2026-12-26 · Every text checked: `sendMessage` refuses a number with no text permission · F02
 - 2026-12-26 · Written: the permissions list, its writers and migration 057 · Jeel: "store which we have permission call or text" · F01

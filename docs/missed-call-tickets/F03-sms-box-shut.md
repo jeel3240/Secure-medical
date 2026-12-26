@@ -8,7 +8,7 @@ send before anything is tried.
 be refused. Today the box is shut only for a number on the DNC list
 (`frontend/src/pages/workspace/SmsCompose.tsx`).
 
-**Depends on:** F02 · **Size:** S · **Status:** To do · **Deploy note:** agents see
+**Depends on:** F02 · **Size:** S · **Status:** Done 2026-12-26 - proved under As built · **Deploy note:** agents see
 the box shut on new callers' pages.
 
 ## Build
@@ -22,11 +22,11 @@ the box shut on new callers' pages.
 
 ## Done when
 
-- [ ] `api/__tests__/agent-sms.test.ts`: the send
+- [x] `api/__tests__/agent-sms.test.ts`: the send
       refused 409 for a lead with no text permission.
-- [ ] `backend/scripts/lead-detail-live-check.ts`: `mayText` true for an SMS lead,
+- [x] `backend/scripts/lead-detail-live-check.ts`: `mayText` true for an SMS lead,
       false for a new caller.
-- [ ] `frontend/src/pages/workspace/SmsCompose.test.tsx` (new): the box shut, the
+- [x] `frontend/src/pages/workspace/SmsCompose.test.tsx` (new): the box shut, the
       line shown.
 
 ## Tests
@@ -44,7 +44,22 @@ The check itself (F02).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-26. As the ticket, with these differences:
+
+- **The refusal is in `sendAgentSms`**, which looks first, not in the route: the
+  route maps its `no_text_permission` to the 409 F02 added, so nothing is tried at
+  EZ Texting and the try is still recorded (`sms.blocked`, by the agent, saying why).
+- **`flags.mayText` is the grant alone**, beside `dnc`: a blocked lead with a
+  permission reads `mayText: true`, and the box shows the DNC line first.
+- **`FRONTEND.md` is unchanged**: the box's lines are `AGENT-WORKSPACE.md`'s.
+
+Proved by:
+- `api/__tests__/agent-sms.test.ts` (14), `api/__tests__/lead-detail.test.ts`;
+- `lead-detail-live-check` (49): `mayText` for an SMS lead, a blocked one, and one
+  who called us;
+- `SmsCompose.test.tsx` (3, new);
+- the backend at 2,623, the frontend at 738, lint, types, the build; every live
+  check; the e2e at 273.
 
 ---
 

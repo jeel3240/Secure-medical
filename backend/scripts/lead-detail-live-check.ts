@@ -76,7 +76,7 @@ async function main(): Promise<void> {
       d?.breakdown.reduce((n, l) => n + l.points, 0),
       100
     );
-    check('no flags raised', d?.flags, { dnc: false, needsReview: false, unread: false, expired: false, missedCall: false, missedYes: false });
+    check('no flags raised - and, from EZ Texting, may be texted', d?.flags, { dnc: false, needsReview: false, unread: false, expired: false, missedCall: false, missedYes: false, mayText: true });
   }
 
   console.log('\nthe newest conversation wins');
@@ -105,6 +105,7 @@ async function main(): Promise<void> {
     await pool.query(`INSERT INTO dnc_list (phone, reason) VALUES ($1, 'sms_stop')`, ['+15550000203']);
 
     check('raises the DNC flag', (await getLeadDetail(lead))?.flags.dnc, true);
+    check('the permission apart from it: still granted', (await getLeadDetail(lead))?.flags.mayText, true);
 
     // A number that texted START is contactable again - migration 002.
     await pool.query(
@@ -335,6 +336,12 @@ async function main(): Promise<void> {
     // The same phone arriving from EZ Texting with another name: the poller saves a person once, by phone.
     await takeIn({ phone: '+15550000960', firstName: 'Pat', lastName: 'Other', email: 'pat@example.com', source: 'API', createdAt: new Date().toISOString(), optOut: false }, await antibiotics());
     check('the poller taking the phone again keeps what she typed', [(await getLeadDetail(leadId))?.firstName, (await getLeadDetail(leadId))?.lastName], ['Priya', 'Sharma']);
+  }
+
+  console.log('\nwho may be texted (F03)');
+  {
+    const { leadId: cara } = await seedLead(pool, { phone: '+15550000399', firstName: 'Cara', source: 'called_in', conversation: { start: 'open' } });
+    check('one who called us: no permission to be texted', (await getLeadDetail(cara))?.flags.mayText, false);
   }
 
   console.log(verdict());
