@@ -8,7 +8,7 @@ answer first, and the missed-call text is sent after.
 (`ezt-client.ts`) - before they answer Twilio. The caller hears silence meanwhile,
 and a slow send past Twilio's own wait plays Twilio's error instead of our line.
 
-**Depends on:** - · **Size:** S · **Status:** To do · **Deploy note:** none.
+**Depends on:** - · **Size:** S · **Status:** Done 2026-12-26 - proved under As built · **Deploy note:** none.
 
 ## Build
 
@@ -22,10 +22,10 @@ and a slow send past Twilio's own wait plays Twilio's error instead of our line.
 
 ## Done when
 
-- [ ] `api/__tests__/calls.test.ts`: with a text send that never finishes, `/incoming`
+- [x] `api/__tests__/calls.test.ts`: with a text send that never finishes, `/incoming`
       and `/incoming/after` still answer with the line; a failing send still answers
       and is logged.
-- [ ] `backend/scripts/calls-live-check.ts`: the text still sent and recorded.
+- [x] `backend/scripts/calls-live-check.ts`: the text still sent and recorded.
 
 ## Tests
 
@@ -43,7 +43,21 @@ Who gets the text (F02) and when it goes once Seri answers (F18-F20).
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-26. As the ticket, with these differences:
+
+- **`recordEnd` returns the lead to text** instead of texting it; each caller sends
+  it after its answer through `textAfterAnswer` - `/status` after its 204 too, for one
+  rule everywhere. `/auto/status` names no lead to text: an automated call is never
+  one to us.
+- **The log line is `call.missed_text_failed`**, an error: `sendMissedCallText`
+  never throws today, so it guards against a change there.
+
+Proved by:
+- `api/__tests__/calls.test.ts` (91): a text that never finishes, and one that
+  fails, at `/incoming` and `/incoming/after` - on the code before, the two that
+  never finish time out: the caller waited on the text;
+- `calls-live-check` (256): the text still handed on and recorded;
+- the backend at 2,627, lint, types; the e2e at 273.
 
 ---
 

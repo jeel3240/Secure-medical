@@ -148,6 +148,12 @@ or by the call when the ring ran out. A call-list customer, a hidden number, a
 lead with no conversation, or a line that cannot be read hears the neutral one - no brand, and no
 promise to call back, since nothing books one for them: "Thank you for calling. Our
 team member is not available right now. Goodbye."
+
+**The line first, the text after.** Twilio is answered with the line before the
+missed-call text is sent (`textAfterAnswer`, F05), so the caller never waits on EZ
+Texting - a slow send would otherwise keep them in silence, and one past Twilio's
+own wait play its error. A text that fails then is logged
+(`call.missed_text_failed`).
 (`NEUTRAL_MISSED_CALL_SPEECH`, `core/calls.ts`; a failure to read it is logged,
 `call.missed_line_failed`). Then:
 
@@ -501,6 +507,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-26 · The line first, the missed-call text after Twilio's answer · F05
 - 2026-12-26 · The missed-call text only to a lead who may be texted - never one who called us · F02
 - 2026-12-24 · A caller who hangs up during the notice is missed, ended by the sweep two minutes on with its callback and text; before, it was saved answered, 15 minutes on, with no text · seen on production · E12
 - 2026-12-22 · The lead paragraph, the queue's note, the card's two new lines - "New caller", "List · calling back" - and `callBack` among the markers · docs audit, Phase 10
