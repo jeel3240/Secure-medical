@@ -313,7 +313,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## Not done
 
-- **Not in this phase:** a self-improving AI that learns why leads hang up or say no - a future phase; Seri answering a lead calling back when nobody is free, or out of hours; languages other than English. Taking payment or personal details - never.
+- **Not in this phase:** a self-improving AI that learns why leads hang up or say no - a future phase; Seri answering a call nobody takes, at any hour - planned as Phase 11 (`MISSED-CALLS.md`); languages other than English. Taking payment or personal details - never.
 - **Open:** "What is Medical Web?" (the caller ID's name) - until the client confirms it, she says only `medical_web`'s fallback, "We're calling on behalf of eDrugstore."
 - **Watching her first real calls** on production - A22 (switched on 2026-12-02; no new leads are arriving for now). **A voicemail's menu** ("press 1") taken for a "yes" and put through, seen twice on production on the script - A23, after A22.
 - **What is said over her and does not stop her** is held by Twilio until she stops, and then reaches her as an answer to the question she ended on - "okay" during the offer taken as interest (A21's calls 99, 100). It cannot be told from an answer said after her question; the harm is small - she asks why, offers once, and a lead who says "no, I said okay" is answered - so nothing was changed.
@@ -353,6 +353,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-26 · Not done: Seri answering a call nobody takes points to Phase 11 · Phase 11 planned
 - 2026-12-17 · Her switches on production since 2026-12-12; a list call never hers, and list calls take the room when she cannot call; switching her on done - her first real calls still to watch; the migrations behind her columns · audit
 - 2026-12-12 · The Calls toggle on production · B46
 - 2026-12-12 · `settings.ai_agent` deleted by 045; a call picked back up takes the pack it names, every call she took naming one · B13
