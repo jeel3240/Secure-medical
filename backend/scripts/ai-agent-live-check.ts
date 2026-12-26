@@ -103,7 +103,7 @@ async function main(): Promise<void> {
       check(`ended with ${action}`, await set(call, `ai_ended_with = $2`, [action]), 'allowed');
     }
     check('ended with anything else: refused', await set(call, `ai_ended_with = 'maybe'`), 'calls_ai_ended_with_check');
-    check('on an agent\'s own call: refused', await set(agentCall, `ai_started_at = now(), ai_knowledge_version = 'v'`), 'calls_ai_is_automated');
+    check('on an agent\'s own call: refused', await set(agentCall, `ai_started_at = now(), ai_knowledge_version = 'v'`), 'calls_ai_on_automated_or_inbound');
     // Her pack's key (B36): only on a call she took, and required on every one since B13 (045).
     const neverHers = await makeCall(await makeLead(), 'automated');
     check('a pack key on a call she never took: refused', await set(neverHers, `ai_knowledge_key = 'antibiotics'`), 'calls_ai_started_with_key');
@@ -112,7 +112,7 @@ async function main(): Promise<void> {
     check('her new result, callback_booked, on a robot call', await set(call, `script_result = 'callback_booked'`), 'allowed');
     check('every earlier result still allowed', await set(call, `script_result = 'not_placed'`), 'allowed');
     check('a result that is not one: refused', await set(call, `script_result = 'maybe'`), 'calls_script_result_check');
-    check('a result on an agent\'s call: still refused', await set(agentCall, `script_result = 'callback_booked'`), 'calls_script_result_automated');
+    check('a result on an agent\'s call: still refused', await set(agentCall, `script_result = 'callback_booked'`), 'calls_script_result_automated_or_seri');
   }
 
   console.log('\nthe turns of her conversation');
@@ -704,15 +704,17 @@ async function main(): Promise<void> {
     await seriCall('fallback', 0);
     await seriCall('fallback', 0);
     const listCall = await seedListCallBeside(pool, listRep, { outcome: 'answered', scriptResult: 'hung_up', startedAt: 'now' });
+    // Allowed since F07 (Seri answers a list customer's 1 nobody took, F22); her
+    // streak still reads her lead calls alone until F09.
     check(
-      'a list call she took: refused',
+      'a list call she took: allowed',
       await refusedBy(() =>
         pool.query(
           `UPDATE calls SET ai_started_at = now(), ai_knowledge_version = 'v', ai_knowledge_key = 'antibiotics', ai_ended_with = 'fallback' WHERE id = $1`,
           [listCall]
         )
       ),
-      'calls_list_call_not_seri'
+      'allowed'
     );
     await seriCall('fallback', 0);
     check('two fallbacks, a list call, a third: paused - the list call is not in the streak', await paused(), true);
