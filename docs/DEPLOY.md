@@ -215,6 +215,8 @@ F29 writes the whole runbook. So far:
   yet.
 - 060 (F08) lets a callback name a list customer; nothing books one until Seri
   answers them (F15, F22).
+- 061 (F13) adds `call_details_heard`; nothing writes it until Seri answers a call to
+  us (F19).
 
 ### During a deploy
 
@@ -523,6 +525,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-26 · Phase 11's deploy: 061 · F13
 - 2026-12-26 · Phase 11's deploy: 060 · F08
 - 2026-12-26 · Phase 11's deploy: 059 · F07
 - 2026-12-26 · Phase 11's deploy: 058 · F06

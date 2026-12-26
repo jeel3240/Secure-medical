@@ -62,6 +62,7 @@ import type { Earlier } from './resume';
 import { checkSentence, specialistLine } from './safety';
 import { asks, SentenceSplitter } from './sentences';
 import { greetingWithTone, spokenWords, withTone } from './tone';
+import type { HeardDetail } from './openai';
 
 /** The lead's turn as the brain gets it: who is there now, then what they said. */
 export function leadMessage(who: WhoIsThere, said: string): ChatCompletionMessageParam {
@@ -182,6 +183,8 @@ export interface ConversationDeps {
   keep: (turn: Omit<Turn, 'callId'>) => void;
   /** Records how her part ended. Nothing waits for it. */
   ended: (handoff: Handoff) => void;
+  /** Keeps a detail she heard (F13). Nothing waits for it; absent - nothing kept. */
+  heard?: (detail: HeardDetail) => void;
   /** A message to Twilio. */
   send: (message: string) => void;
   /** Twilio's verdict on who answered (A18). Absent: nothing waits for it. */
@@ -536,6 +539,11 @@ export class Conversation {
         if (reply.done || this.over) return;
         if (event.type === 'quiet') {
           reply.quiet = true;
+          continue;
+        }
+        // A detail heard (F13): kept, and the reply goes on - it is no word and no ending.
+        if (event.type === 'detail') {
+          this.deps.heard?.(event.detail);
           continue;
         }
         if (reply.firstWordAt === null) {

@@ -138,6 +138,7 @@ activity_log is add-only: rows cannot be changed or deleted
 | `conversation_answers` | `conversation_answers_add_only` | Every change and delete |
 | `call_answers` | `call_answers_add_only` | Every change and delete |
 | `call_ai_turns` | `call_ai_turns_add_only` | Every change and delete |
+| `call_details_heard` | `call_details_heard_add_only` | Every change and delete: a read-back confirmed is a new row. Like her turns, it is its own record - no activity row per detail (F13) |
 | `call_offers` | `call_offers_end_once`, `call_offers_never_deleted` | Anything but writing an open offer's end once (`call_offers: only an offer's end can be written`, `call_offers: an ended offer cannot be changed`), and every delete (`call_offers: rows cannot be deleted`) |
 | `bucket_arrivals` | `bucket_arrivals_moved_once`, `bucket_arrivals_never_deleted` | Anything but filling an empty `moved_at` once (`bucket_arrivals: only an arrival's moved_at can be written`, `bucket_arrivals: a moved arrival cannot be changed`), and every delete (`refuse_change()`) |
 | `list_customer_notes` | `list_customer_notes_add_only` | Every change and delete |
@@ -273,6 +274,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-26 · Add-only tables: `call_details_heard` · F13
 - 2026-12-26 · `ai_agent.started`, `ended` and `reconnected` for her comeback, `back` · F10
 - 2026-12-26 · `callback.booked` and `callback.done` for a list customer's callback · F08
 - 2026-12-26 · `calls.availability_changed`'s `missed_ring`; `call.incoming`'s `ownerOff` · F06

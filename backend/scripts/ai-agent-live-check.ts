@@ -23,7 +23,7 @@ import { loadCallLines } from '../src/db/call-script';
 import { DROPPED_CALLBACK_NOTE } from '../src/ai/after';
 import { seriGreeting } from '../src/ai/answer';
 import { fallbackStreak, seriReadiness } from '../src/ai/health';
-import { endAiCall, pgRelayStore, recordedHandoff, resumeAiCall, saveTurn, startAiCall, startComeback, verdictState, whoIsThere } from '../src/ai/relay-store';
+import { endAiCall, pgRelayStore, recordedHandoff, resumeAiCall, saveHeard, saveTurn, startAiCall, startComeback, verdictState, whoIsThere } from '../src/ai/relay-store';
 import { seriBucketIds } from '../src/ai/settings';
 import { actOnVerdict, keepCallResult, transferContext } from '../src/db/auto-calls';
 import { callCallsOnSql, callPackKeySql, switchCalls } from '../src/db/buckets';
@@ -357,6 +357,28 @@ async function main(): Promise<void> {
       [['transfer_to_agent', false], ['end_call', true]]
     );
     check('the comeback ended once', await endAiCall(pool, call, { action: 'end_call', reason: 'other' }), false);
+  }
+
+  console.log('\na detail she heard, kept mid-call (F13)');
+  {
+    const lead = await makeLead();
+    const call = await makeCall(lead, 'automated');
+    await saveHeard(pool, call, { field: 'first_name', value: 'Ben', confirmed: false });
+    await saveHeard(pool, call, { field: 'email', value: 'ben@example.com', confirmed: false });
+    await saveHeard(pool, call, { field: 'email', value: 'ben@example.com', confirmed: true });
+    check(
+      'each detail kept as heard, in order - a read-back confirmed as a new row',
+      (await pool.query(`SELECT field, value, confirmed FROM call_details_heard WHERE call_id = $1 ORDER BY id`, [call])).rows,
+      [
+        { field: 'first_name', value: 'Ben', confirmed: false },
+        { field: 'email', value: 'ben@example.com', confirmed: false },
+        { field: 'email', value: 'ben@example.com', confirmed: true },
+      ]
+    );
+    check('a field not hers to take: refused', await refusedBy(() => saveHeard(pool, call, { field: 'card_number' as 'email', value: '4111', confirmed: false })), 'call_details_heard_field_known');
+    check('a change: refused', await refusedBy(() => pool.query(`UPDATE call_details_heard SET value = 'x' WHERE call_id = $1`, [call])), 'call_details_heard is add-only: rows cannot be changed or deleted');
+    check('a delete: refused', await refusedBy(() => pool.query(`DELETE FROM call_details_heard WHERE call_id = $1`, [call])), 'call_details_heard is add-only: rows cannot be changed or deleted');
+    check('her recorded ending ignores it: none', await recordedHandoff(pool, call), null);
   }
 
   console.log('\nhow her part ended (A11)');

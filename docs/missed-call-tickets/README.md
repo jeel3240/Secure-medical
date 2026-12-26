@@ -87,7 +87,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F11 | [Seri's readiness, in the api](F11-seri-readiness-in-api.md) | F09 | S | Done 2026-12-26 |
 | | **D. Seri's intake** | | | |
 | F12 | [The intake: the policy](F12-intake-policy.md) | F10 | M | Done 2026-12-26 |
-| F13 | [A detail kept mid-call](F13-detail-kept-mid-call.md) | F12 | M | To do |
+| F13 | [A detail kept mid-call](F13-detail-kept-mid-call.md) | F12 | M | Done 2026-12-26 |
 | F14 | [The intake: her words, the pack and the evals](F14-intake-words.md) | F12 | M | To do |
 | F15 | [What she heard fills the record](F15-heard-fills-the-record.md) | F08, F13 | M | To do |
 | F16 | [The queue and the card show Seri's callback](F16-queue-and-card.md) | F08, F15 | M | To do |

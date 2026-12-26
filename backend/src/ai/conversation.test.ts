@@ -1410,3 +1410,44 @@ describe('a call picked back up after the line dropped', () => {
     expect(tokens()).toEqual([[STILL_THERE_LINE, true]]);
   });
 });
+
+describe('a detail kept mid-call (F13)', () => {
+  it('kept, and the call goes on: her words said, nothing ended; an ending after it still ends', async () => {
+    const heard: unknown[] = [];
+    const withDetails = new Conversation(
+      { callId: 8, greeting: 'Thanks for calling.', hours: DEFAULT_CALL_HOURS, stopLine: STOP, optOutWords: ANTIBIOTICS_LINES.optOutWords, offerPercentage: OFFER },
+      {
+        model,
+        whoIsThere: async () => who,
+        keep: (turn) => kept.push(turn),
+        ended: (handoff) => ended.push(handoff),
+        heard: (detail) => heard.push(detail),
+        send: (message) => sent.push(JSON.parse(message)),
+        now: () => NOW,
+        timers: clock,
+      }
+    );
+    model.replies.push([
+      { type: 'detail', detail: { field: 'first_name', value: 'Ben', confirmed: false } },
+      text('Thanks, Ben. What is the best email for you?'),
+    ]);
+    withDetails.heard("It's Ben.");
+    await until(() => tokens().some(([, last]) => last === true), 'her reply');
+    expect(heard).toEqual([{ field: 'first_name', value: 'Ben', confirmed: false }]);
+    expect(ended).toEqual([]);
+    expect(ends()).toEqual([]);
+    expect(withDetails.isOver).toBe(false);
+
+    model.replies.push([
+      { type: 'detail', detail: { field: 'email', value: 'ben@example.com', confirmed: true } },
+      text('Thanks, I have it.'),
+      tool('end_call', { reason: 'other' }),
+    ]);
+    withDetails.heard('Yes, that is right.');
+    await until(() => ends().length === 1, 'the end');
+    expect(heard).toEqual([
+      { field: 'first_name', value: 'Ben', confirmed: false },
+      { field: 'email', value: 'ben@example.com', confirmed: true },
+    ]);
+  });
+});
