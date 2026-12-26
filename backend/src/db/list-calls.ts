@@ -16,6 +16,7 @@ import { readListWords } from './call-lists';
 import { readListCallTries } from './call-script';
 import { LIST_DUE_PARTS, stopListCustomer } from './list-dial';
 import { pool } from './pool';
+import { finishListCustomerCallbacks } from './callbacks';
 
 /**
  * Why a list call was not started, in the order they are asked:
@@ -202,6 +203,8 @@ export async function startCustomerCall(opts: { callSid: string; listCustomerId:
       listCustomerId: opts.listCustomerId,
       detail: { callId, callSid: opts.callSid, direction: 'outbound' },
     });
+    // Got back to: their callback is done (F08).
+    await finishListCustomerCallbacks(client, opts.listCustomerId, opts.agentId, 'called_back');
     await client.query('COMMIT');
     return { ok: true, phone: c!.phone! };
   } catch (err) {

@@ -8,7 +8,7 @@ My Callbacks, the claim, the queue, the dashboard - counts it.
 `CALL-LISTS.md`, rule 1), but their callback must be kept somewhere:
 `callbacks.lead_id` is NOT NULL (001), so today a list customer can have none.
 
-**Depends on:** - · **Size:** M · **Status:** To do · **Deploy note:** a migration
+**Depends on:** - · **Size:** M · **Status:** Done 2026-12-26 - proved under As built · **Deploy note:** a migration
 that adds a column and widens a check - the code before it runs on it unchanged.
 
 ## Build
@@ -34,12 +34,12 @@ that adds a column and widens a check - the code before it runs on it unchanged.
 
 ## Done when
 
-- [ ] `backend/scripts/callbacks-live-check.ts`: a list customer's callback booked;
+- [x] `backend/scripts/callbacks-live-check.ts`: a list customer's callback booked;
       both or neither refused; a second open one refused; done by each way of
       getting back to them, recorded.
-- [ ] My Callbacks, the claim, the queue and the dashboard unchanged with one present
+- [x] My Callbacks, the claim, the queue and the dashboard unchanged with one present
       (`callbacks-live-check.ts`, `queue-live-check.ts`, `dashboard-live-check.ts`).
-- [ ] `backend/scripts/list-callbacks-upgrade-check.ts` (new): every callback as it
+- [x] `backend/scripts/list-callbacks-upgrade-check.ts` (new): every callback as it
       was.
 
 ## Tests
@@ -60,7 +60,32 @@ booking one for a list customer: not asked for.
 
 ## As built
 
-*Empty until the ticket is done.*
+2026-12-26. Migration 060, as the ticket, with these differences:
+
+- **A newer time replaces an older one**: `bookAiCallback` for a list customer first
+  finishes their open callback (`because: 'rebooked'`, recorded), then books -
+  two statements in the caller's transaction, so the unique index never meets
+  both open.
+- **The form filled finishes it too** (`form_filled`, nobody's doing): the card's
+  rule clears a customer whose status was set, whoever set it.
+- **`finishListCustomerCallbacks`** is the one finisher, called from
+  `startCustomerCall`, `takeListCallBack` (through `takeIncomingCall`),
+  `takeListTransfer`, `setListStatus` and `saveFormAnswers`.
+- **The lead's readers**: My Callbacks' list and counts, `updateCallback` (through
+  `readCallback`) and the dashboard's team counts read `lead_id IS NOT NULL`; the
+  claim, the queue, the timeline and the overview read by lead already.
+- **The checks are a live check of their own**, `list-callbacks-live-check`, not
+  sections of `callbacks-live-check`.
+- **Seen once in the full run and not again:** `calls-live-check`'s EXPLAIN of the
+  Missed calls card read another index; alone it passed three times - the
+  planner's choice on a tiny table under load, a query F08 does not touch.
+
+Proved by:
+- `list-callbacks-live-check` (17, new): booked, retried, rebooked, each refusal, each
+  way of getting back to them, the lead's screens - on the code before it cannot
+  book one at all (`callbacks_one_party`);
+- `list-callbacks-upgrade-check` (9, new);
+- every live check; the backend at 2,633, lint, types; the e2e at 273.
 
 ---
 

@@ -25,10 +25,10 @@ callback done again, or releasing a lead nobody holds writes nothing.
 | `note.added` | A note is saved | The agent | `noteId` - the text stays in `notes`, not copied |
 | `lead.details_saved` | The agent holding a lead saves its name or email, and something changed (`PAY-PER-CALL.md`, "Name and email") | The agent | `changed` - each field changed, `firstName`, `lastName` or `email`, with `from` and `to`: the value replaced is kept here, where the lead's row no longer has it |
 | `outcome.set` | Closed or DNC is saved | The agent | `value`, `reason` - why it was closed, null on DNC or a Closed with none (B04) - `dispositionId` |
-| `callback.booked` | A callback is booked, in the statement that books it. Seri's is for the lead's holder when an active agent holds the lead, otherwise open to everyone, with no subject | Who booked it; none for one the system booked for a missed call, or Seri's. Subject, whom it is for | `callbackId`, `scheduledAt`; a missed call's `because: 'missed_call'`; Seri's `via: 'seri'`, `callId`, `timeZone` - the lead's zone she agreed it in. Her one-line reason is on the callback (`note`), not here |
+| `callback.booked` | A callback is booked, in the statement that books it. Seri's is for the lead's holder when an active agent holds the lead, otherwise open to everyone, with no subject | Who booked it; none for one the system booked for a missed call, or Seri's. Subject, whom it is for | `callbackId`, `scheduledAt`; a missed call's `because: 'missed_call'`; Seri's `via: 'seri'`, `callId`, `timeZone` - the lead's zone she agreed it in. A list customer's names them (`list_customer_id`), no lead (F08). Her one-line reason is on the callback (`note`), not here |
 | `callback.taken` | A call back nobody had became an agent's - one Seri booked, or one whose agent was deactivated: the first to pick the lead up takes it (`CALLBACKS.md`, "A call back nobody has"), in the same statement as the pick-up. On the lead's timeline | Actor and subject, that agent | `callbackId`, `scheduledAt`; `from`, the deactivated agent |
 | `callback.rescheduled` | Its time changes | Who moved it | `callbackId`, `from`, `to` |
-| `callback.done` | Marked done, finished by an outcome, or - a missed call's callback - by the lead being got back to | Who did that | `callbackId`, `scheduledAt`, `because`: `outcome`, `called_back`, `texted_back` or `answered` - none when marked done by hand on My Callbacks |
+| `callback.done` | Marked done, finished by an outcome, or - a missed call's callback - by the lead being got back to | Who did that | `callbackId`, `scheduledAt`, `because`: `outcome`, `called_back`, `texted_back` or `answered` - none when marked done by hand on My Callbacks; a list customer's (F08, naming them): `rebooked`, `called_back`, `answered`, `transfer_taken`, `status_set` or `form_filled` |
 | `callback.reopened` | A done callback is un-done | Who reopened it | `callbackId`, `wasDoneAt` |
 | `sms.sent` | An agent's own text went out | The agent | `messageId`, `tookOver` |
 | `sms.failed` | EZ Texting refused an agent's text - in the statement that writes the failed message | The agent | - |
@@ -273,6 +273,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-26 · `callback.booked` and `callback.done` for a list customer's callback · F08
 - 2026-12-26 · `calls.availability_changed`'s `missed_ring`; `call.incoming`'s `ownerOff` · F06
 - 2026-12-26 · `call.refused`'s `no_permission`, for a lead's and a list customer's automated call · F04
 - 2026-12-26 · `sms.blocked` for a number with no permission to be texted, saying so · F02

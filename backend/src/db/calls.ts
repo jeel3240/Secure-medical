@@ -15,7 +15,7 @@ import type { PoolClient } from 'pg';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { recordArrival } from './arrivals';
 import { leadBucketIdSql } from './buckets';
-import { finishMissedCallCallbacks } from './callbacks';
+import { finishListCustomerCallbacks, finishMissedCallCallbacks } from './callbacks';
 import { takeCallWithLead, type TakeCallResult } from './claims';
 import { startConversation } from './flows';
 import { pool } from './pool';
@@ -616,6 +616,8 @@ async function takeListCallBack(callSid: string, agentId: number): Promise<TakeI
           listCustomerId: call.list_customer_id,
           detail: { callId: call.id, callSid },
         });
+        // Got back to: their callback is done (F08).
+        await finishListCustomerCallbacks(client, call.list_customer_id, agentId, 'answered');
       }
       result = { ok: true, listCustomerId: call.list_customer_id, tookOverFrom: null };
     }

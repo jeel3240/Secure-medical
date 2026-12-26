@@ -21,6 +21,7 @@ import { FORM_MAX_SUBMISSIONS, maskEmail, type ContactBy, type FormAnswers } fro
 import { recordActivity } from './activity';
 import { inTransaction } from './list-dial';
 import { pool } from './pool';
+import { finishListCustomerCallbacks } from './callbacks';
 
 /** What the form shows: the answers last sent through this link, else the phone we called. */
 export interface FormShown {
@@ -186,6 +187,8 @@ export async function saveFormAnswers(code: string, answers: FormAnswers): Promi
         result: { from: customer.result, to: resultTo },
       },
     });
+    // They gave their answer: their callback is done (F08).
+    await finishListCustomerCallbacks(q, id, null, 'form_filled');
     return { kind: 'saved', listCustomerId: id, detailsId };
   });
 }

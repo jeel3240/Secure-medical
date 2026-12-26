@@ -229,7 +229,8 @@ Index: `idx_notes_lead_id` (001).
 | Column | What | Constraint | Migration |
 |---|---|---|---|
 | `id` | | primary key | 001 |
-| `lead_id` | | not null, references `leads` | 001 |
+| `lead_id` | The lead it is for - none on a list customer's (060) | references `leads`; `callbacks_one_party`: exactly one of it and `list_customer_id` | 001; nullable 060 |
+| `list_customer_id` | The list customer it is for (F08): Seri's kind only, booked on a call of theirs - the Missed calls card's, never My Callbacks' | references `list_customers` (`callbacks_list_customer_fk`); `callbacks_list_customer_ai_only` | 060 |
 | `agent_id` | Whose call back it is. Only Seri's may have none - open to everyone until someone takes it | references `users`; `callbacks_agent_unless_ai` | 001, 022 |
 | `scheduled_at` | When to call | not null | 001 |
 | `done_at` | When it was finished; NULL while open | | 001 |
@@ -242,7 +243,9 @@ Indexes: `idx_callbacks_agent_id` on `(agent_id, scheduled_at)` (001);
 `idx_callbacks_open_missed_call` on `lead_id` for open `missed_call` ones - one open
 per lead is a rule of the SQL that books it (`db/calls.ts`), not a constraint
 (008); `idx_callbacks_lead_id` (013); `callbacks_one_per_ai_call`, unique on
-`booked_by_call_id`, so Twilio asking twice books once (023).
+`booked_by_call_id`, so Twilio asking twice books once (023);
+`callbacks_one_open_per_list_customer`, unique on `list_customer_id` while open - one
+open per list customer (060).
 
 ## `dnc_list`
 
@@ -839,6 +842,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-26 · `callbacks.list_customer_id`, `lead_id` nullable, one open per list customer (060) · F08
 - 2026-12-26 · `calls`: Seri's columns on a call to us and a list customer's call, `seri_ready_at`, her comeback's columns (059) · F07
 - 2026-12-26 · `users.taking_calls_why`: `missed_ring`, the check named `users_taking_calls_why_known` (058) · F06
 - 2026-12-26 · `contact_permissions`, new: who may be texted or called · F01

@@ -21,7 +21,7 @@ import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
 import { conversationCallsOnSql, conversationPackedSql } from './buckets';
-import { bookAiCallback } from './callbacks';
+import { bookAiCallback, finishListCustomerCallbacks } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
 import { takeCallWithLead, type TakeCallResult } from './claims';
 import { settleListTry } from './list-tries';
@@ -812,6 +812,8 @@ async function takeListTransfer(callId: number, agentId: number, listCustomerId:
     ]);
     if (call.agent_id === null) {
       await recordActivity(client, { action: 'call.transferred', actorId: agentId, listCustomerId, detail: { callId } });
+      // Got back to: their callback is done (F08).
+      await finishListCustomerCallbacks(client, listCustomerId, agentId, 'transfer_taken');
     }
     await client.query('COMMIT');
     return { ok: true, leadId: null, listCustomerId, tookOverFrom: null };
