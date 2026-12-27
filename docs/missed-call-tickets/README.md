@@ -106,7 +106,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F27 | [What Seri says on it](F27-next-day-words.md) | F14, F23, F26 | M | Done 2026-12-27 |
 | F28 | [The voicemail with the day](F28-next-day-voicemail.md) | F26 | S | Done 2026-12-27 |
 | | **G. Shipping** | | | |
-| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30 | S | In progress - the walk and the deploy Jeel's |
+| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30-F35 | S | In progress - walked to step 8; the rest and the deploy Jeel's |
 | F30 | [Grants caught up after the deploy](F30-grants-caught-up.md) | F01 | S | Done 2026-12-27 |
 | | **H. Found on the walk** (F29) | | | |
 | F31 | [Seri's words on a call we placed](F31-seri-on-our-call.md) | F22, F23 | S | Done 2026-12-27 |

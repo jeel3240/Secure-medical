@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28, F30 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
+**Depends on:** F01-F28, F30-F35 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -74,7 +74,39 @@ So far, 2026-12-27:
   changes from `up`, to tell the agents; the logs, one test call to Seri and one
   hang-up for the next-day call; what to watch; Seri stopped by antibiotics' Calls
   switch.
-- The walk on a real phone, and the deploy: Jeel's.
+- **The walk, 2026-12-27, steps 1-8** - Jeel's phone on the dev number, the laptop
+  on a quick tunnel, the dev number pointed at it (`twilio-configure`, run from the
+  laptop after its dry run), Arizona time:
+  1. A list customer pressing 1, nobody free: Seri took it, the email corrected and
+     confirmed, a new version of their details, a time booked; the Missed calls card
+     first with it; the list's tries ended. Found: "Thanks for calling" on our own
+     call, "Called us" as its reason - F31.
+  2. The phone made a lead from EZ Texting on the laptop: the account held the
+     contact with source `OUTBOUND` - the poller reads only `WebInterface` - so the
+     lead was written as the dev scripts write one; the opener retry texted its first
+     question, the walk's own set-up leaving `expires_at` unset.
+  3. A call to us, nobody free: Seri at once, the name checked, an email, a time
+     booked; no text. Found: the read-back said "dot com" while "dot month" was kept
+     and confirmed - F32; "January tenth" read as last January - F33.
+  4. Rung 20 seconds, nobody picked up: to Seri, the agent switched off
+     (`missed_ring`); the caller hung up as she began. 36 seconds from dialling to
+     her - the notice, then the ring.
+  5. The next-day call (`dev:call-back`): "Hi Jeel, this is Seri from eDrugstore. We
+     see you called us on Sunday. Can I connect you to an agent?" - yes, rung,
+     taken: answered, transferred.
+  6. An agent come free mid-call: the offer in place of her next question, the yes
+     rung to the lead's own agent alone, taken.
+  7. The next-day call declined to voicemail: a machine, `voicemail_left`; the
+     message word for word, the day and our number, no time.
+  8. A hidden number (`*67`): the number asked, read back digit by digit, the call
+     named to the lead; a time booked; a different name heard not saved over the
+     one held. Found: the name and email we held asked again - F34.
+
+  Also found: `call.finished` logged Twilio's word, not the outcome saved - F35.
+  F31-F35 built and merged the same day.
+- Still to walk: a hidden number that is the lead's (F34), one that is nobody's (the
+  read-back by code and a correction, F32; a date, F33), Seri's own call's transfer
+  nobody took, Seri off; then the deploy - Jeel's.
 
 ---
 
