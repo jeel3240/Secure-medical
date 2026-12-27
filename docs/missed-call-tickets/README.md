@@ -90,7 +90,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F13 | [A detail kept mid-call](F13-detail-kept-mid-call.md) | F12 | M | Done 2026-12-26 |
 | F14 | [The intake: her words, the pack and the evals](F14-intake-words.md) | F12 | M | Done 2026-12-26 |
 | F15 | [What she heard fills the record](F15-heard-fills-the-record.md) | F08, F13 | M | Done 2026-12-26 |
-| F16 | [The queue and the card show Seri's callback](F16-queue-and-card.md) | F08, F15 | M | To do |
+| F16 | [The queue and the card show Seri's callback](F16-queue-and-card.md) | F08, F15 | M | Done 2026-12-26 |
 | F17 | [What Seri heard, on the pages](F17-pages-show-it.md) | F15 | S | To do |
 | | **E. Seri answers** | | | |
 | F18 | [How a call to us with Seri on it ends](F18-call-to-us-with-seri-ends.md) | F07, F11 | M | To do |

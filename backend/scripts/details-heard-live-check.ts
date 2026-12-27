@@ -118,7 +118,7 @@ async function main() {
   console.log("\na list customer's email, a new version by Seri");
   const list = await seedCallList(pool, { state: 'calling', createdBy: maya });
   // No name on the file: the one she hears is kept in what she heard, never written to it.
-  const cal = await seedListCustomer(pool, list, { phone: '+15550006110', firstName: null, email: 'cal@example.com' });
+  const cal = await seedListCustomer(pool, list, { phone: '+15550006110', email: 'cal@example.com' });
   const calCall = await callToUs({ listCustomerId: cal }, 'CA-F15-CAL');
   await saveHeard(pool, calCall, heard('first_name', 'Cal'));
   await saveHeard(pool, calCall, heard('email', 'cal@example.com', true));

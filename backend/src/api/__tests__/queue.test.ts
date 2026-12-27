@@ -244,6 +244,8 @@ describe('the Missed calls card beside the leads (E10)', () => {
     listName: 'December customers',
     calledAt: '2026-12-24T16:00:00.000Z',
     calls: 2,
+    callbackAt: '2026-12-29T17:00:00.000Z',
+    due: false,
   };
 
   it('in the response, as the database gave it', async () => {

@@ -40,9 +40,12 @@ export interface QueueTag {
    */
   agentId?: number;
   agentName?: string;
-  /** `callback`: when it is due, ISO. */
+  /** `callback`: when it is due, ISO. `wants_call`: the time they gave Seri on a call to us (F16). */
   at?: string;
-  /** `callback`: a call back Seri booked whose time has come - shown bold, first in the queue (A16). */
+  /**
+   * `callback`: a call back Seri booked whose time has come - shown bold, first in
+   * the queue (A16). `wants_call`: the time they gave her has come (F16).
+   */
   due?: true;
 }
 
@@ -72,6 +75,11 @@ export interface QueueFacts {
    * `TWO_BUCKETS_SQL`.
    */
   twoBuckets?: boolean;
+  /**
+   * The call back Seri booked on a call to us nobody took, the earliest open -
+   * F16, `calledUsCallback`: the time they gave, and whether it has come.
+   */
+  wantsCall?: { at: string; due: boolean } | null;
 }
 
 /**
@@ -79,7 +87,10 @@ export interface QueueFacts {
  *
  * 1. someone already has it - nobody else should call;
  * 2. the lead rang us and nobody answered - they want to talk now, which
- *    outranks a text waiting to be read (2026-10-01);
+ *    outranks a text waiting to be read (2026-10-01). When they gave Seri a
+ *    time on that call or a later one, "Wants a call · Tue 10 AM" instead: the
+ *    words of 3, with the time (F16, Jeel 2026-12-26: "write clear tag they
+ *    want call") - bold once the time has come, when it is first;
  * 3. the lead said yes on the robot's call and nobody took it - they too
  *    want to talk now, and were told an agent would call back (T22). "Wants a
  *    call", the words of 7: it is what both leads asked for;
@@ -100,6 +111,10 @@ export interface QueueFacts {
 export function queueTag(facts: QueueFacts): QueueTag | null {
   if (facts.holder) {
     return { kind: 'working', agentId: facts.holder.id, agentName: facts.holder.name };
+  }
+
+  if (facts.missedCall && facts.wantsCall) {
+    return { kind: 'wants_call', at: facts.wantsCall.at, ...(facts.wantsCall.due ? { due: true as const } : {}) };
   }
 
   if (facts.missedCall) {

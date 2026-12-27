@@ -29,11 +29,11 @@ describe('a lead\'s answers in the queue', () => {
 
 describe('the order, as the page states it', () => {
   it('a "yes" nobody took, a new caller nobody answered and Seri\'s due call backs first, then the tiers, newest first - T22, A16, B01, E03', () => {
-    expect(orderText(true)).toBe("Missed transfers, missed new callers and Seri's due call backs first, then Hot, Warm and Low, newest first.");
+    expect(orderText(true)).toBe("Missed calls, missed transfers and Seri's due call backs first, then Hot, Warm and Low, newest first.");
   });
 
-  it('with automated calls off, no transfers to miss - a missed new caller still first', () => {
-    expect(orderText(false)).toBe('Missed new callers first, then Hot, Warm and Low, newest first.');
+  it('with automated calls off, no transfers to miss - a missed call still first, every lead\'s (F16)', () => {
+    expect(orderText(false)).toBe('Missed calls first, then Hot, Warm and Low, newest first.');
   });
 });
 
@@ -128,6 +128,8 @@ describe('the Missed calls card (E10)', () => {
     listName: 'December customers',
     calledAt: '2026-12-24T15:00:00.000Z',
     calls: 1,
+    callbackAt: null,
+    due: false,
   };
   const noName: MissedListCall = { ...cal, listCustomerId: 5, firstName: null, phone: '+15555550141', calls: 2 };
 
@@ -181,6 +183,33 @@ describe('the Missed calls card (E10)', () => {
     openQueue();
     expect(await screen.findByRole('region', { name: 'Missed calls' })).toBeTruthy();
     expect(screen.getByText('No leads in this view.')).toBeTruthy();
+  });
+
+  it("each row's status: Missed call - or, with Seri's call back, Wants a call and the time they gave, bold once it has come (F16)", () => {
+    // Two days on, on the hour: the day and the hour (QueueStatus.test.tsx has the rest).
+    const at = new Date();
+    at.setDate(at.getDate() + 2);
+    at.setHours(10, 0, 0, 0);
+    const words = new RegExp(`^Wants a call · ${at.toLocaleDateString(undefined, { weekday: 'short' })} 10\\sAM$`);
+    render(
+      <MemoryRouter>
+        <MissedCalls
+          calls={[
+            { ...cal, callbackAt: at.toISOString(), due: true },
+            { ...noName, callbackAt: at.toISOString(), due: false, calls: 0 },
+            { ...cal, listCustomerId: 6, firstName: 'Dee' },
+          ]}
+          now={NOW}
+        />
+      </MemoryRouter>
+    );
+    const rows = screen.getAllByRole('row').slice(1);
+    const status = (row: HTMLElement) => row.querySelector('.status');
+    expect(status(rows[0])?.textContent).toMatch(words);
+    expect(status(rows[0])?.classList.contains('status--strong')).toBe(true);
+    expect(status(rows[1])?.textContent).toMatch(words);
+    expect(status(rows[1])?.classList.contains('status--strong')).toBe(false);
+    expect(status(rows[2])?.textContent).toBe('Missed call');
   });
 
   it('how long ago, the time on hover', () => {

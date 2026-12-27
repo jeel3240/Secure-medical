@@ -552,6 +552,14 @@ async function silentLead(phone: string, first: string, textedMinutesAgo: number
   return id;
 }
 
+/**
+ * A queue row that ranks as a promised call, with the earlier promises first: a
+ * call back due, a missed "yes" or a time given to Seri (Wants a call), or a
+ * missed call - every lead's since F16 - read Working while an agent holds it.
+ */
+const promisedCall = (r: { tag: { kind: string; due?: true } | null }) =>
+  (r.tag?.kind === 'callback' && r.tag.due === true) || r.tag?.kind === 'wants_call' || r.tag?.kind === 'missed_call' || r.tag?.kind === 'working';
+
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
 
@@ -1195,9 +1203,9 @@ async function main(): Promise<void> {
   check('a call back, due now, nobody\'s, with its note', halBooking, [{ agent_id: null, note: DROPPED_CALLBACK_NOTE, due: true }]);
   const queueAfterHal = (await listQueue({})).leads;
   const halAt = queueAfterHal.findIndex((r) => r.id === hal);
-  check('first in the queue - behind only call backs due before it - a call back nobody has, due', [
+  check('first in the queue - behind only promised calls before it - a call back nobody has, due', [
     halAt >= 0,
-    queueAfterHal.slice(0, halAt).every((r) => r.tag?.kind === 'callback' && r.tag.due === true),
+    queueAfterHal.slice(0, halAt).every(promisedCall),
     queueAfterHal[halAt]?.tag?.kind,
     queueAfterHal[halAt]?.tag?.due,
     queueAfterHal[halAt]?.tag?.agentName,
@@ -1474,9 +1482,9 @@ async function main(): Promise<void> {
   ).rows[0].n, 1);
   const queueAfterMax = (await listQueue({})).leads;
   const maxAt = queueAfterMax.findIndex((r) => r.id === max);
-  check('first in the queue - behind only call backs due before it - a call back nobody has, due', [
+  check('first in the queue - behind only promised calls before it - a call back nobody has, due', [
     maxAt >= 0,
-    queueAfterMax.slice(0, maxAt).every((r) => r.tag?.kind === 'callback' && r.tag.due === true),
+    queueAfterMax.slice(0, maxAt).every(promisedCall),
     queueAfterMax[maxAt]?.tag?.kind,
     queueAfterMax[maxAt]?.tag?.due,
     queueAfterMax[maxAt]?.tag?.agentName,
@@ -1526,9 +1534,9 @@ async function main(): Promise<void> {
   ]);
   const queueNow = (await listQueue({})).leads;
   const louAt = queueNow.findIndex((r) => r.id === lou);
-  check('first in the queue - behind only call backs due before it - a call back nobody has, due', [
+  check('first in the queue - behind only promised calls before it - a call back nobody has, due', [
     louAt >= 0,
-    queueNow.slice(0, louAt).every((r) => r.tag?.kind === 'callback' && r.tag.due === true),
+    queueNow.slice(0, louAt).every(promisedCall),
     queueNow[louAt]?.tag?.kind,
     queueNow[louAt]?.tag?.due,
     queueNow[louAt]?.tag?.agentName,
@@ -1903,7 +1911,7 @@ async function main(): Promise<void> {
   check('in the queue, Missed call, with the promised calls - nobody but them before it', [
     secondAt >= 0,
     queueAfterSecond[secondAt]?.tag?.kind,
-    queueAfterSecond.slice(0, secondAt).every((r) => r.tag?.kind === 'callback' || r.tag?.kind === 'wants_call'),
+    queueAfterSecond.slice(0, secondAt).every(promisedCall),
   ], [true, 'missed_call', true]);
   await browser.post('/api/calls/ringable').send({ available: true });
 

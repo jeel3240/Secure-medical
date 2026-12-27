@@ -53,6 +53,26 @@ describe('statuses', () => {
     );
   });
 
+  it('Wants a call with the time they gave Seri - the day and the hour, the minutes only when not on it (F16)', () => {
+    const now = new Date();
+    const at = new Date(now);
+    at.setDate(at.getDate() + 2);
+    at.setHours(10, 0, 0, 0);
+    const day = at.toLocaleDateString(undefined, { weekday: 'short' });
+    expect(tagText({ kind: 'wants_call', at: at.toISOString() })).toMatch(new RegExp(`^Wants a call · ${day} 10\\sAM$`));
+    at.setMinutes(30);
+    expect(tagText({ kind: 'wants_call', at: at.toISOString() })).toMatch(new RegExp(`^Wants a call · ${day} 10:30\\sAM$`));
+    const far = new Date(now);
+    far.setDate(far.getDate() + 10);
+    far.setHours(10, 0, 0, 0);
+    expect(tagText({ kind: 'wants_call', at: far.toISOString() })).toMatch(/^Wants a call · [A-Z][a-z]{2} \d{1,2}, 10\sAM$/);
+  });
+
+  it('their time come: bold, as a call we owe', () => {
+    expect(renderTag({ kind: 'wants_call', at: new Date().toISOString(), due: true }).bold).toBe(true);
+    expect(renderTag({ kind: 'wants_call', at: new Date().toISOString() }).bold).toBe(false);
+  });
+
   it('a call back Seri booked with nobody\'s name yet: the time alone (A16)', () => {
     const today = new Date();
     today.setHours(15, 0, 0, 0);

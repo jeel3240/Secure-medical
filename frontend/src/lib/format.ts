@@ -14,6 +14,21 @@ export function formatTime(date: Date): string {
   return timeFormat.format(date);
 }
 
+const dayHourDay = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+const dayHourDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const dayHourHour = new Intl.DateTimeFormat(undefined, { hour: 'numeric' });
+
+/**
+ * "Tue 10 AM", "Tue 10:30 AM" - the day and the hour a person asked to be called
+ * at, as Jeel put it (F16: "Wants a call · Tue 10 AM"): the minutes only when not on
+ * the hour; a date in place of the day beyond the week either side - "Jan 8, 10 AM".
+ */
+export function formatDayAndHour(date: Date, now: Date = new Date()): string {
+  const time = (date.getMinutes() === 0 ? dayHourHour : timeFormat).format(date);
+  const near = Math.abs(date.getTime() - now.getTime()) < 6 * 86_400_000;
+  return near ? `${dayHourDay.format(date)} ${time}` : `${dayHourDate.format(date)}, ${time}`;
+}
+
 /** "Sep 28, 3:45 PM". */
 export function formatDateTime(date: Date): string {
   return dateTimeFormat.format(date);
