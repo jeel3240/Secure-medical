@@ -105,6 +105,10 @@ missing - the name, an email when we hold none, read back with the part before t
 @ spelled, and when to call back - never the offer, and books the call back
 ([AI-BRAIN.md](AI-BRAIN.md), "On a call to us - the intake").
 
+**A list customer's 1 nobody took** (F22, `CALL-LISTS.md`) goes to her too, on the
+robot's own call, in `intake`: the call marked hers, her end at `/auto/ai-after`;
+a time she books ends the robot's tries.
+
 **An agent comes free while she talks** (F21): she offers, once, to put them
 through. A yes is rung through the claim - the lead's own agent alone if free, else
 everyone free - and whoever accepts takes the call, saved answered, `transferred`
@@ -412,6 +416,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-27 · A list customer's 1 nobody took goes to her, in `intake` · F22
 - 2026-12-27 · On a call to us: an agent free - the offer, the transfer through the claim, her comeback when nobody takes it · F21
 - 2026-12-27 · A call to us with nobody to ring goes to her when she can take it · F19
 - 2026-12-26 · What she heard fills a lead's empty fields and a list customer's new email, recorded by Seri; her call back done the lead's missed-call one · F15

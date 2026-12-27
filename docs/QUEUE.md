@@ -325,8 +325,12 @@ their own, for everyone - the call rang everyone - until someone gets back to th
 (E10, `PAY-PER-CALL.md`; `missedListCalls`, `db/missed-list-calls.ts`):
 
 - **Who:** each list customer with a call back missed - an inbound call naming them,
-  `outcome = 'missed'`, nobody free or nobody accepting in 20 seconds - since which
-  nobody has got back to them.
+  `outcome = 'missed'`, nobody free or nobody accepting in 20 seconds - or a 1 on the
+  robot's call that nobody took and Seri could not take either (F22: `automated`,
+  key 1, `transfer_missed`) - since which nobody has got back to them. Read as two
+  parts, each on its own index (055's, 063's). Since 063's deploy a 1 nobody took
+  before it, and nobody got back to since, is on the card too: it was the same wait,
+  shown nowhere.
 - **Got back to:** a later call of theirs a rep placed, from their page (E11),
   answered or not - as an agent calling clears a lead's missed call; or one a rep
   took - a call back answered, or a 1 pressed on the robot's call and taken - or is
@@ -545,6 +549,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-27 · The Missed calls card: a list customer's 1 nobody took and Seri could not; still about 1.0 ms at 50,000 leads · F22
 - 2026-12-26 · Every lead's missed call first, not only a new caller's (`MISSED_CALLED_IN_AT_SQL` renamed `MISSED_CALL_AT_SQL`); Seri's call back from a call to us in on its own, "Wants a call · Tue 10 AM", first at its time; the card's rows with her call back, a due one first; the order line says missed calls. Timed at 50,000 leads, dev then this, each on its own database: the queue as it opens 91 ms and 95, one tier 90 and 95, the last 7 days 9 and 9, the card 0.9 and 1.0 - the missed call's time now worked out for every lead in the queue, not only a new caller · F16
 - 2026-12-24 · Missed calls: a call back the caller hung up on during the notice is on the card two or three minutes on - it had been saved answered and never shown · seen on production · E12
 - 2026-12-24 · The Missed calls card: a call-list customer's call back nobody took, above the leads until someone gets back to them; `missedListCalls` in the response; migration 055 · Jeel: "if no one pick it should show on queue so agent know he missed call" · E10

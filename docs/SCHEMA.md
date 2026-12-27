@@ -197,7 +197,10 @@ or `closeUnplacedCalls` (`db/auto-dial.ts`) one Twilio never confirmed placing;
 `calls_list_customer_idx` on `list_customer_id` where set - a customer's calls (048);
 `calls_list_call_backs_missed` on `list_customer_id` where it is set, `inbound` and
 `missed` - the call backs nobody took, read by the queue's Missed calls card every
-five seconds without walking the robot's list calls (055, E10).
+five seconds without walking the robot's list calls (055, E10);
+`calls_list_ones_missed` on `list_customer_id` where it is set, `automated`, key `1`
+and `transfer_missed` - the 1s nobody took that Seri could not, the card's other part
+(063, F22).
 
 ## `dispositions`
 
@@ -864,6 +867,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-27 · `calls_list_ones_missed`, the Missed calls card's index for a list customer's 1 nobody took · 063, F22
 - 2026-12-26 · `list_customer_details`: `source` `seri`, `call_id` (062) · F15
 - 2026-12-26 · `call_details_heard`, new (061) · F13
 - 2026-12-26 · `callbacks.list_customer_id`, `lead_id` nullable, one open per list customer (060) · F08

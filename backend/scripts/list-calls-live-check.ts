@@ -16,7 +16,8 @@
 import { check, failureCount, verdict } from './check';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import { closeFromTwilio } from '../src/api/left-open';
-import { actOnVerdict, failAutomatedCall, listCallResult, settleAutomatedCall } from '../src/db/auto-calls';
+import { actOnVerdict, callsOnHold, failAutomatedCall, handListCallToSeri, keepCallResult, listCallResult, missTransfer, settleAutomatedCall } from '../src/db/auto-calls';
+import { missedListCalls } from '../src/db/missed-list-calls';
 import { closeUnplacedCalls } from '../src/db/auto-dial';
 import { finishCall } from '../src/db/calls';
 import { moveList } from '../src/db/call-lists';
@@ -471,6 +472,74 @@ async function main(): Promise<void> {
       await pool.query(`UPDATE list_customers SET form_code = $2 WHERE id = $1`, [ann, 'B'.repeat(22)]).then(() => 'changed', (e: Error) => e.message),
       "list_customers: a form's code cannot be changed"
     );
+  }
+
+  console.log("\na 1 nobody took goes to Seri (F22)");
+  {
+    const yes = async () => true;
+    const no = async () => false;
+    const callOf = async (id: number) =>
+      (await pool.query(`SELECT script_result, seri_ready_at IS NOT NULL AS seri FROM calls WHERE id = $1`, [id])).rows[0];
+    const tries = async (id: number) =>
+      (await pool.query(`SELECT tries, result, next_try_at IS NOT NULL AS due_later FROM list_customers WHERE id = $1`, [id])).rows[0];
+    const onCard = async (id: number) => (await missedListCalls()).find((m) => m.listCustomerId === id);
+
+    // Nobody free at the 1: hers.
+    const kim = await customer({ firstName: 'Kim' });
+    const kimCall = await seedListCall(pool, kim, { callSid: 'LIST-F22-1', keyPressed: '1', answeredBy: 'human' });
+    check('a 1 nobody could take: hers', await handListCallToSeri(kimCall, yes, 'press_1'), true);
+    check('marked hers, recorded with how the 1 went unanswered', [
+      (await callOf(kimCall)).seri,
+      (await pool.query(`SELECT detail->>'via' AS via FROM activity_log WHERE action = 'call.to_seri' AND list_customer_id = $1`, [kim])).rows,
+    ], [true, [{ via: 'press_1' }]]);
+    check('handed once', await handListCallToSeri(kimCall, yes, 'press_1'), false);
+    const later = new Date(Date.now() + 2 * 24 * 3600_000);
+    const kept = await keepCallResult({ callId: kimCall, result: 'callback_booked', blockNumber: false, callback: { at: later, note: 'Pressed 1; nobody was free - wants a call back.', timeZone: 'America/Phoenix' } });
+    check('her result kept on the robot\'s list call, her callback theirs', [kept.saved, kept.callbackId !== null], [true, true]);
+    check('on the card with her time', (await onCard(kim))?.callbackAt, later.toISOString());
+    await finishCall({ callSid: 'LIST-F22-1', outcome: 'answered', durationSec: 120 });
+    await settleAutomatedCall(kimCall);
+    check('the try: reached - a person calls them then, the robot never again', await tries(kim), { tries: 1, result: 'reached', due_later: false });
+
+    // On hold, the hold over: hers - and no longer on hold, so nobody offers it.
+    const lee = await customer({ firstName: 'Lee' });
+    const leeCall = await seedListCall(pool, lee, { callSid: 'LIST-F22-2', keyPressed: '1', answeredBy: 'human', heldAt: 'now' });
+    check('on hold first', (await callsOnHold()).some((c) => c.callId === leeCall), true);
+    await handListCallToSeri(leeCall, yes, 'hold');
+    check('hers: the hold over for it - never offered or rechecked', (await callsOnHold()).some((c) => c.callId === leeCall), false);
+    await keepCallResult({ callId: leeCall, result: 'hung_up', blockNumber: false });
+    await finishCall({ callSid: 'LIST-F22-2', outcome: 'answered', durationSec: 40 });
+    await settleAutomatedCall(leeCall);
+    check('hung up on her: a try, due again', await tries(lee), { tries: 1, result: null, due_later: true });
+    check('not on the card: she answered, nothing was missed', await onCard(lee), undefined);
+
+    // She cannot: the busy line, transfer_missed - on the card, no callback; got back to, off it.
+    const max = await customer({ firstName: 'Max' });
+    const maxCall = await seedListCall(pool, max, { callSid: 'LIST-F22-3', keyPressed: '1', answeredBy: 'human' });
+    check('she cannot take it: not hers', [await handListCallToSeri(maxCall, no, 'ring'), (await callOf(maxCall)).seri], [false, false]);
+    await missTransfer(maxCall);
+    await finishCall({ callSid: 'LIST-F22-3', outcome: 'answered', durationSec: 20 });
+    await settleAutomatedCall(maxCall);
+    const maxRow = await onCard(max);
+    check('on the Missed calls card - one call, no callback', maxRow && { calls: maxRow.calls, callbackAt: maxRow.callbackAt }, { calls: 1, callbackAt: null });
+    await pool.query(
+      `INSERT INTO calls (list_customer_id, agent_id, direction, twilio_call_sid, outcome, started_at, ended_at) VALUES ($1, $2, 'outbound', 'LIST-F22-REP', 'answered', now(), now())`,
+      [max, agent]
+    );
+    check('a rep called them from their page: off it', await onCard(max), undefined);
+
+    // A lead's automated call is never handed here.
+    const lead = (await seedLead(pool, { phone: phone(), firstName: 'Lou', conversation: { start: 'open' } })).leadId;
+    const leadCall = Number(
+      (
+        await pool.query(
+          `INSERT INTO calls (lead_id, conversation_id, direction, twilio_call_sid, started_at)
+           SELECT $1, id, 'automated', 'LIST-F22-LEAD', now() FROM conversations WHERE lead_id = $1 RETURNING id`,
+          [lead]
+        )
+      ).rows[0].id
+    );
+    check('a lead\'s call: never hers this way', await handListCallToSeri(leadCall, yes, 'ring'), false);
   }
 
   console.log(verdict());
