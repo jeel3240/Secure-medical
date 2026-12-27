@@ -66,9 +66,19 @@ question, in order:
    "no, that's not me" asks theirs - never ends the call, as on her own calls;
 3. **the email** - only when we hold none: asked, read back with the part before
    the @ spelled letter by letter and the rest said as words (F14), confirmed; "I'd
-   rather not" moves on;
+   rather not" moves on; a correction of part of it after the read-back - "Dot
+   com." - is the whole email as corrected (understand's `gives_email`, F32), read
+   back again;
 4. **the time** - always: said back and agreed, as on her own calls (`timeMoves`); a
    time agreed early is kept while the details are taken.
+
+**The read-back is the code's** (F32, `readBackLine`, `backend/src/ai/speak.ts`): the
+email or number exactly as kept - "Let me read that back: b e n at example dot com.
+Is that right?", a number "4 8 0, 5 5 5, 0 1 2 3" - said after anything else in the
+reply, never worded by speak, whose brief then holds no question and no email of its
+own. Until F32 speak worded it from the value, and on F29's walk it read back "gmail
+dot com" while the record held "gmail dot month": the yes confirmed the record. Now
+what she says is what a yes confirms.
 
 With the time agreed and nothing left, the call back is booked - "Called us; nobody
 was free" its note; on a call we placed (`ours`, from the call's direction: a list
@@ -244,6 +254,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-27 · The read-back said by code, exactly as kept; a correction of part of the email is the whole email corrected · F32
 - 2026-12-27 · The intake on a call we placed (`ours`): its reason "Asked for a person on our call", its brief and context not "they called us" · F31
 - 2026-12-27 · `call_back`: the next-day call's record and rules - her own call's, past the opening, a person offered · F27
 - 2026-12-27 · Her comeback: a name held not checked again, the time asked first · F23

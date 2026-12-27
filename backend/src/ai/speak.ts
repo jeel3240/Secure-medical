@@ -200,13 +200,15 @@ export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, first
       return 'Ask for their name.';
     case 'ask_email':
       // Nothing after the question: "if you'd rather not, that's fine" came after it in the eval (F14) - a no is taken as it comes.
-      return 'Ask for the best email to reach them - the question is the last thing you say.';
+      // Never a guess read back (F32): on the walk she read back an email of her own making in place of the question.
+      return "Ask for the best email to reach them - the question is the last thing you say. Don't read back or guess an email.";
     case 'read_back_email':
-      return `Read the email back to check it - "${move.email}" - spelling out the part before the @ letter by letter and saying the rest as words ("at example dot com"), and ask if that's right: nothing after that question.`;
+      // Said by code since F32 (`readBackLine`) - never a step of speak's; kept for a record that names one.
+      return '';
     case 'ask_number':
       return 'Ask for the best number to call them back on.';
     case 'read_back_number':
-      return `Read the number back digit by digit - "${numberAsSaid(move.number)}" - and ask if that's right: nothing after that question.`;
+      return '';
     case 'save':
       return '';
     case 'end':
@@ -248,16 +250,21 @@ export function replyBrief(
 ): string {
   const named = namesSaid >= 1;
   const name = named ? null : cleanFirstName(firstName);
-  // A detail kept (F13) says nothing: only the moves she speaks are steps.
-  const steps = moves.filter((m) => m.move !== 'save').map((m, i) => `${i + 1}. ${moveBrief(campaign, m, who, name)}`);
+  // A detail kept (F13) says nothing, and a read-back is the code's (F32): only the moves she speaks are steps.
+  const steps = moves.filter((m) => m.move !== 'save' && !isReadBack(m)).map((m, i) => `${i + 1}. ${moveBrief(campaign, m, who, name)}`);
   const ending = moves.some((m) => m.move === 'end');
+  const readBackAfter = moves.some(isReadBack);
   return [
     'Your reply now - do these, in order, and nothing else:',
     ...steps,
     ...(who === 'nobody'
       ? ["Nobody on our team is free right now: never offer to connect them, put them through or have them talk to someone now - and don't mention who is free unless a step above says to (call 103)."]
       : []),
-    ...(ending ? ['This is your last line: no question in it.'] : ['At most one question, and only as the last thing you say.']),
+    ...(ending
+      ? ['This is your last line: no question in it.']
+      : readBackAfter
+        ? ["No question, and no email or number of your own: a read-back of what they gave follows your words, said for you."]
+        : ['At most one question, and only as the last thing you say.']),
     ...ledger(state),
     ...(named && cleanFirstName(firstName) ? ["You have already said their name on this call: don't say it again."] : []),
     ...(state.busySaid && !moves.some((m) => m.move === 'busy')
@@ -352,10 +359,52 @@ export function codeLines(campaign: Campaign, moves: readonly Move[], callbackNu
   return lines;
 }
 
-/** The moves speak words: all but the approved answers - and the introduction - said by code. */
+/** The moves speak words: all but the approved answers - and the introduction - said by code, and a read-back (F32). */
 export function spokenMoves(moves: readonly Move[]): Move[] {
   const opening = openingByCode(moves);
-  return moves.filter((m) => !(m.move === 'answer' && !m.again) && !(opening && m.move === 'opening'));
+  return moves.filter((m) => !(m.move === 'answer' && !m.again) && !(opening && m.move === 'opening') && !isReadBack(m) && m.move !== 'save');
+}
+
+/** An email or a number read back (F12, F24) - said by code since F32. */
+export function isReadBack(m: Move): m is Extract<Move, { move: 'read_back_email' | 'read_back_number' }> {
+  return m.move === 'read_back_email' || m.move === 'read_back_number';
+}
+
+/** Each character of an email's part before the @ as it is said: a letter or digit alone, the marks by name. */
+const MARKS: Record<string, string> = { '.': 'dot', '_': 'underscore', '-': 'dash', '+': 'plus' };
+
+/**
+ * An email as Seri reads it back (F32): the part before the @ one character at a
+ * time - "j e e l 1 1", a mark by name - then "at", and the rest as words, "dot"
+ * between: "gmail dot com". Exactly the email held: what she says is what a yes
+ * confirms.
+ */
+export function emailAsSpelled(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return [...email].map((c) => MARKS[c] ?? c).join(' ');
+  const local = [...email.slice(0, at)].map((c) => MARKS[c] ?? c).join(' ');
+  const domain = email.slice(at + 1).split('.').filter(Boolean).join(' dot ');
+  return `${local} at ${domain}`;
+}
+
+/** A number as Seri reads it back (F32): digit by digit, a US one in its three groups - "4 8 0, 5 5 5, 0 1 2 3". */
+export function numberAsSpelled(number: string): string {
+  const us = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(number);
+  const groups = us ? us.slice(1) : [number.replace(/\D/g, '')];
+  return groups.map((g) => [...g].join(' ')).join(', ');
+}
+
+/**
+ * The read-back, said by code after her words (F32): the email or number held,
+ * exactly, then the one question. Until F32 speak worded it, and on the walk she
+ * read back "gmail dot com" while the record held "gmail dot month" - and a yes
+ * confirmed the record. Now what she says is what is kept, and confirmed.
+ */
+export function readBackLine(moves: readonly Move[]): string | null {
+  const m = moves.find(isReadBack);
+  if (!m) return null;
+  const said = m.move === 'read_back_email' ? emailAsSpelled(m.email) : numberAsSpelled(m.number);
+  return `Let me read that back: ${said}. Is that right?`;
 }
 
 /** Whether a reply needs speak at all: an approved answer alone does not. */

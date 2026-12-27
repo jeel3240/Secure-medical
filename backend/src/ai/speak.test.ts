@@ -6,7 +6,7 @@ import productsFile from './knowledge/antibiotics/products.json';
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { pack } from './knowledge';
 import { startIntake, startState, markOpening, type Move } from './policy';
-import { answerLine, codeLines, moveBrief, needsSpeak, numberAsSaid, openingByCode, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
+import { answerLine, codeLines, emailAsSpelled, moveBrief, needsSpeak, numberAsSaid, numberAsSpelled, openingByCode, readBackLine, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
 import { checkSentence } from './safety';
 import { SentenceSplitter } from './sentences';
 import { TONES, spokenWords, strayBrackets } from './tone';
@@ -51,9 +51,27 @@ describe('her persona on a call to us (F14)', () => {
     expect(brief).not.toContain('already heard the offer');
     expect(brief).toContain('the question is the last thing you say');
     expect(replyBrief(k.campaign, [{ move: 'ask_email' }], startState(), 'nobody', null)).toContain('already heard the offer');
-    expect(moveBrief(k.campaign, { move: 'read_back_number', number: '+14805550123' }, 'nobody', null)).toContain('"480 555 0123"');
-    expect(moveBrief(k.campaign, { move: 'read_back_email', email: 'ben@example.com' }, 'nobody', null)).toMatch(/"ben@example\.com" - spelling out the part before the @ letter by letter.*nothing after that question/);
     expect([numberAsSaid('+14805550123'), numberAsSaid('+442071234567')]).toEqual(['480 555 0123', '+442071234567']);
+  });
+
+  it('a read-back is the code\'s (F32): exactly what is held, after her words, the one question - never a step of speak\'s', () => {
+    const k = pack('antibiotics');
+    expect(emailAsSpelled('jeel.k_11+x@gmail.com')).toBe('j e e l dot k underscore 1 1 plus x at gmail dot com');
+    expect(emailAsSpelled('ben-cole@mail.example.co.uk')).toBe('b e n dash c o l e at mail dot example dot co dot uk');
+    expect([numberAsSpelled('+14805550123'), numberAsSpelled('+442071234567')]).toEqual(['4 8 0, 5 5 5, 0 1 2 3', '4 4 2 0 7 1 2 3 4 5 6 7']);
+    expect(readBackLine([{ move: 'save', detail: { field: 'email', value: 'ben@example.com', confirmed: false } }, { move: 'read_back_email', email: 'ben@example.com' }])).toBe(
+      'Let me read that back: b e n at example dot com. Is that right?'
+    );
+    expect(readBackLine([{ move: 'read_back_number', number: '+14805550123' }])).toBe('Let me read that back: 4 8 0, 5 5 5, 0 1 2 3. Is that right?');
+    expect(readBackLine([{ move: 'ask_email' }])).toBeNull();
+    // Alone, nothing for speak; with a statement before it, speak words that - no question, no email of its own.
+    const read: Move = { move: 'read_back_email', email: 'ben@example.com' };
+    expect([needsSpeak([read]), spokenMoves([read])]).toEqual([false, []]);
+    const brief = replyBrief(k.campaign, [{ move: 'busy' }, read], startIntake({ firstName: null, email: null }), 'nobody', null);
+    expect(brief).not.toContain('ben@example.com');
+    expect(brief).toContain('No question, and no email or number of your own: a read-back of what they gave follows your words');
+    expect(brief).not.toContain('At most one question');
+    expect(moveBrief(k.campaign, { move: 'ask_email' }, 'nobody', null)).toContain("Don't read back or guess an email.");
   });
 
   it('a call we placed (F31): the offer still never raised - they asked for a person on our call, not "they called us"', () => {
