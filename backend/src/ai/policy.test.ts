@@ -13,6 +13,7 @@ import {
   markSaid,
   REAL_PERSON,
   resolveTime,
+  startCallBack,
   startIntake,
   startState,
   UNCOVERED,
@@ -701,6 +702,43 @@ describe('a no to the product itself is the pack\'s own objection (B39)', () => 
 
   it('antibiotics\' objection is nothing to it', () => {
     expect(names(turn(opened(ctx), [{ act: 'objection', id: 'dont_need_antibiotics' }], ctx).moves)).not.toContain('offer:products');
+  });
+});
+
+describe('her next-day call (F27)', () => {
+  /** What she does, ends named by their action. */
+  const did = (moves: Move[]) => moves.map((m) => (m.move === 'end' ? `end:${m.handoff.action}` : m.move === 'offer' ? `offer:${m.kind}` : m.move));
+  const tomorrowAt2: Act = { act: 'wants_callback', time: { day: 'tomorrow', hour: 2, minute: null, ampm: 'pm' } };
+
+  it('starts with her question open: shall she connect them - they are theirs, interested', () => {
+    const s = startCallBack();
+    expect([s.mode, s.open, s.identity, s.interest, s.offers.connect.made]).toEqual(['call_back', 'offer_connect', true, 'yes', 1]);
+  });
+
+  it('a yes, someone free: the transfer', () => {
+    expect(did(turn(startCallBack(), [yes], context('free')).moves)).toEqual(['end:transfer_to_agent']);
+  });
+
+  it('a yes, someone only coming: the transfer too - her own call\'s hold line waits for them', () => {
+    expect(did(turn(startCallBack(), [yes], context('coming')).moves)).toEqual(['end:transfer_to_agent']);
+  });
+
+  it('a yes, nobody at all: everyone busy, and a time asked', () => {
+    expect(did(turn(startCallBack(), [yes], context('nobody')).moves)).toEqual(['busy', 'ask_time']);
+  });
+
+  it('a no: a call back offered - a time; then booked, its reason the call back', () => {
+    const offered = turn(startCallBack(), [no], context('free'));
+    expect(did(offered.moves)).toEqual(['offer:callback']);
+    const timed = turn(offered.state, [tomorrowAt2], context('free'));
+    expect(did(timed.moves)).toEqual(['confirm_time']);
+    const booked = turn(timed.state, [yes], context('free'));
+    expect(did(booked.moves)).toEqual(['end:book_callback']);
+    expect(booked.moves[0]).toMatchObject({ handoff: { reason: 'Called us; we called back - wants a call back.' } });
+  });
+
+  it('a stop: the number blocked', () => {
+    expect(did(turn(startCallBack(), [{ act: 'stop' }], context('free')).moves)).toEqual(['end:opt_out']);
   });
 });
 

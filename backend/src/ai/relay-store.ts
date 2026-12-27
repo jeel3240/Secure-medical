@@ -46,6 +46,8 @@ export interface AiCall {
   /** A lead's, or a list customer's newest - null when we hold none. */
   email: string | null;
   phone: string;
+  /** Her next-day call (F26, F27): when the call it returns was made - null on any other call. */
+  calledAt: Date | null;
 }
 
 /**
@@ -55,7 +57,8 @@ export interface AiCall {
 const PARTY_SQL = `c.id AS "callId", c.lead_id AS "leadId", c.list_customer_id AS "listCustomerId", c.direction,
        COALESCE(l.first_name, lc.first_name) AS "firstName", l.last_name AS "lastName",
        COALESCE(l.email, ${newestGivenEmailSql('lc.id')}, lc.email) AS email,
-       COALESCE(l.phone, lc.phone, '') AS phone`;
+       COALESCE(l.phone, lc.phone, '') AS phone,
+       (SELECT k.created_at FROM calls k WHERE k.id = c.call_back_of) AS "calledAt"`;
 
 /** Why a `setup` does not start Seri. */
 export type StartRefusal =
@@ -334,6 +337,7 @@ export async function resumeAiCall(
         lastName: c.lastName,
         email: c.email,
         phone: c.phone,
+        calledAt: c.calledAt,
       },
       startedAt: c.startedAt,
       knowledgeKey: c.knowledgeKey,

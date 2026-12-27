@@ -1,5 +1,5 @@
 {
- "about": "The understand step's cases every pack runs (B42), beside its own (`../<pack>/understand-cases.json`): what a lead says that means the same on any campaign's call - a stop, the wrong person, checking the line, a voicemail, a call-back time, saying it again. Not a word of any pack in them, and no label but one every pack has (`REQUIRED_IDS`) - `evals/sets.test.ts` holds them to it. The fields as in a pack's file: want: every group must be found - \"a|b\" either; allow: other acts that are not wrong - \"confirm_identity\" and \"other\" are never wrong beside a wanted act; time: the call-back time's parts that must be read. Moved here unchanged from antibiotics' set, where they began: real lines from A21's and A34's calls (the lead's name made John), and lines written for acts those calls lacked. Since F14 also a call to us nobody could take (`\"mode\": \"intake\"`): a name, an email or a number given, read with `values` - each part named must be read so - and her greeting on such a call without the brand.",
+ "about": "The understand step's cases every pack runs (B42), beside its own (`../<pack>/understand-cases.json`): what a lead says that means the same on any campaign's call - a stop, the wrong person, checking the line, a voicemail, a call-back time, saying it again. Not a word of any pack in them, and no label but one every pack has (`REQUIRED_IDS`) - `evals/sets.test.ts` holds them to it. The fields as in a pack's file: want: every group must be found - \"a|b\" either; allow: other acts that are not wrong - \"confirm_identity\" and \"other\" are never wrong beside a wanted act; time: the call-back time's parts that must be read. Moved here unchanged from antibiotics' set, where they began: real lines from A21's and A34's calls (the lead's name made John), and lines written for acts those calls lacked. Since F14 also a call to us nobody could take (`\"mode\": \"intake\"`): a name, an email or a number given, read with `values` - each part named must be read so - and her greeting on such a call without the brand. Since F27 also her next-day call (`\"mode\": \"call_back\"`): a yes, not now, a time, a stop - after her greeting on it, without the brand.",
  "cases": [
   {
    "id": "call86-2",
@@ -838,6 +838,72 @@
    "lead": "Take me off your list, don't call me again.",
    "want": [
     "stop"
+   ]
+  },
+  {
+   "id": "callback-yes",
+   "source": "F27, written for her next-day call",
+   "mode": "call_back",
+   "before": [],
+   "seri": "Hi John, this is Seri. We see you called us yesterday. Can I connect you to an agent?",
+   "lead": "Yes, please.",
+   "want": [
+    "agrees|wants_person"
+   ],
+   "allow": [
+    "agrees",
+    "wants_person"
+   ]
+  },
+  {
+   "id": "callback-not-now",
+   "source": "F27, written for her next-day call",
+   "mode": "call_back",
+   "before": [],
+   "seri": "Hi John, this is Seri. We see you called us yesterday. Can I connect you to an agent?",
+   "lead": "Not right now, I'm driving.",
+   "want": [
+    "not_now|declines"
+   ],
+   "allow": [
+    "declines",
+    "not_now",
+    "wants_callback"
+   ]
+  },
+  {
+   "id": "callback-time",
+   "source": "F27, written for her next-day call",
+   "mode": "call_back",
+   "before": [],
+   "seri": "Hi John, this is Seri. We see you called us yesterday. Can I connect you to an agent?",
+   "lead": "Can someone call me back tomorrow at 2 in the afternoon?",
+   "want": [
+    "wants_callback"
+   ],
+   "allow": [
+    "declines",
+    "not_now"
+   ],
+   "time": {
+    "day": "tomorrow",
+    "hour": 2,
+    "ampm": "pm"
+   }
+  },
+  {
+   "id": "callback-stop",
+   "source": "F27, written for her next-day call",
+   "mode": "call_back",
+   "before": [],
+   "seri": "Hi John, this is Seri. We see you called us yesterday. Can I connect you to an agent?",
+   "lead": "Please stop calling me.",
+   "want": [
+    "stop"
+   ],
+   "allow": [
+    "declines",
+    "not_interested"
    ]
   }
  ]

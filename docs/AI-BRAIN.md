@@ -94,6 +94,20 @@ the answer alone - so a caller with no text permission is never offered the link
 A `save` move (F12) becomes a `detail` event, yielded before the reply's words (F13);
 it says nothing.
 
+#### Her next-day call - `call_back` (F27)
+
+`startCallBack`: her greeting named them and asked "Can I connect you to an agent?",
+so the record starts as her own call's does past the opening - the person theirs
+(`identity`), interested (they rang us), a person offered, `offer_connect` open - and
+`decide` runs her own call's rules from there: a yes is `transfer_to_agent` with
+someone free or coming (nobody: busy, and a time); a no makes the call-back offer,
+then a goodbye; a time is said back and booked - "Called us; we called back - wants a
+call back."; a question is answered from the pack; a stop is a stop. Speak is told
+the call returns one they made to us, and not to bring up the offer unless they ask;
+understand reads the line as said on such a call. The call-back offer is worded as one
+question, the time asked only after a yes - on every call, as the eval found her asking
+two (`OFFERS.callback`, `speak.ts`).
+
 ### 4. Say
 
 - **By code first** (`codeLines`, `speak.ts`): each approved answer exactly as the client wrote it, in a tone chosen for it, `{callback_number}` read digit by digit (`answerLine`); then her introduction - the campaign's `opening_line`, the call's pack's (B38) - when nothing else in the reply needs her words - a bare "Yes." to the greeting, or an approved answer and the introduction. Antibiotics':
@@ -227,6 +241,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-27 · `call_back`: the next-day call's record and rules - her own call's, past the opening, a person offered · F27
 - 2026-12-27 · Her comeback: a name held not checked again, the time asked first · F23
 - 2026-12-27 · On a call to us: someone free - a person offered once, a yes put through · F21
 - 2026-12-26 · On a call to us: understand's own first line and three labels with their values, speak's own persona and briefs, the greeting asking the first question; the test sets' cases for it - understand 45 of 45 over three runs, speak 55 of 60 over ten, her own calls' prompts byte for byte as before · F14

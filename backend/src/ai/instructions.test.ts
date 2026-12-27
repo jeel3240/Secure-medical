@@ -4,7 +4,7 @@
  * the note of who is there.
  */
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
-import { CALL_HEADING, callPart, cleanFirstName, greetingFor, intakeGreeting, welcomeGreeting, whoIsThereNote, type CallDetails } from './instructions';
+import { CALL_HEADING, callBackGreeting, callPart, cleanFirstName, greetingFor, intakeGreeting, welcomeGreeting, whoIsThereNote, type CallDetails } from './instructions';
 
 // Wednesday 2026-11-11, noon in Arizona.
 const NOW = new Date('2026-11-11T19:00:00Z');
@@ -156,6 +156,26 @@ describe('her greeting on a call to us (F14)', () => {
       "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. When would be a good time for someone to call you back?"
     );
     expect(intakeGreeting('eDrugstore', { firstName: null }, true)).toMatch(/May I have your name\?$/);
+  });
+
+  it('her next-day call (F27): word for word - their name, the brand, the day, the question', () => {
+    expect(callBackGreeting('eDrugstore', 'Ana', 'yesterday')).toBe(
+      'Hi Ana, this is Seri from eDrugstore. We see you called us yesterday. Can I connect you to an agent?'
+    );
+    expect(callBackGreeting('eDrugstore', 'Ana', 'on Friday')).toBe(
+      'Hi Ana, this is Seri from eDrugstore. We see you called us on Friday. Can I connect you to an agent?'
+    );
+  });
+
+  it('her next-day call with no name we can say: "Hi," - never a time in it', () => {
+    const line = callBackGreeting('eDrugstore', null, 'yesterday');
+    expect(line).toBe('Hi, this is Seri from eDrugstore. We see you called us yesterday. Can I connect you to an agent?');
+    expect(line).not.toMatch(/\d|AM|PM|o'clock/);
+  });
+
+  it('by why the call is hers: the next-day call\'s needs the day - without it, her own call\'s', () => {
+    expect(greetingFor('call_back', 'eDrugstore', { firstName: 'Ana', calledDay: 'on Friday' })).toContain('We see you called us on Friday.');
+    expect(greetingFor('call_back', 'eDrugstore', { firstName: 'Ana' })).toBe(welcomeGreeting('Ana'));
   });
 
   it('by why the call is hers: her own call\'s greeting as before', () => {

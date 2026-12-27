@@ -2189,7 +2189,12 @@ async function main(): Promise<void> {
     toUma?.data.MachineDetection,
   ], [TWILIO.callerId, `${TWILIO.publicUrl}/api/webhooks/twilio/auto/answer?call=${backCall.id}`, 'DetectMessageEnd']);
   const backAnswered = await twilioAsks(`/api/webhooks/twilio/auto/answer?call=${backCall.id}`, { CallSid: backCall.sid, CallStatus: 'in-progress' });
-  check('she takes it as her next-day call', backAnswered.twiml.includes('<Parameter name="mode" value="call_back"/>'), true);
+  check('she takes it as her next-day call - her first line made by the code: the day, never a time (F27)', [
+    backAnswered.twiml.includes('<Parameter name="mode" value="call_back"/>'),
+    /^(\[[a-z, ]+\] )?Hi, this is Seri from eDrugstore\. We see you called us (yesterday|on [A-Z][a-z]+day)\. Can I connect you to an agent\?$/.test(
+      attribute(backAnswered.twiml, 'ConversationRelay', 'welcomeGreeting')
+    ),
+  ], [true, true]);
   await twilioAsks(`/api/webhooks/twilio/auto/status?call=${backCall.id}`, { CallSid: backCall.sid, CallStatus: 'completed', CallDuration: '30' });
   check('one try: over, and never due again', [
     (await pool.query(`SELECT outcome, script_result FROM calls WHERE id = $1`, [backCall.id])).rows[0],

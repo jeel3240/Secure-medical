@@ -29,7 +29,7 @@ import { FILLER_LINE, REPLACED_NOTE, STILL_THERE_LINE, WRAP_UP_NOTE } from './co
 import type { WhoIsThere } from './instructions';
 import type { Knowledge } from './knowledge';
 import type { ModelEvent, SeriModel, SpeakModel, UnderstandModel } from './openai';
-import { asks, decide, markOpening, markSaid, POLICY_VERSION, startIntake, startState, wrapUpDue, type Act, type CallState, type Move } from './policy';
+import { asks, decide, markOpening, markSaid, POLICY_VERSION, startCallBack, startIntake, startState, wrapUpDue, type Act, type CallState, type Move } from './policy';
 import { INTERRUPTED_PREFIX } from './relay-messages';
 import type { KeptTurn } from './resume';
 import { SentenceSplitter } from './sentences';
@@ -206,13 +206,16 @@ export class Brain implements SeriModel {
     this.leadZoneKnown = zone.known;
     this.system = speakSystem({ knowledge: setup.knowledge, lead: setup.lead, now: setup.now(), hours: setup.hours, mode: setup.mode, greeting: setup.greeting });
     // A call to us starts from what we hold (F12, F14): her greeting asked the first question.
+    // Her next-day call (F27): her greeting asked whether to connect them.
     this.state =
       setup.record ??
-      (setup.mode === 'intake'
-        ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null, numberNeeded: setup.lead.numberNeeded === true }, setup.back === true)
-        : setup.resumed
-          ? { ...startState(), stage: 'talking', identity: true, open: null }
-          : startState());
+      (setup.mode === 'call_back'
+        ? startCallBack()
+        : setup.mode === 'intake'
+          ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null, numberNeeded: setup.lead.numberNeeded === true }, setup.back === true)
+          : setup.resumed
+            ? { ...startState(), stage: 'talking', identity: true, open: null }
+            : startState());
   }
 
   /** The call's record as it stands - kept with each reply (A31). */

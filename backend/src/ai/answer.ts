@@ -18,6 +18,8 @@
 
 import { callCallsOnSql, callPackKeySql } from '../db/buckets';
 import type { Db } from '../db/flows';
+import { dayWords } from '../core/call-back-day';
+import { leadTimeZone } from './callback-time';
 import { greetingFor } from './instructions';
 import { pack, packKeys } from './knowledge';
 import type { SeriMode } from './relay-messages';
@@ -32,7 +34,9 @@ import { onWithKey } from './settings';
 export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: { mode?: SeriMode; back?: boolean } = {}): Promise<string | null> {
   const { rows } = await q.query(
     `SELECT COALESCE(l.first_name, lc.first_name) AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callCallsOnSql('c.id')} AS "callsOn",
-            c.lead_id IS NULL AND c.list_customer_id IS NULL AS "numberNeeded"
+            c.lead_id IS NULL AND c.list_customer_id IS NULL AS "numberNeeded",
+            COALESCE(l.phone, lc.phone) AS phone,
+            (SELECT k.created_at FROM calls k WHERE k.id = c.call_back_of) AS "calledAt"
      FROM calls c LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
      WHERE c.id = $1 AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL OR c.direction = 'inbound')`,
     [callId]
@@ -43,6 +47,12 @@ export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: 
   // No pack: not hers. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
   if (!packKeys().includes(call.packKey)) return null;
   // A call to us has its own (F14): the brand, and the intake's first question.
-  // A call naming nobody - a hidden number (F24): the number asked first.
-  return greetingFor(opts.mode ?? 'sales', pack(call.packKey).campaign.brand, { firstName: call.firstName, numberNeeded: call.numberNeeded }, opts.back);
+  // A call naming nobody - a hidden number (F24): the number asked first. The next-day call (F27): the day they called, in their zone.
+  const calledDay = call.calledAt ? dayWords(call.calledAt, new Date(), leadTimeZone(call.phone ?? '').zone) : null;
+  return greetingFor(
+    opts.mode ?? 'sales',
+    pack(call.packKey).campaign.brand,
+    { firstName: call.firstName, numberNeeded: call.numberNeeded, calledDay },
+    opts.back
+  );
 }

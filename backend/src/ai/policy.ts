@@ -230,6 +230,25 @@ export function startIntake(held: { firstName: string | null; email: string | nu
   return s;
 }
 
+/**
+ * The record her next-day call starts with (F27): her greeting - said by Twilio,
+ * made by the code - named them and asked "Can I connect you to an agent?", so the
+ * person is taken as theirs, interested - they rang us - and a person is offered,
+ * the question open. From there her own call's rules decide: a yes is the transfer
+ * (nobody free: everyone busy, and a time); a no, a time offered, then a goodbye; a
+ * question answered from the pack; a stop a stop.
+ */
+export function startCallBack(): CallState {
+  const s = startState();
+  s.mode = 'call_back';
+  s.stage = 'talking';
+  s.identity = true;
+  s.interest = 'yes';
+  s.offers.connect.made = 1;
+  s.open = 'offer_connect';
+  return s;
+}
+
 export function startState(): CallState {
   const offer = () => ({ made: 0, answer: 'none' as OfferAnswer });
   return {
@@ -941,7 +960,9 @@ function book(s: CallState, context: PolicyContext): Move {
   }
   const reason = s.wantsSpecialist
     ? 'Has a question for a specialist.'
-    : s.interest === 'yes'
+    : s.mode === 'call_back'
+      ? 'Called us; we called back - wants a call back.'
+      : s.interest === 'yes'
       ? 'Interested in the offer; asked for a call back.'
       : 'Asked for a call back.';
   return {

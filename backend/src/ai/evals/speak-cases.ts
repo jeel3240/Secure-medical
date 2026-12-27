@@ -11,7 +11,7 @@
  * (`intakeOpened`), and is run with that call's persona.
  */
 
-import { intakeGreeting, type WhoIsThere } from '../instructions';
+import { callBackGreeting, intakeGreeting, type WhoIsThere } from '../instructions';
 import type { Campaign } from '../knowledge';
 import type { CallState, Move } from '../policy';
 import type { SeriMode } from '../relay-messages';
@@ -48,4 +48,9 @@ export function opened(campaign: Campaign): { who: 'lead' | 'seri'; text: string
 /** A call to us nobody could take, from a number we do not know - or a hidden one: her greeting, the call's own brand in it (F14). */
 export function intakeOpened(campaign: Campaign, numberNeeded = false): { who: 'lead' | 'seri'; text: string }[] {
   return [{ who: 'seri' as const, text: intakeGreeting(campaign.brand, { firstName: null, numberNeeded }) }];
+}
+
+/** Her next-day call opened (F27): her greeting, said by Twilio - John, who called yesterday. */
+export function callBackOpened(campaign: Campaign): { who: 'lead' | 'seri'; text: string }[] {
+  return [{ who: 'seri' as const, text: callBackGreeting(campaign.brand, 'John', 'yesterday') }];
 }

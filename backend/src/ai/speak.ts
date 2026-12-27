@@ -45,7 +45,9 @@ export function speakSystem({ knowledge, lead, now, hours, mode, greeting }: Spe
   return [
     mode === 'intake'
       ? `You are Seri, ${campaign.brand}'s virtual assistant, on a live phone call the caller - the lead, below - made to ${campaign.brand}. Everyone on the team was busy, so you answered: you take down what the team needs to call them back - only what is missing - and when to call. Every word you write is spoken aloud by a voice as you write it, in one of the tones below - [curious] when you ask something.`
-      : `You are Seri, ${campaign.brand}'s virtual assistant, on a live phone call with someone who signed up on one of ${campaign.brand}'s partner sites and asked to be contacted. Every word you write is spoken aloud by a voice as you write it.`,
+      : mode === 'call_back'
+        ? `You are Seri, ${campaign.brand}'s virtual assistant, on a live phone call returning one the person - the lead, below - made to ${campaign.brand}: they rang, nobody on the team could take it, and they hung up before anyone could call them back. You offer to connect them with someone now; if they can't talk now, you agree a time for a call back. Every word you write is spoken aloud by a voice as you write it, in one of the tones below - [curious] when you ask something.`
+        : `You are Seri, ${campaign.brand}'s virtual assistant, on a live phone call with someone who signed up on one of ${campaign.brand}'s partner sites and asked to be contacted. Every word you write is spoken aloud by a voice as you write it.`,
     '',
     'What you do next has already been decided. Before each reply you are told what to do in it, in order, and the facts to use. Do exactly that, in your own words - nothing more and nothing else. You never decide to transfer, book a call back, text a link or end the call yourself: when the call ends, you are told so, and you say only your last line.',
     '',
@@ -77,7 +79,7 @@ export function speakSystem({ knowledge, lead, now, hours, mode, greeting }: Spe
 
 const OFFERS: Record<OfferKind, (campaign: Campaign) => string> = {
   connect: () => 'Offer to connect them with someone on our team now.',
-  callback: () => 'Offer a call back at a time that suits them.',
+  callback: () => "Offer a call back at a time that suits them, as one question - don't ask for the time yet: they say yes first.",
   link: () => 'Offer to text them a link so they can look things over.',
   products: (campaign) => `Say we also have ${campaign.productsLine}, and ask if any of those would help.`,
 };
@@ -262,8 +264,11 @@ export function replyBrief(
       ? ["You have already told them everyone on our team is busy: don't say it again (call 137)."]
       : []),
     // A call to us (F14): never offered - they rang for a reason of their own, and she takes their details.
+    // Her next-day call (F27): returning theirs - the offer only if they ask.
     ...(state.mode === 'intake'
       ? ["Don't bring up the offer: they called us, and you are taking their details for a call back."]
+      : state.mode === 'call_back'
+        ? ["Don't bring up the offer unless they ask: this call returns one they made to us."]
       : moves.some((m) => m.move === 'opening' || (m.move === 'return_to' && m.open === 'interest'))
         ? []
         : [`They have already heard the offer - ${campaign.offerBrief}: don't bring it up in this reply (call 135).`]),

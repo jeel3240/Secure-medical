@@ -260,15 +260,16 @@ export async function handListCallToSeri(
  * her part ended with the transfer, not come back yet, no result, not over -
  * `seri_ready_at` set (so the hold is over for it, `onHoldSql`) and `call.to_seri`
  * recorded, `via: 'transfer'`. Twilio asking again before her comeback starts gets
- * the same answer, recorded once. False otherwise - a list customer's call (F22's),
- * or she cannot: today's busy line.
+ * the same answer, recorded once. Her next-day call to a list customer too (F27): it
+ * is hers as a lead's is. False otherwise - the robot's list call (F22's), or she
+ * cannot: today's busy line.
  */
 export async function seriComesBack(callId: number, seriCanTake: (q: PoolClient, bucketId: number) => Promise<boolean>): Promise<boolean> {
   return inTransaction(async (client) => {
-    const { rows } = await client.query<{ lead_id: number; bucket: number | null; handed: boolean }>(
-      `SELECT c.lead_id, ${callBucketIdSql('c.id')} AS bucket, c.seri_ready_at IS NOT NULL AS handed
+    const { rows } = await client.query<{ lead_id: number | null; list_customer_id: number | null; bucket: number | null; handed: boolean }>(
+      `SELECT c.lead_id, c.list_customer_id, ${callBucketIdSql('c.id')} AS bucket, c.seri_ready_at IS NOT NULL AS handed
        FROM calls c
-       WHERE c.id = $1 AND c.direction = 'automated' AND c.lead_id IS NOT NULL
+       WHERE c.id = $1 AND c.direction = 'automated' AND (c.lead_id IS NOT NULL OR c.call_back_of IS NOT NULL)
          AND c.ai_ended_with = 'transfer_to_agent' AND c.ai_back_at IS NULL
          AND c.script_result IS NULL AND c.ended_at IS NULL
        FOR UPDATE OF c`,
@@ -278,7 +279,13 @@ export async function seriComesBack(callId: number, seriCanTake: (q: PoolClient,
     if (call?.handed) return true;
     if (!call || call.bucket === null || !(await seriCanTake(client, call.bucket))) return false;
     await client.query(`UPDATE calls SET seri_ready_at = now() WHERE id = $1`, [callId]);
-    await recordActivity(client, { action: 'call.to_seri', actorId: null, leadId: call.lead_id, detail: { callId, rang: null, via: 'transfer' } });
+    await recordActivity(client, {
+      action: 'call.to_seri',
+      actorId: null,
+      leadId: call.lead_id,
+      listCustomerId: call.list_customer_id,
+      detail: { callId, rang: null, via: 'transfer' },
+    });
     return true;
   });
 }

@@ -103,7 +103,9 @@ export function understandSystem(knowledge: Knowledge, mode: SeriMode = 'sales')
   return [
     mode === 'intake'
       ? `You read what a caller just said on a call they made to ${campaign.brand}, answered by Seri, its virtual assistant, and label it. You never reply to the caller: you only label.`
-      : `You read what a caller just said on a sales phone call from Seri, the virtual assistant of ${campaign.brand}, and label it. You never reply to the caller: you only label.`,
+      : mode === 'call_back'
+        ? `You read what someone just said on a call from Seri, the virtual assistant of ${campaign.brand}, returning a call they made to ${campaign.brand} that nobody could take, and label it. You never reply to them: you only label.`
+        : `You read what a caller just said on a sales phone call from Seri, the virtual assistant of ${campaign.brand}, and label it. You never reply to the caller: you only label.`,
     '',
     'Label only what the caller just said - the earlier lines are there to show what they are answering, not to be labelled again. Return every act in it, in the order said, each with exactly one label from the list, each label once. Most lines are one act.',
     "Their words reach you as speech turned into text, and are sometimes misheard. Read them as they were most likely meant, using what Seri had just said; a line that still makes no sense where it comes is \"unclear\" - never guess what it meant.",

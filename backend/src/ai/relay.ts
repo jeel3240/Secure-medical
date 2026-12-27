@@ -42,6 +42,7 @@
  */
 
 import { leadTimeZone } from './callback-time';
+import { dayWords } from '../core/call-back-day';
 import type { Server } from 'http';
 import type { Duplex } from 'stream';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
@@ -201,8 +202,11 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
   /** The greeting Twilio said on this call (F14): her own call's, or a call to us's - the same function as the TwiML's. */
   /** A call naming nobody yet - a hidden number (F24): she asks for the number first. */
   const numberNeeded = (aiCall: AiCall) => aiCall.leadId === null && aiCall.listCustomerId === null;
+  /** Her next-day call (F27): the day they called, in their zone - as `seriGreeting` writes it in the TwiML. */
+  const calledDay = (aiCall: AiCall) =>
+    aiCall.calledAt ? dayWords(new Date(aiCall.calledAt), deps.now?.() ?? new Date(), leadTimeZone(aiCall.phone).zone) : null;
   const greetingOf = (aiCall: AiCall, knowledge: Knowledge) =>
-    greetingFor(mode, knowledge.campaign.brand, { firstName: aiCall.firstName, numberNeeded: numberNeeded(aiCall) }, back);
+    greetingFor(mode, knowledge.campaign.brand, { firstName: aiCall.firstName, numberNeeded: numberNeeded(aiCall), calledDay: calledDay(aiCall) }, back);
   let conversation: Conversation | null = null;
   let setupSeen = false;
   /** Her part had already ended when this connection picked the call up: it carried her action out, and nothing more. */
