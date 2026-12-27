@@ -297,7 +297,7 @@ describe('a call Seri takes', () => {
     const c = await connected();
     c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake', back: '1' } });
     await until(() => store.turns.length === 1, 'the greeting');
-    expect(store.turns[0].text).toBe("Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with John?");
+    expect(store.turns[0].text).toBe("Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. When would be a good time for someone to call you back?");
   });
 
   it('a lead with no usable name was greeted "Hi there!"', async () => {

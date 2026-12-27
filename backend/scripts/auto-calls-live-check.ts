@@ -30,7 +30,8 @@ import { check, failureCount, verdict } from './check';
 import { newestConversationId, newestConversationOf, callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedCallList, seedLead, seedListCall, seedListCustomer, type ConversationSpec } from './seed';
 import { keyTurn } from '../src/ai/relay-messages';
-import { pgRelayStore, saveTurn } from '../src/ai/relay-store';
+import { endAiCall, pgRelayStore, saveTurn, startAiCall, startComeback } from '../src/ai/relay-store';
+import { listQueue } from '../src/db/queue';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
 import { loadCallLines } from '../src/db/call-script';
 import {
@@ -43,6 +44,7 @@ import {
   linkAutomatedCall,
   listCallResult,
   missTransfer,
+  seriComesBack,
   settleAutomatedCall,
   startAutomatedCall,
   takeTransfer,
@@ -1035,6 +1037,52 @@ async function main(): Promise<void> {
     ).rows[0].n,
     0
   );
+
+  console.log("\nSeri's own yes nobody took: she comes back (F23)");
+  {
+    const yes = async () => true;
+    /** Seri's call, the lead said yes: her part ended with the transfer, Twilio's call linked. */
+    const saidYes = async (phone: string, sid: string) => {
+      const lead = await makeLead(phone);
+      const started = await startRobotCall(lead);
+      if (!started.ok) throw new Error(`refused: ${started.reason}`);
+      await linkAutomatedCall(started.callId, sid);
+      await startAiCall(pool, { callId: started.callId, callSid: sid, knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
+      await endAiCall(pool, started.callId, { action: 'transfer_to_agent' });
+      return { lead, callId: started.callId };
+    };
+    const rowOf = async (callId: number) =>
+      (await pool.query(`SELECT script_result, ai_back_ended_with, seri_ready_at IS NOT NULL AS seri FROM calls WHERE id = $1`, [callId])).rows[0];
+
+    const booked = await saidYes('+15550000720', 'CA-F23-1');
+    check('nobody took it: she comes back - Twilio asking again, the same answer', [await seriComesBack(booked.callId, yes), await seriComesBack(booked.callId, async () => false)], [true, true]);
+    check('marked hers, recorded once', [
+      (await rowOf(booked.callId)).seri,
+      (await pool.query(`SELECT detail->>'via' AS via FROM activity_log WHERE action = 'call.to_seri' AND lead_id = $1`, [booked.lead])).rows,
+    ], [true, [{ via: 'transfer' }]]);
+    check('her comeback starts on the call', (await startComeback(pool, { callId: booked.callId, callSid: 'CA-F23-1' })).ok, true);
+    const later = new Date(Date.now() + 2 * 24 * 3600_000);
+    await endAiCall(pool, booked.callId, { action: 'book_callback', at: later.toISOString(), timeZone: 'America/Phoenix', reason: 'Asked for a call back.' });
+    const kept = await keepCallResult({ callId: booked.callId, result: 'callback_booked', blockNumber: false, callback: { at: later, note: 'Asked for a call back.', timeZone: 'America/Phoenix' } });
+    await finishCall({ callSid: 'CA-F23-1', outcome: 'answered', durationSec: 150 });
+    await settleAutomatedCall(booked.callId);
+    check('a time booked: callback_booked, her comeback\'s end kept apart, her callback', [
+      await rowOf(booked.callId),
+      kept.callbackId !== null,
+      (await pool.query(`SELECT reason FROM callbacks WHERE booked_by_call_id = $1`, [booked.callId])).rows,
+    ], [{ script_result: 'callback_booked', ai_back_ended_with: 'book_callback', seri: true }, true, [{ reason: 'ai_booked' }]]);
+
+    const gone = await saidYes('+15550000721', 'CA-F23-2');
+    await seriComesBack(gone.callId, yes);
+    await startComeback(pool, { callId: gone.callId, callSid: 'CA-F23-2' });
+    await finishCall({ callSid: 'CA-F23-2', outcome: 'answered', durationSec: 60 });
+    await settleAutomatedCall(gone.callId);
+    check('hung up on her comeback, nothing booked: transfer_missed - they said yes and reached nobody', (await rowOf(gone.callId)).script_result, 'transfer_missed');
+    check('first in the queue for it: a missed yes', (await listQueue({})).leads.find((l) => l.id === gone.lead)?.tag?.kind, 'wants_call');
+
+    const unable = await saidYes('+15550000722', 'CA-F23-3');
+    check('she cannot take it: not back, the busy line\'s to say', [await seriComesBack(unable.callId, async () => false), (await rowOf(unable.callId)).seri], [false, false]);
+  }
 
   console.log(verdict());
   await pool.end();

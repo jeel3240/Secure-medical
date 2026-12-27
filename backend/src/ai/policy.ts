@@ -207,23 +207,26 @@ export interface IntakeSlots {
 /**
  * The record a call to us starts with (F12): what we hold decides what she asks.
  * Her greeting - said by Twilio - already asks the first question (F14), so it
- * is open: the number from a hidden number, else the name - checked or asked.
+ * is open: the number from a hidden number, else the name - checked or asked. Her
+ * comeback after a transfer nobody took (`back`, F21, F23): a name we hold was
+ * checked before it, so the time is asked - an email still missing after it.
  */
-export function startIntake(held: { firstName: string | null; email: string | null; numberNeeded?: boolean }): CallState {
+export function startIntake(held: { firstName: string | null; email: string | null; numberNeeded?: boolean }, back = false): CallState {
   const s = startState();
   s.mode = 'intake';
   s.stage = 'talking';
   const heldName = held.firstName?.trim() ? held.firstName.trim() : null;
+  const checked = back && heldName !== null;
   s.intake = {
     heldName,
-    name: heldName ? 'to_check' : 'to_ask',
+    name: checked ? 'done' : heldName ? 'to_check' : 'to_ask',
     email: held.email?.trim() ? 'done' : 'to_ask',
     emailHeard: null,
     number: held.numberNeeded ? 'to_ask' : 'not_needed',
     numberHeard: null,
     timeAgreed: false,
   };
-  s.open = held.numberNeeded ? 'intake_number' : heldName ? 'intake_name_check' : 'intake_name';
+  s.open = held.numberNeeded ? 'intake_number' : checked ? 'time' : heldName ? 'intake_name_check' : 'intake_name';
   return s;
 }
 

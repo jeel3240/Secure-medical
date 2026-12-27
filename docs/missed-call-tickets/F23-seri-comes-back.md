@@ -9,7 +9,7 @@ instead of hanging up. Today the lead hears "All our agents are busy right now. 
 agent will call you back shortly." and the call ends (`planNobodyTook`,
 `backend/src/core/call-script.ts`); her session ended before the transfer.
 
-**Depends on:** F21 · **Size:** S · **Status:** To do · **Deploy note:** leads whose
+**Depends on:** F21 · **Size:** S · **Status:** Done 2026-12-27 · **Deploy note:** leads whose
 yes nobody takes hear Seri again; on the dashboard some results move from
 `transfer_missed` to `callback_booked`.
 
@@ -25,10 +25,10 @@ yes nobody takes hear Seri again; on the dashboard some results move from
 
 ## Done when
 
-- [ ] `api/__tests__/auto-call-webhooks.test.ts`: nobody took it - her comeback; the
+- [x] `api/__tests__/auto-call-webhooks.test.ts`: nobody took it - her comeback; the
       hold first while someone is on a call; the hold over - her comeback; Seri
       unable - the busy line.
-- [ ] `backend/scripts/auto-calls-live-check.ts`: a time booked - `callback_booked`
+- [x] `backend/scripts/auto-calls-live-check.ts`: a time booked - `callback_booked`
       and her callback; hung up - `transfer_missed`, first in the queue.
 
 ## Tests
@@ -47,7 +47,28 @@ A transfer offered mid-intake (F21).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **`seriComesBack`** (`db/auto-calls.ts`, new): a lead's automated call, her part
+  ended with the transfer, not back yet, no result - `seriCanTake` for its bucket,
+  then `seri_ready_at` (the hold over for it, F22's way) and `call.to_seri` with
+  `via: 'transfer'`. Twilio asking again before her comeback starts gets the same
+  answer, recorded once.
+- **Where**: `/auto/after`'s `end` plan and `/auto/hold`'s busy line (shared with
+  F22 as `nobodyTookYes`), and - beyond the ticket - `/auto/ai-after` when nobody is
+  free or coming by the yes: the same yes nobody took, a moment sooner.
+- **The result**: not in `missTransfer` - `settleAutomatedCall` gives
+  `transfer_missed` to a call whose transfer nobody took (`ai_ended_with =
+  'transfer_to_agent'`, no agent) when nothing was booked, so a lead gone before her
+  comeback connected is `transfer_missed` too, not `hung_up` - found by the
+  end-to-end script.
+- **Her comeback checks no name again** - beyond the ticket, for F21's comeback as
+  well: `startIntake` with `back` and `intakeGreeting`'s comeback ask the time when
+  a name is held ("When would be a good time for someone to call you back?"); the
+  brain is told it is a comeback (`BrainSetup.back`, from the relay).
+- **The end-to-end script**'s step 12 now expects her back, Riley hanging up before
+  she speaks, and `transfer_missed` at the call's end - first in the queue, as
+  before.
+- Log events `auto_call.seri_back`, `auto_call.seri_back_failed`.
+- Checks: `auto-calls-live-check` 204, webhook tests 204, Seri's tests 929, e2e 290.
 
 ---
 

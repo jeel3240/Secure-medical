@@ -317,6 +317,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
           callId: aiCall.callId,
           knowledge,
           mode,
+          back,
           greeting: greetingOf(aiCall, knowledge),
           lead: {
             firstName: aiCall.firstName,

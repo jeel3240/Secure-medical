@@ -249,6 +249,37 @@ export async function handListCallToSeri(
 }
 
 /**
+ * Seri's own call: a lead said yes and nobody took the transfer - F23,
+ * docs/MISSED-CALLS.md: the ring run out, the hold over, or nobody to ring at all.
+ * She comes back on the line, once, when she can take a call for its bucket now
+ * (`seriCanTake`): in one transaction, the call locked - a lead's automated call,
+ * her part ended with the transfer, not come back yet, no result, not over -
+ * `seri_ready_at` set (so the hold is over for it, `onHoldSql`) and `call.to_seri`
+ * recorded, `via: 'transfer'`. Twilio asking again before her comeback starts gets
+ * the same answer, recorded once. False otherwise - a list customer's call (F22's),
+ * or she cannot: today's busy line.
+ */
+export async function seriComesBack(callId: number, seriCanTake: (q: PoolClient, bucketId: number) => Promise<boolean>): Promise<boolean> {
+  return inTransaction(async (client) => {
+    const { rows } = await client.query<{ lead_id: number; bucket: number | null; handed: boolean }>(
+      `SELECT c.lead_id, ${callBucketIdSql('c.id')} AS bucket, c.seri_ready_at IS NOT NULL AS handed
+       FROM calls c
+       WHERE c.id = $1 AND c.direction = 'automated' AND c.lead_id IS NOT NULL
+         AND c.ai_ended_with = 'transfer_to_agent' AND c.ai_back_at IS NULL
+         AND c.script_result IS NULL AND c.ended_at IS NULL
+       FOR UPDATE OF c`,
+      [callId]
+    );
+    const call = rows[0];
+    if (call?.handed) return true;
+    if (!call || call.bucket === null || !(await seriCanTake(client, call.bucket))) return false;
+    await client.query(`UPDATE calls SET seri_ready_at = now() WHERE id = $1`, [callId]);
+    await recordActivity(client, { action: 'call.to_seri', actorId: null, leadId: call.lead_id, detail: { callId, rang: null, via: 'transfer' } });
+    return true;
+  });
+}
+
+/**
  * Twilio refused to place the call, so it never rang: the row is ended as
  * `failed`, with Twilio's status and error code, and its `call.ended` record
  * written in the same statement. Only once - an ended row is left alone.
@@ -552,7 +583,9 @@ export async function settleAutomatedCall(callId: number): Promise<TryOut | null
     await client.query(
       `UPDATE calls
        SET script_result = CASE
-         WHEN held_at IS NOT NULL THEN 'transfer_missed'
+         -- Said yes and reached nobody: held, or her transfer taken by nobody - Seri back on the
+         -- line with nothing booked, or the lead gone before she came back (F23).
+         WHEN held_at IS NOT NULL OR (ai_ended_with = 'transfer_to_agent' AND agent_id IS NULL) THEN 'transfer_missed'
          WHEN outcome IN ('answered', 'voicemail') THEN 'hung_up'
          ELSE 'unanswered'
        END

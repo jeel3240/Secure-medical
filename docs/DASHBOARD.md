@@ -60,7 +60,8 @@ something the numbers above it do not: where those leads stopped.
 **Seri's rows** (`SERI_GROUP_OF`, `core/dashboard.ts`): Answered is every result but
 `voicemail_left` and `unanswered`. Then: Sent to an agent (`transferred`), Transfer
 missed (`transfer_missed`), Callback booked (`callback_booked` - one she booked, or
-one booked because she failed), Link sent (`link_sent`), Not interested
+one booked because she failed; since F23 also one she booked on coming back after a
+yes nobody took, which before was Transfer missed), Link sent (`link_sent`), Not interested
 (`not_interested` and `opted_out`), Hung up (`hung_up` and `no_response`).
 
 **The leaderboard's people:** every active agent, and a superadmin only once they
@@ -142,6 +143,7 @@ Reads only: `leads` and `bucket_arrivals` (Received), `messages` (replied),
 
 ## History
 
+- 2026-12-27 · Callback booked takes yeses nobody took that Seri came back to and booked - fewer Transfer missed · F23
 - 2026-12-26 · Callbacks due: a lead's alone, never a list customer's · F08
 - 2026-12-22 · Leads in counts a lead its own call made, which never replies by text · docs audit, Phase 10
 - 2026-12-17 · In the top menu between Queue and Lists · audit
