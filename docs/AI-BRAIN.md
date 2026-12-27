@@ -49,7 +49,7 @@ Before each reply the brain reads, from the call's own history, what happened si
 
 - **The record** (`CallState`): the stage (greeting, talking, closing); whether they said it is them; their interest; how many clear no's; whether she asked why; each offer - a person, a call back, the link, the other products - how often made and its answer; her open question; the call-back day named and the time said back; lines misheard in a row; how often each approved answer and the specialist line were given; whether "everyone is busy" was said; whether a question was a specialist's; how many replies since she came back to her question; whether she asked "anything else?"; the three minutes; how her last two replies began.
 - **`decide(record, acts, context)`** - the context is who is there, the time, the agents' hours, the lead's zone from the area code, and the knowledge - returns her moves for the reply and the record with what the lead did. The moves: `opening`, `answer` (said by code, or briefly in her words when asked again), `specialist`, `virtual`, `objection` (worded from its `approach`), `ask_why`, `offer`, `busy`, `ask_time`, `confirm_time`, `ask_repeat`, `still_here`, `say_again`, `which_next`, `return_to`, `anything_else`, and `end` with its action. No moves at all: she says nothing and listens on. The rules it keeps are below, "Rules".
-- **A call-back time is worked out here, never by the model** (`resolveTime`, `timeMoves`): the parts the lead said, on their own clock - no AM or PM read as people mean it, 8 to 11 the morning, 12 noon, 1 to 7 the afternoon; no day named, today if the time is still ahead, else tomorrow - then checked by `checkCallbackTime` (`callback-time.ts`, `AI-AGENT.md` section 4).
+- **A call-back time is worked out here, never by the model** (`resolveTime`, `timeMoves`): the parts the lead said, on their own clock - no AM or PM read as people mean it, 8 to 11 the morning, 12 noon, 1 to 7 the afternoon; no day named, today if the time is still ahead, else tomorrow; a date before today - understand writes this year's on a day and month - the next to come, so "January tenth" said in December is next January's (`dateAhead`, F33) - then checked by `checkCallbackTime` (`callback-time.ts`, `AI-AGENT.md` section 4).
 - **`markSaid(record, moves)`** adds what she said, once the lead has heard it; `markOpening` keeps the first two words of each reply, for speak.
 
 #### On a call to us - the intake (F12)
@@ -254,6 +254,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-27 · A date before today is the next to come: "January tenth" said in December is next January's · F33
 - 2026-12-27 · The read-back said by code, exactly as kept; a correction of part of the email is the whole email corrected · F32
 - 2026-12-27 · The intake on a call we placed (`ours`): its reason "Asked for a person on our call", its brief and context not "they called us" · F31
 - 2026-12-27 · `call_back`: the next-day call's record and rules - her own call's, past the opening, a person offered · F27

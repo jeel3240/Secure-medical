@@ -455,6 +455,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-27 · `policy.test.ts`: a date before today the next to come, with an hour and alone - next year's Saturday refused as a closed day - backend 2796, e2e 317 · F33
 - 2026-12-27 · `speak.test.ts`: the read-back line, email and number, never a step of speak's; `brain.test.ts`: read back by code, a part corrected and read back whole; the speak set loses its two read-back cases (39, 20 shared, 4 a call to us), understand gains two corrections (217, 50 shared, 17) - every intake understand case 3 of 3; the end-to-end script's 29b and 29h: the read-backs by code - 317 checks · F32
 - 2026-12-27 · `instructions.test.ts`, `policy.test.ts`, `speak.test.ts`, `relay.test.ts` (a call to us now on an inbound call), `ai-agent-live-check`: a call we placed's greeting, reason and brief; the end-to-end script's 29e pins Zed's greeting and reason - 315 checks · F31
 - 2026-12-27 · `permissions-live-check`: the grants older code left out - two arrivals, an upload, a 2 - caught up by their rules, dated by their events, recorded, once - 21 checks · F30
