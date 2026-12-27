@@ -148,6 +148,26 @@ and busy: `AUTO-CALL-TRANSFER.md`, "Who is free".
 
 ### A missed call
 
+**Nobody to ring, Seri answers** (F19, `MISSED-CALLS.md`) - a lead's call, a new
+caller's, a list customer's call back - when she can take a call for its bucket
+now (`seriCanTake`, `AI-AGENT.md`, "Before a call to us"), asked in the
+transaction that decides the call: the call is left open, `seri_ready_at` set, and
+`/incoming` hands it to her at once - no ring nobody can answer, no line. Her TwiML
+is `intake`'s, greeted for a call to us ("Thanks for calling eDrugstore, this is
+Seri. Everyone's busy right now, so I'll take a few details for a call back. May I
+have your name?"), her part's end at `/incoming/seri-after` (F18). The bucket is
+the lead's newest conversation's - a new caller's the first bucket's, made a moment
+before - a list customer's their list's; a lead with no conversation has none, and
+she is not asked. Her greeting not to be had when the call reaches her - the
+bucket's calls switched off a moment before - is her failing: a goodbye, and a
+callback due now (`call.seri_unavailable`). Twilio asking again about the same
+call gives it to her again while nobody is free; someone free by then is rung. A
+call that rings someone does not go to her - when nobody picks up is F20's.
+
+**She cannot take it** - automated calls off, the bucket's calls off or without a
+pack, her streak holding the bucket back, OpenAI down - and the call is missed at
+once, as below.
+
 The lead hears their bucket's line - the bucket of their newest conversation
 (`buckets.missed_call_speech`, `missedCallSpeech`, `db/calls.ts`, B33). For
 antibiotics: "Thank you for calling eDrugstore. Our team member is not available
@@ -523,6 +543,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-27 · Nobody to ring: Seri answers when she can take it, else the line as before · F19
 - 2026-12-27 · A call Seri could take is saved missed with no text and no missed-call callback; `/incoming/seri-after` ends her part · F18
 - 2026-12-26 · A missed call puts every lead first in the queue, not only a new caller; "Wants a call · Tue 10 AM" for one who gave Seri a time · F16
 - 2026-12-26 · A lead's own agent with Taking calls off is not rung alone - everyone free rings; an agent who lets a call ring out is switched off · F06

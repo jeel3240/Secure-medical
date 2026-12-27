@@ -20,7 +20,14 @@ const openServers: http.Server[] = [];
  * 127.0.0.1 up front means the OS never picks a port someone else has there.
  */
 export async function buildApp(
-  opts: { twilio?: TwilioSettings | null; autoCalls?: boolean; openAiKey?: string; textsSending?: boolean } = {}
+  opts: {
+    twilio?: TwilioSettings | null;
+    autoCalls?: boolean;
+    openAiKey?: string;
+    textsSending?: boolean;
+    /** Seri's readiness on a call to us (F11) - absent: never. */
+    seriCanTake?: import('../deps').AppDeps['seriCanTake'];
+  } = {}
 ) {
   const users = new MemoryUserStore();
   /** Everything the app recorded in the activity log, in order. */
@@ -33,6 +40,7 @@ export async function buildApp(
       twilio: opts.twilio ?? null,
       autoCalls: opts.autoCalls ?? false,
       openAiKey: opts.openAiKey,
+      seriCanTake: opts.seriCanTake,
       textsSending: opts.textsSending,
       activity: { record: async (entry) => void activity.push(entry) },
     })

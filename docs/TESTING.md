@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-27 · `calls-live-check`: nobody free - Seri's for a lead, a new caller and a list customer, each bucket asked; unable, missed at once; no bucket, not asked; Twilio asking again; `calls.test.ts`: Seri's TwiML, her greeting not to be had; the end-to-end script: a stranger's call to her - name, email read back, a time booked, the queue's Wants a call - and a list customer hanging up on her, its relay stand-in handing over every parameter - 282 checks · F19
 - 2026-12-27 · `calls-live-check`: a call to us Seri could take - no text, no missed-call callback, her result for a lead and a list customer, a list customer's stop, the sweep keeping her result, the dial room; `auto-call-webhooks.test.ts`: `/incoming/seri-after`; `left-open.test.ts`: her result after the sweep's end · F18
 - 2026-12-27 · `timeline-live-check`: a call to us Seri was on - her comeback and what she heard; `details-heard-live-check`: her part on a list customer's page; `SeriConversation.test.tsx`, `ListCustomerPage.test.tsx`: her comeback, What Seri heard · F17
 - 2026-12-26 · `queue-live-check`: every lead's missed call first, Seri's call back from a call to us; `calls-live-check`: the card with her call back, and a new caller first among the promised calls; `queue-tags.test.ts`, `QueueStatus.test.tsx`, `QueuePage.test.tsx`: Wants a call with the time; the end-to-end script's "first in the queue" checks allow every promised call ahead (`promisedCall`), missed calls now among them - 273 checks · F16

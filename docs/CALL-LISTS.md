@@ -421,8 +421,10 @@ after a 1. The call is the customer's: an inbound `calls` row naming them (053),
 records naming them, on their page as "Called us · taken by Maya" and in their
 history.
 
-- **Never a lead, never texted:** nobody free, they hear the neutral line - no
-  promise, no text - and the call is missed on their page, and on the Queue page's
+- **Never a lead, never texted:** nobody free, Seri answers when she can take a
+  call for their list's bucket (F19, `MISSED-CALLS.md`) - their email, read back,
+  and a time, booked as theirs; she cannot, and they hear the neutral line - no
+  promise, no text. Either way the call is missed on their page, and on the Queue page's
   Missed calls card for everyone until someone gets back to them: calls them from
   their page (Call, E11), takes a later call of theirs, or sets their status - or
   their number goes on the DNC list (E10, `QUEUE.md`, "Missed calls"). One who hangs
@@ -834,6 +836,7 @@ tickets.
 
 ## History
 
+- 2026-12-27 · A customer calling back, nobody free: to Seri when she can take it · F19
 - 2026-12-27 · A customer's call to us with Seri on it: her result kept, her callback theirs, a stop to her stopping their list's calls · F18
 - 2026-12-27 · The customer's page shows Seri's part on a call she was on, and what she heard · F17
 - 2026-12-26 · A version of a customer's details by Seri, on a call to us: a confirmed new email, naming the call (062) · F15

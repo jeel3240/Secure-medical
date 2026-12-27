@@ -192,6 +192,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-27 · A call to us reaches her relay - `intake`, nobody to ring (F19) · F19
 - 2026-12-27 · How a session on a call to us ends: `/incoming/seri-after` · F18
 - 2026-12-26 · The greeting by the call's mode - a call to us's own, her comeback's - the same in the TwiML and her first turn · F14
 - 2026-12-26 · A detail kept mid-call: written by the relay, nothing sent to Twilio · F13

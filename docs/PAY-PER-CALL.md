@@ -49,7 +49,9 @@ Twilio ── POST /incoming ──► not a lead, not in a list, a number we ca
    ├─ someone free ──► everyone free rings, at most ten, 20 seconds: "New caller"
    │        ├─ one accepts ──► theirs: the call and the lead; the lead's page opens
    │        └─ nobody accepts, or the caller hangs up ──► missed
-   └─ nobody free ──► missed at once
+   └─ nobody free ──► Seri, when she can take it (F19): their name, an email,
+            │          a time - the queue, "Wants a call · Tue 10 AM"
+            └─ she cannot ──► missed at once
 
 missed: the bucket's line ("... will call you back shortly") and the queue -
 first, as a promised call; no text
@@ -180,7 +182,8 @@ the same for one number.
 - **Hold music when everyone is busy.** A caller nobody can take now is a missed
   call; the robot's hold line (`AUTO-CALL-TRANSFER.md`, "The hold line") could be
   reused.
-- **Seri answering when no agent is free** - planned as Phase 11 (`MISSED-CALLS.md`).
+- **Seri answering when a ring runs out** - Phase 11 (`MISSED-CALLS.md`); she
+  answers a caller nobody is free for since F19.
 - **Telling a pay-per-call caller from anyone else** - one number cannot; a number of
   its own could, and is not used.
 - **A count on the dashboard** - calls in, answered, missed, how long. Admin > Leads'
@@ -203,6 +206,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-27 · A caller we do not know, nobody free: Seri takes their details, when she can · F19
 - 2026-12-26 · Rule 5: every lead whose call nobody took is first, not only a new caller · F16
 - 2026-12-26 · Name and email: Seri fills a lead's empty fields too, recorded by Seri · F15
 - 2026-12-26 · A lead made by a call is never texted - not even the missed-call text or an agent's: rule 2 was "Only its missed-call text, or what an agent sends" (Jeel, 2026-12-22); the decision "Missed: the bucket's line and missed-call text, and the queue as a missed call, first" now without the text - the client's decision · F02
