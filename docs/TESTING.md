@@ -300,13 +300,21 @@ email confirmed, Ben's newest form answers beside his file's email, each reason 
 aside in words and the number on the DNC list now. Last, someone we do not know
 (`PAY-PER-CALL.md`): a stranger rings our number, is made a lead in the first
 bucket, antibiotics - called in, never texted - and rings Maya, who takes the call
-and the lead; a second, with nobody free, hears antibiotics' missed-call line, is
-never texted - no permission (F02) - and is in the queue with the promised calls. Then
-Cal, from the call list, rings back: Maya is rung as his, the ring naming his list,
-and takes it - no lead made, no try counted; then he rings again with nobody free,
-hears the neutral line and is on the queue's Missed calls card, until Maya calls him
-from his page - dialled from our number, his call and hers, no try counted - and he
-is off it. Each lead, list customer and 2 its permissions (F01). 273 checks.
+and the lead; a second, with nobody free, is answered by Seri, who takes his name,
+his email - read back - and a time, booked: Wants a call in the queue, never texted -
+no permission (F02, F19). Then Cal, from the call list, rings back: Maya is rung as
+his, the ring naming his list, and takes it - no lead made, no try counted; then he
+rings again with nobody free and hangs up on Seri: on the queue's Missed calls card,
+until Maya calls him from his page - dialled from our number, his call and hers, no
+try counted - and he is off it. Zed, on a list, presses 1 with nobody free: Seri
+books his time, the robot's tries end (F22). Uma hangs up on Seri: not due that day;
+the next calling day, the clock stood in, her next-day call goes out, its first line
+the day; she rings again and hangs up again: the next one reaches a machine - the
+next-day voicemail, the day and our number (F25-F28). A hidden number: Seri asks for
+the best number and reads it back - a lead made with it - then the name and a time
+(F24). Vic talks to Seri with nobody free; Maya comes free: she offers a person, he
+says yes, Maya takes him (F21). Each lead, list customer and 2 its permissions
+(F01). 314 checks.
 
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
@@ -407,7 +415,9 @@ locally, on the dev number". The robot's call locally rings only
 "Trying it locally"). The real-phone checklists run so far are tickets: the
 robot's, `auto-call-tickets/T26-real-phone-then-live.md`; Seri's,
 `ai-agent-tickets/A34-a21-walked-again.md`; a call list's,
-`call-list-tickets/C28-real-phone.md`.
+`call-list-tickets/C28-real-phone.md`; missed calls',
+`missed-call-tickets/F29-proved-and-deployed.md`, where `npm run dev:call-back`
+places a next-day call at once (`AUTO-CALLS.md`, "Trying it locally").
 
 A call list on a real phone (C28): one tunnel to Vite on 5173 - its `/api` proxy
 reaches the API - as `PUBLIC_URL`, through a scratch config, never committed, that
@@ -445,6 +455,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-27 · The end-to-end script's 29g - the next-day call reaching a machine, its voicemail with the day - 29h, a hidden number named by the number Seri read back, and 29i, an agent come free while Seri talks, the offer and the transfer; its account of the run brought up to Phase 11 - 314 checks · F29
 - 2026-12-27 · `next-day-voicemail-upgrade-check`, new; `bucket-template-live-check`: the template's next-day voicemail, antibiotics' filled; `call-script.test.ts`: the line with a name and without, the day, the number; `auto-call-webhooks.test.ts`: a next-day call's machine, a list customer's too · F28
 - 2026-12-27 · `instructions.test.ts`: the next-day greeting - a name, none, yesterday, on Friday, never a time; `policy.test.ts`: `call_back` - yes the transfer, nobody busy and a time, no a call back offered and booked, a stop; `ai-agent-live-check`: her next-day greeting from the call it returns; the evals: four understand and two speak cases for her next-day call - understand 201 of 215 and speak 118 of 123 on the full sets, every new understand case passing, the call-back offer 5 of 5 once worded as one question; the end-to-end script's 29f: her first line · F27
 - 2026-12-27 · `auto-dial-live-check`: the next-day call placed before a new lead, nobody free still due, outside hours nothing; `auto-calls-live-check`: `startCallBack` and each refusal; `list-calls-live-check`: no try; `worker/auto-calls.test.ts`: first in the room; the end-to-end script's 29f - a hang-up on Seri, her call the next calling day, the clock stood in - 297 checks · F26

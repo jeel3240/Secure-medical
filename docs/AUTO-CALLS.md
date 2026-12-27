@@ -492,6 +492,14 @@ asked by text, no reply. Marked as sent, the opener retry never takes it for a f
 question that failed and texts the phone; and the queue, which reads each lead's
 newest conversation, lists it once an agent holds it after a transfer.
 
+**Seri's next-day call** (F26) is placed by the dialler from the next calling day. On
+a walk, `npm run dev:call-back -- <phone>` (`scripts/dev-call-back.ts`) stands in for
+the clock and nothing else: the phone's call due one is read as the dialler reads it -
+every rule but the time - and placed through the dialler's own path, now. Same
+needs and the same refusal in production as `dev:auto-call`; still one per missed
+call, so a second walk needs a new missed call. Placed the same day, she names the
+day ("on Sunday"): "yesterday" is the next day's word.
+
 ### Where it shows
 
 | Screen | What |
@@ -691,6 +699,7 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 | `backend/src/auto-calls-settings.ts` | Reads `AUTO_CALLS` and `AUTO_CALL_TEST_NUMBERS` (`readAutoCalls`, `readAutoCallTestNumbers`, `mayRing`) - the variables are `ENVIRONMENT.md`'s |
 | `backend/src/api/index.ts` | Automated calls count as on only with calling set up too (`deps.autoCalls`); starts the hold watcher |
 | `backend/scripts/dev-auto-call.ts` | Local testing only: `npm run dev:auto-call`, with `--again` and `--unblock`; `scripts/dev-phone.ts` reads the number |
+| `backend/scripts/dev-call-back.ts` | Local testing only: `npm run dev:call-back`, Seri's next-day call to one phone now - the clock stood in (F29) |
 | `backend/scripts/robot-call.ts` | For checks and dev scripts: `startRobotCall`, a lead's call for its newest conversation, and `newestConversationId` |
 
 ## Tests
@@ -748,6 +757,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-27 · `dev:call-back`: Seri's next-day call to one phone now, for a walk · F29
 - 2026-12-27 · The next-day call's voicemail: the person's name, the day they called, no offer (066) · F28
 - 2026-12-27 · The next-day call placed first in each look, in the same room; never a list customer's try · F26
 - 2026-12-27 · The next-day call: who is due it and from when (065) · F25
