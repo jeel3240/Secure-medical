@@ -181,7 +181,8 @@ back, and the Missed calls card. Since 2026-12-24 (PR #43) `main` adds 056 (E12,
 calls to us nobody took, saved answered, put right), for E12's deploy. `dev` adds
 057 (F01, the permissions list), 058 (F06, the `missed_ring` reason) and 059 (F07,
 Seri on any call) and 060 (F08, a list customer's callback) and 061 (F13, what Seri heard) and 062
-(F15, a list customer's details by Seri), for Phase 11. The next migration is 063.
+(F15, a list customer's details by Seri) and 063 (F22, the Missed calls card's index for a 1
+nobody took), for Phase 11. The next migration is 064.
 
 **A rule the old code would break gets a bridge.** 030 required a conversation on
 every automated call, which the code before it never wrote; a trigger filled one in
@@ -201,6 +202,7 @@ checked equal to its new home first, so nothing is lost (045).
 
 ## History
 
+- 2026-12-27 · Where the files stand: 063 on `dev`, the Missed calls card's index for a 1 nobody took; the next is 064 · F22
 - 2026-12-26 · Where the files stand: 062 on `dev`, a list customer's details by Seri; the next is 063 · F15
 - 2026-12-26 · Where the files stand: 061 on `dev`, what Seri heard; the next is 062 · F13
 - 2026-12-26 · Where the files stand: 060 on `dev`, a list customer's callback; the next is 061 · F08

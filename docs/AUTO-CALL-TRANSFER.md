@@ -333,7 +333,10 @@ rules are pure, in `core/call-script.ts`: `planNobodyTook`, `holdGoesOn`,
    the next and none plays twice running; sent back to hold from elsewhere - an offer
    not taken, the watcher - there is no count, and minutes waited choose it.
    Otherwise the busy line, `transfer_missed`, so an agent calls them back (first in
-   the queue, `QUEUE.md`).
+   the queue, `QUEUE.md`). **A list customer's hold over goes to Seri** when she can
+   take it (F22, `CALL-LISTS.md`): her TwiML replaces the music, the call is marked
+   hers (`seri_ready_at`) and is on hold no more - `onHoldSql` leaves it out, so the
+   watcher never offers or rechecks it, and it holds the robot no more.
 5. **The hold watcher** (`api/hold-watch.ts`, `checkHolds`), every 30 seconds in the
    api while automated calls are on: offers that never heard back ended, leads
    offered to whoever is free, then a lead nobody is coming for, or past the safety
@@ -538,6 +541,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-27 · A list customer's hold over goes to Seri; a call she has is on hold no more · F22
 - 2026-12-27 · From Seri on a call to us: rung through the claim, `/incoming/seri-back`, her comeback · F21
 - 2026-12-27 · A ring to one agent handed to Seri lets them go - free again · F20
 - 2026-12-26 · A call to us let ring out turns the switch off too, `missed_ring`; "Missed a call" in the app bar · F06

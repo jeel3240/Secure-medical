@@ -14,6 +14,7 @@ import { buildApp } from './helpers';
 
 const linkAutomatedCall = jest.fn<Promise<boolean>, [number, string]>();
 const seriCallToUs = jest.fn<Promise<{ back: boolean } | null>, [number, string]>();
+const handListCallToSeri = jest.fn<Promise<boolean>, [number, unknown, string]>();
 type ActArgs = Parameters<typeof import('../../db/auto-calls').actOnVerdict>;
 type Acted = Awaited<ReturnType<typeof import('../../db/auto-calls').actOnVerdict>>;
 const actOnVerdict = jest.fn<Promise<Acted>, ActArgs>();
@@ -58,6 +59,7 @@ const holdState = jest.fn<Promise<HoldState>, unknown[]>();
 jest.mock('../../db/auto-calls', () => ({
   linkAutomatedCall: (...a: [number, string]) => linkAutomatedCall(...a),
   seriCallToUs: (...a: [number, string]) => seriCallToUs(...a),
+  handListCallToSeri: (...a: [number, unknown, string]) => handListCallToSeri(...a),
   keepCallResult: (...a: KeepResultArgs) => keepCallResult(...a),
   actOnVerdict: (...a: ActArgs) => actOnVerdict(...a),
   takenByVerdict: (callId: number) => takenByVerdict(callId),
@@ -175,6 +177,7 @@ const transferTakenBy = jest.fn<Promise<number | null>, [number]>();
 beforeEach(() => {
   linkAutomatedCall.mockReset().mockResolvedValue(true);
   seriCallToUs.mockReset().mockResolvedValue({ back: false });
+  handListCallToSeri.mockReset().mockResolvedValue(false);
   incomingTakenBy.mockReset().mockResolvedValue(null);
   incomingCallOf.mockReset().mockResolvedValue({ callId: 51, agentId: null });
   transferTakenBy.mockReset().mockResolvedValue(16);
@@ -2014,6 +2017,84 @@ describe("a list customer's call answered, and their key (C15)", () => {
     freePeople.mockResolvedValue([16]);
     const { app } = await on();
     expect((await fromTwilio(app, KEY(1), { ...live, Digits: '1' })).text).not.toContain('<Dial');
+  });
+});
+
+describe("a list customer's 1 nobody took goes to Seri (F22)", () => {
+  const KEY = '/api/webhooks/twilio/auto/list-key?call=42&ask=1';
+  const AFTER = '/api/webhooks/twilio/auto/after?call=42';
+  const HOLD = '/api/webhooks/twilio/auto/hold?call=42';
+  const live = { CallSid: 'CA900', CallStatus: 'in-progress' };
+  const listParty = { kind: 'list' as const, customer: { id: 9, firstName: 'Cleo', phone: '+15555550901', listId: 3, listName: 'December' }, heldBy: null };
+  const canTake = jest.fn(async () => true);
+  const withSeri = () => buildApp({ twilio: SETTINGS, autoCalls: true, openAiKey: 'sk-test', seriCanTake: canTake });
+  const greetingRow = () =>
+    poolQuery.mockImplementation(async (sql: string) => {
+      if (/first_name/.test(sql)) return { rows: [{ firstName: 'Cleo', packKey: 'antibiotics', callsOn: true }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    });
+  /** Her TwiML on the robot's list call: intake, her end at /auto/ai-after as on her own calls. */
+  const seriAnswers = (xml: string) => {
+    expect(xml).toContain('<ConversationRelay');
+    expect(xml).toContain('<Parameter name="mode" value="intake"/>');
+    expect(xml).toContain(`action="${SETTINGS.publicUrl}/api/webhooks/twilio/auto/ai-after?call=42"`);
+    expect(xml).toContain('Am I speaking with Cleo?');
+    expect(xml).not.toContain('All our agents are busy');
+  };
+  beforeEach(() => {
+    transferContext.mockResolvedValue(listParty);
+    listCallSpeech.mockResolvedValue(LIST_SPEECH);
+    handListCallToSeri.mockResolvedValue(true);
+    greetingRow();
+  });
+  afterEach(() => poolQuery.mockImplementation(async () => ({ rows: [], rowCount: 1 })));
+
+  it('1, nobody free and nobody coming: to Seri - not the busy line, nothing kept', async () => {
+    const { app } = await withSeri();
+    const res = await fromTwilio(app, KEY, { ...live, Digits: '1' });
+    seriAnswers(res.text);
+    expect(handListCallToSeri).toHaveBeenCalledWith(42, canTake, 'press_1');
+    expect(listCallResult).not.toHaveBeenCalledWith(42, { result: 'transfer_missed' });
+  });
+
+  it('the ring run out, nobody else: to Seri', async () => {
+    const { app } = await withSeri();
+    const res = await fromTwilio(app, `${AFTER}&rung=16,19`, { ...live, DialCallStatus: 'no-answer' });
+    seriAnswers(res.text);
+    expect(handListCallToSeri).toHaveBeenCalledWith(42, canTake, 'ring');
+    expect(missTransfer).not.toHaveBeenCalled();
+  });
+
+  it('the hold over with nobody: to Seri - the hold over for it', async () => {
+    holdState.mockResolvedValue({ waitedSeconds: 90, place: 1 });
+    const { app } = await withSeri();
+    const res = await fromTwilio(app, HOLD, live);
+    seriAnswers(res.text);
+    expect(handListCallToSeri).toHaveBeenCalledWith(42, canTake, 'hold');
+    expect(missTransfer).not.toHaveBeenCalled();
+  });
+
+  it('she cannot take it - the database says no: today\'s busy line, transfer_missed', async () => {
+    handListCallToSeri.mockResolvedValue(false);
+    const { app } = await withSeri();
+    const res = await fromTwilio(app, KEY, { ...live, Digits: '1' });
+    expect(res.text).toContain('All our agents are busy right now.');
+    expect(listCallResult).toHaveBeenCalledWith(42, { result: 'transfer_missed' });
+  });
+
+  it('her greeting not to be had: the busy line all the same', async () => {
+    poolQuery.mockImplementation(async () => ({ rows: [], rowCount: 1 }));
+    const { app } = await withSeri();
+    const res = await fromTwilio(app, `${AFTER}&rung=16,19`, { ...live, DialCallStatus: 'no-answer' });
+    expect(res.text).toContain('All our agents are busy right now.');
+    expect(missTransfer).toHaveBeenCalledWith(42);
+  });
+
+  it('without Seri at all: never asked - the busy line, as before', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, KEY, { ...live, Digits: '1' });
+    expect(handListCallToSeri).not.toHaveBeenCalled();
+    expect(res.text).toContain('All our agents are busy right now.');
   });
 });
 

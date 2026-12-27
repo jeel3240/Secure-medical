@@ -63,7 +63,7 @@
  * passes whenever it is run.
  */
 import { check, checkCount, eventually, failureCount } from './check';
-import { seedBucket, seedCallList, seedLead, seedListCustomer } from './seed';
+import { seedBucket, seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import axios from 'axios';
 import RequestClient from 'twilio/lib/base/RequestClient';
 import { FakeEzt } from './fake-ezt';
@@ -542,6 +542,7 @@ const STRANGER = '+15557000201';
 const STRANGER_TWO = '+15557000202';
 const LIST_BLOCKED = '+15557000107';
 const LIST_ELSEWHERE = '+15557000108';
+const ZED = '+15557000109';
 
 /** The test bucket's EZ Texting group (B43): its own, as each bucket has (BUCKETS.md). */
 const TEST_GROUP = { id: 'e2e-test-group', name: 'E2E test leads' };
@@ -2092,6 +2093,51 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [calId])).rows[0],
   ], [[{ list_customer_id: calId, lead_id: null, agent_id: maya, direction: 'outbound', outcome: 'answered', try_settled_at: null }], calTriesBefore]);
   check('Maya got back to him: off the card', await onCard(), []);
+
+  step("29e. Zed, on a call list, presses 1 with nobody free: Seri answers and books his time - on the Missed calls card with it; the robot's tries end (F22)");
+  await browser.post('/api/calls/ringable').send({ available: false });
+  // Minutes pass: nobody is just off a call, so nobody is coming - the 1 has nobody at all.
+  await pool.query(`UPDATE calls SET ended_at = now() - interval '10 minutes' WHERE ended_at > now() - interval '10 minutes'`);
+  const zedList = await seedCallList(pool, { name: 'Seri list', state: 'calling', createdBy: maya });
+  const zed = await seedListCustomer(pool, zedList, { phone: ZED, firstName: 'Zed', email: 'zed@example.com' });
+  const zedSid = `CA${'8'.repeat(31)}f`;
+  const zedCall = await seedListCall(pool, zed, { callSid: zedSid, answeredBy: 'human' });
+  const zedOne = await twilioAsks(`/api/webhooks/twilio/auto/list-key?call=${zedCall}&ask=1`, { CallSid: zedSid, Digits: '1' });
+  check('he presses 1, nobody free: to Seri, checking it is him - not the busy line', [
+    zedOne.twiml.includes('<ConversationRelay'),
+    attribute(zedOne.twiml, 'ConversationRelay', 'welcomeGreeting').endsWith('Am I speaking with Zed?'),
+    attribute(zedOne.twiml, 'Connect', 'action').endsWith(`/api/webhooks/twilio/auto/ai-after?call=${zedCall}`),
+    zedOne.twiml.includes('All our agents are busy'),
+  ], [true, true, true, false]);
+  const zx = await Relay.open(seriPort, zedOne.twiml, zedSid);
+  spoken.push('And when is a good time for someone to call you back?');
+  await zx.says('Yes.');
+  understood.push({ acts: ['wants_callback'], time: { day: 'tomorrow', hour: 3, minute: null, ampm: 'pm' } });
+  spoken.push(sayTimeBack);
+  await zx.says('Tomorrow at 3.');
+  spoken.push('Perfect, someone will call you tomorrow at 3 PM Arizona time. Have a great day!');
+  await zx.says('Yes.');
+  const zedHandoff = await zx.ended();
+  zx.close();
+  const zedAfter = await twilioAsks(attribute(zedOne.twiml, 'Connect', 'action'), {
+    CallSid: zedSid,
+    CallStatus: 'in-progress',
+    SessionId: `VX${zedCall}`,
+    SessionStatus: 'ended',
+    HandoffData: zedHandoff,
+  });
+  check('his time booked: her action, and the call ends', [JSON.parse(zedHandoff).action, zedAfter.twiml.includes('<Hangup/>')], ['book_callback', true]);
+  check('kept on the robot\'s call, his callback theirs - nobody\'s', [
+    (await pool.query(`SELECT script_result FROM calls WHERE id = $1`, [zedCall])).rows[0].script_result,
+    (await pool.query(`SELECT reason, agent_id, list_customer_id FROM callbacks WHERE booked_by_call_id = $1`, [zedCall])).rows,
+  ], ['callback_booked', [{ reason: 'ai_booked', agent_id: null, list_customer_id: zed }]]);
+  const zedCard = ((await browser.get('/api/leads')).body.missedListCalls as { listCustomerId: number; callbackAt: string | null }[]).find((m) => m.listCustomerId === zed);
+  check('on the Missed calls card, with his time', zedCard?.callbackAt !== null && zedCard?.callbackAt !== undefined, true);
+  await twilioAsks(`/api/webhooks/twilio/auto/status?call=${zedCall}`, { CallSid: zedSid, CallStatus: 'completed', CallDuration: '90' });
+  check('the robot\'s tries end: reached, never called again', (
+    await pool.query(`SELECT tries, result, next_try_at FROM list_customers WHERE id = $1`, [zed])
+  ).rows[0], { tries: 1, result: 'reached', next_try_at: null });
+  await browser.post('/api/calls/ringable').send({ available: true });
 
   // Seri's last call is 29d's: her relay, and OpenAI's stand-in, done with.
   restarted.server.close();

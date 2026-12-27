@@ -139,6 +139,8 @@ a reply and the next question; the text after a missed call logs
 | `call.seri_hand_over_failed` | error | Handing a rung-out call to Seri threw: the line and today's end. `callSid`, `err` (F20) | `api/twilio-webhooks.ts` |
 | `call.seri_unavailable` | warn | A call to us handed to Seri, nobody to ring, but her greeting not to be had - the bucket's calls switched off a moment before: the goodbye, and a callback due now. `callId` (F19) | `api/twilio-webhooks.ts` |
 | `call.seri_answer_failed` | error | Handing a call to us to Seri threw: the goodbye all the same. `callId`, `err` (F19) | `api/twilio-webhooks.ts` |
+| `auto_call.list_to_seri` | info | A list customer's 1 nobody took handed to Seri: `callId`, `via` - `press_1`, `ring`, `hold` (F22) | `api/twilio-webhooks.ts` |
+| `auto_call.list_to_seri_failed` | error | Handing it to her threw: today's busy line. `callId`, `err` (F22) | `api/twilio-webhooks.ts` |
 | `call.seri_transfer` | info | Her yes on a call to us rung: `callId`, `rung` - how many - and `holderFirst`, the lead's own agent alone (F21) | `api/twilio-webhooks.ts` |
 | `call.seri_transferred` | info | Her transfer on a call to us taken and over: `callId` (F21) | `api/twilio-webhooks.ts` |
 | `call.seri_back` | info | Nobody took her transfer: she comes back on the call - `callId` (F21) | `api/twilio-webhooks.ts` |
@@ -374,6 +376,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-27 · `auto_call.list_to_seri`, `auto_call.list_to_seri_failed`; `auto_call.seri_unavailable` on a list call too · F22
 - 2026-12-27 · `call.seri_transfer`, `call.seri_transferred`, `call.seri_back`, `call.seri_back_failed` · F21
 - 2026-12-27 · `call.to_seri`, `call.seri_hand_over_failed` · F20
 - 2026-12-27 · `call.incoming` with `to: 'seri'`; `call.seri_unavailable`, `call.seri_answer_failed` · F19

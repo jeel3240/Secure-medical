@@ -169,6 +169,7 @@ function autoCalls() {
     endAiCall: (callId: number, handoff: Handoff) => relayStore.endAiCall(pool, callId, handoff),
     linkAutomatedCall: rows.linkAutomatedCall,
     seriCallToUs: rows.seriCallToUs,
+    handListCallToSeri: rows.handListCallToSeri,
     keepCallResult: rows.keepCallResult,
     listCallResult: rows.listCallResult,
     listCallSpeech: listCalls.listCallSpeech,
@@ -785,9 +786,35 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   };
 
   /**
+   * A list customer's 1 nobody took (F22) - nobody free at the 1, the ring run out,
+   * the hold over: Seri's, when she can take a call for their list's bucket - her
+   * TwiML in `intake`, her end at `/auto/ai-after` as on her own calls. Null when
+   * she cannot - automated calls without her, a lead's call, her greeting not to be
+   * had - for today's busy line, `transfer_missed`, and the Missed calls card.
+   */
+  const listToSeriTwiml = async (callId: number, via: 'press_1' | 'ring' | 'hold'): Promise<string | null> => {
+    if (!deps.seriCanTake) return null;
+    try {
+      const ac = autoCalls();
+      if (!(await ac.handListCallToSeri(callId, deps.seriCanTake, via))) return null;
+      const greeting = await ac.seriGreeting(callId, deps.openAiKey ?? '', { mode: 'intake' });
+      if (greeting === null) {
+        log.warn('auto_call.seri_unavailable', { callId });
+        return null;
+      }
+      log.info('auto_call.list_to_seri', { callId, via });
+      return seriTwiml(deps.twilio!, { callId, greeting, mode: 'intake' });
+    } catch (err) {
+      log.error('auto_call.list_to_seri_failed', { callId, err: errText(err) });
+      return null;
+    }
+  };
+
+  /**
    * A list customer's 1 put through (C15, made for C14's transfer): "Connecting
    * you now", then as Seri's "yes" - everyone free rung, nobody holding them; on
-   * hold for someone on a call; or the busy line, kept `transfer_missed`.
+   * hold for someone on a call; or, nobody at all, to Seri (F22) - else the busy
+   * line, kept `transfer_missed`.
    */
   const planListYes = async (call: { callId: number; callSid: string }, lines: CallLines): Promise<string> => {
     const ac = autoCalls();
@@ -798,7 +825,11 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     ]);
     if (!context) return hangupTwiml();
     const plan = planTransfer(lines, { kind: 'transfer', say: [LIST_CONNECTING_LINE] }, { free, holder: null, onCall });
-    if (plan.kind === 'end') await ac.listCallResult(call.callId, { result: 'transfer_missed' });
+    if (plan.kind === 'end') {
+      const seri = await listToSeriTwiml(call.callId, 'press_1');
+      if (seri) return seri;
+      await ac.listCallResult(call.callId, { result: 'transfer_missed' });
+    }
     return yesTwiml(call, lines, { plan, party: context });
   };
 
@@ -1393,6 +1424,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       }
       /** Who was rung, and the call - to switch off whoever let it ring out, once Twilio has its answer. */
       let missed: { callId: number; callSid: string; rung: number[]; hungUp: boolean } | null = null;
+      let seriReply: string | null = null;
       let reply = hangupTwiml();
       try {
         const call = await automatedCall(req);
@@ -1456,6 +1488,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
             reply = await ringTwiml(call, lines, plan, { party: context, notice: false });
           } else if (plan?.kind === 'hold' && lines) {
             reply = await holdNowTwiml(call.callId, lines, plan, false);
+          } else if (plan?.kind === 'end' && (seriReply = await listToSeriTwiml(call.callId, 'ring'))) {
+            // A list customer's 1 rung out, the caller there: to Seri (F22).
+            reply = seriReply;
           } else {
             await ac.missTransfer(call.callId);
             log.info('auto_call.transfer_missed', {
@@ -1523,6 +1558,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           ac.readHoldMaxSeconds(),
         ]);
         const coming = state && !live ? await ac.someoneComing(call.callId) : false;
+        let seriReply: string | null = null;
         if (!lines) {
           log.error('auto_call.no_lines', { callId: call.callId });
         } else if (state && live) {
@@ -1536,6 +1572,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
             track: holdTrack(track),
             nextTrack: track + 1,
           });
+        } else if (state && (seriReply = await listToSeriTwiml(call.callId, 'hold'))) {
+          // A list customer's hold over with nobody: to Seri (F22) - the hold over for it.
+          reply = seriReply;
         } else {
           // Not waiting any more - or no longer on hold at all, when the
           // watcher and the music's end both sent it here: the busy line.

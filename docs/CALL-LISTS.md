@@ -302,7 +302,8 @@ daylight saving moves nothing.
   1 to 10, else 5.
 - **One a calling day.** A customer tried today is due again from the start of the
   calling hours on the next calling day (`auto_call_days`, in `auto_call_time_zone`).
-- **Reached** - a rep took the call - and **Form sent** end the tries.
+- **Reached** - a rep took the call, or Seri booked their time after a 1 nobody took
+  (F22) - and **Form sent** end the tries.
 - **Not reached** after the last try without either.
 - A call Twilio never placed for our own reasons does not count as a try, up to three
   in a row for a customer; the third counts, so one customer can never hold the
@@ -399,6 +400,20 @@ The ring reads **List · pressed 1**, with the customer's name and the list's na
 Accepting opens the customer's page; there is no claim - a list customer has no
 owner. A transfer nobody takes, or a customer who hangs up on hold, counts as a try:
 the next one is the next calling day.
+
+**A 1 nobody takes goes to Seri** (F22, `MISSED-CALLS.md`) - nobody free at the 1 and
+nobody coming, the ring run out, or the hold over with nobody - when she can take a
+call for the list's bucket (`seriCanTake`): `handListCallToSeri` marks the call hers
+(`seri_ready_at`, so the hold is over for it - the watcher never offers or rechecks
+it) and records `call.to_seri` with `via` (`press_1`, `ring`, `hold`); her TwiML in
+`intake` greets them by the file's name ("Am I speaking with Cleo?"), and her end is
+`/auto/ai-after`, as on her own calls. Her result is kept on the call
+(`keepCallResult`), her callback is theirs, a stop to her stops them. **A time booked
+with her ends the robot's tries** (`reached`); a hang-up on her is a try, as before.
+She cannot take it - automated calls without her, the bucket's calls off, her
+health - and they hear today's busy line, `transfer_missed`, and are **on the Queue
+page's Missed calls card** until someone gets back to them (`QUEUE.md`, "Missed
+calls"; 063's index).
 
 How the ring is built (C23): the ring carries the call's own id beside the
 customer's (`callId`, `transferTwiml`); the browser reads it as a caller with no
@@ -836,6 +851,7 @@ tickets.
 
 ## History
 
+- 2026-12-27 · A 1 nobody takes goes to Seri; a time booked with her ends the tries; one she cannot take on the Missed calls card (063) · F22
 - 2026-12-27 · A customer calling back, nobody free: to Seri when she can take it · F19
 - 2026-12-27 · A customer's call to us with Seri on it: her result kept, her callback theirs, a stop to her stopping their list's calls · F18
 - 2026-12-27 · The customer's page shows Seri's part on a call she was on, and what she heard · F17

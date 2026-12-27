@@ -22,7 +22,7 @@ import { afterSeri } from '../ai/after';
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
-import { conversationCallsOnSql, conversationPackedSql } from './buckets';
+import { callBucketIdSql, conversationCallsOnSql, conversationPackedSql } from './buckets';
 import { bookAiCallback, finishListCustomerCallbacks } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
 import { takeCallWithLead, type TakeCallResult } from './claims';
@@ -213,6 +213,42 @@ export async function seriCallToUs(callId: number, callSid: string): Promise<{ b
 }
 
 /**
+ * A list customer's 1 nobody took - F22, docs/MISSED-CALLS.md: nobody free at the
+ * 1, the ring run out, or the hold over with nobody. Seri's, when she can take a call
+ * for their list's bucket now (`seriCanTake`): in one transaction, the call locked -
+ * the robot's list call, no result yet, not over, not hers already -
+ * `seri_ready_at` set (so the hold is over for it, `onHoldSql`) and `call.to_seri`
+ * recorded, `via` how the 1 went unanswered. False otherwise: a lead's call, or she
+ * cannot - today's busy line.
+ */
+export async function handListCallToSeri(
+  callId: number,
+  seriCanTake: (q: PoolClient, bucketId: number) => Promise<boolean>,
+  via: 'press_1' | 'ring' | 'hold'
+): Promise<boolean> {
+  return inTransaction(async (client) => {
+    const { rows } = await client.query<{ list_customer_id: number; bucket: number | null }>(
+      `SELECT c.list_customer_id, ${callBucketIdSql('c.id')} AS bucket
+       FROM calls c
+       WHERE c.id = $1 AND c.direction = 'automated' AND c.list_customer_id IS NOT NULL
+         AND c.script_result IS NULL AND c.ended_at IS NULL AND c.ai_started_at IS NULL AND c.seri_ready_at IS NULL
+       FOR UPDATE OF c`,
+      [callId]
+    );
+    const call = rows[0];
+    if (!call || call.bucket === null || !(await seriCanTake(client, call.bucket))) return false;
+    await client.query(`UPDATE calls SET seri_ready_at = now() WHERE id = $1`, [callId]);
+    await recordActivity(client, {
+      action: 'call.to_seri',
+      actorId: null,
+      listCustomerId: call.list_customer_id,
+      detail: { callId, rang: null, via },
+    });
+    return true;
+  });
+}
+
+/**
  * Twilio refused to place the call, so it never rang: the row is ended as
  * `failed`, with Twilio's status and error code, and its `call.ended` record
  * written in the same statement. Only once - an ended row is left alone.
@@ -263,8 +299,8 @@ export async function failAutomatedCall(
  * as `callback_booked` - only by the request that saved it, so the result and
  * the booking never come apart. `callbackId` is the booking, or null.
  *
- * **A call to us Seri could take** (F18) keeps its result here too, a lead's or a
- * list customer's - `callback_booked`, `hung_up`, `opted_out` and the rest. A list
+ * **A call to us Seri could take** (F18) - or a list customer's 1 handed to her
+ * (F22) - keeps its result here too, a lead's or a list customer's - `callback_booked`, `hung_up`, `opted_out` and the rest. A list
  * customer's callback is theirs, nobody's (F08); their stop blocks the number and
  * stops their list's calls to them (`stopListCustomer`), as a lead's ends their
  * text questions. A list customer's own automated call keeps nothing here: its
@@ -288,8 +324,9 @@ export async function keepCallResult(opts: {
       return { saved, callbackId: booked?.callbackId ?? null };
     }
     // A list customer's own automated call keeps its result through `listCallResult`
-    // (C13); only their call to us, Seri's, keeps one here (F18).
-    if (call.listCustomerId === null || call.direction !== 'inbound') return { saved: false, callbackId: null };
+    // (C13); only a call of theirs Seri has - their call to us (F18), their 1 handed
+    // to her (F22) - keeps one here.
+    if (call.listCustomerId === null || !call.seri) return { saved: false, callbackId: null };
     const customer = { listCustomerId: call.listCustomerId, phone: call.phone };
     const saved = await saveCustomerOutcome(client, customer, opts);
     const booked =
@@ -360,6 +397,8 @@ interface LockedCall {
   phone: string | null;
   /** `automated` - the robot's or Seri's own; `inbound` - a call to us Seri could take (F18). */
   direction: 'automated' | 'inbound';
+  /** Seri could take it: a call to us (F18), or a list customer's 1 handed to her (F22). */
+  seri: boolean;
 }
 
 /**
@@ -379,7 +418,7 @@ async function inCallLock<T>(
 
     const { rows } = await client.query<LockedCall & { taken: boolean }>(
       `SELECT c.lead_id AS "leadId", c.list_customer_id AS "listCustomerId", COALESCE(l.phone, lc.phone) AS phone,
-              c.direction, ${TAKEN_BY_VERDICT_SQL} AS taken
+              c.direction, c.seri_ready_at IS NOT NULL AS seri, ${TAKEN_BY_VERDICT_SQL} AS taken
        FROM calls c
        LEFT JOIN leads l ON l.id = c.lead_id
        LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
@@ -645,10 +684,13 @@ export async function takenByVerdict(callId: number): Promise<boolean> {
 /**
  * A call waiting on hold: it went on hold, has no result yet, and has not
  * ended - T16. A list customer's call too: it holds the robot as a lead's does
- * (C05); who gets the next person free is C13's. `call` names `calls` in the query: `ON_HOLD_SQL` for `c`.
+ * (C05); who gets the next person free is C13's. Not once Seri has it (F22): her
+ * TwiML replaced the hold, so the watcher never offers or rechecks it, and it holds
+ * the robot no more. `call` names `calls` in the query: `ON_HOLD_SQL` for `c`.
  */
 export function onHoldSql(call: string): string {
-  return `(${call}.held_at IS NOT NULL AND ${call}.script_result IS NULL AND ${call}.outcome IS NULL)`;
+  // Handed to Seri - a list customer's hold over (F22): no longer waiting for a person.
+  return `(${call}.held_at IS NOT NULL AND ${call}.script_result IS NULL AND ${call}.outcome IS NULL AND ${call}.seri_ready_at IS NULL)`;
 }
 export const ON_HOLD_SQL = onHoldSql('c');
 

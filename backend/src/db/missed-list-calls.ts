@@ -7,6 +7,10 @@
  * them (CALL-LISTS.md, rule 2). This lists them above the leads, for everyone -
  * the call rang everyone - until someone gets back to them.
  *
+ * **And one whose 1 nobody took** (F22): a list customer who pressed 1 on the robot's
+ * call, whom nobody took and whom Seri could not take either - the call ended
+ * `transfer_missed` - until someone gets back to them, the same way.
+ *
  * **And one with Seri's call back** (F16, `MISSED-CALLS.md`, "On the screen"): a
  * list customer's callback is hers alone, open until someone gets back to them
  * (F08) - "Wants a call · Tue 10 AM" on their row, first once its time has come.
@@ -50,12 +54,19 @@ export const MISSED_LIST_CALLS_LIMIT = 50;
  * (048) for the later calls.
  */
 export const MISSED_LIST_CALLS_SQL = `
-  WITH missed AS (
+  WITH unmet AS (
+    SELECT u.id, u.list_customer_id, u.created_at FROM calls u
+    WHERE u.list_customer_id IS NOT NULL AND u.direction = 'inbound' AND u.outcome = 'missed'
+    UNION ALL
+    -- A 1 nobody took that Seri could not take either (F22), on 063's index.
+    SELECT u.id, u.list_customer_id, u.created_at FROM calls u
+    WHERE u.list_customer_id IS NOT NULL AND u.direction = 'automated' AND u.key_pressed = '1' AND u.script_result = 'transfer_missed'
+  ),
+  missed AS (
     SELECT mc.list_customer_id AS id, max(mc.created_at) AS called_at, count(*)::int AS calls
-    FROM calls mc
+    FROM unmet mc
     JOIN list_customers lc ON lc.id = mc.list_customer_id
-    WHERE mc.list_customer_id IS NOT NULL AND mc.direction = 'inbound' AND mc.outcome = 'missed'
-      AND NOT EXISTS (
+    WHERE NOT EXISTS (
         SELECT 1 FROM calls rc
         WHERE rc.list_customer_id = mc.list_customer_id AND rc.id > mc.id
           AND (
