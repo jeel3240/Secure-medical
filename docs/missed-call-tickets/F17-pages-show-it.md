@@ -9,7 +9,7 @@ heard (F15); the agent must see it to act on it. Her turns show today on a lead'
 timeline only, for her own calls (`seriPart` in `backend/src/db/timeline.ts`,
 `frontend/src/components/SeriConversation.tsx`).
 
-**Depends on:** F15 · **Size:** S · **Status:** To do · **Deploy note:** none.
+**Depends on:** F15 · **Size:** S · **Status:** Done 2026-12-27 · **Deploy note:** none.
 
 ## Build
 
@@ -22,9 +22,9 @@ timeline only, for her own calls (`seriPart` in `backend/src/db/timeline.ts`,
 
 ## Done when
 
-- [ ] `backend/scripts/timeline-live-check.ts`: a call to us with Seri's part and
+- [x] `backend/scripts/timeline-live-check.ts`: a call to us with Seri's part and
       what she heard; a comeback's turns after the transfer.
-- [ ] `SeriConversation` and `ListCustomerPage` tests: the details shown; none - no
+- [x] `SeriConversation` and `ListCustomerPage` tests: the details shown; none - no
       section.
 
 ## Tests
@@ -42,7 +42,32 @@ The queue and the card (F16).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **One piece of code for both pages:** `backend/src/db/seri-part.ts` -
+  `SERI_COLUMNS` and `SERI_JOINS` for a query over `calls c`, and `seriPart`, moved
+  from `db/timeline.ts`. The timeline and `listCustomerPage` both use it; a list
+  customer's call carries `seri` (null on a call she was not on).
+- **Her comeback** is `back: { turns, ended }`, present only when she came back:
+  the turns from `ai_back_at` on, ended from `ai_back_ended_with` - the same split
+  `recordedHandoff` makes. On screen, "Nobody took it - back with Seri", then its
+  lines and its end.
+- **What she heard** is `heard`, present only when there is any: the newest row of
+  each field, in the order heard, with `confirmed` and `saved`. "Beside the fields it
+  filled" became `saved`: the lead's field set to that value on this call
+  (`lead.details_saved` naming the call), or the list customer's version from this
+  call holding it, case and spaces aside. It shows **open**, under the closed
+  conversation: a differing detail is kept only there, and the agent must see it.
+  Marks: "read back", "saved"; a hidden number's shown as a phone number.
+- **Newest of each field, not every row:** a detail said again - spelled out,
+  corrected - replaces the earlier one on screen; every row stays in the table.
+- **The caller named:** `SeriConversation` takes `callerName` - the list customer's
+  first name, else "Customer"; "Lead" on a lead's.
+- Seri's part's types (`SeriTurn`, `SeriEnded`, `SeriHeard`, `SeriPart`) moved to
+  `frontend/src/api/workspace.ts`: components import types from the api, not the
+  other way.
+- The lead timeline's summary line for a call to us she took stays as the call's
+  outcome; how such a call is saved is F18's.
+- Checks: `timeline-live-check` 52, `details-heard-live-check` 25;
+  `SeriConversation.test.tsx` 24, `ListCustomerPage.test.tsx` 34.
 
 ---
 

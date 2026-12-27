@@ -78,6 +78,7 @@ function page(values: Partial<Page> = {}, customer: Partial<Page['customer']> = 
         answeredBy: 'machine',
         agent: null,
         transcript: null,
+        seri: null,
       },
       {
         id: 4,
@@ -90,6 +91,7 @@ function page(values: Partial<Page> = {}, customer: Partial<Page['customer']> = 
         answeredBy: 'human',
         agent: null,
         transcript: { status: 'completed', lines: [{ speaker: 'lead', text: 'Two.' }] },
+        seri: null,
       },
     ],
     details: [
@@ -222,6 +224,55 @@ describe("a list customer's page", () => {
     open();
     await screen.findByRole('heading', { name: 'Test' });
     expect(region('Calls').getByText('Not called yet.')).toBeTruthy();
+  });
+
+  it("a call to us Seri was on: her part, the customer named, and what she heard, open - none on a call she was not on (F17)", async () => {
+    getListCustomer.mockResolvedValue(
+      page({
+        calls: [
+          ...page().calls,
+          {
+            id: 5,
+            direction: 'inbound',
+            at: '2026-12-16T17:00:00.000Z',
+            outcome: 'missed',
+            durationSec: 95,
+            scriptResult: null,
+            keyPressed: null,
+            answeredBy: null,
+            agent: null,
+            transcript: null,
+            seri: {
+              turns: [
+                { who: 'seri', text: 'Thanks for calling. What is your email?' },
+                { who: 'lead', text: 'test dot new at example dot com' },
+              ],
+              ended: null,
+              heard: [
+                { field: 'first_name', value: 'Test', confirmed: false, saved: false },
+                { field: 'email', value: 'test.new@example.com', confirmed: true, saved: true },
+              ],
+            },
+          },
+        ],
+      })
+    );
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const calls = region('Calls');
+    // One section, on her call alone.
+    expect(calls.getAllByText('Seri', { selector: 'summary' })).toHaveLength(1);
+    expect(calls.getByText('test dot new at example dot com').closest('li')?.textContent).toBe('Testtest dot new at example dot com');
+    const heard = calls.getAllByRole('region', { name: 'What Seri heard' });
+    expect(heard).toHaveLength(1);
+    expect(
+      within(heard[0])
+        .getAllByRole('term')
+        .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])
+    ).toEqual([
+      ['First name', 'Test'],
+      ['Email', 'test.new@example.com · read back · saved'],
+    ]);
   });
 
   it('the form: filled, and its text with the code hidden as the server sent it', async () => {

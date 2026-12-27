@@ -15,6 +15,7 @@ import { pool } from './pool';
 import { inTransaction, LIST_DUE_PARTS } from './list-dial';
 import type { PoolClient } from 'pg';
 import { finishListCustomerCallbacks } from './callbacks';
+import { SERI_COLUMNS, SERI_JOINS, seriPart, type SeriPart } from './seri-part';
 import { customerEmail, type Heard } from '../core/heard-details';
 
 /** What stands in a form text's link for its code. */
@@ -71,6 +72,8 @@ export interface ListCustomerPage {
     agent: string | null;
     /** The rep's side and the customer's, when the call was recorded. */
     transcript: { status: string; lines: unknown[] } | null;
+    /** Seri's part, on a call she was on - her own, or a call to us (F17): what was said, her comeback, what she heard. */
+    seri: SeriPart | null;
   }[];
   /** Every version of their details, newest first. */
   details: {
@@ -141,12 +144,13 @@ export async function listCustomerPage(id: number): Promise<ListCustomerPage | n
     ),
     pool.query(
       `SELECT c.id, c.direction, COALESCE(c.started_at, c.created_at) AS at, c.outcome, c.duration_sec, c.script_result,
-              c.key_pressed, c.answered_by, u.name AS agent, t.status AS transcript_status, t.sentences AS transcript_lines
+              c.key_pressed, c.answered_by, u.name AS agent, t.status AS transcript_status, t.sentences AS transcript_lines,
+              ${SERI_COLUMNS}
        FROM calls c
        LEFT JOIN users u ON u.id = c.agent_id
        LEFT JOIN LATERAL (
          SELECT ct.status, ct.sentences FROM call_transcripts ct WHERE ct.call_id = c.id ORDER BY ct.id DESC LIMIT 1
-       ) t ON true
+       ) t ON true${SERI_JOINS}
        WHERE c.list_customer_id = $1 AND c.script_result IS DISTINCT FROM 'not_placed'
        ORDER BY COALESCE(c.started_at, c.created_at), c.id`,
       [id]
@@ -211,6 +215,7 @@ export async function listCustomerPage(id: number): Promise<ListCustomerPage | n
       answeredBy: r.answered_by,
       agent: r.agent,
       transcript: r.transcript_status ? { status: r.transcript_status, lines: r.transcript_lines ?? [] } : null,
+      seri: r.seri ? seriPart(r) : null,
     })),
     details: details.rows.map((d) => ({
       id: d.id,

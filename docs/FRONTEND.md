@@ -358,6 +358,7 @@ its doc's Tests table; these are the shared parts':
 
 ## History
 
+- 2026-12-27 · `SeriConversation.tsx` on a list customer's page too, with her comeback and **What Seri heard**; Seri's part's types in `api/workspace.ts` · F17
 - 2026-12-22 · `lib/source.ts` among the shared files · docs audit, E05
 - 2026-12-17 · The form's logo; the app bar's Dashboard and Lists; the call-list pages poll every 30 s and `intervalMs` is a page's; every `keepPreviousData` page; `api/dashboard.ts`; `pages/lists/` and the incoming-call and Taking calls files · audit
 - 2026-12-16 · `assets/brands/`, the app's first image: eDrugstore's logo on the form's top bar · Jeel

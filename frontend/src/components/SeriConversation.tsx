@@ -1,32 +1,25 @@
-import { formatDay, formatTime } from '../lib/format';
+import type { SeriEnded, SeriHeard, SeriPart, SeriTurn } from '../api/workspace';
+import { formatDay, formatPhone, formatTime } from '../lib/format';
 
 /**
- * What the lead said to Seri, under the robot's call - A19, docs/AI-AGENT.md
- * section 9. For the agent who takes the transfer or the call back, so the
- * lead does not repeat themselves: each line, Lead or Seri, in the order said,
- * then how her part ended - "Booked a call back: Mon, Nov 16 3:00 PM", or
- * "Seri stopped - the call did not finish with her" when she failed - the
- * robot's script took it on before B54, a goodbye and a call back since.
+ * Seri's part of a call - A19, docs/AI-AGENT.md, "Data"; a call to us she took,
+ * F17, docs/TIMELINE.md. For the agent who takes the transfer or the call back,
+ * so the caller does not repeat themselves: each line, the caller's or Seri's,
+ * in the order said, then how her part ended - "Booked a call back: Mon, Nov 16
+ * 3:00 PM", or "Seri stopped - the call did not finish with her" when she failed.
+ * After a transfer nobody took she comes back on the call (F10): her comeback's
+ * lines follow, under "Nobody took it - back with Seri", with how it ended.
  *
- * Closed by default, like the answers and the transcript beside it, whose
- * look it shares. Shared by the workspace conversation and the Lead Timeline.
- * Nothing for a call she did not take.
+ * The conversation is closed by default, like the answers and the transcript
+ * beside it, whose look it shares. **What Seri heard** (F13) shows under it,
+ * open: each detail, the newest of each, "read back" where they confirmed it and
+ * "saved" where it went into the record (F15) - a detail that differs from one we
+ * hold is kept only here, so the agent sees it without opening anything.
+ *
+ * Shared by the workspace conversation, the Lead Timeline and a list customer's
+ * page (`callerName`: the customer's name there; "Lead" by default). Nothing for
+ * a call she was not on.
  */
-
-/** One line of hers or the lead's, as the server sends it (`db/timeline.ts`, `seriPart`). */
-export interface SeriTurn {
-  who: 'lead' | 'seri';
-  text: string;
-}
-
-/** How her part ended - the action she ended with (`Handoff`, backend `ai/actions.ts`), or null. */
-export interface SeriEnded {
-  action: string;
-  reason?: string;
-  why?: string;
-  /** A call back's time, ISO. */
-  at?: string;
-}
 
 const END_CALL: Record<string, string> = {
   not_interested: 'Ended - not interested',
@@ -59,24 +52,72 @@ export function seriEndedText(ended: SeriEnded | null): string | null {
   }
 }
 
-export function SeriConversation({ detail }: { detail: Record<string, unknown> }) {
-  const seri = detail.seri as { turns?: SeriTurn[]; ended?: SeriEnded | null } | undefined;
+const HEARD_LABEL: Record<SeriHeard['field'], string> = {
+  first_name: 'First name',
+  last_name: 'Last name',
+  email: 'Email',
+  callback_number: 'Number',
+};
+
+/** "read back · saved", what of the two is so - null for neither. */
+export function heardMarks(h: Pick<SeriHeard, 'confirmed' | 'saved'>): string | null {
+  const marks = [h.confirmed ? 'read back' : null, h.saved ? 'saved' : null].filter(Boolean);
+  return marks.length > 0 ? marks.join(' · ') : null;
+}
+
+const list = <T,>(v: T[] | undefined | null): T[] => (Array.isArray(v) ? v : []);
+
+export function SeriConversation({ detail, callerName }: { detail: Record<string, unknown>; callerName?: string | null }) {
+  const seri = detail.seri as SeriPart | null | undefined;
   if (!seri) return null;
-  const turns = Array.isArray(seri.turns) ? seri.turns : [];
+  const turns = list(seri.turns);
   const ended = seriEndedText(seri.ended ?? null);
-  if (turns.length === 0 && !ended) return null;
+  const back = seri.back ?? null;
+  const backEnded = back ? seriEndedText(back.ended ?? null) : null;
+  const heard = list(seri.heard);
+  const said = turns.length > 0 || ended !== null || back !== null;
+  if (!said && heard.length === 0) return null;
+
+  const line = (turn: SeriTurn, key: string) => (
+    <li key={key} className={`transcript__line transcript__line--${turn.who}`}>
+      <span className="transcript__speaker">{turn.who === 'lead' ? callerName || 'Lead' : 'Seri'}</span>
+      {turn.text}
+    </li>
+  );
+
   return (
-    <details className="transcript">
-      <summary>Seri</summary>
-      <ol className="transcript__lines">
-        {turns.map((turn, i) => (
-          <li key={i} className={`transcript__line transcript__line--${turn.who}`}>
-            <span className="transcript__speaker">{turn.who === 'lead' ? 'Lead' : 'Seri'}</span>
-            {turn.text}
-          </li>
-        ))}
-        {ended && <li className="transcript__line transcript__state">{ended}</li>}
-      </ol>
-    </details>
+    <>
+      {said && (
+        <details className="transcript">
+          <summary>Seri</summary>
+          <ol className="transcript__lines">
+            {turns.map((turn, i) => line(turn, `t${i}`))}
+            {ended && <li className="transcript__line transcript__state">{ended}</li>}
+            {back && <li className="transcript__line transcript__state">Nobody took it - back with Seri</li>}
+            {back && list(back.turns).map((turn, i) => line(turn, `b${i}`))}
+            {backEnded && <li className="transcript__line transcript__state">{backEnded}</li>}
+          </ol>
+        </details>
+      )}
+      {heard.length > 0 && (
+        <section className="seri-heard" aria-label="What Seri heard">
+          <p className="seri-heard__title">What Seri heard</p>
+          <dl className="seri-heard__list">
+            {heard.map((h, i) => {
+              const marks = heardMarks(h);
+              return (
+                <div key={i} className="seri-heard__row">
+                  <dt>{HEARD_LABEL[h.field] ?? h.field}</dt>
+                  <dd>
+                    {h.field === 'callback_number' ? formatPhone(h.value) : h.value}
+                    {marks && <span className="seri-heard__marks"> · {marks}</span>}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      )}
+    </>
   );
 }

@@ -345,6 +345,43 @@
   color: var(--color-text-subtle);
 }
 
+/* What Seri heard on a call, under her conversation - SeriConversation.tsx (F17).
+   Open, in the transcript's quiet type: a label, then each detail and its marks. */
+.seri-heard {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.seri-heard__title {
+  margin: 0;
+}
+
+.seri-heard__list {
+  display: grid;
+  grid-template-columns: max-content auto;
+  gap: 2px var(--space-2);
+  margin: 2px 0 0;
+}
+
+.seri-heard__row {
+  display: contents;
+}
+
+.seri-heard__list dt {
+  color: var(--color-text-subtle);
+}
+
+.seri-heard__list dd {
+  margin: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.seri-heard__marks {
+  color: var(--color-text-subtle);
+}
+
 .convo__call {
   text-align: center;
 }
@@ -352,4 +389,10 @@
 /* Under the call's pill, the Transcript link is centred like it. */
 .convo__call .transcript summary {
   margin: 0 auto;
+}
+
+/* And what Seri heard, centred like it. */
+.convo__call .seri-heard__list {
+  justify-content: center;
+  text-align: left;
 }

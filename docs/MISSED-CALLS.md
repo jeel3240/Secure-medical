@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13), her words, the pack and the evals for the intake (F14), what she heard filling the record (F15), the queue and the card showing her callback (F16) ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13), her words, the pack and the evals for the intake (F14), what she heard filling the record (F15), the queue and the card showing her callback (F16), what she heard on the pages (F17) ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -237,6 +237,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-27 · F17 built: a call to us Seri was on shows her part, her comeback and what she heard, on a lead's timeline and a list customer's page · F17
 - 2026-12-26 · F16 built: every missed lead first; "Wants a call · Tue 10 AM" in the queue and on the card, first at its time · F16
 - 2026-12-26 · F15 built: what she heard fills a lead's empty fields and a list customer's new email; her booking replaces the missed call's callback (062) · F15
 - 2026-12-26 · F14 built: the intake's greeting, prompts, pack rule and evals · F14

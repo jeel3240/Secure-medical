@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-27 · `timeline-live-check`: a call to us Seri was on - her comeback and what she heard; `details-heard-live-check`: her part on a list customer's page; `SeriConversation.test.tsx`, `ListCustomerPage.test.tsx`: her comeback, What Seri heard · F17
 - 2026-12-26 · `queue-live-check`: every lead's missed call first, Seri's call back from a call to us; `calls-live-check`: the card with her call back, and a new caller first among the promised calls; `queue-tags.test.ts`, `QueueStatus.test.tsx`, `QueuePage.test.tsx`: Wants a call with the time; the end-to-end script's "first in the queue" checks allow every promised call ahead (`promisedCall`), missed calls now among them - 273 checks · F16
 - 2026-12-26 · `details-heard-live-check` and `details-by-seri-upgrade-check`, new; `callbacks-live-check`: Seri's booking replacing a missed call's, hers for a list customer; `core/heard-details.test.ts` · F15
 - 2026-12-26 · `call-details-heard-upgrade-check`, new; `ai-agent-live-check` keeps details; `actions.test.ts`, `conversation.test.ts`: a detail kept, the call going on · F13

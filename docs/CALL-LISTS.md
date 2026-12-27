@@ -440,7 +440,12 @@ history.
 Opened by accepting the ring, or from the list's page. Anyone signed in can open it.
 
 - The customer: first name, phone, product, Customer ID, the list, and every try -
-  when, what happened, and the recording when there is one; the form's text - its
+  when, what happened, and the recording when there is one; on a call Seri was on -
+  a call to us she took, or her own - her lines and the customer's under **Seri**,
+  closed, the customer named by their first name, and **What Seri heard** open under
+  it: each detail, the newest of each, "read back" where they confirmed it and
+  "saved" where it made a version of their details (F17; the same as a lead's,
+  `TIMELINE.md`, "A call Seri was on"); the form's text - its
   link's code hidden, so no one signed in can open the customer's form - its link's
   state (sent, filled, expired) and every version the customer submitted.
 - **Details:** phone, email and mailing address, the newest version shown - from the
@@ -477,7 +482,9 @@ customer's row on the list's page; Back returns to that page as it was. `GET
 customer - the file's values, tries, the next try, the result, the status with who
 or what set it and when, the email a rep confirmed - their list; every call, oldest
 first, but those Twilio never placed - no try - each with the key pressed, how it
-ended, the rep who took a 1, and its transcript once recorded; the form's link -
+ended, the rep who took a 1, its transcript once recorded, and Seri's part on one she
+was on (`seri`: `seriPart`, `db/seri-part.ts`, as a lead's timeline - null on a call
+she was not on); the form's link -
 sent, filled or expired - and every text, the code in each link replaced by `••••`
 in the statement itself, so the code never leaves the database; every version of
 the details, newest first, with who saved each; the notes, newest first; and every
@@ -766,6 +773,7 @@ tickets.
 | Every table, constraint and statement | `call-lists-live-check`, `list-dial-live-check`, `list-calls-live-check` |
 | The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check`, `list-call-backs-upgrade-check` (053), `list-calls-by-reps-upgrade-check` (054), `details-by-seri-upgrade-check` (062) |
 | A version by Seri: a confirmed new email, its fields copied, recorded; the same one, one not confirmed, someone else on the line, a name - none; the file kept; Details From "Seri"; the page's and the history's words | `details-heard-live-check`, `ListCustomerPage.test.tsx` |
+| Seri's part on a customer's call: her lines, what she heard - the newest of each, the email saved as it made a version, case aside - and none on a call she was not on; on the page, under her call alone, the customer named, the details open (F17) | `details-heard-live-check`, `ListCustomerPage.test.tsx` |
 | A rep's call from a customer's page: theirs and the rep's, asked again once; refused - not found, an inactive account, no phone, the DNC list, a lead's number, a call under way; the robot never calls them meanwhile; never a try or a text | `calls-live-check`, the end-to-end script (Maya calls Cal), `ListCustomerPage.test.tsx` |
 | A call back nobody took on the Missed calls card, and each way off it | `calls-live-check`, the end-to-end script (Cal missed, then called), `QueuePage.test.tsx` |
 | A customer calling us back: rung as theirs, the newest list's; taken once; missed with no text; never a lead or a try; the robot's call under way, the goodbye | `calls-live-check`, the end-to-end script (Cal rings back) |
@@ -821,6 +829,7 @@ tickets.
 
 ## History
 
+- 2026-12-27 · The customer's page shows Seri's part on a call she was on, and what she heard · F17
 - 2026-12-26 · A version of a customer's details by Seri, on a call to us: a confirmed new email, naming the call (062) · F15
 - 2026-12-26 · A list customer's callback, done when someone gets back to them · F08
 - 2026-12-26 · Who is due: a permission to be called; `startListCall` refuses without one, `no_permission` · F04
