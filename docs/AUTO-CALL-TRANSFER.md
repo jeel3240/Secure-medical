@@ -29,7 +29,9 @@ outcome, started in the last 2 hours (`CALL_UNDER_WAY_HOURS`, the window a misse
 call's "under way" uses): a ring for an incoming call to one agent counts, while a
 call back ringing everyone free and an automated call nobody has taken keep nobody
 busy until someone takes them - the people rung are kept out by their own browsers
-saying busy. A list customer's call is a call like any: a rep who took one is on it,
+saying busy. A ring to one agent that runs out and goes to Seri lets them go of it
+(F20, `INCOMING-CALLS.md`, "Who rings"): `agent_id` cleared, so they are free again
+at once - though switched off for letting it ring out (F06). A list customer's call is a call like any: a rep who took one is on it,
 and not free (`CALL-LISTS.md`, C05). A call whose end Twilio never reported stops counting after those 2
 hours, and is ended from Twilio's own record 15 minutes on (`api/left-open.ts`,
 `closeFromTwilio` - `TWILIO.md`, "Calls whose end never came"). Nor is anyone free
@@ -513,6 +515,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-27 · A ring to one agent handed to Seri lets them go - free again · F20
 - 2026-12-26 · A call to us let ring out turns the switch off too, `missed_ring`; "Missed a call" in the app bar · F06
 - 2026-12-22 · A new caller and a call-list customer calling back ring everyone free as a lead nobody owns does · docs audit, Phase 10
 - 2026-12-17 · A list customer's 1 put through by `/auto/list-key` (`planListYes`), and counted as a "yes" ringing · audit

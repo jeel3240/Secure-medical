@@ -60,8 +60,23 @@ short enough that the lead is not left listening to ringing.
    the robot's voicemail asked to call back has no agent of its own. The first
    to accept takes it.
 4. Otherwise nobody. A lead no agent has ever held or called has nobody whose
-   call it is; it goes straight to missed and into the queue. With automated
-   calls off, step 3 is skipped.
+   call it is; it goes to Seri when she can take it (F19, "A missed call"), or
+   straight to missed and into the queue. With automated calls off, step 3 is
+   skipped.
+
+**Marked hers as it comes in** (F20, `MISSED-CALLS.md`): every call to us Seri could
+take for its bucket - rung or not - gets `seri_ready_at`, so a ring nobody picks up
+can go to her, and a caller who hangs up before she answers is missed with no text
+(their call the next day, F25). A ring that runs out (`/incoming/after`, the caller
+still there) is hers when she can take a call for the bucket at that moment
+(`handToSeriAfterRing`, `db/calls.ts`, `seriCanTake` asked again): in one
+transaction the agent it rang alone is let go of it - `agent_id` cleared, so they
+are free again - and `call.to_seri` names whom it rang; then her TwiML, as for
+nobody to ring. Who let it ring out is still switched off (F06), read before she
+let them go. Twilio asking again gets the same hand-over. She cannot by then: the
+line, and today's end - the text and the callback (`finishCall`, `seriPassed`). The
+rung agent's own leg reporting a ring not taken (`/status`) leaves such a call open,
+its end `/incoming/after`'s (`keepOpenForSeri`).
 
 The first two are rung alone: it is their lead, or their call being returned. A
 ring they miss is a missed call - their callback - not passed on to everyone free.
@@ -543,6 +558,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-27 · Every call to us she could take marked hers; a ring run out goes to her, the agent let go; unable by then, today's end · F20
 - 2026-12-27 · Nobody to ring: Seri answers when she can take it, else the line as before · F19
 - 2026-12-27 · A call Seri could take is saved missed with no text and no missed-call callback; `/incoming/seri-after` ends her part · F18
 - 2026-12-26 · A missed call puts every lead first in the queue, not only a new caller; "Wants a call · Tue 10 AM" for one who gave Seri a time · F16

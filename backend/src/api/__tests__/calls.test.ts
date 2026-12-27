@@ -30,7 +30,9 @@ jest.mock('../../db/calls', () => ({
   incomingTakenBy: (callSid: string) => incomingTakenBy(callSid),
   incomingCallOf: (callSid: string) => incomingCallOf(callSid),
   missedCallSpeech: (who: SpeechArgs[0]) => missedCallSpeech(who),
+  handToSeriAfterRing: (callSid: string, canTake: unknown) => handToSeriAfterRing(callSid, canTake),
 }));
+const handToSeriAfterRing = jest.fn<Promise<{ callId: number; rang: number | null } | null>, [string, unknown]>();
 const incomingCallOf = jest.fn<Promise<{ callId: number; agentId: number | null } | null>, [string]>();
 const incomingTakenBy = jest.fn<Promise<number | null>, [string]>();
 type SpeechArgs = Parameters<typeof import('../../db/calls').missedCallSpeech>;
@@ -107,6 +109,7 @@ beforeEach(() => {
   missedCallSpeech.mockReset().mockResolvedValue(BUCKET_LINE);
   setRingable.mockReset().mockResolvedValue({ takingCalls: true, takingCallsWhy: 'by_hand' });
   seriGreeting.mockReset().mockResolvedValue(null);
+  handToSeriAfterRing.mockReset().mockResolvedValue(null);
   keepCallResult.mockReset().mockResolvedValue({ saved: true, leadId: 7, takenByVerdict: false, callbackId: 31 });
   readCallHours.mockReset().mockResolvedValue({
     startMinute: 0,
@@ -837,6 +840,84 @@ describe('a lead calling our number', () => {
       const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
       await fromTwilio(app, `${AFTER}?ring=group`, { CallSid: 'CA301', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
       expect(switchOffAfterMissedRing).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('rung, and nobody picked up: Seri answers (F20)', () => {
+    const GREETING = "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with Priya?";
+    const canTake = jest.fn(async () => true);
+    const on = () => buildApp({ twilio: SETTINGS, autoCalls: true, openAiKey: 'sk-test', seriCanTake: canTake });
+    const ring = (to: string, status: string): Ring => ({ to, status, startedAt: new Date(), durationSec: 0 });
+    beforeEach(() => seriGreeting.mockResolvedValue(GREETING));
+
+    it('a ring to one agent run out, the caller there: hers - the agent let go and switched off, nothing ended, nothing texted', async () => {
+      handToSeriAfterRing.mockResolvedValue({ callId: 30, rang: 21 });
+      const { app } = await on();
+      const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+      expect(handToSeriAfterRing).toHaveBeenCalledWith('CA300', canTake);
+      expect(res.text).toContain('<ConversationRelay');
+      expect(res.text).toContain(`action="${SETTINGS.publicUrl}/api/webhooks/twilio/incoming/seri-after?call=30"`);
+      expect(res.text).toContain('<Parameter name="mode" value="intake"/>');
+      expect(res.text).not.toContain('<Say>');
+      expect(seriGreeting).toHaveBeenCalledWith(expect.anything(), 30, 'sk-test', { mode: 'intake' });
+      // Who it rang read before she let them go: still switched off for letting it ring out (F06).
+      expect(switchOffAfterMissedRing).toHaveBeenCalledWith(21, 30, 'missed_ring');
+      expect(incomingCallOf).not.toHaveBeenCalled();
+      expect(finishCall).not.toHaveBeenCalled();
+      expect(sendMissedCallText).not.toHaveBeenCalled();
+    });
+
+    it('a ring to everyone run out: hers the same - each whose ring ran out switched off', async () => {
+      handToSeriAfterRing.mockResolvedValue({ callId: 31, rang: null });
+      incomingRings.mockResolvedValue([ring('client:agent-16', 'no-answer'), ring('client:agent-19', 'busy')]);
+      const { app } = await on();
+      const res = await fromTwilio(app, `${AFTER}?ring=group`, { CallSid: 'CA301', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+      expect(res.text).toContain('incoming/seri-after?call=31');
+      expect(switchOffAfterMissedRing.mock.calls).toEqual([[16, 31, 'missed_ring']]);
+    });
+
+    it('the caller gone: not hers, not texted - the database ends it missed with no text (F18)', async () => {
+      const { app } = await on();
+      await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer', CallStatus: 'completed' });
+      expect(handToSeriAfterRing).not.toHaveBeenCalled();
+      expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0 });
+      expect(sendMissedCallText).not.toHaveBeenCalled();
+    });
+
+    it('she cannot take it now: the line, and today\'s end - the text and the callback, though it was marked hers', async () => {
+      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+      const { app } = await on();
+      const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+      expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
+      expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0, seriPassed: true });
+      expect(sendMissedCallText).toHaveBeenCalledWith(7);
+    });
+
+    it('handing her the call failing: the line and today\'s end, never Twilio\'s error', async () => {
+      handToSeriAfterRing.mockRejectedValue(new Error('connection refused'));
+      const error = jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
+      const { app } = await on();
+      const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+      expect([res.status, res.text.includes(`<Say>${BUCKET_LINE}</Say>`)]).toEqual([200, true]);
+      expect(error).toHaveBeenCalledWith('call.seri_hand_over_failed', expect.objectContaining({ callSid: 'CA300' }));
+      error.mockRestore();
+    });
+
+    it('the agent\'s own leg reporting a ring not taken: the call left open for her - its end is /incoming/after\'s', async () => {
+      const { app } = await on();
+      await fromTwilio(app, STATUS, { CallSid: 'CA-LEG', ParentCallSid: 'CA300', CallStatus: 'no-answer' });
+      expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0, keepOpenForSeri: true });
+    });
+
+    it('without Seri at all: nothing of hers asked, nothing kept open - as before', async () => {
+      const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
+      await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+      await fromTwilio(app, STATUS, { CallSid: 'CA-LEG', ParentCallSid: 'CA300', CallStatus: 'no-answer' });
+      expect(handToSeriAfterRing).not.toHaveBeenCalled();
+      expect(finishCall.mock.calls.map(([o]) => o)).toEqual([
+        { callSid: 'CA300', outcome: 'no_answer', durationSec: 0 },
+        { callSid: 'CA300', outcome: 'no_answer', durationSec: 0 },
+      ]);
     });
   });
 

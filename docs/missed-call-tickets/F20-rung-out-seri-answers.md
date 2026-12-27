@@ -13,7 +13,7 @@ anything else can - booking the agent's `missed_call` callback and texting the l
 and the claim refuses anyone else (`takeCallWithLead`, `backend/src/db/claims.ts`).
 `/incoming/after` never reads whether the caller is still there.
 
-**Depends on:** F06, F19 · **Size:** M · **Status:** To do · **Deploy note:** from
+**Depends on:** F06, F19 · **Size:** M · **Status:** Done 2026-12-27 · **Deploy note:** from
 this deploy a call to us nobody picks up goes to Seri.
 
 ## Build
@@ -35,13 +35,13 @@ this deploy a call to us nobody picks up goes to Seri.
 
 ## Done when
 
-- [ ] `api/__tests__/calls.test.ts`: a ring to one agent run out - Seri's TwiML, the
+- [x] `api/__tests__/calls.test.ts`: a ring to one agent run out - Seri's TwiML, the
       agent switched off; a ring to everyone run out - the same; the caller gone -
       no Seri, no text; `/status` with `seri_ready_at` - nothing ended.
-- [ ] `backend/scripts/calls-live-check.ts`: the rung agent let go and recorded, free
+- [x] `backend/scripts/calls-live-check.ts`: the rung agent let go and recorded, free
       again (`ON_A_CALL_SQL`); no `missed_call` callback; the caller gone - `missed`,
       no text.
-- [ ] `npm run e2e`: a call rung with nobody picking up reaches Seri.
+- [x] `npm run e2e`: a call rung with nobody picking up reaches Seri.
 
 ## Tests
 
@@ -60,7 +60,31 @@ A transfer when someone comes free (F21).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **Every call to us she could take is marked** (`seri_ready_at`, moved here from
+  F19): `startIncomingCall` asks `seriCanTake` once per call - rung or not, a lead's
+  or a list customer's call back - and records `seriReady: true` on a ring's
+  `call.incoming`.
+- **`finishCall`** gains `keepOpenForSeri` - `/status` passes it, with Seri wired:
+  an agent's leg reporting a ring not taken leaves a marked call open - and
+  `seriPassed` - a ring run out with the caller there and Seri unable: today's end,
+  the text and the agent's callback, though the call was marked.
+- **`handToSeriAfterRing`** (`db/calls.ts`, new): the call locked, `seriCanTake`
+  asked again for `callBucketIdSql`, `agent_id` cleared and `call.to_seri` recorded
+  (`rang`, subject the agent) in one transaction. Twilio asking again gets the same
+  hand-over, read from that record - no new column. Null when never marked, started
+  or over, or she cannot now.
+- **`/incoming/after`**, nobody took it: the caller gone - ended `missed` as before,
+  no text for a marked call (F18). Still there, Seri wired - handed over: her TwiML
+  (`seriAnswersTwiml`, F19's), then the switch-off. **The switch-off runs after the
+  answer, by whom the hand-over returned** (`switchOffRungOut`'s `known`), not
+  before it as the ticket said: reading who it rang before clearing them keeps the
+  F06 switch-off right without the caller waiting on Twilio's ring list. Unable -
+  the line, `seriPassed`. Log events `call.to_seri`, `call.seri_hand_over_failed`.
+- **The end-to-end script**: step 26's ring is marked hers, OpenAI down as it runs
+  out - the line and the text (today's end); 26b, a second ring run out goes to her
+  and Sol hangs up on her - no text.
+- New activity action `call.to_seri`.
+- Checks: `calls-live-check` 312; `calls.test.ts` 111; e2e 285.
 
 ---
 
