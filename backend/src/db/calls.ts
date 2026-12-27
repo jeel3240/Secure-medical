@@ -119,6 +119,12 @@ export interface FinishedCall {
   recorded: boolean;
   /** The lead whose incoming call this report turned into a missed call, to text. Null otherwise - and for a call Seri could take (F18). */
   missedLeadId: number | null;
+  /**
+   * The outcome saved - `missed` for a call to us no person took, `voicemail` for a
+   * machine - which is not always what Twilio reported (F35); null when nothing was
+   * saved: a repeat report, or another app's call.
+   */
+  outcome: CallOutcome | null;
 }
 
 /**
@@ -162,7 +168,7 @@ export async function finishCall(opts: {
   // Twilio reported it, so there is no actor; the agent on the call is the
   // subject. A list customer's call (C02) has no lead, so it books no callback
   // and sends no text - their call back missed (E09) included.
-  const { rows } = await pool.query<{ lead_id: number | null; missed: boolean }>(
+  const { rows } = await pool.query<{ lead_id: number | null; missed: boolean; outcome: CallOutcome }>(
     `WITH ended AS (
        UPDATE calls
        SET outcome = CASE
@@ -216,11 +222,11 @@ export async function finishCall(opts: {
               jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'because', 'answered'), NULL::int
        FROM returned
      )
-     SELECT lead_id, outcome = 'missed' AND NOT seri AS missed FROM ended`,
+     SELECT lead_id, outcome = 'missed' AND NOT seri AS missed, outcome FROM ended`,
     [opts.callSid, opts.outcome, opts.durationSec, opts.keepOpenForSeri === true, opts.seriPassed === true]
   );
   const ended = rows[0];
-  return { recorded: Boolean(ended), missedLeadId: ended?.missed ? ended.lead_id : null };
+  return { recorded: Boolean(ended), missedLeadId: ended?.missed ? ended.lead_id : null, outcome: ended?.outcome ?? null };
 }
 
 /**

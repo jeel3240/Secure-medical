@@ -113,6 +113,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F32 | [The read-back is what is kept](F32-read-back-is-what-is-kept.md) | F14, F24 | S | Done 2026-12-27 |
 | F33 | [A date means the next one](F33-a-date-means-the-next-one.md) | F12 | S | Done 2026-12-27 |
 | F34 | [A hidden number that is someone we hold](F34-hidden-number-known-caller.md) | F24 | S | Done 2026-12-27 |
+| F35 | [The end's log line says what was saved](F35-finished-log-says-saved.md) | F18 | S | Done 2026-12-27 |
 
 ## The order
 

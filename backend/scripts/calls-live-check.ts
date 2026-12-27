@@ -428,14 +428,16 @@ async function main(): Promise<void> {
     check('answered: saved as answered, and nobody is texted', await finishCall({ callSid: 'IN-7', outcome: 'answered', durationSec: 75 }), {
       recorded: true,
       missedLeadId: null,
+      outcome: 'answered',
     });
 
     await startIncomingCall({ callSid: 'IN-8', fromPhone: '+15550000615' });
-    check('not answered: saved as missed, whatever Twilio called it, and the lead is to be texted', await finishCall({ callSid: 'IN-8', outcome: 'no_answer', durationSec: 0 }), {
+    check('not answered: saved as missed, whatever Twilio called it - and says so (F35) - and the lead is to be texted', await finishCall({ callSid: 'IN-8', outcome: 'no_answer', durationSec: 0 }), {
       recorded: true,
       missedLeadId: lead,
+      outcome: 'missed',
     });
-    check('once only', await finishCall({ callSid: 'IN-8', outcome: 'canceled', durationSec: 0 }), { recorded: false, missedLeadId: null });
+    check('once only', await finishCall({ callSid: 'IN-8', outcome: 'canceled', durationSec: 0 }), { recorded: false, missedLeadId: null, outcome: null });
     check('the row says missed', (await pool.query(`SELECT outcome FROM calls WHERE twilio_call_sid = 'IN-8'`)).rows[0].outcome, 'missed');
 
     const out = await finishCall({ callSid: 'CA-1', outcome: 'no_answer', durationSec: 0 });
@@ -762,6 +764,7 @@ async function main(): Promise<void> {
     check('they talked: answered, his', await finishCall({ callSid: 'IN-T19-1', outcome: 'answered', durationSec: 42 }), {
       recorded: true,
       missedLeadId: null,
+      outcome: 'answered',
     });
     check('the call ended, his', await callOf('IN-T19-1'), [{ agent_id: ben, outcome: 'answered', ended: true }]);
     check('a call already over cannot be taken', await takeIncomingCall('IN-T19-1', ann), { ok: false, reason: 'not_found' });
@@ -778,6 +781,7 @@ async function main(): Promise<void> {
     check('nobody took it: missed, and the lead is to be texted', await finishCall({ callSid: 'IN-T19-2', outcome: 'no_answer', durationSec: 0 }), {
       recorded: true,
       missedLeadId: lead,
+      outcome: 'missed',
     });
     check('missed, nobody\'s', await callOf('IN-T19-2'), [{ agent_id: null, outcome: 'missed', ended: true }]);
     check(
@@ -925,7 +929,7 @@ async function main(): Promise<void> {
     const callbacksBefore = (await pool.query(`SELECT count(*)::int AS n FROM callbacks`)).rows[0].n;
     check('the verdict is kept on a list call', await recordAnsweredBy({ callSid: 'LIST-1', answeredBy: 'human' }), true);
     const ended = await finishCall({ callSid: 'LIST-1', outcome: 'answered', durationSec: 30 });
-    check('finishCall ends it, with no lead to text', ended, { recorded: true, missedLeadId: null });
+    check('finishCall ends it, with no lead to text', ended, { recorded: true, missedLeadId: null, outcome: 'answered' });
     check(
       'its row ended, no lead written',
       (await pool.query(`SELECT outcome, lead_id, ended_at IS NOT NULL AS ended FROM calls WHERE id = $1`, [first])).rows[0],
@@ -1466,7 +1470,7 @@ async function main(): Promise<void> {
     check('Kit rings, Lou rung', (await startIncomingCall({ callSid: 'IN-F18-1', fromPhone: '+15559990180', ringFree: true })).kind, 'ring');
     await pool.query(`UPDATE calls SET seri_ready_at = now() WHERE twilio_call_sid = 'IN-F18-1'`);
     const kitEnd = await finishCall({ callSid: 'IN-F18-1', outcome: 'no_answer', durationSec: 0 });
-    check('ended missed - and nobody to text: she could take it', [kitEnd, (await callOf('IN-F18-1')).outcome], [{ recorded: true, missedLeadId: null }, 'missed']);
+    check('ended missed - and nobody to text: she could take it', [kitEnd, (await callOf('IN-F18-1')).outcome], [{ recorded: true, missedLeadId: null, outcome: 'missed' }, 'missed']);
     check('no missed-call callback for Lou beside it', await openCallbacks({ leadId: kit }), []);
     check(
       'still recorded as a missed call',

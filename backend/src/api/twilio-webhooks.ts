@@ -374,8 +374,10 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     const outcome = outcomeForStatus(status);
     if (!callSid || !outcome) return null;
     const durationSec = talkSeconds(outcome, duration);
-    const { recorded, missedLeadId } = await db().finishCall({ callSid, outcome, durationSec, ...seri });
-    log.info('call.finished', { callSid, outcome, durationSec, recorded, missed: missedLeadId !== null });
+    const { recorded, missedLeadId, outcome: saved } = await db().finishCall({ callSid, outcome, durationSec, ...seri });
+    // What was saved, and what Twilio reported beside it (F35): on the walk the line said `no_answer` and `answered`
+    // for calls saved `missed` and `voicemail`.
+    log.info('call.finished', { callSid, outcome: saved, reported: outcome, durationSec, recorded, missed: missedLeadId !== null });
     return missedLeadId;
   };
 

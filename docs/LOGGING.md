@@ -126,7 +126,7 @@ a reply and the next question; the text after a missed call logs
 | `call.started` | info | An agent's call was placed: `agentId`, `leadId` - or `listCustomerId`, a list customer's from their page (E11) - `callSid` | `api/twilio-webhooks.ts` |
 | `call.refused` | warn | An agent's call was not placed: `reason`, with `leadId` or `listCustomerId` (`TWILIO.md`) | `api/twilio-webhooks.ts` |
 | `call.failed_to_start` | error | The database failed as a call started: `leadId` or `listCustomerId` | `api/twilio-webhooks.ts` |
-| `call.finished` | info | A call's end was saved: `outcome`, `durationSec`, `recorded`, `missed` | `api/twilio-webhooks.ts` |
+| `call.finished` | info | A call's end was saved: `outcome` - what was saved, `missed` for a call to us no person took, `voicemail` for a machine; null when nothing was (a repeat report) - `reported`, what Twilio said (F35), `durationSec`, `recorded`, `missed` - a missed-call text to send | `api/twilio-webhooks.ts` |
 | `call.answered_by` | info | Twilio's verdict on who picked up: `answeredBy`, `recorded` | `api/twilio-webhooks.ts` |
 | `call.recorded` | info | A recording is ready: `recordingSid`, `durationSec`, `saved` | `api/twilio-webhooks.ts` |
 | `call.incoming` | info | A lead rang us: `leadId` and the `agentId` rung; or `ring: 'group'` and `rung`, how many, when everyone free rang for a lead nobody owns; or `missed: true` and `known` when nobody could be rung; or `to: 'seri'` with the `callId` when nobody could be rung and Seri took it (F19). A call-list customer calling back: `listCustomerId`, with `ring` and `rung`, or `missed` | `api/twilio-webhooks.ts` |
@@ -383,6 +383,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-27 · `call.finished`'s `outcome` is what was saved, Twilio's beside it as `reported` · F35
 - 2026-12-27 · `ai_brain.number_unread` · F34
 - 2026-12-27 · `permission.caught_up`, `permission.catch_up_failed` · F30
 - 2026-12-27 · `auto_call.call_back_placed`, `auto_call.call_back_refused`; `auto_call.answered` with `mode: 'call_back'`; the look's `callBacksDue` and `callBacksPlaced` · F26

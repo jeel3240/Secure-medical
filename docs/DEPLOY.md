@@ -286,6 +286,7 @@ writes.
 - `sms.no_permission`: a text refused for a number we may not text - expected for
   callers and list customers.
 - `permission.caught_up` more than once: a writer forgot its grant - report it.
+- `call.finished`: `outcome` is what was saved - `missed` for a call to us nobody took, Seri's included - and `reported` Twilio's word (F35).
 
 **To stop Seri answering** - her calls to us, the next-day calls and her own calls
 alike - switch antibiotics' Calls off: Admin > Configuration > Calls, or
@@ -600,6 +601,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-27 · Phase 11's deploy: `call.finished`'s saved outcome, among what to watch · F35
 - 2026-12-27 · Phase 11's deploy written whole: the migrations in order, what changes from `up` for the agents, the test call and the hang-up after it, what to watch, how to stop Seri answering · F29
 - 2026-12-27 · Phase 11's deploy: what the old code takes in between `migrate` and `up` is given its grants by the worker · F30
 - 2026-12-27 · Phase 11's deploy: 066 · F28

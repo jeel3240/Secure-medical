@@ -235,7 +235,7 @@ beforeEach(() => {
   transferRings.mockReset().mockResolvedValue([]);
   readRingSeconds.mockReset().mockResolvedValue(25);
   loadCallLines.mockReset().mockResolvedValue(ANTIBIOTICS_LINES);
-  finishCall.mockReset().mockResolvedValue({ recorded: true, missedLeadId: null });
+  finishCall.mockReset().mockResolvedValue({ recorded: true, missedLeadId: null, outcome: 'answered' });
   recordAnsweredBy.mockReset().mockResolvedValue(true);
   sendMissedCallText.mockReset();
   poolQuery.mockClear();
