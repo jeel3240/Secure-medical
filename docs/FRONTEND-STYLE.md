@@ -179,7 +179,7 @@ look as a chosen option.
 | `LockIcon.tsx` | The padlock on a locked queue row, drawn in the text colour |
 | `LiveStatus.tsx` | "Live · updated just now", "updated 12s ago", or "Live updates paused" when the last poll failed - on every screen that updates by itself. Its own one-second clock (`lib/useSecond.ts`), so it counts up without the page re-rendering |
 | `SyncStatus.tsx` | "Synced with EZ Texting 1m ago" under the Live label on Admin > Leads; amber after three poll intervals with no poll (`ADMIN-LEADS.md`) |
-| `Timeline.tsx`, `CallTranscript.tsx`, `CallAnswers.tsx`, `SeriConversation.tsx` | The timeline and what folds under a call - `TIMELINE.md` |
+| `Timeline.tsx`, `CallTranscript.tsx`, `CallAnswers.tsx`, `SeriConversation.tsx` | The timeline and what folds under a call - `TIMELINE.md`; what Seri heard, open under her conversation (`.seri-heard`, F17) |
 | `useDismiss.ts` | `useEscape` and `useDialogFocus` |
 
 ### The segmented control

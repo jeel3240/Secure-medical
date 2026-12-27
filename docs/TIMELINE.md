@@ -23,7 +23,7 @@ what happened; the screen decides the icons and wording, as it does for queue ta
 | Source | Entry `kind` | What it carries |
 |---|---|---|
 | `messages` | `inbound` - a reply; `sms` - one of ours (`sent_by` null); `agent_sms` - an agent's own text | The body; for ours and an agent's, `deliveryStatus`; for a reply recorded as an answer, `answer` - the choice's label |
-| `calls` | `call` | `outcome`, `durationSec`, `direction`, `agentId`; on the robot's call `scriptResult`, `answers` and `bucket`; on a call Seri took `seri`; a recorded call's `transcript` |
+| `calls` | `call` | `outcome`, `durationSec`, `direction`, `agentId`; on the robot's call `scriptResult`, `answers` and `bucket`; on a call Seri was on - hers, or a call to us (F17) - `seri`; a recorded call's `transcript` |
 | `notes` | `note` | The body |
 | `callbacks` | `callback` | `scheduledAt`, `doneAt`, `reason`; on one Seri booked, her `note` |
 | `dispositions` | `disposition` | The value, and on a Closed asked why, its `reason` - worded "Disposition: Closed · Sold" (`outcomeLabel`, `AGENT-WORKSPACE.md`, "Dispositions") |
@@ -138,9 +138,11 @@ this" → not understood`, `Q1 · nothing said`, `Q1 · pressed 9 → stop`
 conversation and on the Lead Timeline page - one `callText` for both. They are not
 on the lead card's answers, which are the text questions'.
 
-### A call Seri took
+### A call Seri was on
 
-Under the call - below **Answers** on a past call that has both - closed the same way, **Seri**: each line in
+Her own automated call, or a call to us she took (F17, `MISSED-CALLS.md`) - the
+same either way. Under the call - below **Answers** on a past call that has both -
+closed the same way, **Seri**: each line in
 the order said - "Lead" in the lead's colour, then "Seri" - then how her part ended:
 "Booked a call back: Mon, Nov 16 3:00 PM", "Put through to a person", "Texted the
 link", "Asked not to be called - number blocked", "Ended - not interested" (or
@@ -151,13 +153,44 @@ robot's script took on, and of one since B54, which ends with a goodbye and read
 there for the agent who takes the transfer or the call back, so the lead does not
 repeat themselves.
 
-`detail.seri` on the call (`seriPart`, `db/timeline.ts`) is `turns` - the lead's and
+**Her comeback** (F10): when she put the caller through and nobody took it, she came
+back on the same call. Her comeback's lines follow under "Nobody took it - back with
+Seri", then how that part ended - "Put through to a person" above it, "Booked a call
+back: ..." below, say.
+
+**What Seri heard** (F13), under the closed conversation and open - a detail that
+differs from one we hold is kept only there, so the agent sees it without opening
+anything: each detail she took down - "First name", "Last name", "Email", "Number"
+(a hidden number's, F24, shown as a phone number) - with "read back" where she read
+it back and they confirmed it, and "saved" where it went into the record (F15):
+
+```
+What Seri heard
+First name  Ana
+Last name   Cole · saved
+Email       ana@example.com · read back · saved
+```
+
+Only the newest of each field shows: a detail said again - spelled out, corrected -
+is the one shown; every row stays in `call_details_heard`. "Saved" is for the value
+shown, so an email said again after another filled the field reads without it, the
+field keeping the first. A name we already hold is shown as heard, unsaved - there
+was nothing to fill.
+
+`detail.seri` on the call (`seriPart`, `db/seri-part.ts`) is `turns` - the lead's and
 hers from `call_ai_turns`, her `system` notes left out - and `ended`, the action she
 ended with as `calls.ai_ended_with` records it. An action she chose that was never
 carried out - the voicemail message took the call - is not shown as how it ended,
 and nothing is when the lead hung up first. A fallback Twilio's side caused has no
-action of hers and reads as one all the same. Absent on a call she did not take
-(`AI-AGENT.md`, "Data").
+action of hers and reads as one all the same. `back`, when she came back on the call:
+its own `turns` - those from `calls.ai_back_at` on - and `ended`, from
+`ai_back_ended_with`; the first part's `turns` stop there. `heard`, when she heard
+any: the newest row of each field in `call_details_heard`, in the order heard, each
+`{ field, value, confirmed, saved }` - `saved` when the lead's field was set to it on
+this call (`lead.details_saved` naming the call) or the list customer's version from
+this call holds it, case and spaces aside. Absent on a call she was not on - a call to
+us nobody handed her included (`AI-AGENT.md`, "Data"). A list customer's page reads
+the same, by the same code (`CALL-LISTS.md`, "The customer's page").
 
 ### Callbacks
 
@@ -243,7 +276,8 @@ Reads `leads`, `bucket_arrivals`, every `conversations` row with its `flows` and
 | File | What it does |
 |---|---|
 | `backend/src/api/lead-workspace.ts` | `GET /api/leads/:id/timeline` |
-| `backend/src/db/timeline.ts` | `getTimeline`, `systemEvents`, `TIMELINE_ACTIONS`, `callAnswers`, `seriPart`, the order |
+| `backend/src/db/timeline.ts` | `getTimeline`, `systemEvents`, `TIMELINE_ACTIONS`, `callAnswers`, the order |
+| `backend/src/db/seri-part.ts` | `SERI_COLUMNS`, `SERI_JOINS`, `seriPart` - Seri's part of a call: her lines, her comeback, what she heard; shared with a list customer's page (F17) |
 | `backend/src/db/lead-state.ts` | `phoneStoppedQuestionsAtSql`, `RECEIVED_SQL` |
 | `frontend/src/components/Timeline.tsx` | The list and its words: `callText`, `systemText`, `activityText` |
 | `frontend/src/components/CallAnswers.tsx`, `frontend/src/components/SeriConversation.tsx`, `frontend/src/components/CallTranscript.tsx` | What the lead said on the robot's call; Seri's conversation; a call's transcript |
@@ -255,13 +289,13 @@ Reads `leads`, `bucket_arrivals`, every `conversations` row with its `flows` and
 
 | What | Where |
 |---|---|
-| The merge, the order and the system events against a real database; a reply carrying the answer it was recorded as, when an earlier answer was typed as a word; the robot's call with its result and answers; Seri's conversation on a call she took, and how her part ended; a person in two buckets - both arrivals with their sources, both scores, the first one's expiry in time order and each named, the first score kept at its own reply, a held arrival naming where they were active; in one bucket no marker named; a lead with no arrival placed when its row was made; an arrival before the opener at one instant (B12); a robot call naming its own conversation's bucket, though a later one has begun, none in one bucket, and an agent's call none (B16) | `scripts/timeline-live-check.ts` |
+| The merge, the order and the system events against a real database; a reply carrying the answer it was recorded as, when an earlier answer was typed as a word; the robot's call with its result and answers; Seri's conversation on a call she took, and how her part ended; a call to us she was on - her first part ended with the transfer, her comeback's lines and its end apart, what she heard (the newest of each, read back, saved or not - an email said again after one filled the field unsaved), and none on a call to us she was not on (F17); a person in two buckets - both arrivals with their sources, both scores, the first one's expiry in time order and each named, the first score kept at its own reply, a held arrival naming where they were active; in one bucket no marker named; a lead with no arrival placed when its row was made; an arrival before the opener at one instant (B12); a robot call naming its own conversation's bucket, though a later one has begun, none in one bucket, and an agent's call none (B16) | `scripts/timeline-live-check.ts` |
 | The route: 404 for no such lead | `api/__tests__/timeline.test.ts` |
 | The words, "Delivery failed" on a refused text - ours or an agent's - included; each arrival's, and a marker's bucket only when the server sends one; a robot call's bucket at the end of its line, never on a person's call (B16) | `components/Timeline.test.tsx`, `pages/workspace/Conversation.test.ts` |
 | The summary sidebar | `pages/LeadTimelinePage.test.ts` |
 | A call's transcript: closed until asked for, speakers joined, nothing for an unrecorded call | `components/CallTranscript.test.tsx` |
 | The robot call's answers in words - said, pressed, asked again, not understood, stop, nothing said - and the fold | `components/CallAnswers.test.tsx` |
-| A call Seri took: her lines and the lead's in order, how her part ended in words, nothing for a call she did not take | `components/SeriConversation.test.tsx` |
+| A call Seri took: her lines and the lead's in order, how her part ended in words, nothing for a call she did not take; her comeback after the first part; what she heard, open under the closed conversation, with its marks and a number as a number, alone when nothing was said, none when nothing was heard; the caller by the name given (F17) | `components/SeriConversation.test.tsx` |
 | The robot's call in words, the timeline's capitalised | `lib/call-results.test.ts` |
 | A lead's whole history, the robot's and Seri's calls included | `npm run e2e` - `backend/scripts/end-to-end.ts` |
 
@@ -285,6 +319,7 @@ Reads `leads`, `bucket_arrivals`, every `conversations` row with its `flows` and
 
 ## History
 
+- 2026-12-27 · A call to us Seri was on reads as her own do; her comeback after a transfer nobody took, and **What Seri heard**, open under the conversation, with "read back" and "saved"; `seriPart` moved to `db/seri-part.ts`, shared with a list customer's page · F17
 - 2026-12-22 · A lead its own call made reads "Called in · <bucket>" - "Called in · pay per call" before · E08
 - 2026-12-22 · A pay-per-call caller's arrival reads "Called in · pay per call · <bucket>" · E05
 - 2026-12-17 · Its reads in full; Overview opens the page too; `lead_received` only for a script's lead; the duplicate check now wrong for a returning person · audit

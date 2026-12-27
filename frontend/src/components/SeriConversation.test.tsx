@@ -1,11 +1,12 @@
 /**
- * What the lead said to Seri, under the robot's call - A19. Her lines and the
- * lead's in order, then how her part ended.
+ * What the caller said to Seri, under the call - A19; a call to us, F17. Her lines
+ * and theirs in order, then how her part ended; her comeback after a transfer
+ * nobody took; and what she heard, open.
  */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { formatDay, formatTime } from '../lib/format';
-import { SeriConversation, seriEndedText } from './SeriConversation';
+import { heardMarks, SeriConversation, seriEndedText } from './SeriConversation';
 
 const turns = [
   { who: 'seri', text: 'Hi, is this John?' },
@@ -46,6 +47,74 @@ describe('her conversation under the call', () => {
   it('nothing for a call she did not take, or with nothing said and nothing ended', () => {
     expect(render(<SeriConversation detail={{ scriptResult: 'not_interested' }} />).container.innerHTML).toBe('');
     expect(render(<SeriConversation detail={{ seri: { turns: [], ended: null } }} />).container.innerHTML).toBe('');
+  });
+});
+
+describe('a call to us she was on (F17)', () => {
+  const heard = [
+    { field: 'first_name', value: 'Ana', confirmed: false, saved: false },
+    { field: 'email', value: 'ana@example.com', confirmed: true, saved: true },
+    { field: 'callback_number', value: '+15550001234', confirmed: true, saved: false },
+  ];
+
+  it('her comeback after a transfer nobody took: its lines after the first part, then how it ended', () => {
+    const at = '2026-12-29T17:00:00.000Z';
+    const { container } = render(
+      <SeriConversation
+        detail={{
+          seri: {
+            turns: [{ who: 'seri', text: 'Let me put you through.' }],
+            ended: { action: 'transfer_to_agent' },
+            back: { turns: [{ who: 'seri', text: 'Sorry, nobody is free.' }, { who: 'lead', text: 'Tuesday at 10.' }], ended: { action: 'book_callback', at } },
+          },
+        }}
+      />
+    );
+    expect([...container.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'SeriLet me put you through.',
+      'Put through to a person',
+      'Nobody took it - back with Seri',
+      'SeriSorry, nobody is free.',
+      'LeadTuesday at 10.',
+      `Booked a call back: ${formatDay(new Date(at))} ${formatTime(new Date(at))}`,
+    ]);
+  });
+
+  it('what she heard, open under the closed conversation: each detail, read back and saved where so, a number as a number', () => {
+    const { container } = render(<SeriConversation detail={{ seri: { turns: turns.slice(0, 1), ended: null, heard } }} />);
+    const section = screen.getByRole('region', { name: 'What Seri heard' });
+    expect(section.closest('details')).toBeNull();
+    expect(container.querySelector('details')!.open).toBe(false);
+    expect([...section.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])).toEqual([
+      ['First name', 'Ana'],
+      ['Email', 'ana@example.com · read back · saved'],
+      ['Number', '(555) 000-1234 · read back'],
+    ]);
+  });
+
+  it('what she heard, with nothing said: the details alone', () => {
+    const { container } = render(<SeriConversation detail={{ seri: { turns: [], ended: null, heard } }} />);
+    expect(container.querySelector('details')).toBeNull();
+    expect(screen.getByRole('region', { name: 'What Seri heard' })).toBeDefined();
+  });
+
+  it('nothing heard: no section', () => {
+    render(<SeriConversation detail={{ seri: { turns, ended: null } }} />);
+    expect(screen.queryByRole('region', { name: 'What Seri heard' })).toBeNull();
+  });
+
+  it('the caller by the name given - a list customer\'s', () => {
+    const { container } = render(<SeriConversation detail={{ seri: { turns: turns.slice(1, 2), ended: null } }} callerName="Cal" />);
+    expect(container.querySelector('li')!.textContent).toBe("CalYes. I'm driving, call me Monday at 3.");
+  });
+
+  it.each([
+    [{ confirmed: true, saved: true }, 'read back · saved'],
+    [{ confirmed: true, saved: false }, 'read back'],
+    [{ confirmed: false, saved: true }, 'saved'],
+    [{ confirmed: false, saved: false }, null],
+  ])('marks %j: %s', (h, words) => {
+    expect(heardMarks(h)).toBe(words);
   });
 });
 

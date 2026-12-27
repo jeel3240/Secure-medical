@@ -10,11 +10,11 @@
  * AGENT-WORKSPACE.md, "The timeline"; DESIGN-PROMPT.md section 3.
  */
 
-import { fallbackHandoff, fromHandoff, type Handoff } from '../ai/actions';
 import type { CallDirection } from '../core/calls';
 import type { ActivityAction } from '../core/activity';
 import { questionShort } from '../core/questions';
 import { phoneStoppedQuestionsAtSql, RECEIVED_SQL } from './lead-state';
+import { SERI_COLUMNS, SERI_JOINS, seriPart, type SeriRow } from './seri-part';
 import { wordList } from './sql';
 import { pool } from './pool';
 
@@ -83,7 +83,7 @@ const QUERIES: { kind: TimelineKind; sql: string }[] = [
              c.outcome, c.duration_sec, c.direction, c.script_result,
              t.status AS transcript_status, t.sentences AS transcript_lines,
              ans.answers,
-             c.ai_started_at IS NOT NULL AS seri, c.ai_ended_with, seri.turns AS seri_turns,
+             ${SERI_COLUMNS},
              kb.name AS bucket
       FROM calls c
       LEFT JOIN users u ON u.id = c.agent_id
@@ -109,13 +109,9 @@ const QUERIES: { kind: TimelineKind; sql: string }[] = [
         LEFT JOIN call_steps s ON s.id = a.step_id
         WHERE a.call_id = c.id
       ) ans ON true
-      -- A call Seri took: her conversation, in the order it was said, and the
-      -- action she ended with (A19, AI-AGENT.md, "Data"). Empty otherwise.
-      LEFT JOIN LATERAL (
-        SELECT json_agg(json_build_object('who', at.who, 'text', at.text) ORDER BY at.id) AS turns
-        FROM call_ai_turns at
-        WHERE at.call_id = c.id AND at.who IN ('lead', 'seri', 'action')
-      ) seri ON true
+      -- A call Seri was on - her own or a call to us (F17): her conversation in
+      -- the order it was said, her comeback, and what she heard (db/seri-part.ts).
+      -- Empty otherwise.${SERI_JOINS}
       -- Not a robot call Twilio never placed (not_placed): it never reached
       -- the lead - AUTO-CALLS.md, "When Twilio refuses". The lead's calls only:
       -- a list customer's has no lead (C05).
@@ -284,7 +280,7 @@ async function systemEvents(leadId: number): Promise<{ events: TimelineEntry[]; 
  * A row from any of the five timeline queries. Each fills the columns it has;
  * `at` is always there.
  */
-interface TimelineRow {
+interface TimelineRow extends SeriRow {
   at: Date;
   /** Every query selects it: the agent, or null for our own and the lead's. */
   author: string | null;
@@ -308,10 +304,8 @@ interface TimelineRow {
   /** The robot's call: how its script ended, and what the lead said (T21). */
   script_result?: string | null;
   answers?: CallAnswerRow[] | null;
-  /** A call Seri took (A19): her conversation, and how her part ended. */
+  /** A call Seri was on (A19, F17): `SERI_COLUMNS` - the rest of hers in `SeriRow`. */
   seri?: boolean;
-  ai_ended_with?: string | null;
-  seri_turns?: { who: 'lead' | 'seri' | 'action'; text: string }[] | null;
   /** A robot call's bucket - its conversation's (B16). */
   bucket?: string | null;
   done_at?: Date | null;
@@ -348,30 +342,6 @@ function callAnswers(rows: CallAnswerRow[]) {
     result: a.result,
     choice: a.choice,
   }));
-}
-
-/**
- * Seri's part of a call, for the screen (A19): the lead's words and hers in
- * the order said, and how her part ended - the action she ended with, as she
- * chose it (a call back with its time), or null when she ended with none: the
- * lead hung up, or the voicemail message took the call. `ai_ended_with` is the
- * record: an action she chose but never carried out is not shown as how it
- * ended. A fallback Twilio's side caused has no action turn of hers.
- */
-function seriPart(turns: { who: string; text: string }[], endedWith: string | null) {
-  const actions = turns.filter((t) => t.who === 'action').map((t) => fromHandoff(t.text));
-  const chosen = actions.at(-1);
-  const ended: Handoff | null = endedWith
-    ? chosen?.action === endedWith
-      ? chosen
-      : endedWith === 'fallback'
-        ? fallbackHandoff('twilio_failed')
-        : ({ action: endedWith } as Handoff)
-    : null;
-  return {
-    turns: turns.filter((t) => t.who === 'lead' || t.who === 'seri').map((t) => ({ who: t.who, text: t.text })),
-    ended,
-  };
 }
 
 /**
@@ -416,8 +386,9 @@ function toEntry(kind: TimelineKind, row: TimelineRow, named: boolean): Timeline
                 bucket: named ? (row.bucket ?? null) : null,
               }
             : {}),
-          // A call Seri took (A19): what was said, and how her part ended.
-          ...(row.seri ? { seri: seriPart(row.seri_turns ?? [], row.ai_ended_with ?? null) } : {}),
+          // A call Seri was on (A19, F17): what was said, how her part ended,
+          // her comeback, and what she heard.
+          ...(row.seri ? { seri: seriPart(row) } : {}),
           // Absent when the call was not recorded.
           ...(row.transcript_status
             ? { transcript: { status: row.transcript_status, lines: row.transcript_lines ?? [] } }

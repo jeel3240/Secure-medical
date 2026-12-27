@@ -12,16 +12,17 @@
  *   given (else the file's), a new version by Seri - naming the call, its other
  *   fields copied from their newest version, the file's phone when there is none -
  *   recorded; the same one, an unconfirmed one, a name: none; the file kept as
- *   uploaded; the results file says the version is Seri's.
+ *   uploaded; the results file says the version is Seri's;
+ * - on the list customer's page, her part on the call and what she heard (F17).
  *
  *   scripts/live-checks.sh details-heard
  */
 import { check, failureCount, refusedBy, verdict } from './check';
 import { antibiotics } from './live-flow';
 import { seedCallList, seedLead, seedListCustomer } from './seed';
-import { saveHeard } from '../src/ai/relay-store';
+import { saveHeard, saveTurn, startAiCall } from '../src/ai/relay-store';
 import type { HeardDetail } from '../src/ai/openai';
-import { saveDetails } from '../src/db/list-customers';
+import { listCustomerPage, saveDetails } from '../src/db/list-customers';
 import { listResults } from '../src/db/call-lists';
 import { pool } from '../src/db/pool';
 
@@ -178,6 +179,32 @@ async function main() {
       pool.query(`INSERT INTO list_customer_details (list_customer_id, source, user_id, call_id, email) VALUES ($1, 'seri', $2, $3, 'x@example.com')`, [fay, maya, fayCall])
     ),
     'list_customer_details_by_whom'
+  );
+
+  console.log("\nwhat she heard, on the list customer's page (F17)");
+  await startAiCall(pool, { callId: calCall, callSid: 'CA-F15-CAL', knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
+  await saveTurn(pool, { callId: calCall, who: 'seri', text: 'Thanks for calling. What is your email?' });
+  await saveTurn(pool, { callId: calCall, who: 'lead', text: 'cal dot new at example dot com' });
+  const calPage = (await listCustomerPage(cal))!;
+  check(
+    'her part on the call: what was said, and what she heard - the newest of each; the email saved, as it made a version (case aside)',
+    calPage.calls.find((k) => k.id === calCall)?.seri,
+    {
+      turns: [
+        { who: 'seri', text: 'Thanks for calling. What is your email?' },
+        { who: 'lead', text: 'cal dot new at example dot com' },
+      ],
+      ended: null,
+      heard: [
+        { field: 'first_name', value: 'Cal', confirmed: false, saved: false },
+        { field: 'email', value: 'CAL.NEW@example.com', confirmed: true, saved: true },
+      ],
+    }
+  );
+  check(
+    'a call she was not on, though she heard on it: none - her part is a call she took',
+    (await listCustomerPage(dot))!.calls.find((k) => k.id === dotCall)?.seri,
+    null
   );
 
   console.log('\nthe results file');
