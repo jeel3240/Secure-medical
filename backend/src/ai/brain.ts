@@ -59,6 +59,8 @@ export interface BrainSetup {
     lastName?: string | null;
     email?: string | null;
     party?: 'lead' | 'list_customer';
+    /** A call to us naming nobody - a hidden number (F24): the number asked first. */
+    numberNeeded?: boolean;
   };
   now: () => Date;
   hours: CallHours;
@@ -207,7 +209,7 @@ export class Brain implements SeriModel {
     this.state =
       setup.record ??
       (setup.mode === 'intake'
-        ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null }, setup.back === true)
+        ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null, numberNeeded: setup.lead.numberNeeded === true }, setup.back === true)
         : setup.resumed
           ? { ...startState(), stage: 'talking', identity: true, open: null }
           : startState());

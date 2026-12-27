@@ -24,7 +24,8 @@ import { missedListCalls, MISSED_LIST_CALLS_SQL } from '../src/db/missed-list-ca
 import { closeFromTwilio } from '../src/api/left-open';
 import { keepCallResult, seriCallToUs, settleAutomatedCall, settleCallToUs, transferContext } from '../src/db/auto-calls';
 import { dialRoom } from '../src/db/auto-dial';
-import { endAiCall, recordedHandoff, saveTurn, startAiCall, startComeback } from '../src/ai/relay-store';
+import { endAiCall, recordedHandoff, saveHeard, saveTurn, startAiCall, startComeback } from '../src/ai/relay-store';
+import { seriGreeting } from '../src/ai/answer';
 import { identityFor } from '../src/core/calls';
 import { listCustomersToCall } from '../src/db/list-dial';
 import { startCustomerCall, startListCall } from '../src/db/list-calls';
@@ -1768,6 +1769,81 @@ async function main(): Promise<void> {
     check('who it is for: the list customer', (await transferContext(vicCall))?.kind, 'list');
     check('Wren accepts: theirs, taken', await takeIncomingCall(sid(3), wren), { ok: true, listCustomerId: vic, tookOverFrom: null });
     await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now() WHERE id = $1`, [vicCall]);
+  }
+
+  console.log('\na hidden number: Seri asks for one (F24)');
+  {
+    await pool.query(`UPDATE users SET ringable_until = NULL`);
+    const yes = async () => true;
+    const no = async () => false;
+    const rowOf = async (sid: string) =>
+      (await pool.query(`SELECT lead_id, list_customer_id, seri_ready_at IS NOT NULL AS seri, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1`, [sid])).rows[0];
+    const heard = (value: string, confirmed: boolean) => ({ field: 'callback_number' as const, value, confirmed });
+
+    const hidden = await startIncomingCall({ callSid: 'IN-F24-1', fromPhone: 'anonymous', ringFree: true, seriCanTake: yes });
+    check('a hidden number, Seri able: hers - the call written naming nobody', [hidden.kind, await rowOf('IN-F24-1')], [
+      'seri',
+      { lead_id: null, list_customer_id: null, seri: true, ended: false },
+    ]);
+    const hiddenId = (hidden as { callId: number }).callId;
+    check('Twilio asking again: hers still', (await startIncomingCall({ callSid: 'IN-F24-1', fromPhone: 'anonymous', ringFree: true, seriCanTake: no })).kind, 'seri');
+    // Her greeting is read with the bucket's calls on - this check's bucket has them off.
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE id = (SELECT min(id) FROM buckets)`);
+    check('her greeting asks for the number', (await seriGreeting(pool, hiddenId, 'sk-test', { mode: 'intake' }))?.endsWith("What's the best number to reach you?"), true);
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE id = (SELECT min(id) FROM buckets)`);
+    check('she takes the call naming nobody', (await startAiCall(pool, { callId: hiddenId, callSid: 'IN-F24-1', knowledgeKey: 'antibiotics', knowledgeVersion: 'v' })).ok, true);
+    await saveHeard(pool, hiddenId, heard('+15559990230', false));
+    check('a number heard, not yet confirmed: nobody named', (await rowOf('IN-F24-1')).lead_id, null);
+    await saveHeard(pool, hiddenId, heard('+15559990230', true));
+    const made = (await pool.query(`SELECT id FROM leads WHERE phone = '+15559990230'`)).rows[0]?.id;
+    check('read back and confirmed: a lead made with it, the call naming them', [made > 0, (await rowOf('IN-F24-1')).lead_id === made], [true, true]);
+    check('made as a new caller is: called in, its arrival granting a call - never a text', [
+      (await pool.query(`SELECT status FROM conversations WHERE lead_id = $1`, [made])).rows,
+      (await pool.query(`SELECT source FROM bucket_arrivals WHERE lead_id = $1`, [made])).rows,
+      (await pool.query(`SELECT kind, source FROM contact_permissions WHERE phone = '+15559990230' ORDER BY kind`)).rows,
+    ], [[{ status: 'called_in' }], [{ source: 'called_in' }], [{ kind: 'call', source: 'called_us' }]]);
+    check('recorded: the caller named, the lead new', (
+      await pool.query(`SELECT lead_id, detail->>'phone' AS phone, detail->>'newLead' AS new FROM activity_log WHERE action = 'call.caller_named' AND detail->>'callId' = $1`, [String(hiddenId)])
+    ).rows, [{ lead_id: made, phone: '+15559990230', new: 'true' }]);
+    await saveHeard(pool, hiddenId, { field: 'first_name', value: 'Hana', confirmed: false });
+    check('what she hears after it fills their record', (await pool.query(`SELECT first_name FROM leads WHERE id = $1`, [made])).rows[0].first_name, 'Hana');
+
+    // An existing lead's number: theirs.
+    const held = await makeLead('+15559990231', 'Held', null);
+    const second = await startIncomingCall({ callSid: 'IN-F24-2', fromPhone: 'anonymous', ringFree: true, seriCanTake: yes });
+    await saveHeard(pool, (second as { callId: number }).callId, heard('(555) 999-0231', true));
+    check('a lead\'s number, however it was said: the call names them - no lead made', [
+      (await rowOf('IN-F24-2')).lead_id,
+      (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+15559990231'`)).rows[0].n,
+    ], [held, 1]);
+
+    // A list customer's number: theirs, never a lead.
+    const list = await seedCallList(pool, { name: 'Hidden', state: 'calling' });
+    const cust = await seedListCustomer(pool, list, { phone: '+15559990232', firstName: 'Cy' });
+    const third = await startIncomingCall({ callSid: 'IN-F24-3', fromPhone: 'anonymous', ringFree: true, seriCanTake: yes });
+    await saveHeard(pool, (third as { callId: number }).callId, heard('+15559990232', true));
+    check('a list customer\'s number: the call names them - never a lead', [
+      (await rowOf('IN-F24-3')).list_customer_id,
+      (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+15559990232'`)).rows[0].n,
+    ], [cust, 0]);
+
+    // A number we cannot call back: in what she heard alone.
+    const fourth = await startIncomingCall({ callSid: 'IN-F24-4', fromPhone: 'anonymous', ringFree: true, seriCanTake: yes });
+    await saveHeard(pool, (fourth as { callId: number }).callId, heard('+442071234567', true));
+    check('a non-US number: heard only - the call names nobody', [
+      (await rowOf('IN-F24-4')).lead_id,
+      (await pool.query(`SELECT value FROM call_details_heard WHERE call_id = $1`, [(fourth as { callId: number }).callId])).rows,
+    ], [null, [{ value: '+442071234567' }]]);
+
+    check('Seri unable: nothing written, kept in the log - as before', [
+      await startIncomingCall({ callSid: 'IN-F24-5', fromPhone: 'anonymous', ringFree: true, seriCanTake: no }),
+      await rowOf('IN-F24-5'),
+    ], [{ kind: 'unknown' }, undefined]);
+    check(
+      'the table refuses a call naming nobody unless it is a call to us Seri could take',
+      await refusal(() => pool.query(`INSERT INTO calls (direction, twilio_call_sid, started_at) VALUES ('inbound', 'IN-F24-BAD', now())`)),
+      'calls_one_party'
+    );
   }
 
   console.log(verdict());

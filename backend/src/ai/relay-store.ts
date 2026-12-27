@@ -13,7 +13,7 @@
  */
 
 import type { Pool } from 'pg';
-import { TAKEN_BY_VERDICT_SQL } from '../db/calls';
+import { nameHiddenCaller, TAKEN_BY_VERDICT_SQL } from '../db/calls';
 import type { CallHours } from '../core/auto-dial';
 import type { CallLines } from '../core/call-script';
 import { recordActivity } from '../db/activity';
@@ -55,7 +55,7 @@ export interface AiCall {
 const PARTY_SQL = `c.id AS "callId", c.lead_id AS "leadId", c.list_customer_id AS "listCustomerId", c.direction,
        COALESCE(l.first_name, lc.first_name) AS "firstName", l.last_name AS "lastName",
        COALESCE(l.email, ${newestGivenEmailSql('lc.id')}, lc.email) AS email,
-       COALESCE(l.phone, lc.phone) AS phone`;
+       COALESCE(l.phone, lc.phone, '') AS phone`;
 
 /** Why a `setup` does not start Seri. */
 export type StartRefusal =
@@ -148,7 +148,8 @@ export async function startAiCall(
           SET ai_started_at = now(), ai_knowledge_version = $3, ai_knowledge_key = $4
         WHERE c.id = $1
           AND (c.direction = 'automated' OR (c.direction = 'inbound' AND c.seri_ready_at IS NOT NULL))
-          AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL)
+          -- A party, or a call to us naming nobody yet - a hidden number (F24).
+          AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL OR c.direction = 'inbound')
           AND c.twilio_call_sid = $2
           AND c.ai_started_at IS NULL
           AND c.ended_at IS NULL
@@ -283,7 +284,7 @@ export async function resumeAiCall(
          FROM calls c
          LEFT JOIN leads l ON l.id = c.lead_id
          LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
-        WHERE c.id = $1 AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL)
+        WHERE c.id = $1 AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL OR c.direction = 'inbound')
           FOR UPDATE OF c`,
       [input.callId]
     );
@@ -356,7 +357,9 @@ export async function resumeAiCall(
  * or a list customer's new email as a new version of their details
  * (`saveHeardEmail`) - each recorded, by Seri. The first name heard on the call
  * decides whether it is the person we hold: this detail's, when it is one, else
- * the newest kept before it.
+ * the newest kept before it. A number read back and confirmed on a call naming
+ * nobody - a hidden number (F24) - names its caller first (`nameHiddenCaller`):
+ * what she hears after it fills their record.
  */
 export async function saveHeard(pool: Pool, callId: number, detail: HeardDetail): Promise<void> {
   const client = await pool.connect();
@@ -368,6 +371,7 @@ export async function saveHeard(pool: Pool, callId: number, detail: HeardDetail)
       detail.value,
       detail.confirmed,
     ]);
+    if (detail.field === 'callback_number' && detail.confirmed) await nameHiddenCaller(client, callId, detail.value);
     const { rows } = await client.query(
       `SELECT c.lead_id AS "leadId", c.list_customer_id AS "listCustomerId",
               (SELECT h.value FROM call_details_heard h WHERE h.call_id = c.id AND h.field = 'first_name' ORDER BY h.id DESC LIMIT 1) AS "heardFirst"

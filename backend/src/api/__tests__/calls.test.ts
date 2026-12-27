@@ -649,6 +649,17 @@ describe('a lead calling our number', () => {
       expect(keepCallResult).not.toHaveBeenCalled();
     });
 
+    it('a hidden number (F24) - the call naming nobody: to her, the number asked first', async () => {
+      startIncomingCall.mockResolvedValue({ kind: 'seri', callId: 62, leadId: null, listCustomerId: null });
+      seriGreeting.mockResolvedValue("Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?");
+      const { app } = await on();
+      const res = await fromTwilio(app, INCOMING, { CallSid: 'CA301', From: 'anonymous', To: '+14804708259' });
+      expect(res.text).toContain('<ConversationRelay');
+      expect(res.text).toContain("What's the best number to reach you?");
+      expect(res.text).toContain('incoming/seri-after?call=62');
+      expect(sendMissedCallText).not.toHaveBeenCalled();
+    });
+
     it('her greeting not to be had - the bucket switched off since the call came in: a goodbye, a callback due now, the call ended missed', async () => {
       startIncomingCall.mockResolvedValue({ kind: 'seri', callId: 61, leadId: 7, listCustomerId: null });
       const warn = jest.spyOn(logModule.log, 'warn').mockImplementation(() => undefined);

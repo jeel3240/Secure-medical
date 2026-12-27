@@ -58,6 +58,12 @@ export const ACTIVITY_ACTIONS = [
    */
   'call.to_seri',
   /**
+   * A call to us that named nobody - a hidden number - now names its caller (F24):
+   * the number Seri read back and they confirmed - `detail.callId`, `phone`, and
+   * `newLead` when it made the lead.
+   */
+  'call.caller_named',
+  /**
    * A person took an automated call's transfer - `detail.callId`, and
    * `tookOverFrom` when the lead was someone else's (T15a, AUTO-CALLS.md).
    * Written once per call, whoever held the lead before.

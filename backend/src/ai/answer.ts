@@ -31,9 +31,10 @@ import { onWithKey } from './settings';
  */
 export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: { mode?: SeriMode; back?: boolean } = {}): Promise<string | null> {
   const { rows } = await q.query(
-    `SELECT COALESCE(l.first_name, lc.first_name) AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callCallsOnSql('c.id')} AS "callsOn"
+    `SELECT COALESCE(l.first_name, lc.first_name) AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callCallsOnSql('c.id')} AS "callsOn",
+            c.lead_id IS NULL AND c.list_customer_id IS NULL AS "numberNeeded"
      FROM calls c LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
-     WHERE c.id = $1 AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL)`,
+     WHERE c.id = $1 AND (c.lead_id IS NOT NULL OR c.list_customer_id IS NOT NULL OR c.direction = 'inbound')`,
     [callId]
   );
   const call = rows[0];
@@ -42,5 +43,6 @@ export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: 
   // No pack: not hers. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
   if (!packKeys().includes(call.packKey)) return null;
   // A call to us has its own (F14): the brand, and the intake's first question.
-  return greetingFor(opts.mode ?? 'sales', pack(call.packKey).campaign.brand, { firstName: call.firstName }, opts.back);
+  // A call naming nobody - a hidden number (F24): the number asked first.
+  return greetingFor(opts.mode ?? 'sales', pack(call.packKey).campaign.brand, { firstName: call.firstName, numberNeeded: call.numberNeeded }, opts.back);
 }

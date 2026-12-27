@@ -8,7 +8,7 @@ confirmed makes a lead with it - then the intake goes on as for a new caller.
 back, so Seri asks - only then. Today such a caller hears the neutral goodbye and no
 call row is written (`startIncomingCall`, kind `unknown`).
 
-**Depends on:** F20 · **Size:** M · **Status:** To do · **Deploy note:** a migration
+**Depends on:** F20 · **Size:** M · **Status:** Done 2026-12-27 · **Deploy note:** a migration
 that widens a check.
 
 ## Build
@@ -33,13 +33,13 @@ that widens a check.
 
 ## Done when
 
-- [ ] `api/__tests__/calls.test.ts`: a hidden number nobody took - Seri's TwiML.
-- [ ] `ai/policy.test.ts`: the number asked, read back, denied and asked again.
-- [ ] `backend/scripts/calls-live-check.ts`: a confirmed number - a lead made, the
+- [x] `api/__tests__/calls.test.ts`: a hidden number nobody took - Seri's TwiML.
+- [x] `ai/policy.test.ts`: the number asked, read back, denied and asked again.
+- [x] `backend/scripts/calls-live-check.ts`: a confirmed number - a lead made, the
       call names it and records it, no text permission; an existing lead's number -
       named; a non-US number - heard only.
-- [ ] `backend/scripts/ai-agent-live-check.ts`: `startAiCall` on a call naming nobody.
-- [ ] An upgrade check for the migration.
+- [x] `backend/scripts/ai-agent-live-check.ts`: `startAiCall` on a call naming nobody.
+- [x] An upgrade check for the migration.
 
 ## Tests
 
@@ -58,7 +58,27 @@ A next-day call to a number Seri heard but could not confirm: there is none.
 
 ## As built
 
-*Empty until the ticket is done.*
+- **Migration 064** widens `calls_one_party` under the same name: one party, or
+  none on an inbound call with `seri_ready_at`. `call-naming-nobody-upgrade-check`.
+- **`startIncomingCall`**, nobody we know and a number we cannot call back:
+  `seriCanTake` for the first bucket - yes, a call row naming nobody, `call.incoming`
+  with `to: 'seri'` and the phone, kind `seri`; Twilio asking again, hers while not
+  over; no - the log alone, as before. The caller is not rung first: a hidden
+  number has no card to ring with (as before F24, nobody rang).
+- **A call naming nobody** reaches her: `callBucketIdSql` falls back to the first
+  bucket; `startAiCall`, `resumeAiCall` and `seriGreeting` accept an inbound call
+  with no party; `PARTY_SQL` gives `''` for its phone (the zone unknown); the relay
+  and the brain are told the number is needed (`numberNeeded`), so the greeting and
+  `startIntake` open on it.
+- **`nameHiddenCaller`** (`db/calls.ts`, new), from `saveHeard` on a confirmed
+  `callback_number`: `readPhone`, then a lead with it, a list customer's (none with
+  a call under way), or a lead made as a new caller is - `call.caller_named`. What
+  she hears after it fills their record (F15) and `keepCallResult` books her
+  callback for them.
+- **The policy** needed no change: F12's intake asks the number first, reads it
+  back and asks again on a no - its tests are this ticket's.
+- Checks: `calls-live-check` 338, `ai-agent-live-check` 201,
+  `call-naming-nobody-upgrade-check` 9, `calls.test.ts`.
 
 ---
 

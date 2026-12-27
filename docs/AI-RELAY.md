@@ -192,6 +192,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-27 · A call naming nobody - a hidden number - starts her session with no phone, the number asked first (F24) · F24
 - 2026-12-27 · Her comeback on her own call (F23); the brain told it is one · F23
 - 2026-12-27 · Her comeback on a call to us after a transfer nobody took - `back`, `intake` (F21) · F21
 - 2026-12-27 · A call to us reaches her relay - `intake`, nobody to ring (F19) · F19

@@ -142,7 +142,7 @@ Indexes: `idx_messages_lead_id` on `(lead_id, created_at DESC)` (001);
 | Column | What | Constraint | Migration |
 |---|---|---|---|
 | `id` | | primary key | 001 |
-| `lead_id` | The lead the call is to or from; none on a list customer's call | references `leads`; `calls_one_party`: exactly one of it and `list_customer_id` | 001; nullable 048 |
+| `lead_id` | The lead the call is to or from; none on a list customer's call | references `leads`; `calls_one_party`: exactly one of it and `list_customer_id` - or neither on a call to us Seri could take, a hidden number's, until the number she hears names its caller (064, F24) | 001; nullable 048 |
 | `list_customer_id` | The list customer a list call is to or from (`CALL-LISTS.md`): the robot's, `automated`; theirs to us, `inbound` - a call back (053); or a rep's from their page, `outbound` (054) - any direction since 054 dropped `calls_list_call_automated_or_inbound`. Never with a conversation (`calls_list_call_no_conversation`); Seri's allowed since 059, which dropped `calls_list_call_not_seri` (048) | references `list_customers` (`calls_list_customer_fk`) | 048; inbound 053; outbound 054 |
 | `agent_id` | For an agent's call, the agent; for an incoming call, the agent it rang - none when it rang nobody, and while it rings everyone free, until one of them takes it (`takeIncomingCall`); for an automated call, none until a person takes its transfer, then theirs | references `users`; `calls_outbound_has_agent`: `direction <> 'outbound' OR agent_id IS NOT NULL` | 001; nullable 007, reworded 014 |
 | `twilio_call_sid` | Twilio's id for the call's **first** leg: the browser's for a call an agent placed, the lead's for one we received, and the lead's leg for an automated call. Unique, which is what makes a retried webhook safe (`ON CONFLICT (twilio_call_sid) DO NOTHING`, `db/calls.ts`) | unique | 001 |
@@ -867,6 +867,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-27 · Migration 064: `calls_one_party` lets a call to us Seri could take name nobody - a hidden number's - until she hears a number. No row changed · F24
 - 2026-12-27 · `calls_list_ones_missed`, the Missed calls card's index for a list customer's 1 nobody took · 063, F22
 - 2026-12-26 · `list_customer_details`: `source` `seri`, `call_id` (062) · F15
 - 2026-12-26 · `call_details_heard`, new (061) · F13

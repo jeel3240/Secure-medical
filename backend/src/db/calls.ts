@@ -23,6 +23,7 @@ import { freePeople } from './presence';
 import { lockOrSaveLead } from './take-in';
 import type { AnsweredBy, CallOutcome, CallRefusal } from '../core/calls';
 import { MAX_RUNG_AT_ONCE } from '../core/call-script';
+import { readPhone } from '../core/call-list-file';
 import { callerCanBeLead, CALLED_IN_SOURCE } from '../core/new-caller';
 
 /**
@@ -416,6 +417,32 @@ export async function startIncomingCall(opts: {
         await client.query('COMMIT');
         return listCall;
       }
+      // Nobody we know and a number we cannot call back - a hidden one (F24): Seri,
+      // when she can take a call for the first bucket - the call written naming
+      // nobody, hers; she asks for the number. Otherwise kept in the log alone.
+      const firstBucket: number | null = (await client.query(`SELECT id FROM buckets ORDER BY id LIMIT 1`)).rows[0]?.id ?? null;
+      const { rows: before } = await client.query<{ id: number; ended: boolean }>(
+        `SELECT id, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1 AND direction = 'inbound'`,
+        [opts.callSid]
+      );
+      if (before[0]) {
+        // Twilio asking again: hers still, unless it is over.
+        await client.query('COMMIT');
+        return before[0].ended ? { kind: 'unknown' } : { kind: 'seri', callId: before[0].id, leadId: null, listCustomerId: null };
+      }
+      if (await seriTakes(firstBucket)) {
+        const { rows } = await client.query<{ id: number }>(
+          `INSERT INTO calls (twilio_call_sid, started_at, direction, seri_ready_at) VALUES ($1, now(), 'inbound', now()) RETURNING id`,
+          [opts.callSid]
+        );
+        await recordActivity(client, {
+          action: 'call.incoming',
+          actorId: null,
+          detail: { callId: rows[0].id, callSid: opts.callSid, phone: opts.fromPhone, known: false, to: 'seri' },
+        });
+        await client.query('COMMIT');
+        return { kind: 'seri', callId: rows[0].id, leadId: null, listCustomerId: null };
+      }
       await recordActivity(client, {
         action: 'call.incoming',
         actorId: null,
@@ -523,6 +550,63 @@ export async function startIncomingCall(opts: {
   } finally {
     client.release();
   }
+}
+
+/**
+ * A call to us that names nobody - a hidden number - and the number Seri read back
+ * and they confirmed (F24, docs/PAY-PER-CALL.md, "Who is calling"). In the caller's
+ * transaction (`saveHeard`): a US number we could call back (`readPhone`,
+ * `callerCanBeLead`) names the call's caller - a lead with that number; else a
+ * list customer's, the newest list's, when no call of theirs is under way; else a
+ * lead made with it, as a new caller is (`lockOrSaveLead`, a `called_in`
+ * conversation in the first bucket and its arrival - a call permission, no text,
+ * F01) - and `call.caller_named` records it. Null for any other number, or a call
+ * that names someone already: the number stays in what she heard alone.
+ */
+export async function nameHiddenCaller(
+  q: PoolClient,
+  callId: number,
+  number: string
+): Promise<'lead' | 'new_lead' | 'list_customer' | null> {
+  const phone = readPhone(number);
+  if (phone === null || !callerCanBeLead(phone)) return null;
+  const { rows: calls } = await q.query(
+    `SELECT id FROM calls
+     WHERE id = $1 AND direction = 'inbound' AND lead_id IS NULL AND list_customer_id IS NULL AND seri_ready_at IS NOT NULL
+     FOR UPDATE`,
+    [callId]
+  );
+  if (!calls[0]) return null;
+  let leadId: number | null = (await q.query(`SELECT id FROM leads WHERE phone = $1 FOR UPDATE`, [phone])).rows[0]?.id ?? null;
+  let listCustomerId: number | null = null;
+  let newLead = false;
+  if (leadId === null) {
+    const customer = await listCustomerCalling(q, phone);
+    if (customer) {
+      const busy = await q.query(`SELECT 1 FROM calls WHERE list_customer_id = $1 AND outcome IS NULL`, [customer.id]);
+      if (busy.rows.length > 0) return null;
+      listCustomerId = customer.id;
+    } else {
+      const bucket = await newCallerBucket(q, phone);
+      if (bucket === null) return null;
+      const saved = await lockOrSaveLead(q, { phone, firstName: null, lastName: null, email: null });
+      if (saved.newPerson) {
+        const conversationId = await startConversation(q, saved.leadId, 'called_in', bucket);
+        await recordArrival(q, { leadId: saved.leadId, bucketId: bucket, eztAddedAt: null, source: CALLED_IN_SOURCE, result: 'started', conversationId, moved: true });
+        newLead = true;
+      }
+      leadId = saved.leadId;
+    }
+  }
+  await q.query(`UPDATE calls SET lead_id = $2, list_customer_id = $3 WHERE id = $1`, [callId, leadId, listCustomerId]);
+  await recordActivity(q, {
+    action: 'call.caller_named',
+    actorId: null,
+    leadId,
+    listCustomerId,
+    detail: { callId, phone, ...(newLead ? { newLead: true } : {}) },
+  });
+  return newLead ? 'new_lead' : leadId !== null ? 'lead' : 'list_customer';
 }
 
 /** A call-list customer by their number - the newest list's (E09) - locked to this transaction, with their list's bucket (F19). */

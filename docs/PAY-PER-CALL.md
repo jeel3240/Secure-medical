@@ -26,7 +26,7 @@ someone rings (480) 470-8259
    ├─ a lead ──────────────────► as before: their agent, or everyone free
    │                             (INCOMING-CALLS.md, "Who rings")
    ├─ a call-list customer ────► everyone free, as theirs: "List · calling back"
-   ├─ a hidden number ─────────► the goodbye: nobody could call them back
+   ├─ a hidden number ─────────► Seri asks for a number (F24); she cannot - the goodbye
    └─ someone we do not know ──► made a lead, then everyone free (below)
 ```
 
@@ -38,7 +38,17 @@ someone rings (480) 470-8259
   page, in a Missed calls card, until someone gets back to them (E10); Call on their
   page calls them back (E11).
 - A **hidden number** reaches us as Twilio's stand-in - `+266696687`, `anonymous`.
-  Only a US or Canadian number is made a lead (`callerCanBeLead`).
+  Only a US or Canadian number is made a lead (`callerCanBeLead`). **Seri asks for
+  one** (F24, `MISSED-CALLS.md`): when she can take a call for the first bucket, the
+  call is written naming nobody (064 widened `calls_one_party` for it) and goes to
+  her - "What's the best number to reach you?" - and she reads it back digit by
+  digit. A US number they confirm names the call's caller (`nameHiddenCaller`,
+  `db/calls.ts`, from `saveHeard`): a lead with that number; else a list customer's;
+  else a lead made with it as a caller we do not know is - `called_in`, its arrival
+  granting a call, never a text - with `call.caller_named`. What she hears after it
+  fills their record, and her callback is theirs. Any other number stays in what
+  she heard, and the call names nobody. She cannot take it: the goodbye, as
+  before, and the activity log keeps the call.
 
 ### Someone we do not know
 
@@ -206,6 +216,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-27 · A hidden number: Seri asks for one; a US number confirmed names the call's caller, a lead made if need be (064) · F24
 - 2026-12-27 · A caller we do not know, nobody free: Seri takes their details, when she can · F19
 - 2026-12-26 · Rule 5: every lead whose call nobody took is first, not only a new caller · F16
 - 2026-12-26 · Name and email: Seri fills a lead's empty fields too, recorded by Seri · F15

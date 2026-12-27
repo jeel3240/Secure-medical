@@ -378,6 +378,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-27 · `call.incoming` with `to: 'seri'` for a hidden number too · F24
 - 2026-12-27 · `auto_call.seri_back`, `auto_call.seri_back_failed` · F23
 - 2026-12-27 · `auto_call.list_to_seri`, `auto_call.list_to_seri_failed`; `auto_call.seri_unavailable` on a list call too · F22
 - 2026-12-27 · `call.seri_transfer`, `call.seri_transferred`, `call.seri_back`, `call.seri_back_failed` · F21

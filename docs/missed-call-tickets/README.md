@@ -99,7 +99,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F21 | [An agent comes free: Seri puts them through](F21-agent-comes-free.md) | F20 | M | Done 2026-12-27 |
 | F22 | [A list customer's 1 nobody took goes to Seri](F22-list-press-1-to-seri.md) | F21 | M | Done 2026-12-27 |
 | F23 | [Seri's own transfer nobody took: she comes back](F23-seri-comes-back.md) | F21 | S | Done 2026-12-27 |
-| F24 | [A hidden number: Seri asks for one](F24-hidden-number.md) | F20 | M | To do |
+| F24 | [A hidden number: Seri asks for one](F24-hidden-number.md) | F20 | M | Done 2026-12-27 |
 | | **F. The next-day call** | | | |
 | F25 | [Who is due a next-day call, and when](F25-next-day-due.md) | F20 | M | To do |
 | F26 | [The dialler places it](F26-dialler-places-it.md) | F04, F25 | M | To do |
