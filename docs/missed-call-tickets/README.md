@@ -101,7 +101,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F23 | [Seri's own transfer nobody took: she comes back](F23-seri-comes-back.md) | F21 | S | Done 2026-12-27 |
 | F24 | [A hidden number: Seri asks for one](F24-hidden-number.md) | F20 | M | Done 2026-12-27 |
 | | **F. The next-day call** | | | |
-| F25 | [Who is due a next-day call, and when](F25-next-day-due.md) | F20 | M | To do |
+| F25 | [Who is due a next-day call, and when](F25-next-day-due.md) | F20 | M | Done 2026-12-27 |
 | F26 | [The dialler places it](F26-dialler-places-it.md) | F04, F25 | M | To do |
 | F27 | [What Seri says on it](F27-next-day-words.md) | F14, F23, F26 | M | To do |
 | F28 | [The voicemail with the day](F28-next-day-voicemail.md) | F26 | S | To do |

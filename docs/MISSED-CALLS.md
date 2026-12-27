@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13), her words, the pack and the evals for the intake (F14), what she heard filling the record (F15), the queue and the card showing her callback (F16), what she heard on the pages (F17), how a call to us with her on it ends (F18), Seri answering when nobody is free (F19), and when a ring runs out (F20), putting a caller through when an agent comes free (F21), a list customer's 1 nobody took going to her (F22), her own yes nobody took bringing her back (F23), a hidden number asked for one (F24) ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13), her words, the pack and the evals for the intake (F14), what she heard filling the record (F15), the queue and the card showing her callback (F16), what she heard on the pages (F17), how a call to us with her on it ends (F18), Seri answering when nobody is free (F19), and when a ring runs out (F20), putting a caller through when an agent comes free (F21), a list customer's 1 nobody took going to her (F22), her own yes nobody took bringing her back (F23), a hidden number asked for one (F24), who is due the next-day call and when (F25) ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -237,6 +237,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-27 · F25 built: who is due Seri's next-day call and from when (065); nothing placed until F26 · F25
 - 2026-12-27 · F24 built: a hidden number goes to Seri, who asks for one; a US number confirmed names the caller (064) · F24
 - 2026-12-27 · F23 built: her own call's yes nobody took brings her back on the line; a comeback checks no name we hold again · F23
 - 2026-12-27 · F22 built: a list customer's 1 nobody took goes to Seri; one she cannot take on the Missed calls card (063) · F22

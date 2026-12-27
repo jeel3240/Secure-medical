@@ -220,6 +220,9 @@ F29 writes the whole runbook. So far:
 - 062 (F15) lets a list customer's details be Seri's, naming her call; it only adds a
   column and widens a check, and nothing writes one until Seri answers a call to us
   (F19).
+- 065 (F25) adds `calls.call_back_of` and rebuilds
+  `calls_one_automated_per_conversation` with next-day calls left out - every call
+  already there meets it; nothing writes the column until F26.
 - 064 (F24) only widens `calls_one_party`; nothing writes a call naming nobody
   until this deploy's code hands a hidden number to Seri.
 - 063 (F22) is an index only. From this deploy a list customer who pressed 1 before
@@ -533,6 +536,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-27 · Phase 11's deploy: 065 · F25
 - 2026-12-27 · Phase 11's deploy: 064 · F24
 - 2026-12-27 · Phase 11's deploy: 063, and the press-1s it brings onto the card · F22
 - 2026-12-26 · Phase 11's deploy: 062 · F15

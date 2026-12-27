@@ -13,7 +13,7 @@ lead who called us, and `calls_one_automated_per_conversation` (030) allows one
 automated call per conversation. Keyed on `seri_ready_at` (F07), so old missed calls
 never come due at once on the deploy.
 
-**Depends on:** F20 · **Size:** M · **Status:** To do · **Deploy note:** a migration
+**Depends on:** F20 · **Size:** M · **Status:** Done 2026-12-27 · **Deploy note:** a migration
 that adds a column and narrows an index's reach; nothing is placed until F26.
 
 ## Build
@@ -38,15 +38,15 @@ that adds a column and narrows an index's reach; nothing is placed until F26.
 
 ## Done when
 
-- [ ] `core/call-back-day.test.ts`: Monday's call - Tuesday at the same time;
+- [x] `core/call-back-day.test.ts`: Monday's call - Tuesday at the same time;
       Friday's - Monday; after hours - the next day's first hour; Saturday's -
       Monday; "yesterday" and "on Friday" across zones and midnight.
-- [ ] `backend/scripts/call-backs-due-live-check.ts` (new, in `live-checks.sh`):
+- [x] `backend/scripts/call-backs-due-live-check.ts` (new, in `live-checks.sh`):
       each kind of call due; not before its time; not without `seri_ready_at`, with a
       callback booked, after someone got back, on the DNC list, without a call
       permission, with a robot retry due, or after its next-day call; three missed
       calls from one person - one due.
-- [ ] An upgrade check for the migration: every call as it was; a second next-day
+- [x] An upgrade check for the migration: every call as it was; a second next-day
       call for one missed call refused.
 
 ## Tests
@@ -64,7 +64,26 @@ Placing it (F26), what she says (F27), the voicemail (F28).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **`core/call-back-day.ts`**: `nextDayCallFrom` and `dayWords` as written; a
+  time outside the hours is moved to that calling day's opening (before or after
+  them alike); with no calling day in two weeks, two weeks on.
+- **Migration 065**: `call_back_of` with `calls_call_back_of_fk`,
+  `calls_call_back_automated` and `calls_one_call_back_per_call`;
+  `calls_one_automated_per_conversation` rebuilt with `call_back_of IS NULL`; and,
+  beyond the ticket, `calls_seri_ready` - the candidates' index, so the read never
+  walks every call (proved used in the live check).
+- **`callBacksDue`** (`db/call-backs-due.ts`): the SQL finds each person's newest
+  call with `seri_ready_at` and every condition but the time; the time is decided
+  in code by `nextDayCallFrom` on what is left. "No time given" is read as: no
+  callback booked from it and its result a hang-up - `hung_up`, `transfer_missed`,
+  or none - so a stop or a "not interested" is never called back. A list customer
+  with a robot try due (`LIST_DUE_PARTS.waiting`) is left to the robot.
+- **The list customer's got-back rule** is now one function,
+  `listNobodyGotBackSince` (`db/missed-list-calls.ts`), read by the Missed calls
+  card and this - the card's SQL unchanged in meaning.
+- `nobodyGotBackSince` exported from `db/lead-state.ts`.
+- Checks: `call-back-day.test.ts` 8, `call-backs-due-live-check` 16,
+  `next-day-calls-upgrade-check` 9.
 
 ---
 
