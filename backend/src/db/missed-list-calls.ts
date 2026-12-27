@@ -15,7 +15,7 @@
  * list customer's callback is hers alone, open until someone gets back to them
  * (F08) - "Wants a call · Tue 10 AM" on their row, first once its time has come.
  */
-import { CALL_UNDER_WAY_HOURS } from './lead-state';
+import { listNobodyGotBackSince } from './lead-state';
 import { LIST_DUE_PARTS } from './list-dial';
 import { pool } from './pool';
 
@@ -38,27 +38,6 @@ export interface MissedListCall {
 
 /** How many the card lists: more than a screen holds, and a missed call is rarely more than a few. */
 export const MISSED_LIST_CALLS_LIMIT = 50;
-
-/**
- * Nobody has got back to the list customer of the call `call` since it (SQL, `lc`
- * their row): no later call of theirs a rep placed, none a rep took or is on, and
- * their status not set since - the Missed calls card's rule (below), and Seri's
- * next-day call's (F25, `db/call-backs-due.ts`).
- */
-export function listNobodyGotBackSince(call: string): string {
-  return `NOT EXISTS (
-        SELECT 1 FROM calls rc
-        WHERE rc.list_customer_id = ${call}.list_customer_id AND rc.id > ${call}.id
-          AND (
-            rc.direction = 'outbound'
-            OR (
-              rc.agent_id IS NOT NULL
-              AND (rc.outcome = 'answered' OR (rc.outcome IS NULL AND rc.started_at > now() - interval '${CALL_UNDER_WAY_HOURS} hours'))
-            )
-          )
-      )
-      AND (lc.status_at IS NULL OR lc.status_at < ${call}.created_at)`;
-}
 
 /**
  * Nobody has got back to the list customer since their call back `mc` was missed:

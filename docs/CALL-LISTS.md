@@ -304,6 +304,9 @@ daylight saving moves nothing.
   calling hours on the next calling day (`auto_call_days`, in `auto_call_time_zone`).
 - **Reached** - a rep took the call, or Seri booked their time after a 1 nobody took
   (F22) - and **Form sent** end the tries.
+- **Seri's next-day call** (F26, `AUTO-CALLS.md`, "The next-day call") is never a
+  try: it settles no try, writes no result, and the results file's Last call is the
+  robot's.
 - **Not reached** after the last try without either.
 - A call Twilio never placed for our own reasons does not count as a try, up to three
   in a row for a customer; the third counts, so one customer can never hold the
@@ -851,6 +854,7 @@ tickets.
 
 ## History
 
+- 2026-12-27 · Seri's next-day call to a list customer is never a try · F26
 - 2026-12-27 · A 1 nobody takes goes to Seri; a time booked with her ends the tries; one she cannot take on the Missed calls card (063) · F22
 - 2026-12-27 · A customer calling back, nobody free: to Seri when she can take it · F19
 - 2026-12-27 · A customer's call to us with Seri on it: her result kept, her callback theirs, a stop to her stopping their list's calls · F18

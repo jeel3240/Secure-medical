@@ -282,6 +282,27 @@ export function nobodyGotBackSince(call: string): string {
 }
 
 /**
+ * Nobody has got back to the list customer of the call `call` since it (SQL, `lc`
+ * their row): no later call of theirs a rep placed, none a rep took or is on, and
+ * their status not set since - the Missed calls card's rule (below), and Seri's
+ * next-day call's (F25, `db/call-backs-due.ts`).
+ */
+export function listNobodyGotBackSince(call: string): string {
+  return `NOT EXISTS (
+        SELECT 1 FROM calls rc
+        WHERE rc.list_customer_id = ${call}.list_customer_id AND rc.id > ${call}.id
+          AND (
+            rc.direction = 'outbound'
+            OR (
+              rc.agent_id IS NOT NULL
+              AND (rc.outcome = 'answered' OR (rc.outcome IS NULL AND rc.started_at > now() - interval '${CALL_UNDER_WAY_HOURS} hours'))
+            )
+          )
+      )
+      AND (lc.status_at IS NULL OR lc.status_at < ${call}.created_at)`;
+}
+
+/**
  * A missed "yes" - T22, `AUTO-CALLS.md`. The lead said yes on the robot's
  * call, nobody took the transfer, and they heard "An agent will call you back
  * shortly" (`script_result = 'transfer_missed'`). Since then nobody has got

@@ -164,6 +164,21 @@ her words and the voicemail are F26-F28's.
   one call per conversation (`calls_one_automated_per_conversation`).
 - **The day, in her words** (`dayWords`): "yesterday", or "on Friday", in the
   person's zone - never the time (F27).
+- **Placed first in each look** (F26, `worker/auto-calls.ts`): before any new lead's
+  first call, in the same room - so only inside calling hours and only while
+  someone is free to take its transfer: a day with nobody leaves it due for the next
+  calling day. The due read leaves out a call whose bucket Seri cannot take now -
+  its calls off, no pack, held back (B41) - and, outside production, any but a test
+  number, so a look never refuses the same one twice. `placeCallBack`
+  (`worker/place-auto-call.ts`) places it as her own calls are: the row first
+  (`startCallBack`, `db/auto-calls.ts` - the call it returns and the person locked;
+  `not_found`, `already`, `blocked`, `no_permission`, `got_back`, `bucket_off`,
+  `not_test_number`, each recorded `call.refused` with `callBackOf`), then Twilio
+  once, answered at `/auto/answer` with voicemail detection, where Seri takes it in
+  `call_back`. **One try**: no answer, a voicemail or a hang-up settles it
+  (`settleAutomatedCall`), and the person stays in the queue or on the Missed calls
+  card for an agent. **Never a list customer's try** (`settleListTry` and the lists'
+  own sweeps leave it out; the results file's Last call is the robot's).
 
 ### Leads already waiting
 
@@ -234,6 +249,9 @@ The robot slows down and stops by itself:
 - none while anyone is on hold;
 - none when nobody is free;
 - none outside the calling hours.
+
+Seri's next-day calls take the room first (F26, "The next-day call"), the leads what
+they leave, the lists what the leads leave.
 
 The room (`callsToPlace`, `core/auto-dial.ts`; `dialRoom`, `db/auto-dial.ts`) is
 `auto_call_calls_per_person` calls for each person free (`FREE_SQL`,
@@ -721,6 +739,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-27 · The next-day call placed first in each look, in the same room; never a list customer's try · F26
 - 2026-12-27 · The next-day call: who is due it and from when (065) · F25
 - 2026-12-27 · A call's end: her transfer taken by nobody, with nothing booked, is `transfer_missed` · F23
 - 2026-12-27 · The room counts a call to us Seri is on as a call under way · F18

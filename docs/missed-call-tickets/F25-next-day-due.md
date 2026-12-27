@@ -79,8 +79,8 @@ Placing it (F26), what she says (F27), the voicemail (F28).
   or none - so a stop or a "not interested" is never called back. A list customer
   with a robot try due (`LIST_DUE_PARTS.waiting`) is left to the robot.
 - **The list customer's got-back rule** is now one function,
-  `listNobodyGotBackSince` (`db/missed-list-calls.ts`), read by the Missed calls
-  card and this - the card's SQL unchanged in meaning.
+  `listNobodyGotBackSince` (`db/lead-state.ts` since F26, beside the lead's), read by
+  the Missed calls card and this - the card's SQL unchanged in meaning.
 - `nobodyGotBackSince` exported from `db/lead-state.ts`.
 - Checks: `call-back-day.test.ts` 8, `call-backs-due-live-check` 16,
   `next-day-calls-upgrade-check` 9.

@@ -21,7 +21,9 @@ import {
   failAutomatedCall,
   linkAutomatedCall,
   startAutomatedCall,
+  startCallBack,
   type AutoCallRefusal,
+  type CallBackRefusal,
 } from '../db/auto-calls';
 import { startListCall } from '../db/list-calls';
 import { refusedForTheNumber } from '../core/auto-dial';
@@ -83,6 +85,58 @@ export async function placeAutoCall(opts: {
 
     case 'unknown':
       log.warn('auto_call.unconfirmed', { leadId, callId, error: placed.error });
+      return { kind: 'unconfirmed', callId };
+  }
+}
+
+/** Seri's next-day call, placed or not (F26) - as a lead's call, its refusals its own. */
+export type PlaceCallBackResult = Exclude<PlaceAutoCallResult, { kind: 'refused' }> | { kind: 'refused'; reason: CallBackRefusal };
+
+/**
+ * Places Seri's next-day call - F26, docs/AUTO-CALLS.md, "The next-day call" - as
+ * `placeAutoCall` places her own: the row first (`startCallBack`: the person locked,
+ * every rule asked again), then Twilio once - answered at `/auto/answer`, where she
+ * takes it in `call_back`, with voicemail detection as on her calls - then its
+ * answer kept. Its end settles it, once: no answer, a voicemail or a hang-up - and
+ * it is never a list customer's try.
+ */
+export async function placeCallBack(opts: {
+  /** The call it returns. */
+  callId: number;
+  settings: TwilioSettings;
+  numbers: AutoCallNumbers;
+  seriOn: boolean;
+  held: readonly number[];
+}): Promise<PlaceCallBackResult> {
+  const started = await startCallBack({ callId: opts.callId, seriOn: opts.seriOn, held: opts.held, mayRing: (phone) => mayRing(opts.numbers, phone) });
+  if (!started.ok) {
+    log.warn('auto_call.call_back_refused', { callBackOf: opts.callId, reason: started.reason });
+    return { kind: 'refused', reason: started.reason };
+  }
+  const { callId } = started;
+  const placed = await placeAutomatedCall(opts.settings, { to: started.phone, callId });
+  switch (placed.kind) {
+    case 'placed':
+      try {
+        await linkAutomatedCall(callId, placed.callSid);
+      } catch (err) {
+        log.error('auto_call.link_failed', { callId, callSid: placed.callSid, err: errText(err) });
+      }
+      log.info('auto_call.call_back_placed', { callBackOf: opts.callId, callId, callSid: placed.callSid });
+      return { kind: 'placed', callId };
+    case 'refused': {
+      const forTheNumber = refusedForTheNumber(placed.code);
+      await failAutomatedCall(callId, { status: placed.status, code: placed.code, forTheNumber });
+      const fields = { callBackOf: opts.callId, callId, twilioStatus: placed.status, twilioCode: placed.code };
+      if (forTheNumber) {
+        log.error('auto_call.failed', fields);
+        return { kind: 'failed', callId };
+      }
+      log.error('auto_call.not_placed', fields);
+      return { kind: 'notPlaced', callId };
+    }
+    case 'unknown':
+      log.warn('auto_call.unconfirmed', { callBackOf: opts.callId, callId, error: placed.error });
       return { kind: 'unconfirmed', callId };
   }
 }

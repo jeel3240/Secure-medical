@@ -278,6 +278,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-27 · Seri's next-day call: `call.started` and `call.refused` with `callBackOf`, in the transaction that decides it · F26
 - 2026-12-27 · `call.caller_named`; a hidden number's `call.incoming` with `to: 'seri'` · F24
 - 2026-12-27 · `call.to_seri` with `via: 'transfer'` - she comes back on her own call · F23
 - 2026-12-27 · `call.to_seri` for a list customer's 1 handed to Seri, with `via` · F22

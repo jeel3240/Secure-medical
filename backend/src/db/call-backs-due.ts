@@ -17,6 +17,9 @@
  * - **no next-day call for it yet** (`calls.call_back_of`, once per missed call), and
  *   none of theirs under way;
  * - **a list customer with no robot try due** - the robot calls them anyway;
+ * - **Seri able to take it for its bucket** - the bucket's calls on with a pack, not
+ *   held back for her (B41) - and, outside production, a test number: so a look
+ *   never refuses, and records, the same call every half minute (F26);
  * - **its time come**: from the next calling day, at about the time of day they
  *   called (`nextDayCallFrom`).
  *
@@ -25,10 +28,10 @@
  */
 
 import { nextDayCallFrom } from '../core/call-back-day';
+import { callBucketIdSql } from './buckets';
 import { readCallHours, readListCallTries } from './call-script';
-import { nobodyGotBackSince } from './lead-state';
+import { listNobodyGotBackSince, nobodyGotBackSince } from './lead-state';
 import { LIST_DUE_PARTS } from './list-dial';
-import { listNobodyGotBackSince } from './missed-list-calls';
 import { mayCallSql } from './permissions';
 import { pool } from './pool';
 
@@ -45,7 +48,7 @@ export interface CallBackDue {
   dueFrom: Date;
 }
 
-/** The candidates, the time aside: $1 the list call tries setting. Exported for the live check's `EXPLAIN`. */
+/** The candidates, the time aside: $1 the list call tries setting, $2 the test numbers or none, $3 the buckets held back. Exported for the live check's `EXPLAIN`. */
 export const CALL_BACKS_DUE_SQL = `
   WITH newest AS (
     SELECT DISTINCT ON (c.lead_id, c.list_customer_id)
@@ -70,17 +73,27 @@ export const CALL_BACKS_DUE_SQL = `
         AND (nu.lead_id = c.lead_id OR nu.list_customer_id = c.list_customer_id)
     )
     AND COALESCE(l.phone, lc.phone) IS NOT NULL
+    AND ($2::text[] IS NULL OR COALESCE(l.phone, lc.phone) = ANY($2::text[]))
     AND ${mayCallSql('COALESCE(l.phone, lc.phone)')}
+    AND COALESCE((SELECT b.calls_on AND b.knowledge_key IS NOT NULL FROM buckets b WHERE b.id = ${callBucketIdSql('c.id')}), false)
+    AND NOT COALESCE(${callBucketIdSql('c.id')} = ANY($3::int[]), false)
     AND CASE
       WHEN c.lead_id IS NOT NULL THEN ${nobodyGotBackSince('c')}
       ELSE ${listNobodyGotBackSince('c')} AND NOT ${LIST_DUE_PARTS.waiting('$1')}
     END
   ORDER BY c.created_at, c.id`;
 
-/** Everyone due a next-day call now, oldest first, at most `limit`. */
-export async function callBacksDue(limit: number, now = new Date()): Promise<CallBackDue[]> {
+/**
+ * Everyone due a next-day call now, oldest first, at most `limit`. `only`: the test
+ * numbers outside production; `held`: the buckets held back for Seri (B41).
+ */
+export async function callBacksDue(
+  limit: number,
+  now = new Date(),
+  opts: { only?: readonly string[] | null; held?: readonly number[] } = {}
+): Promise<CallBackDue[]> {
   const [hours, tries] = await Promise.all([readCallHours(pool), readListCallTries(pool)]);
-  const { rows } = await pool.query<Omit<CallBackDue, 'dueFrom'>>(CALL_BACKS_DUE_SQL, [tries]);
+  const { rows } = await pool.query<Omit<CallBackDue, 'dueFrom'>>(CALL_BACKS_DUE_SQL, [tries, opts.only ?? null, opts.held ?? []]);
   return rows
     .map((r) => ({ ...r, dueFrom: nextDayCallFrom(r.calledAt, hours) }))
     .filter((r) => r.dueFrom.getTime() <= now.getTime())

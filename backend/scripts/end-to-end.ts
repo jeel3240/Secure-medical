@@ -186,7 +186,9 @@ import {
   withDialLock,
 } from '../src/db/auto-dial';
 import { dialDueLeads, type DialDeps } from '../src/worker/auto-calls';
-import { placeAutoCall, placeListCall } from '../src/worker/place-auto-call';
+import { placeAutoCall, placeCallBack, placeListCall } from '../src/worker/place-auto-call';
+import { callBacksDue } from '../src/db/call-backs-due';
+import { nextDayCallFrom } from '../src/core/call-back-day';
 import { listCustomersToCall, tidyLists } from '../src/db/list-dial';
 import type { AutoCallNumbers } from '../src/auto-calls-settings';
 import type { TwilioSettings } from '../src/twilio-settings';
@@ -543,6 +545,7 @@ const STRANGER_TWO = '+15557000202';
 const LIST_BLOCKED = '+15557000107';
 const LIST_ELSEWHERE = '+15557000108';
 const ZED = '+15557000109';
+const UMA = '+15557000203';
 
 /** The test bucket's EZ Texting group (B43): its own, as each bucket has (BUCKETS.md). */
 const TEST_GROUP = { id: 'e2e-test-group', name: 'E2E test leads' };
@@ -2150,6 +2153,48 @@ async function main(): Promise<void> {
     await pool.query(`SELECT tries, result, next_try_at FROM list_customers WHERE id = $1`, [zed])
   ).rows[0], { tries: 1, result: 'reached', next_try_at: null });
   await browser.post('/api/calls/ringable').send({ available: true });
+
+  step('29f. Uma rings, nobody free, and hangs up on Seri: the next calling day, her call goes out to Uma (F25, F26)');
+  await browser.post('/api/calls/ringable').send({ available: false });
+  const textsBeforeUma = sent.length;
+  const umaSid = `CA${'7'.repeat(31)}f`;
+  const umaIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: umaSid, From: UMA, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('nobody free: to Seri', umaIn.twiml.includes('<ConversationRelay'), true);
+  await twilioAsks(attribute(umaIn.twiml, 'Connect', 'action'), { CallSid: umaSid, CallStatus: 'completed', SessionId: 'VX-UMA', SessionStatus: 'completed' });
+  const umaMissed = (await pool.query(`SELECT id, outcome, script_result FROM calls WHERE twilio_call_sid = $1`, [umaSid])).rows[0];
+  check('she hung up before a word: missed, hung_up - no text', [umaMissed.outcome, umaMissed.script_result, sent.length], ['missed', 'hung_up', textsBeforeUma]);
+  check('not due today', (await callBacksDue(10, new Date(), { only: [UMA] })).length, 0);
+
+  // The next calling day, at about the time she called - the clock stood in; Maya taking calls.
+  await browser.post('/api/calls/taking-calls').send({ on: true });
+  await browser.post('/api/calls/ringable').send({ available: true });
+  const umaDay = new Date(nextDayCallFrom(new Date(), await readCallHours(pool)).getTime() + 60_000);
+  const askedBeforeBack = twilioAsked.length;
+  const backLook = await dialDueLeads(
+    {
+      ...dialler,
+      leadsToCall: async () => [],
+      stillDue: async () => null,
+      callBacksDue: (limit, now, held) => callBacksDue(limit, now, { only: [UMA], held }),
+      placeCallBack: (due) => placeCallBack({ ...due, settings: TWILIO, numbers: { only: new Set([UMA]), invalid: 0 } }),
+    },
+    umaDay
+  );
+  check('a look the next calling day: her next-day call placed', [backLook.callBacksDue, backLook.callBacksPlaced], [1, 1]);
+  const backCall = (await pool.query(`SELECT id, direction, twilio_call_sid AS sid FROM calls WHERE call_back_of = $1`, [umaMissed.id])).rows[0];
+  const toUma = twilioAsked.slice(askedBeforeBack).find((r) => r.data.To === UMA);
+  check('Twilio asked to ring Uma, from our number, answered at Seri\'s own route, voicemail detection beside it', [
+    toUma?.data.From,
+    toUma?.data.Url,
+    toUma?.data.MachineDetection,
+  ], [TWILIO.callerId, `${TWILIO.publicUrl}/api/webhooks/twilio/auto/answer?call=${backCall.id}`, 'DetectMessageEnd']);
+  const backAnswered = await twilioAsks(`/api/webhooks/twilio/auto/answer?call=${backCall.id}`, { CallSid: backCall.sid, CallStatus: 'in-progress' });
+  check('she takes it as her next-day call', backAnswered.twiml.includes('<Parameter name="mode" value="call_back"/>'), true);
+  await twilioAsks(`/api/webhooks/twilio/auto/status?call=${backCall.id}`, { CallSid: backCall.sid, CallStatus: 'completed', CallDuration: '30' });
+  check('one try: over, and never due again', [
+    (await pool.query(`SELECT outcome, script_result FROM calls WHERE id = $1`, [backCall.id])).rows[0],
+    (await callBacksDue(10, umaDay, { only: [UMA] })).length,
+  ], [{ outcome: 'answered', script_result: 'hung_up' }, 0]);
 
   // Seri's last call is 29d's: her relay, and OpenAI's stand-in, done with.
   restarted.server.close();

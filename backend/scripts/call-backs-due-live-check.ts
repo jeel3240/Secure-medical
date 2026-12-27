@@ -14,6 +14,7 @@ import { check, failureCount, verdict } from './check';
 import { seedCallList, seedLead, seedListCustomer } from './seed';
 import { callBacksDue, CALL_BACKS_DUE_SQL } from '../src/db/call-backs-due';
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
+import { switchCalls } from '../src/db/buckets';
 import { pool } from '../src/db/pool';
 
 const id = async (sql: string, values: unknown[] = []): Promise<number> => Number((await pool.query(sql, values)).rows[0].id);
@@ -37,6 +38,9 @@ async function main() {
       [party.leadId ?? null, party.listCustomerId ?? null, result, seri]
     );
   const dueIds = async () => (await callBacksDue(100)).map((d) => d.callId);
+  // Seri able to take antibiotics' calls - a fresh database has its calls off (044).
+  const antibiotics = id(`SELECT id FROM buckets ORDER BY id LIMIT 1`);
+  await switchCalls(pool, await antibiotics, true);
 
   console.log('each kind of call due, once its time has come');
   const ana = await lead('+15550006501');
@@ -97,6 +101,13 @@ async function main() {
   );
   check('a list customer with a robot try due: no - the robot calls them', (await dueIds()).includes(waitingCall), false);
 
+  console.log('\nSeri unable to take it for its bucket (F26)');
+  await switchCalls(pool, await antibiotics, false);
+  check('its bucket\'s calls off: none due - a look would only refuse them', (await dueIds()).length, 0);
+  await switchCalls(pool, await antibiotics, true);
+  check('held back for her: none of that bucket\'s', (await callBacksDue(100, new Date(), { held: [await antibiotics] })).length, 0);
+  check('outside production, only the test numbers', (await callBacksDue(100, new Date(), { only: ['+15550006502'] })).map((d) => d.callId), [benCall]);
+
   console.log('\nonce per call, one per person');
   await pool.query(
     `INSERT INTO calls (lead_id, conversation_id, direction, call_back_of, started_at) VALUES ($1, $2, 'automated', $3, now())`,
@@ -115,9 +126,9 @@ async function main() {
   check('three missed calls from one person: one due - the newest', triDue, [triCalls[2]]);
 
   console.log('\nhow it reads');
-  const plan = (await pool.query(`EXPLAIN ${CALL_BACKS_DUE_SQL}`, [5])).rows.map((r) => r['QUERY PLAN']).join('\n');
+  const plan = (await pool.query(`EXPLAIN ${CALL_BACKS_DUE_SQL}`, [5, null, []])).rows.map((r) => r['QUERY PLAN']).join('\n');
   await pool.query('SET enable_seqscan = off');
-  const planNoSeq = (await pool.query(`EXPLAIN ${CALL_BACKS_DUE_SQL}`, [5])).rows.map((r) => r['QUERY PLAN']).join('\n');
+  const planNoSeq = (await pool.query(`EXPLAIN ${CALL_BACKS_DUE_SQL}`, [5, null, []])).rows.map((r) => r['QUERY PLAN']).join('\n');
   await pool.query('SET enable_seqscan = on');
   check('the candidates read on calls_seri_ready when the table is large', [plan.length > 0, planNoSeq.includes('calls_seri_ready')], [true, true]);
 

@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-27 · `auto-dial-live-check`: the next-day call placed before a new lead, nobody free still due, outside hours nothing; `auto-calls-live-check`: `startCallBack` and each refusal; `list-calls-live-check`: no try; `worker/auto-calls.test.ts`: first in the room; the end-to-end script's 29f - a hang-up on Seri, her call the next calling day, the clock stood in - 297 checks · F26
 - 2026-12-27 · `call-backs-due-live-check` and `next-day-calls-upgrade-check`, new; `core/call-back-day.test.ts`: the next calling day at their time, after hours, the weekend; "yesterday" and "on Friday" across zones · F25
 - 2026-12-27 · `call-naming-nobody-upgrade-check`, new; `calls-live-check`: a hidden number to Seri - a lead made from the number confirmed, an existing lead's and a list customer's named, a non-US one heard only, she unable; `ai-agent-live-check`: her greeting asking the number, her start on a call naming nobody; `calls.test.ts`: her TwiML for a hidden number · F24
 - 2026-12-27 · `auto-calls-live-check`: she comes back - recorded once, a time booked `callback_booked`, hung up `transfer_missed` and first in the queue, she unable; `auto-call-webhooks.test.ts`: her comeback at each place, the hold first; `policy.test.ts`, `instructions.test.ts`, `relay.test.ts`, `ai-agent-live-check`: the comeback's name not checked again; the end-to-end script's step 12: Seri back, Riley gone - `transfer_missed` · F23
