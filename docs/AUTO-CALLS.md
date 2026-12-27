@@ -210,7 +210,9 @@ The robot slows down and stops by itself:
 The room (`callsToPlace`, `core/auto-dial.ts`; `dialRoom`, `db/auto-dial.ts`) is
 `auto_call_calls_per_person` calls for each person free (`FREE_SQL`,
 `AUTO-CALL-TRANSFER.md`, "Who is free") less the robot's calls still going with
-nobody on them - no end, started within 10 minutes (`UNDER_WAY_MINUTES`). It does
+nobody on them - no end, started within 10 minutes (`UNDER_WAY_MINUTES`) - and every
+call to us Seri is on while no person has it (F18, `MISSED-CALLS.md`): she may put
+that caller through, so it needs a person as her own calls do. It does
 not depend on Seri (C11): every bucket's calls off, or nobody to answer, keeps her
 leads out of it - the look's `room` is then none - and leaves it to the call lists
 (`CALL-LISTS.md`, "When list calls go"). Her leads take it first; list customers
@@ -691,6 +693,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-27 · The room counts a call to us Seri is on as a call under way · F18
 - 2026-12-26 · A lead is called only with a permission to be called; `no_permission`, a refusal · F04
 - 2026-12-17 · What stops only Seri's leads and what stops the lists (C11); one Calls switch (B58); `ai_agent` gone from `settings` (045); `NOT_PLACED_LIMIT` and `listRoom` where the code has them · audit
 - 2026-12-15 · "The call's webhooks": a list customer's 2 - the form-sent line, then the form's text · C17

@@ -116,7 +116,7 @@ export async function startCall(opts: {
 export interface FinishedCall {
   /** False when no unfinished call has that CallSid - another app's call, or a repeat report. */
   recorded: boolean;
-  /** The lead whose incoming call this report turned into a missed call. Null otherwise. */
+  /** The lead whose incoming call this report turned into a missed call, to text. Null otherwise - and for a call Seri could take (F18). */
   missedLeadId: number | null;
 }
 
@@ -138,6 +138,11 @@ export interface FinishedCall {
  *
  * **And an incoming call that is answered finishes that callback**: the lead
  * rang again and got through, so there is nothing left to return.
+ *
+ * **A call Seri could take** (`seri_ready_at`, F18, docs/MISSED-CALLS.md) is
+ * saved `missed` like any call to us no person took, but sends no text and books
+ * no missed-call callback: she talked to them, and booked their time herself -
+ * or they hung up before she answered, and get her call the next day (F25).
  *
  * All of it is one statement, so the call, its callback and their records
  * are written together or not at all.
@@ -164,7 +169,7 @@ export async function finishCall(opts: {
            duration_sec = $3,
            ended_at = now()
        WHERE twilio_call_sid = $1 AND ended_at IS NULL
-       RETURNING id, lead_id, list_customer_id, agent_id, direction, outcome
+       RETURNING id, lead_id, list_customer_id, agent_id, direction, outcome, seri_ready_at IS NOT NULL AS seri
      ),
      booked AS (
        INSERT INTO callbacks (lead_id, agent_id, scheduled_at, reason)
@@ -172,7 +177,7 @@ export async function finishCall(opts: {
        FROM ended e
        JOIN leads l ON l.id = e.lead_id
        JOIN users u ON u.id = e.agent_id AND u.is_active
-       WHERE e.outcome = 'missed'
+       WHERE e.outcome = 'missed' AND NOT e.seri
          AND NOT EXISTS (
            SELECT 1 FROM callbacks cb
            WHERE cb.lead_id = e.lead_id AND cb.done_at IS NULL AND cb.reason = 'missed_call'
@@ -203,7 +208,7 @@ export async function finishCall(opts: {
               jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'because', 'answered'), NULL::int
        FROM returned
      )
-     SELECT lead_id, outcome = 'missed' AS missed FROM ended`,
+     SELECT lead_id, outcome = 'missed' AND NOT seri AS missed FROM ended`,
     [opts.callSid, opts.outcome, opts.durationSec]
   );
   const ended = rows[0];

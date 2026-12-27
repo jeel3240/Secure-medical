@@ -165,6 +165,14 @@ own wait play its error. A text that fails then is logged
 (`NEUTRAL_MISSED_CALL_SPEECH`, `core/calls.ts`; a failure to read it is logged,
 `call.missed_line_failed`). Then:
 
+**A call Seri could take** (`seri_ready_at`, F18, `MISSED-CALLS.md`) is saved
+`missed` the same way - no person took it - but **the lead is not texted and the
+agent gets no callback**: she talked to them and booked their time herself, or they
+hung up before she answered and get her call the next day. Her part's end,
+`/incoming/seri-after`, keeps her result and ends the call (`AI-RELAY.md`, "How a
+session ends"); the table below is a missed call she could not take. Nothing hands
+her a call before F19.
+
 | | |
 |---|---|
 | **The call is saved** | `calls` row with `direction = 'inbound'`, `outcome = 'missed'`, whatever Twilio called it (no-answer, busy, canceled). `agent_id` is the agent it rang, or null when it rang nobody or everyone free |
@@ -515,6 +523,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-27 · A call Seri could take is saved missed with no text and no missed-call callback; `/incoming/seri-after` ends her part · F18
 - 2026-12-26 · A missed call puts every lead first in the queue, not only a new caller; "Wants a call · Tue 10 AM" for one who gave Seri a time · F16
 - 2026-12-26 · A lead's own agent with Taking calls off is not rung alone - everyone free rings; an agent who lets a call ring out is switched off · F06
 - 2026-12-26 · The line first, the missed-call text after Twilio's answer · F05

@@ -9,6 +9,7 @@
  *   POST /api/webhooks/twilio/incoming        a lead is calling our number
  *   POST /api/webhooks/twilio/incoming/after  ringing the agent is over: what to say
  *   POST /api/webhooks/twilio/incoming/claim  a person accepted a lead's call that rang everyone free (T19)
+ *   POST /api/webhooks/twilio/incoming/seri-after  Seri's part of a call to us is over (F18), `?call=<id>`
  *
  * And the automated call's, T12 on (AUTO-CALLS.md) - each naming the call's
  * row, `?call=<id>`, in the address Twilio signs:
@@ -162,6 +163,7 @@ function autoCalls() {
     recordedHandoff: (callId: number) => relayStore.recordedHandoff(pool, callId),
     endAiCall: (callId: number, handoff: Handoff) => relayStore.endAiCall(pool, callId, handoff),
     linkAutomatedCall: rows.linkAutomatedCall,
+    seriCallToUs: rows.seriCallToUs,
     keepCallResult: rows.keepCallResult,
     listCallResult: rows.listCallResult,
     listCallSpeech: listCalls.listCallSpeech,
@@ -235,9 +237,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   router.use(express.urlencoded({ extended: false, limit: '20kb' }));
 
   router.use((req: Request, res: Response, next: NextFunction) => {
-    // The automated call's, and ringing everyone free for a lead calling back
-    // (T19), exist only with automated calls on.
-    const autoOnly = req.path.startsWith('/auto/') || req.path === '/incoming/claim';
+    // The automated call's, ringing everyone free for a lead calling back (T19),
+    // and Seri's part of a call to us (F18) exist only with automated calls on.
+    const autoOnly = req.path.startsWith('/auto/') || req.path === '/incoming/claim' || req.path === '/incoming/seri-after';
     if (!deps.twilio || (autoOnly && !deps.autoCalls)) {
       res.status(404).json({ error: 'not_found', message: 'No such endpoint.' });
       return;
@@ -964,6 +966,109 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       res.send(reply);
       // Never throws: a text that could not be sent is logged, and the result
       // is already saved as `link_sent`.
+      if (linkFor !== null) await leadTexts().sendCallLinkText(linkFor.leadId, linkFor.callId);
+    })
+  );
+
+  /**
+   * `/incoming/seri-after`'s answer to Twilio (F18): Seri's part of a call to us
+   * is over - she ended it, or the caller hung up. As `afterSeriTwiml` for her own
+   * calls, with no verdict to wait on - nobody answered a call they made - and the
+   * call ended here, as nothing else reports its end: saved `missed` - no person
+   * took it - with no text and no missed-call callback (`finishCall`). Her result
+   * kept first (`keepCallResult`): her callback, a stop, `hung_up` when she ended
+   * with nothing. When she failed, a goodbye and a callback due now. A transfer is
+   * F21's: until it is built, one is treated as her failing - the caller is never
+   * left. `textLink` as for her own calls.
+   */
+  const seriAfterTwiml = async (req: Request, textLink: (link: { leadId: number; callId: number }) => void): Promise<string> => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const callId = autoCallId(req.query.call);
+    const callSid = field(body, 'CallSid');
+    const ac = autoCalls();
+    if (callId === null || !callSid || !(await ac.seriCallToUs(callId, callSid))) {
+      log.warn('call.unknown_seri_call', { path: req.path, callId: req.query.call });
+      return hangupTwiml();
+    }
+
+    const status = sessionStatus(field(body, 'SessionStatus'));
+    const hungUp = status === 'completed' || field(body, 'CallStatus') === 'completed';
+    const recorded = status === 'ended' ? null : await ac.recordedHandoff(callId);
+    const handoff: Handoff | null =
+      status === 'ended'
+        ? fromHandoff(field(body, 'HandoffData'))
+        : status === 'failed'
+          ? (recorded ?? fallbackHandoff('twilio_failed'))
+          : recorded;
+    if (handoff && status !== 'completed') await ac.endAiCall(callId, handoff);
+
+    const next = afterSeri(handoff, hungUp);
+    log.info('call.seri_after', {
+      callId,
+      status,
+      action: handoff?.action ?? null,
+      hungUp,
+      ...(status === 'failed' ? { errorCode: field(body, 'ErrorCode') || null } : {}),
+      ...(handoff?.action === 'fallback' ? { why: handoff.why } : {}),
+    });
+
+    /** The call ended: `missed`, no person having taken it - never texted. */
+    const endCall = async () => {
+      try {
+        await recordEnd(callSid, 'no-answer', 0);
+      } catch (err) {
+        log.error('call.end_not_recorded', { callSid, err: errText(err) });
+      }
+    };
+
+    if (next.kind !== 'end') {
+      // She failed while they listen - or, before F21, handed over a transfer: a
+      // person calls them, booked first, due now; then the goodbye.
+      const hours = await ac.readCallHours();
+      const kept = await ac.keepCallResult({
+        callId,
+        result: 'callback_booked',
+        blockNumber: false,
+        callback: { at: new Date(), note: DROPPED_CALLBACK_NOTE, timeZone: hours.timeZone },
+      });
+      if (kept.callbackId !== null) log.info('call.seri_callback_booked', { callId, callbackId: kept.callbackId, because: 'seri_failed' });
+      await endCall();
+      return missedCallTwiml(NO_SCRIPT_GOODBYE);
+    }
+
+    const booking = next.callback && (await checkedCallback(next.callback));
+    const { saved, leadId, callbackId } = await ac.keepCallResult({
+      callId,
+      result: next.result ?? 'hung_up',
+      blockNumber: next.blockNumber,
+      callback: booking ? booking.callback : null,
+    });
+    if (callbackId !== null) {
+      log.info('call.seri_callback_booked', { callId, callbackId });
+      if (booking?.refused) log.error('auto_call.callback_time_refused', { callId, callbackId, why: booking.refused });
+    }
+    await endCall();
+    if (next.sendLink && saved && leadId !== null) textLink({ leadId, callId });
+    return hangupTwiml();
+  };
+
+  // Seri's part of a call to us is over - F18, docs/MISSED-CALLS.md: her
+  // `<Connect>`'s action, however the session ended. Her result kept and the call
+  // ended; a goodbye when she failed. Anything wrong and the call simply ends.
+  router.post(
+    '/incoming/seri-after',
+    asyncHandler(async (req, res) => {
+      res.type('text/xml');
+      let reply = hangupTwiml();
+      // Set in the callback, which the compiler cannot follow: typed, not narrowed to null.
+      let linkFor = null as { leadId: number; callId: number } | null;
+      try {
+        reply = await seriAfterTwiml(req, (link) => (linkFor = link));
+      } catch (err) {
+        log.error('call.seri_after_failed', { callId: req.query.call, err: errText(err) });
+        reply = hangupTwiml();
+      }
+      res.send(reply);
       if (linkFor !== null) await leadTexts().sendCallLinkText(linkFor.leadId, linkFor.callId);
     })
   );

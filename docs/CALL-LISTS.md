@@ -429,6 +429,11 @@ history.
   up during the recording notice, before anything rang, is missed too, two or three
   minutes on (E12). A callback Seri booked for them is theirs, done when someone gets
   back to them the same way (`CALLBACKS.md`, "A list customer's callback").
+- **Seri on their call** (F18, `MISSED-CALLS.md`): her result is kept on the call
+  (`keepCallResult`), her callback is theirs, nobody's, and a stop said to her
+  blocks the number (`call_opt_out`) and stops their list's calls to them
+  (`stopped_dnc`, `list_customer.stopped`), a customer whose 2 wrote Form sent
+  included. Nothing hands her their call before F19.
 - **Never a try:** tries are the robot's. A call back settles none and sets no
   result; the results file's Last Call is the robot's last (`settleListTry`,
   `settleOpenListTries` and the results read only automated calls).
@@ -829,6 +834,7 @@ tickets.
 
 ## History
 
+- 2026-12-27 · A customer's call to us with Seri on it: her result kept, her callback theirs, a stop to her stopping their list's calls · F18
 - 2026-12-27 · The customer's page shows Seri's part on a call she was on, and what she heard · F17
 - 2026-12-26 · A version of a customer's details by Seri, on a call to us: a confirmed new email, naming the call (062) · F15
 - 2026-12-26 · A list customer's callback, done when someone gets back to them · F08

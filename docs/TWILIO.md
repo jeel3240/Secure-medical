@@ -343,6 +343,14 @@ the promise; a list customer on the queue's Missed calls card. An automated call
 that never reached Twilio is closed by the dialler instead
 (`closeUnplacedCalls`, `AUTO-CALLS.md`).
 
+**A call to us Seri could take** (`seri_ready_at`, F18, `MISSED-CALLS.md`) whose
+`/incoming/seri-after` never came is ended the same way - missed, unless a person
+took it - with no text and no missed-call callback (`finishCall`), and then her
+result kept from the relay's record, as `/incoming/seri-after` would have kept it
+(`settleCallToUs`, `db/auto-calls.ts`): the callback she booked, at the time she
+said; a stop, blocked; nothing recorded, `hung_up`. It is asked of every call to us
+the sweep closes, and does nothing for one she could not take or a person took.
+
 ## Rules
 
 1. **Only the agent holding the lead calls it**, from an active account, to a
@@ -489,6 +497,7 @@ in `LOGGING.md`.
 
 ## History
 
+- 2026-12-27 · Calls whose end never came: a call to us Seri could take, ended with no text and her result kept from the relay's record · F18
 - 2026-12-24 · Calls whose end never came: a call to us asked about after 2 minutes, every minute, and ended by who took it - missed unless a person did, a lead's texted; the "Not done" line about the first leg kept for an agent's call. Before, a caller who hung up during the notice was saved `answered`, nobody on it, 15 minutes on, and no text went with a missed call found this way, as it was minutes late · seen on production · E12
 - 2026-12-24 · Calling a list customer: `/voice` takes `listCustomerId`, `startCustomerCall`; the Call button and call bar on their page · E11
 - 2026-12-22 · `db/calls.ts` answers anyone's call to us · docs audit, Phase 10
