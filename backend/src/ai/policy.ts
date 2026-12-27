@@ -208,6 +208,12 @@ export interface IntakeSlots {
    * call; they did not call us. The callback's reason says so.
    */
   ours?: boolean;
+  /**
+   * Whom the number a hidden caller gave is, read as it was read back (F34): once
+   * they confirm it, a first name we hold is checked rather than asked, and an
+   * email we hold is not asked for. Null: nobody we hold.
+   */
+  numberHolds?: { firstName: string | null; email: boolean } | null;
 }
 
 /**
@@ -582,6 +588,16 @@ function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext
     if (agrees) {
       i.number = 'done';
       keep('callback_number', i.numberHeard, true);
+      // Someone we hold (F34): their name checked, an email we hold not asked - as on a call from their own number.
+      const holds = i.numberHolds;
+      if (holds) {
+        const name = holds.firstName?.trim() ? holds.firstName.trim() : null;
+        if (name && i.name === 'to_ask') {
+          i.heldName = name;
+          i.name = 'to_check';
+        }
+        if (holds.email && i.email === 'to_ask') i.email = 'done';
+      }
     } else if (declines) {
       i.number = 'to_ask';
       i.numberHeard = null;
@@ -659,6 +675,12 @@ function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext
   // Someone free while she takes the details (F21): a person offered, once, in place of her next question.
   if (free && s.offers.connect.made === 0 && !wantsPerson) return done([...saves, ...statements, { move: 'offer', kind: 'connect' }]);
   return done([...saves, ...busy, ...statements, next]);
+}
+
+/** The record with whom the number just read back is (F34) - pure; nothing else changes. */
+export function withNumberHolds(s: CallState, holds: { firstName: string | null; email: boolean } | null): CallState {
+  if (!s.intake) return s;
+  return { ...s, intake: { ...s.intake, numberHolds: holds } };
 }
 
 /** Her next question on a call to us, or null when nothing is left but to book the time agreed. */

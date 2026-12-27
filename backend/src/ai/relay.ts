@@ -331,6 +331,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
           mode,
           back,
           ours: aiCall.direction === 'automated',
+          whoHas: deps.store.whoHas ? (number: string) => deps.store.whoHas!(number) : undefined,
           greeting: greetingOf(aiCall, knowledge),
           lead: {
             firstName: aiCall.firstName,

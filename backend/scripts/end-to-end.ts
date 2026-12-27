@@ -2347,7 +2347,32 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT count(*)::int AS n FROM callbacks WHERE lead_id = $1 AND done_at IS NULL`, [vic])).rows[0].n,
   ], [{ outcome: 'answered', script_result: 'transferred', ai_ended_with: 'transfer_to_agent', agent_id: maya }, 0]);
 
-  // Seri's last call is 29i's: her relay, and OpenAI's stand-in, done with.
+  // ------------------------------------ 29j. a hidden number that is Rex's (F34)
+  step("29j. A hidden number rings, nobody free, and gives Rex's number: once confirmed, Rex is checked by name and his email - held - is not asked (F34)");
+  await browser.post('/api/calls/ringable').send({ available: false });
+  const rexHiddenSid = `CA${'4'.repeat(31)}f`;
+  const rexHiddenIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: rexHiddenSid, From: 'anonymous', To: TWILIO.callerId, CallStatus: 'ringing' });
+  const rexHiddenCall = (await pool.query(`SELECT id FROM calls WHERE twilio_call_sid = $1`, [rexHiddenSid])).rows[0].id as number;
+  const rh = await Relay.open(seriPort, rexHiddenIn.twiml, rexHiddenSid);
+  understood.push({ acts: ['gives_number'], number: STRANGER_TWO.slice(2) });
+  await rh.says('Five five five, seven hundred, oh two oh two.');
+  spoken.push('Thanks. Am I speaking with Rex?');
+  await rh.says('Yes.');
+  check('his number confirmed: the call names Rex\'s lead, and she checks it is Rex - not "May I have your name?"', [
+    (await pool.query(`SELECT lead_id FROM calls WHERE id = $1`, [rexHiddenCall])).rows[0].lead_id,
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('that you are speaking with Rex'),
+  ], [second, true]);
+  understood.push({ acts: ['confirm_identity'] });
+  spoken.push('And when is a good time for someone to call you back?');
+  await rh.says("Yes, it's me.");
+  check('Rex: on to the time - his email, held, never asked', [
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('Ask'),
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').toLowerCase().includes('email'),
+  ], [true, false]);
+  rh.close();
+  await twilioAsks(attribute(rexHiddenIn.twiml, 'Connect', 'action'), { CallSid: rexHiddenSid, CallStatus: 'completed', SessionId: `VX${rexHiddenCall}`, SessionStatus: 'completed' });
+
+  // Seri's last call is 29j's: her relay, and OpenAI's stand-in, done with.
   restarted.server.close();
   openAi.close();
 

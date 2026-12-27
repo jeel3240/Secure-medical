@@ -258,6 +258,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `ai_relay.verdict_wait` | info | An action that ends the call waited for Twilio's verdict on who answered: `action`, `waitedMs`, `verdict` - `in`, `taken` (the voicemail message took the call, nothing ended) or `none` after 15 seconds. Not logged when the verdict was already in | `ai/conversation.ts` |
 | `ai_relay.heard_anyway` | info | Twilio said nothing was heard when the lead talked over her, but her first sentence had gone out `sinceMs` before (2 seconds or more), so that sentence is taken as heard rather than all of her reply as unsaid - also when her reply had all gone out before Twilio said so | `ai/conversation.ts` |
 | `ai_brain.turn` | info | One per reply: `understood` (`fast` - a bare yes or no read without OpenAI; `openai` - the understand step; `early` - started while the lead was still speaking, and used; `refused` - after an action the call's check refused), `understandMs` (the wait on understanding once the lead had finished - 0 when not asked, often near 0 when `early`), `partials` (the lead's words still being said that came this turn), `lastPartialMs` (how long before the final words the last of them came, or null), `headStartMs` (how long understanding had run when the final words came - null unless `early`), `acts` (how many), `moves` (the policy's moves, by kind: `answer,offer`), `action` (or null) | `ai/brain.ts` |
+| `ai_brain.number_unread` | warn | Whose a hidden caller's number is could not be read as she read it back (F34): `callId`, `err`. She goes on as for a number nobody holds - their name and email asked | `ai/brain.ts` |
 | `ai_brain.unreadable` | warn | The understand step's answer could not be read: taken as a line not made out, and she asks them to say it again | `ai/brain.ts` |
 | `ai_policy.guard` | warn | The call's own check (`toHandoff`) refused an action the policy chose - a policy fault: the safe move is said instead, never the action | `ai/brain.ts` |
 
@@ -382,6 +383,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-27 · `ai_brain.number_unread` · F34
 - 2026-12-27 · `permission.caught_up`, `permission.catch_up_failed` · F30
 - 2026-12-27 · `auto_call.call_back_placed`, `auto_call.call_back_refused`; `auto_call.answered` with `mode: 'call_back'`; the look's `callBacksDue` and `callBacksPlaced` · F26
 - 2026-12-27 · `call.incoming` with `to: 'seri'` for a hidden number too · F24

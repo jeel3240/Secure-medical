@@ -23,6 +23,7 @@ import {
   type Move,
   type PolicyContext,
   dateAhead,
+  withNumberHolds,
 } from './policy';
 
 const knowledge = pack('antibiotics');
@@ -877,6 +878,21 @@ describe('a call to us - the intake (F12)', () => {
     expect(said(given.moves)).toEqual(['save:callback_number', 'read_back_number']);
     expect(said(intakeTurn(given.state, [no]).moves)).toEqual(['ask_number']);
     expect(said(intakeTurn(given.state, [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+  });
+
+  it('a hidden number that is someone we hold (F34): once confirmed, their name checked and an email we hold not asked', () => {
+    const given = intakeTurn(startIntake({ firstName: null, email: null, numberNeeded: true }), [{ act: 'gives_number', number: '+15555550123' }]);
+    const known = withNumberHolds(given.state, { firstName: 'Ana', email: true });
+    const confirmed = intakeTurn(known, [yes]);
+    expect(said(confirmed.moves)).toEqual(['save:callback_number:confirmed', 'check_name']);
+    expect(confirmed.moves.at(-1)).toEqual({ move: 'check_name', name: 'Ana' });
+    // Ana: on to the time - her email not asked.
+    expect(said(intakeTurn(confirmed.state, [{ act: 'confirm_identity' }]).moves)).toEqual(['ask_time']);
+    // Someone we hold with no name and no email: asked both, as before.
+    expect(said(intakeTurn(withNumberHolds(given.state, { firstName: null, email: false }), [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+    // Nobody we hold, or a no to the number read back: as before.
+    expect(said(intakeTurn(withNumberHolds(given.state, null), [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+    expect(said(intakeTurn(known, [no]).moves)).toEqual(['ask_number']);
   });
 
   it('three lines she cannot make out: a goodbye', () => {

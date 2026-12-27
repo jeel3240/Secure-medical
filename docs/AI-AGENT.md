@@ -342,7 +342,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 | `backend/src/ai/answer.ts` | Whether an answered call goes to her, and her greeting (`seriGreeting`) |
 | `backend/src/ai/relay.ts` | The WebSocket: who may connect, which call, every turn kept, picking a call back up, stopping |
 | `backend/src/ai/relay-messages.ts` | What Twilio sends, read; what the relay sends; `RELAY_SETTINGS`; the notes kept as turns (`AI-RELAY.md`) |
-| `backend/src/ai/relay-store.ts` | The relay's SQL: `startAiCall`, `resumeAiCall`, `saveTurn`, `whoIsThere`, `endAiCall`, `verdictState`, `recordedHandoff` |
+| `backend/src/ai/relay-store.ts` | The relay's SQL: `startAiCall`, `resumeAiCall`, `saveTurn`, `whoIsThere`, `endAiCall`, `verdictState`, `recordedHandoff`; `whoHas`, whom a hidden caller's number is (F34) |
 | `backend/src/ai/resume.ts` | The history rebuilt from the kept turns, pure |
 | `backend/src/ai/conversation.ts` | One call's conversation: the stop check, sentences checked and sent, talked over, the action, the limits, the voicemail wait |
 | `backend/src/ai/sentences.ts` | Her streamed words cut into sentences; `asks` |
@@ -428,6 +428,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-27 · `whoHas`: a hidden caller's number that is someone we hold - checked by name, their email not asked · F34
 - 2026-12-27 · An email or number read back by code, exactly as kept · F32
 - 2026-12-27 · On a call we placed - a list customer's 1 nobody took - "Sorry, nobody could pick up just now", never "Thanks for calling"; her context and the callback's reason say they asked for a person on our call · F31
 - 2026-12-27 · Her next-day call: her first line by the code, the day never the time; yes the transfer, no a time offered · F27
