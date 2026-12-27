@@ -285,12 +285,23 @@ describe('a call Seri takes', () => {
   });
 
   it('a call to us (F14): the greeting Twilio said kept, and handed to her brain - the call\'s own brand in it', async () => {
+    store.result = { ok: true, call: { ...JOHN, direction: 'inbound' } };
     const c = await connected();
     c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake' } });
     await until(() => store.turns.length === 1, 'the greeting');
     const greeting = "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with John?";
     expect(store.turns).toEqual([{ callId: 7, who: 'seri', text: greeting }]);
     expect(brains[0].greeting).toBe(greeting);
+    expect(brains[0].ours).toBe(false);
+  });
+
+  it('a call we placed (F31) - a list customer\'s 1 nobody took: never "Thanks for calling"; the brain told it is ours', async () => {
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake' } });
+    await until(() => store.turns.length === 1, 'the greeting');
+    const greeting = "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with John?";
+    expect(store.turns).toEqual([{ callId: 7, who: 'seri', text: greeting }]);
+    expect(brains[0].ours).toBe(true);
   });
 
   it('her comeback (F14): nobody could pick up - kept as said', async () => {

@@ -71,7 +71,10 @@ question, in order:
    time agreed early is kept while the details are taken.
 
 With the time agreed and nothing left, the call back is booked - "Called us; nobody
-was free" its note - and the call ends. A question about the offer is answered from
+was free" its note; on a call we placed (`ours`, from the call's direction: a list
+customer's 1, her own call's yes nobody took, F31) "Asked for a person on our call;
+nobody was free" - and the call ends. On such a call her brief never says "they
+called us", and understand's context names both ways in. A question about the offer is answered from
 the pack on the way; a stop blocks the number; asking for a person with nobody free
 is told so, once; three lines she cannot make out end it. Her greeting - said by
 Twilio - asks the first question (`intakeGreeting`, F14; `AI-AGENT.md`, "How a call
@@ -241,6 +244,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-27 · The intake on a call we placed (`ours`): its reason "Asked for a person on our call", its brief and context not "they called us" · F31
 - 2026-12-27 · `call_back`: the next-day call's record and rules - her own call's, past the opening, a person offered · F27
 - 2026-12-27 · Her comeback: a name held not checked again, the time asked first · F23
 - 2026-12-27 · On a call to us: someone free - a person offered once, a yes put through · F21

@@ -98,8 +98,10 @@ or from a hidden number the number (F24):
 > Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with Ana?
 
 After a transfer nobody took, her comeback: "Sorry, nobody could pick up just now -
-I'll take a few details so someone can call you back." and the same question. Both
-are `greetingFor` (`backend/src/ai/instructions.ts`), with the call's pack's brand,
+I'll take a few details so someone can call you back." and the same question. On a
+call we placed whose yes nobody took - a list customer's 1 (F22) - she opens the same
+way, never "Thanks for calling": they did not call us (F31); the name we hold is
+still checked. Both are `greetingFor` (`backend/src/ai/instructions.ts`), with the call's pack's brand,
 for the TwiML (`seriGreeting`) and the relay alike. Then she takes only what is
 missing - the name, an email when we hold none, read back with the part before the
 @ spelled, and when to call back - never the offer, and books the call back
@@ -426,6 +428,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-27 · On a call we placed - a list customer's 1 nobody took - "Sorry, nobody could pick up just now", never "Thanks for calling"; her context and the callback's reason say they asked for a person on our call · F31
 - 2026-12-27 · Her next-day call: her first line by the code, the day never the time; yes the transfer, no a time offered · F27
 - 2026-12-27 · Her own call's yes nobody took: she comes back on the line; a comeback checks no name we hold again · F23
 - 2026-12-27 · A list customer's 1 nobody took goes to her, in `intake` · F22

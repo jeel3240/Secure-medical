@@ -206,7 +206,12 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
   const calledDay = (aiCall: AiCall) =>
     aiCall.calledAt ? dayWords(new Date(aiCall.calledAt), deps.now?.() ?? new Date(), leadTimeZone(aiCall.phone).zone) : null;
   const greetingOf = (aiCall: AiCall, knowledge: Knowledge) =>
-    greetingFor(mode, knowledge.campaign.brand, { firstName: aiCall.firstName, numberNeeded: numberNeeded(aiCall), calledDay: calledDay(aiCall) }, back);
+    greetingFor(
+      mode,
+      knowledge.campaign.brand,
+      { firstName: aiCall.firstName, numberNeeded: numberNeeded(aiCall), calledDay: calledDay(aiCall), ours: aiCall.direction === 'automated' },
+      back
+    );
   let conversation: Conversation | null = null;
   let setupSeen = false;
   /** Her part had already ended when this connection picked the call up: it carried her action out, and nothing more. */
@@ -325,6 +330,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
           knowledge,
           mode,
           back,
+          ours: aiCall.direction === 'automated',
           greeting: greetingOf(aiCall, knowledge),
           lead: {
             firstName: aiCall.firstName,

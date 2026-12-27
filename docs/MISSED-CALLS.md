@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13), her words, the pack and the evals for the intake (F14), what she heard filling the record (F15), the queue and the card showing her callback (F16), what she heard on the pages (F17), how a call to us with her on it ends (F18), Seri answering when nobody is free (F19), and when a ring runs out (F20), putting a caller through when an agent comes free (F21), a list customer's 1 nobody took going to her (F22), her own yes nobody took bringing her back (F23), a hidden number asked for one (F24), who is due the next-day call and when (F25), the dialler placing it (F26), what Seri says on it (F27), the voicemail with the day (F28), the grants older code left out during the deploy caught up by the worker (F30) ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13), her words, the pack and the evals for the intake (F14), what she heard filling the record (F15), the queue and the card showing her callback (F16), what she heard on the pages (F17), how a call to us with her on it ends (F18), Seri answering when nobody is free (F19), and when a ring runs out (F20), putting a caller through when an agent comes free (F21), a list customer's 1 nobody took going to her (F22), her own yes nobody took bringing her back (F23), a hidden number asked for one (F24), who is due the next-day call and when (F25), the dialler placing it (F26), what Seri says on it (F27), the voicemail with the day (F28), the grants older code left out during the deploy caught up by the worker (F30), her words on a call we placed (F31) ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -43,6 +43,11 @@ A call a person wanted goes to Seri when nobody takes it, in four places:
 | A call to us, rung 20 seconds, nobody picked up | the line | Seri |
 | A list customer pressed 1, nobody took it | "Connecting you now", then the busy line - on no screen | Seri |
 | A lead said yes on Seri's call, nobody took the transfer | the busy line | Seri comes back on |
+
+On the last two the call is ours - they asked for a person on it, they did not call
+us - so she opens "Sorry, nobody could pick up just now - I'll take a few details so
+someone can call you back", never "Thanks for calling", and her callback's reason is
+"Asked for a person on our call; nobody was free" (F31, found on the walk).
 
 - **Seri can take it** when automated calls are on (`AUTO_CALLS`), the bucket's
   Calls switch is on with a pack, and her health check passes - the same test as
@@ -238,6 +243,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-27 · F31 built, found on F29's walk: on a call we placed, never "Thanks for calling" nor "Called us" · F31
 - 2026-12-27 · F30 built: the worker writes the grants the old code left out during the deploy, so no lead is left un-textable · F30
 - 2026-12-27 · F29 begun: the end-to-end script covers every path (314 checks); `dev:call-back` for the walk; the walk and the deploy to come · F29
 - 2026-12-27 · F28 built: the next-day call's voicemail - their name, the day, no offer (066) · F28

@@ -158,6 +158,14 @@ describe('her greeting on a call to us (F14)', () => {
     expect(intakeGreeting('eDrugstore', { firstName: null }, true)).toMatch(/May I have your name\?$/);
   });
 
+  it('a call we placed whose yes nobody took (F31) - a list customer\'s 1: never "Thanks for calling"; the name we hold still checked', () => {
+    expect(intakeGreeting('eDrugstore', { firstName: 'Ana', ours: true })).toBe(
+      "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with Ana?"
+    );
+    expect(intakeGreeting('eDrugstore', { firstName: null, ours: true })).toMatch(/^Sorry, nobody could pick up just now.*May I have your name\?$/);
+    expect(greetingFor('intake', 'eDrugstore', { firstName: 'Ana', ours: true })).not.toContain('Thanks for calling');
+  });
+
   it('her next-day call (F27): word for word - their name, the brand, the day, the question', () => {
     expect(callBackGreeting('eDrugstore', 'Ana', 'yesterday')).toBe(
       'Hi Ana, this is Seri from eDrugstore. We see you called us yesterday. Can I connect you to an agent?'

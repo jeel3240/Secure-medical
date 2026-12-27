@@ -80,13 +80,14 @@ export function welcomeGreeting(firstName: string | null): string {
 /**
  * Her greeting on a call to us nobody took (F14), said by Twilio the moment she
  * answers: who she is, that everyone is busy and she will take a few details - or,
- * back on the line after a transfer nobody took, that nobody could pick up - then the
- * intake's first question: a hidden number's number, else the name we hold checked,
- * else the name asked.
+ * back on the line after a transfer nobody took, or on a call we placed whose yes
+ * nobody took (`ours`, F31: a list customer's 1 - they did not call us), that nobody
+ * could pick up - then the intake's first question: a hidden number's number, else
+ * the name we hold checked, else the name asked.
  */
-export function intakeGreeting(brand: string, held: { firstName: string | null; numberNeeded?: boolean }, back = false): string {
+export function intakeGreeting(brand: string, held: { firstName: string | null; numberNeeded?: boolean; ours?: boolean }, back = false): string {
   const name = cleanFirstName(held.firstName);
-  const opening = back
+  const opening = back || held.ours
     ? "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back."
     : `Thanks for calling ${brand}, this is Seri. Everyone's busy right now, so I'll take a few details for a call back.`;
   // Back on the line (F23): the name we hold was checked before the transfer - she goes on to the time.
@@ -119,7 +120,7 @@ export function callBackGreeting(brand: string, firstName: string | null, day: s
 export function greetingFor(
   mode: SeriMode,
   brand: string,
-  held: { firstName: string | null; numberNeeded?: boolean; calledDay?: string | null },
+  held: { firstName: string | null; numberNeeded?: boolean; calledDay?: string | null; ours?: boolean },
   back = false
 ): string {
   if (mode === 'intake') return intakeGreeting(brand, held, back);

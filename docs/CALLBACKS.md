@@ -108,7 +108,9 @@ with the lead is `AI-AGENT.md` section 4.
 
 **On a call to us nobody took** (F15, `MISSED-CALLS.md`) her booking is the same
 call back, for the lead or a list customer, its note saying they called us -
-"Called us; nobody was free - wants a call back." (`book`, `backend/src/ai/policy.ts`).
+"Called us; nobody was free - wants a call back." (`book`, `backend/src/ai/policy.ts`);
+on a call we placed - a list customer's 1, her own call's yes nobody took - "Asked for
+a person on our call; nobody was free - wants a call back." (F31).
 It replaces the lead's open missed-call callback ("A missed call's callback", above).
 The result that carries it out on such a call is F18's.
 
@@ -312,6 +314,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-12-27 · Seri's note on a call we placed: "Asked for a person on our call" · F31
 - 2026-12-26 · Seri's booking replaces the lead's open missed-call callback - one per missed call; hers on a call to us, its note saying they called us · F15
 - 2026-12-26 · A list customer's callback: Seri's, one open each, done when someone gets back to them · F08
 - 2026-12-17 · The refusal for a call back nobody has taken quoted whole · audit
