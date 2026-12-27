@@ -767,6 +767,17 @@ describe('a call to us - the intake (F12)', () => {
     expect(booked.moves[0]).toMatchObject({ handoff: { reason: 'Called us; nobody was free - wants a call back.' } });
   });
 
+  it('a call we placed (F31) - a list customer\'s 1, her own call\'s yes nobody took: the reason says they asked for a person on our call', () => {
+    const start = startIntake({ firstName: 'Ana', email: 'ana@example.com' }, false, true);
+    expect([start.open, start.intake?.ours]).toEqual(['intake_name_check', true]);
+    const checked = intakeTurn(start, [{ act: 'confirm_identity' }]);
+    const timed = intakeTurn(checked.state, [tomorrowAt2]);
+    const booked = intakeTurn(timed.state, [yes]);
+    expect(booked.moves[0]).toMatchObject({ handoff: { action: 'book_callback', reason: 'Asked for a person on our call; nobody was free - wants a call back.' } });
+    // A call to us keeps its own; and the record of one started before F31 has no `ours`: a call to us's words.
+    expect(startIntake({ firstName: 'Ana', email: null }).intake?.ours).toBeUndefined();
+  });
+
   it('a new caller: the name, the email read back and kept, then the time', () => {
     const start = startIntake({ firstName: null, email: null });
     expect(start.open).toBe('intake_name');

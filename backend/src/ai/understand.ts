@@ -89,7 +89,7 @@ function productNo(knowledge: Knowledge): string {
 const INTAKE_LABELS = [
   '',
   '## On this call',
-  'The caller rang us and nobody on the team was free, so Seri is taking their details for a call back - their name, an email, and when to call.',
+  'Nobody on the team was free to take this person - they rang us, or asked for someone on our call - so Seri is taking their details for a call back: their name, an email, and when to call.',
   '- gives_name: they say their name ("It\'s Ben", "Ben Cole", "This is Ben speaking") - fill `name` with the first and last name as said, null for one not said.',
   '- gives_email: they say an email, spoken or spelled ("ben at example dot com", "b e n at gmail dot com"), or a corrected one ("No, it\'s ...") - fill `email` written as an address: lower case, no spaces, "at" as @ and "dot" as a full stop. Words said one after another with no "dot" between them are written together ("ben cole at example dot com" is bencole@example.com): never add a dot, dash or underscore they did not say. A name inside an email is not gives_name.',
   '- gives_number: they say a phone number to call them back on - fill `number` with its digits.',

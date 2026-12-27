@@ -566,10 +566,17 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [weight.bucketId]);
     check('a pack the build has: hers', await seriGreeting(pool, weightCall, 'sk-test'), 'Hi, is this Wren?');
     // A call to us (F14): the pack's brand, and the intake's first question - the name we hold checked; a comeback says nobody could pick up.
+    const weightCallsUs = await makeCall(weightLead, 'inbound');
     check(
       'a call to us: her own greeting, the brand in it',
-      await seriGreeting(pool, weightCall, 'sk-test', { mode: 'intake' }),
+      await seriGreeting(pool, weightCallsUs, 'sk-test', { mode: 'intake' }),
       "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with Wren?"
+    );
+    // A call we placed whose yes nobody took (F31) - a list customer's 1: they did not call us.
+    check(
+      'a call we placed, in intake: never "Thanks for calling" - nobody could pick up, Wren still checked',
+      await seriGreeting(pool, weightCall, 'sk-test', { mode: 'intake' }),
+      "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with Wren?"
     );
     check(
       'her comeback on it - Wren not checked again, the time asked (F23)',

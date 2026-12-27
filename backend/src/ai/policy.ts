@@ -202,6 +202,12 @@ export interface IntakeSlots {
   numberHeard: string | null;
   /** They agreed a time while details were still to take: booked once those are done. */
   timeAgreed: boolean;
+  /**
+   * A call we placed (F31): a list customer's 1 nobody took (F22), her own call's
+   * yes nobody took (F23), her next-day call's - they asked for a person on our
+   * call; they did not call us. The callback's reason says so.
+   */
+  ours?: boolean;
 }
 
 /**
@@ -211,7 +217,7 @@ export interface IntakeSlots {
  * comeback after a transfer nobody took (`back`, F21, F23): a name we hold was
  * checked before it, so the time is asked - an email still missing after it.
  */
-export function startIntake(held: { firstName: string | null; email: string | null; numberNeeded?: boolean }, back = false): CallState {
+export function startIntake(held: { firstName: string | null; email: string | null; numberNeeded?: boolean }, back = false, ours = false): CallState {
   const s = startState();
   s.mode = 'intake';
   s.stage = 'talking';
@@ -225,6 +231,7 @@ export function startIntake(held: { firstName: string | null; email: string | nu
     number: held.numberNeeded ? 'to_ask' : 'not_needed',
     numberHeard: null,
     timeAgreed: false,
+    ...(ours ? { ours: true } : {}),
   };
   s.open = held.numberNeeded ? 'intake_number' : checked ? 'time' : heldName ? 'intake_name_check' : 'intake_name';
   return s;
@@ -953,9 +960,16 @@ function sayTimeAgain(at: string, context: PolicyContext): Move {
 
 /** The call back, booked: at the time she said back and they agreed, with a reason from the record. */
 function book(s: CallState, context: PolicyContext): Move {
-  // On a call to us (F12): they rang, nobody was free - why they are waiting for a call.
+  // On a call to us (F12): they rang, nobody was free - why they are waiting for a call. On a call
+  // we placed (F31): they asked for a person on it, and nobody was free.
   if (s.mode === 'intake') {
-    const why = s.wantsSpecialist ? 'Called us with a question for a specialist; nobody was free.' : 'Called us; nobody was free - wants a call back.';
+    const why = s.intake?.ours
+      ? s.wantsSpecialist
+        ? 'Asked for a specialist on our call; nobody was free.'
+        : 'Asked for a person on our call; nobody was free - wants a call back.'
+      : s.wantsSpecialist
+        ? 'Called us with a question for a specialist; nobody was free.'
+        : 'Called us; nobody was free - wants a call back.';
     return { move: 'end', handoff: { action: 'book_callback', at: s.callback.proposed as string, timeZone: context.leadZone, reason: why } };
   }
   const reason = s.wantsSpecialist

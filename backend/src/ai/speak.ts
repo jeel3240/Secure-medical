@@ -266,7 +266,11 @@ export function replyBrief(
     // A call to us (F14): never offered - they rang for a reason of their own, and she takes their details.
     // Her next-day call (F27): returning theirs - the offer only if they ask.
     ...(state.mode === 'intake'
-      ? ["Don't bring up the offer: they called us, and you are taking their details for a call back."]
+      ? [
+          state.intake?.ours
+            ? "Don't bring up the offer: they asked for a person on our call, and you are taking their details for a call back."
+            : "Don't bring up the offer: they called us, and you are taking their details for a call back.",
+        ]
       : state.mode === 'call_back'
         ? ["Don't bring up the offer unless they ask: this call returns one they made to us."]
       : moves.some((m) => m.move === 'opening' || (m.move === 'return_to' && m.open === 'interest'))

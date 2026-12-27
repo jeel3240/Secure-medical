@@ -55,6 +55,13 @@ describe('her persona on a call to us (F14)', () => {
     expect(moveBrief(k.campaign, { move: 'read_back_email', email: 'ben@example.com' }, 'nobody', null)).toMatch(/"ben@example\.com" - spelling out the part before the @ letter by letter.*nothing after that question/);
     expect([numberAsSaid('+14805550123'), numberAsSaid('+442071234567')]).toEqual(['480 555 0123', '+442071234567']);
   });
+
+  it('a call we placed (F31): the offer still never raised - they asked for a person on our call, not "they called us"', () => {
+    const k = pack('antibiotics');
+    const brief = replyBrief(k.campaign, [{ move: 'ask_email' }], startIntake({ firstName: null, email: null }, false, true), 'nobody', null);
+    expect(brief).toContain("Don't bring up the offer: they asked for a person on our call");
+    expect(brief).not.toContain('they called us');
+  });
 });
 
 describe('no price, nor a product\'s web address, in anything she is told', () => {

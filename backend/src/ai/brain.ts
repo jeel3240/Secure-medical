@@ -49,6 +49,12 @@ export interface BrainSetup {
   /** Her comeback after a transfer nobody took (F10): a name we hold is not checked again (F23). */
   back?: boolean;
   /**
+   * A call we placed (F31) - her own, a list call, the next-day call - not a call to
+   * us: on it, the intake's words and the callback's reason say they asked for a
+   * person on our call.
+   */
+  ours?: boolean;
+  /**
    * Whom she is talking to, and what we hold of them (F09): a lead - a new caller
    * among them - or a list customer. The intake asks only for what is missing
    * (F12); her own calls read the first name and the phone, as before.
@@ -212,7 +218,7 @@ export class Brain implements SeriModel {
       (setup.mode === 'call_back'
         ? startCallBack()
         : setup.mode === 'intake'
-          ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null, numberNeeded: setup.lead.numberNeeded === true }, setup.back === true)
+          ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null, numberNeeded: setup.lead.numberNeeded === true }, setup.back === true, setup.ours === true)
           : setup.resumed
             ? { ...startState(), stage: 'talking', identity: true, open: null }
             : startState());

@@ -108,6 +108,8 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | | **G. Shipping** | | | |
 | F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30 | S | In progress - the walk and the deploy Jeel's |
 | F30 | [Grants caught up after the deploy](F30-grants-caught-up.md) | F01 | S | Done 2026-12-27 |
+| | **H. Found on the walk** (F29) | | | |
+| F31 | [Seri's words on a call we placed](F31-seri-on-our-call.md) | F22, F23 | S | Done 2026-12-27 |
 
 ## The order
 

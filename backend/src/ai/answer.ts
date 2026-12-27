@@ -34,7 +34,7 @@ import { onWithKey } from './settings';
 export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: { mode?: SeriMode; back?: boolean } = {}): Promise<string | null> {
   const { rows } = await q.query(
     `SELECT COALESCE(l.first_name, lc.first_name) AS "firstName", ${callPackKeySql('c.id')} AS "packKey", ${callCallsOnSql('c.id')} AS "callsOn",
-            c.lead_id IS NULL AND c.list_customer_id IS NULL AS "numberNeeded",
+            c.lead_id IS NULL AND c.list_customer_id IS NULL AS "numberNeeded", c.direction = 'automated' AS ours,
             COALESCE(l.phone, lc.phone) AS phone,
             (SELECT k.created_at FROM calls k WHERE k.id = c.call_back_of) AS "calledAt"
      FROM calls c LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
@@ -48,11 +48,12 @@ export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: 
   if (!packKeys().includes(call.packKey)) return null;
   // A call to us has its own (F14): the brand, and the intake's first question.
   // A call naming nobody - a hidden number (F24): the number asked first. The next-day call (F27): the day they called, in their zone.
+  // A call we placed (F31) - a list customer's 1 nobody took - never "Thanks for calling".
   const calledDay = call.calledAt ? dayWords(call.calledAt, new Date(), leadTimeZone(call.phone ?? '').zone) : null;
   return greetingFor(
     opts.mode ?? 'sales',
     pack(call.packKey).campaign.brand,
-    { firstName: call.firstName, numberNeeded: call.numberNeeded, calledDay },
+    { firstName: call.firstName, numberNeeded: call.numberNeeded, calledDay, ours: call.ours === true },
     opts.back
   );
 }

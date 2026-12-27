@@ -2005,7 +2005,7 @@ async function main(): Promise<void> {
   spoken.push(sayTimeBack);
   await rx.says('Tomorrow at 3.');
   check('she asked his name, his email - read back - and the time, said back', [
-    asked('understand').at(-1)?.messages.some((m) => String(m.content).includes('nobody on the team was free')),
+    asked('understand').at(-1)?.messages.some((m) => String(m.content).includes('Nobody on the team was free')),
     rx.said().endsWith("So that's tomorrow at 3 PM Arizona time? "),
     rx.received.some((m) => m.type === 'end'),
   ], [true, true, false]);
@@ -2121,9 +2121,12 @@ async function main(): Promise<void> {
   const zedSid = `CA${'8'.repeat(31)}f`;
   const zedCall = await seedListCall(pool, zed, { callSid: zedSid, answeredBy: 'human' });
   const zedOne = await twilioAsks(`/api/webhooks/twilio/auto/list-key?call=${zedCall}&ask=1`, { CallSid: zedSid, Digits: '1' });
-  check('he presses 1, nobody free: to Seri, checking it is him - not the busy line', [
+  check('he presses 1, nobody free: to Seri, checking it is him - not the busy line, never "Thanks for calling" on our call (F31)', [
     zedOne.twiml.includes('<ConversationRelay'),
-    attribute(zedOne.twiml, 'ConversationRelay', 'welcomeGreeting').endsWith('Am I speaking with Zed?'),
+    // As Twilio is sent it - a voice tag before it, its apostrophes XML-escaped - so matched by the parts with neither.
+    attribute(zedOne.twiml, 'ConversationRelay', 'welcomeGreeting').includes('Sorry, nobody could pick up just now') &&
+      !attribute(zedOne.twiml, 'ConversationRelay', 'welcomeGreeting').includes('Thanks for calling') &&
+      attribute(zedOne.twiml, 'ConversationRelay', 'welcomeGreeting').endsWith('Am I speaking with Zed?'),
     attribute(zedOne.twiml, 'Connect', 'action').endsWith(`/api/webhooks/twilio/auto/ai-after?call=${zedCall}`),
     zedOne.twiml.includes('All our agents are busy'),
   ], [true, true, true, false]);
@@ -2145,6 +2148,7 @@ async function main(): Promise<void> {
     HandoffData: zedHandoff,
   });
   check('his time booked: her action, and the call ends', [JSON.parse(zedHandoff).action, zedAfter.twiml.includes('<Hangup/>')], ['book_callback', true]);
+  check('its reason: he asked for a person on our call - he did not call us (F31)', JSON.parse(zedHandoff).reason, 'Asked for a person on our call; nobody was free - wants a call back.');
   check('kept on the robot\'s call, his callback theirs - nobody\'s', [
     (await pool.query(`SELECT script_result FROM calls WHERE id = $1`, [zedCall])).rows[0].script_result,
     (await pool.query(`SELECT reason, agent_id, list_customer_id FROM callbacks WHERE booked_by_call_id = $1`, [zedCall])).rows,
