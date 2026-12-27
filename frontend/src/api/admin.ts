@@ -54,7 +54,7 @@ export interface AdminConfig {
   longestFirstName: string;
   /** No name on file is longer than "there", the word used when a lead has none. */
   longestNameIsFallback: boolean;
-  /** The bucket's own call lines - stop, the notice, hold, busy, the voicemail - said on any of its calls (B31). */
+  /** The bucket's own call lines - stop, the notice, hold, busy, the voicemail, the next-day voicemail (F28) - said on its calls (B31). */
   callLines: { voice: string; lines: CallLine[] };
   callSettings: CallSettings;
   /**

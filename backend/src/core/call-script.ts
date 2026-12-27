@@ -24,6 +24,8 @@ export interface CallLines {
   optOutBody: string;
   /** Left after the beep. `{callback_number}` is read out digit by digit. */
   voicemailBody: string;
+  /** Left after the beep on Seri's next-day call (F28): `{first_name}`, `{called_day}`, `{callback_number}`. */
+  callBackVoicemailBody: string;
   /** Texted on a "yes" to the link. */
   linkText: string;
   /** Nobody took a "yes", and nobody is about to be free. */
@@ -283,6 +285,17 @@ export function onVerdict(verdict: MachineVerdict, call: VerdictCall): VerdictAc
  */
 export function voicemailLine(lines: Pick<CallLines, 'voicemailBody'>, callbackNumber: string): string {
   return lines.voicemailBody.split('{callback_number}').join(spokenNumber(callbackNumber));
+}
+
+/**
+ * Seri's next-day voicemail as written for the person (F28), before the number is
+ * filled in (`voicemailLine`): `{first_name}` - "Hi Ana," or, with none, "Hi," -
+ * and `{called_day}`, "yesterday" or "on Friday" (`dayWords`). `firstName` as it may
+ * be said, already made fit (`cleanFirstName`).
+ */
+export function callBackVoicemailBody(body: string, person: { firstName: string | null; calledDay: string }): string {
+  const named = person.firstName ? body.split('{first_name}').join(person.firstName) : body.split(' {first_name}').join('').split('{first_name}').join('');
+  return named.split('{called_day}').join(person.calledDay);
 }
 
 /**

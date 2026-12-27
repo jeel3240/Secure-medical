@@ -42,7 +42,7 @@ the script.
 |---|---|---|
 | A, about the bucket | Its name, the brand, what the offer is for and its link (step 2); its group (step 3) | Its key |
 | B, the text questions | Its flow (step 2): question *n* is `q<n>`; a choice's label, points and reply; its "Then", the next question or an ending - *finished* `completed`, *wants a call* `wants_contact`, *offers only* `offers`, *not interested* `declined` | Each question's `heading` - two or three words the screens show its answer under - and its "Sorry, please reply 1 for Yes or 2 for No." (`clarify_body`), from its choices; each choice's `words`, the usual ways people say it - never STOP, HELP or INFO (`FLOWS.md`, "How to add one"); 10 points for replying and 10 for finishing (`responded_points`, `completed_points`); the text after a second unclear reply (`review_body`), a standard line with the brand |
-| C, calls | `voicemail_body`, `link_text` (step 2) | The stop words and line, the hold and busy lines and the voice - antibiotics', the same on every bucket's calls, with no brand in them |
+| C, calls | `voicemail_body`, `link_text` (step 2) | The stop words and line, the hold and busy lines and the voice - antibiotics', the same on every bucket's calls, with no brand in them; the next-day voicemail (`call_back_voicemail_body`, F28) - antibiotics' line with the brand changed, as the template writes it |
 | D, missed calls | `missed_call_text`, `missed_call_speech` (step 2) | - |
 | E, Seri | Its pack (step 4): the offer and the other products in `campaign.json`; each answer in `answers.json` - "Same as antibiotics" copied with the brand changed; the products in `products.json` | Her introduction (`opening_line`), from the brand and the offer; the no to the product, "I don't need [product] right now" (`product_objection`'s words); her answers that are the same on every bucket's calls - why she is calling and the offer, the name on our phone line, our number, a medical question, an upset caller, personal details, an emergency (`NOT_ASKED` in the script). Her rules are shown, not asked |
 
@@ -128,6 +128,7 @@ client says that when it is ready (step 6).
 
 ## History
 
+- 2026-12-27 · The next-day voicemail, written from antibiotics' with the brand changed; the template carries it · F28
 - 2026-12-12 · On production: the gate met, a second bucket waits only on its content · B46
 - 2026-12-06 · The form the client fills in for a new bucket, `templates/NEW-BUCKET-FORM.pdf`, and the script that makes it; "Before you start" names its sections · Jeel
 - 2026-12-06 · Step 6: one switch for its calls, Seri's - `npm run ai-agent` gone; refused on without a pack or her key · B58

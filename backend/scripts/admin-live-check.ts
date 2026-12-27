@@ -170,13 +170,13 @@ async function main(): Promise<void> {
     const line = (key: string) => lines.find((l) => l.key === key);
     check('its call lines, in the bucket\'s voice', config.callLines.voice, own.voice);
     check('every line, in the order a lead can hear them - no recording notice while calls are not recorded', lines.map((l) => l.key), [
-      'stop', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail',
+      'stop', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail', 'call_back_voicemail',
     ]);
     check('stop: key 9 and its words, any time on the call', [line('stop')?.press, line('stop')?.words, line('stop')?.when], [
       '9', own.optOutWords, 'Any time on the call - the number is blocked',
     ]);
     check('every line word for word as the database has it', lines.map((l) => l.body), [
-      own.optOutBody, own.holdBody, own.holdNextBody, own.holdPlaceBody, own.busyBody, own.voicemailBody,
+      own.optOutBody, own.holdBody, own.holdNextBody, own.holdPlaceBody, own.busyBody, own.voicemailBody, own.callBackVoicemailBody,
     ]);
     const texted = config.messages[config.messages.length - 1];
     check('the link it texts is under the texts, counted like them', [texted.key, texted.name, texted.body, texted.segments, texted.costsExtraSegment],
@@ -475,9 +475,9 @@ async function main(): Promise<void> {
     check('its texts and calls: off, as every new bucket - its own, not antibiotics\'', [haircare.texts.on, haircare.calls.on, first.texts.on, first.calls.on], [
       false, false, true, true,
     ]);
-    check('its call lines, in its voice, word for word its own: stop, the notice, hold, busy, the voicemail',
+    check('its call lines, in its voice, word for word its own: stop, the notice, hold, busy, the voicemail, the next-day voicemail',
       [haircare.callLines.lines.map((l) => l.key), haircare.callLines.lines.filter((l) => l.key !== 'notice').every((l) => l.body.startsWith('Hair care: '))],
-      [['stop', 'notice', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail'], true]);
+      [['stop', 'notice', 'hold', 'hold_next', 'hold_place', 'busy', 'voicemail', 'call_back_voicemail'], true]);
     check('skin care, with its pack: its calls off, as every new bucket, its call lines its own',
       [skincare.calls, skincare.callLines.lines.every((l) => l.key === 'notice' || l.body.startsWith('Skin care: '))],
       [{ on: false, keySet: true, packed: true }, true]);

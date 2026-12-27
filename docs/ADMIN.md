@@ -142,7 +142,7 @@ words, and the settings it reads.
 
 | Card | Shows |
 |---|---|
-| Call lines | The bucket's own lines, which Seri's calls say word for word outside her own words - Stop (any time on the call: key 9 and its words), the recording notice when calls are recorded, Hold, Next in line, Place in line, Busy and the Voicemail (`callLines`, `ownLines`). Its header says "Said on its calls, outside Seri's words"; the foot names the voice |
+| Call lines | The bucket's own lines, which Seri's calls say word for word outside her own words - Stop (any time on the call: key 9 and its words), the recording notice when calls are recorded, Hold, Next in line, Place in line, Busy, the Voicemail and the Next-day voicemail (F28) (`callLines`, `ownLines`). Its header says "Said on its calls, outside Seri's words"; the foot names the voice |
 | Call settings | Automated calls On or Off; the hours and time zone ("11:00 AM - 5:00 PM", America/Phoenix); the days ("Monday to Friday"); the first call ("1 hour after the first text"); how many calls go out at once ("5 for each person free"); how long a "yes" rings people (25 seconds), and a lead on hold the person who came free (20); the hold line's safety stop (10 minutes); and the call-back number the voicemail gives |
 | Messages (Texts tab) | One more row, last: **Call · link**, the text a "yes" to the link sends - counted for length and segments like every other text |
 
@@ -424,6 +424,7 @@ bucket's EZ Texting main group, `ezt_group_name` and `ezt_group_missing_since`. 
 
 ## History
 
+- 2026-12-27 · Call lines: the Next-day voicemail, read-only · F28
 - 2026-12-16 · "Not done": Export CSV is still the leads'; a call list's results are downloaded (Jeel, 2026-12-14) · C25
 - 2026-12-16 · DNC list: the reason "Removed from a list", a list customer's Remove · C24
 - 2026-12-15 · Overview is the leads': a list customer's call never moves Last active · C05

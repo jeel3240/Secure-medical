@@ -120,7 +120,7 @@ export async function readCallHours(q: Db): Promise<CallHours> {
 
 /** A bucket's call lines as `CallLines`, from `b`, its row. */
 const LINES_SQL = `b.voice, b.opt_out_words AS "optOutWords", b.opt_out_body AS "optOutBody",
-                   b.voicemail_body AS "voicemailBody", b.link_text AS "linkText",
+                   b.voicemail_body AS "voicemailBody", b.call_back_voicemail_body AS "callBackVoicemailBody", b.link_text AS "linkText",
                    b.busy_body AS "busyBody", b.hold_body AS "holdBody",
                    b.hold_next_body AS "holdNextBody", b.hold_place_body AS "holdPlaceBody"`;
 

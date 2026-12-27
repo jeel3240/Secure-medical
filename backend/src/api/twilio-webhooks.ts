@@ -38,8 +38,12 @@ import express, { type NextFunction, type Request, type Response, Router } from 
 import { fallbackHandoff, fromHandoff, type Handoff } from '../ai/actions';
 import { afterSeri, DROPPED_CALLBACK_NOTE, NOBODY_TOOK_GOODBYE, NO_SCRIPT_GOODBYE, sessionStatus, TRANSFER_MISSED_NOTE } from '../ai/after';
 import type { SeriMode } from '../ai/relay-messages';
+import { leadTimeZone } from '../ai/callback-time';
+import { cleanFirstName } from '../ai/instructions';
+import { dayWords } from '../core/call-back-day';
 import { checkCallbackTime } from '../ai/callback-time';
 import {
+  callBackVoicemailBody,
   holdGoesOn,
   machineVerdict,
   MAX_RUNG_AT_ONCE,
@@ -172,6 +176,7 @@ function autoCalls() {
     handListCallToSeri: rows.handListCallToSeri,
     seriComesBack: rows.seriComesBack,
     isCallBack: rows.isCallBack,
+    callBackPerson: rows.callBackPerson,
     keepCallResult: rows.keepCallResult,
     listCallResult: rows.listCallResult,
     listCallSpeech: listCalls.listCallSpeech,
@@ -1381,8 +1386,21 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           log.error('auto_call.no_lines', { callId: call.callId });
           return;
         }
-        const said = await listSaid(call.callId, lines);
-        const message = said ? { voice: lines.voice, voicemailBody: said.voicemail } : lines;
+        // Seri's next-day call (F28): its own message - their name, the day they called, no offer -
+        // decided first, so a list customer's does not leave the list's line.
+        const back = await ac.callBackPerson(call.callId);
+        const said = back ? null : await listSaid(call.callId, lines);
+        const message = back
+          ? {
+              voice: lines.voice,
+              voicemailBody: callBackVoicemailBody(lines.callBackVoicemailBody, {
+                firstName: cleanFirstName(back.firstName),
+                calledDay: dayWords(new Date(back.calledAt), new Date(), leadTimeZone(back.phone ?? '').zone),
+              }),
+            }
+          : said
+            ? { voice: lines.voice, voicemailBody: said.voicemail }
+            : lines;
         const acted = await ac.actOnVerdict(call.callId, verdict, (action, callSid) =>
           ac.replaceCall(deps.twilio!, callSid, action === 'voicemail' ? voicemailTwiml(deps.twilio!, message) : hangupTwiml())
         );

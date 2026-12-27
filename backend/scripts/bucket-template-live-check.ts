@@ -158,6 +158,14 @@ async function main(): Promise<void> {
   check('its group, as the template leaves it: none', (await readBucketGroups(pool)).find((b) => b.key === 'example')?.main, null);
   const shown = await getAdminConfig(undefined, 'example');
   check('Admin > Configuration shows it, picked (B31): its flow, at most 100', [shown.bucket.key, shown.flow?.key, shown.scoring.maxScore], ['example', 'example', 100]);
+  check(
+    'its next-day voicemail as the template writes it, and every bucket has one - antibiotics\' the line Jeel checked (F28)',
+    (await pool.query(`SELECT key, call_back_voicemail_body AS line FROM buckets WHERE key IN ('antibiotics', 'example') ORDER BY key`)).rows,
+    [
+      { key: 'antibiotics', line: 'Hi {first_name}, this is Seri from eDrugstore. We saw you called us {called_day} and wanted to get back to you. Please call us back at {callback_number}. Thank you, and have a great day!' },
+      { key: 'example', line: 'Hi {first_name}, this is Seri from Example Clinic. We saw you called us {called_day} and wanted to get back to you. Please call us back at {callback_number}. Thank you, and have a great day!' },
+    ]
+  );
 
   console.log(verdict());
   await pool.end();

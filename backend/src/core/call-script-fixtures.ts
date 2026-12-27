@@ -8,7 +8,7 @@
 
 import type { CallLines } from './call-script';
 
-/** Antibiotics' call lines - its bucket's since 035 and 036 (B50, B53), copied there from its script; the voice Leda since 050. */
+/** Antibiotics' call lines - its bucket's since 035 and 036 (B50, B53), copied there from its script; the voice Leda since 050; the next-day voicemail since 066 (F28). */
 export const ANTIBIOTICS_LINES: CallLines = {
   voice: 'Google.en-US-Chirp3-HD-Leda',
   optOutWords: ['stop calling', 'stop', 'remove me', 'take me off', 'do not call', "don't call", 'unsubscribe'],
@@ -21,4 +21,6 @@ export const ANTIBIOTICS_LINES: CallLines = {
   holdBody: 'All our agents are on other calls. Please stay on the line.',
   holdNextBody: 'You are next.',
   holdPlaceBody: 'You are number {place} in line.',
+  callBackVoicemailBody:
+    'Hi {first_name}, this is Seri from eDrugstore. We saw you called us {called_day} and wanted to get back to you. Please call us back at {callback_number}. Thank you, and have a great day!',
 };

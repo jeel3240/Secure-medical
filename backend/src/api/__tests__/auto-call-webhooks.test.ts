@@ -17,6 +17,7 @@ const seriCallToUs = jest.fn<Promise<{ back: boolean } | null>, [number, string]
 const handListCallToSeri = jest.fn<Promise<boolean>, [number, unknown, string]>();
 const seriComesBack = jest.fn<Promise<boolean>, [number, unknown]>();
 const isCallBack = jest.fn<Promise<boolean>, [number]>();
+const callBackPerson = jest.fn<Promise<{ firstName: string | null; phone: string | null; calledAt: Date } | null>, [number]>();
 type ActArgs = Parameters<typeof import('../../db/auto-calls').actOnVerdict>;
 type Acted = Awaited<ReturnType<typeof import('../../db/auto-calls').actOnVerdict>>;
 const actOnVerdict = jest.fn<Promise<Acted>, ActArgs>();
@@ -64,6 +65,7 @@ jest.mock('../../db/auto-calls', () => ({
   handListCallToSeri: (...a: [number, unknown, string]) => handListCallToSeri(...a),
   seriComesBack: (...a: [number, unknown]) => seriComesBack(...a),
   isCallBack: (callId: number) => isCallBack(callId),
+  callBackPerson: (callId: number) => callBackPerson(callId),
   keepCallResult: (...a: KeepResultArgs) => keepCallResult(...a),
   actOnVerdict: (...a: ActArgs) => actOnVerdict(...a),
   takenByVerdict: (callId: number) => takenByVerdict(callId),
@@ -184,6 +186,7 @@ beforeEach(() => {
   handListCallToSeri.mockReset().mockResolvedValue(false);
   seriComesBack.mockReset().mockResolvedValue(false);
   isCallBack.mockReset().mockResolvedValue(false);
+  callBackPerson.mockReset().mockResolvedValue(null);
   incomingTakenBy.mockReset().mockResolvedValue(null);
   incomingCallOf.mockReset().mockResolvedValue({ callId: 51, agentId: null });
   transferTakenBy.mockReset().mockResolvedValue(16);
@@ -1491,6 +1494,18 @@ describe('who picked up', () => {
       );
     });
 
+    it("Seri's next-day call (F28): its own message - their name, the day they called, no offer", async () => {
+      callBackPerson.mockResolvedValue({ firstName: 'ana', phone: '+14805550100', calledAt: new Date(Date.now() - 24 * 3600_000) });
+      const { app } = await on();
+      await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
+      await afterResponse();
+      expect(replaceCall.mock.calls[0][2]).toBe(
+        '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Leda">' +
+          'Hi Ana, this is Seri from eDrugstore. We saw you called us yesterday and wanted to get back to you. ' +
+          'Please call us back at 4 8 0, 5 3 0, 8 5 8 2. Thank you, and have a great day!</Say><Pause length="1"/><Hangup/></Response>'
+      );
+    });
+
     it('the message is the call\'s bucket\'s, in its voice (B50, B53)', async () => {
       loadCallLines.mockResolvedValue({ ...ANTIBIOTICS_LINES, voicemailBody: 'Weight loss: call {callback_number}.' });
       const { app } = await on();
@@ -2188,6 +2203,16 @@ describe("a list customer's call: a machine, and the wait before the goodbye (C1
       '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Google.en-US-Chirp3-HD-Leda">' +
         'Test caller calling back tomorrow.</Say><Pause length="1"/><Hangup/></Response>'
     );
+  });
+
+  it("Seri's next-day call to a list customer (F28): her next-day message, not the list's", async () => {
+    callBackPerson.mockResolvedValue({ firstName: null, phone: '+15555550901', calledAt: new Date(Date.now() - 24 * 3600_000) });
+    const { app } = await on();
+    await fromTwilio(app, AMD, { CallSid: 'CA900', AnsweredBy: 'machine_end_beep' });
+    await afterResponse();
+    expect(replaceCall.mock.calls[0][2]).toContain('>Hi, this is Seri from eDrugstore. We saw you called us yesterday');
+    expect(replaceCall.mock.calls[0][2]).not.toContain('Test caller');
+    expect(listCallSpeech).not.toHaveBeenCalled();
   });
 
   it('on the last try: the last voicemail, which promises no other call', async () => {
