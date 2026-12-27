@@ -34,7 +34,8 @@ Twilio ── POST /api/webhooks/twilio/incoming ──► who is this, and whos
 
 a number we hold no lead for ──► made a lead, then as a lead nobody owns
    (PAY-PER-CALL.md) - a call-list customer rung as theirs (CALL-LISTS.md,
-   "A customer calling us back"); a hidden number: missed at once
+   "A customer calling us back"); a hidden number: to Seri, who asks for a number
+   (F24) - she cannot, the goodbye
 ```
 
 On a recorded call the lead hears the recording notice first, then the ring
@@ -563,6 +564,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-27 · A hidden number goes to Seri, who asks for a number · F24
 - 2026-12-27 · Seri puts a caller to us through when an agent comes free · F21
 - 2026-12-27 · Every call to us she could take marked hers; a ring run out goes to her, the agent let go; unable by then, today's end · F20
 - 2026-12-27 · Nobody to ring: Seri answers when she can take it, else the line as before · F19

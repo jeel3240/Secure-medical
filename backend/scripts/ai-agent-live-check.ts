@@ -577,6 +577,22 @@ async function main(): Promise<void> {
       "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. When would be a good time for someone to call you back?"
     );
 
+    // A hidden number (F24): a call to us naming nobody - the first bucket's, the number asked first; hers to start.
+    const nobodys = Number(
+      (await pool.query(`INSERT INTO calls (direction, twilio_call_sid, started_at, seri_ready_at) VALUES ('inbound', 'CA-F24-AI', now(), now()) RETURNING id`)).rows[0].id
+    );
+    check(
+      'a call to us naming nobody: the first bucket\'s greeting, the number asked first',
+      await seriGreeting(pool, nobodys, 'sk-test', { mode: 'intake' }),
+      "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?"
+    );
+    const nobodyStarted = await store.startAiCall({ callId: nobodys, callSid: 'CA-F24-AI', knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
+    check('she takes it: whom she talks to is nobody yet, no phone', nobodyStarted.ok && {
+      leadId: nobodyStarted.call.leadId,
+      listCustomerId: nobodyStarted.call.listCustomerId,
+      phone: nobodyStarted.call.phone,
+    }, { leadId: null, listCustomerId: null, phone: '' });
+
     // Two buckets, calls on in one: each call follows its own bucket's switch, hers too (B58).
     await switchCalls(pool, weight.bucketId, false);
     check('calls off in weight loss, on in antibiotics: the weight-loss call is not hers, pack or not', await seriGreeting(pool, weightCall, 'sk-test'), null);

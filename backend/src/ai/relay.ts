@@ -199,7 +199,10 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
   /** Her comeback after a transfer nobody took (F10) - from setup. */
   let back = false;
   /** The greeting Twilio said on this call (F14): her own call's, or a call to us's - the same function as the TwiML's. */
-  const greetingOf = (aiCall: AiCall, knowledge: Knowledge) => greetingFor(mode, knowledge.campaign.brand, { firstName: aiCall.firstName }, back);
+  /** A call naming nobody yet - a hidden number (F24): she asks for the number first. */
+  const numberNeeded = (aiCall: AiCall) => aiCall.leadId === null && aiCall.listCustomerId === null;
+  const greetingOf = (aiCall: AiCall, knowledge: Knowledge) =>
+    greetingFor(mode, knowledge.campaign.brand, { firstName: aiCall.firstName, numberNeeded: numberNeeded(aiCall) }, back);
   let conversation: Conversation | null = null;
   let setupSeen = false;
   /** Her part had already ended when this connection picked the call up: it carried her action out, and nothing more. */
@@ -325,6 +328,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
             lastName: aiCall.lastName,
             email: aiCall.email,
             party: aiCall.listCustomerId !== null ? 'list_customer' : 'lead',
+            numberNeeded: numberNeeded(aiCall),
           },
           now: () => deps.now?.() ?? new Date(),
           hours: settings.hours,

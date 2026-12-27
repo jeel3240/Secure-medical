@@ -80,7 +80,9 @@ export function conversationPackedSql(conversation: string): string {
  * not a bucket.
  */
 export function callBucketIdSql(call: string): string {
-  return `(SELECT COALESCE(bf.bucket_id, bl.bucket_id, CASE WHEN bc.direction = 'inbound' THEN ${leadBucketIdSql('bc.lead_id')} END)
+  // A call to us naming nobody yet - a hidden number (F24): the first bucket's, as a new caller's.
+  return `(SELECT COALESCE(bf.bucket_id, bl.bucket_id, CASE WHEN bc.direction = 'inbound' THEN COALESCE(${leadBucketIdSql('bc.lead_id')},
+             CASE WHEN bc.lead_id IS NULL AND bc.list_customer_id IS NULL THEN (SELECT fb.id FROM buckets fb ORDER BY fb.id LIMIT 1) END) END)
            FROM calls bc
            LEFT JOIN conversations bv ON bv.id = bc.conversation_id
            LEFT JOIN flows bf ON bf.id = bv.flow_id
