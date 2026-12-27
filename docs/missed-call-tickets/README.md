@@ -96,7 +96,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F18 | [How a call to us with Seri on it ends](F18-call-to-us-with-seri-ends.md) | F07, F11 | M | Done 2026-12-27 |
 | F19 | [Nobody free: Seri answers a call to us](F19-nobody-free-seri-answers.md) | F02, F05, F14, F16, F17, F18 | M | Done 2026-12-27 |
 | F20 | [Rung and nobody picked up: Seri answers](F20-rung-out-seri-answers.md) | F06, F19 | M | Done 2026-12-27 |
-| F21 | [An agent comes free: Seri puts them through](F21-agent-comes-free.md) | F20 | M | To do |
+| F21 | [An agent comes free: Seri puts them through](F21-agent-comes-free.md) | F20 | M | Done 2026-12-27 |
 | F22 | [A list customer's 1 nobody took goes to Seri](F22-list-press-1-to-seri.md) | F21 | M | To do |
 | F23 | [Seri's own transfer nobody took: she comes back](F23-seri-comes-back.md) | F21 | S | To do |
 | F24 | [A hidden number: Seri asks for one](F24-hidden-number.md) | F20 | M | To do |

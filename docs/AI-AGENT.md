@@ -105,6 +105,14 @@ missing - the name, an email when we hold none, read back with the part before t
 @ spelled, and when to call back - never the offer, and books the call back
 ([AI-BRAIN.md](AI-BRAIN.md), "On a call to us - the intake").
 
+**An agent comes free while she talks** (F21): she offers, once, to put them
+through. A yes is rung through the claim - the lead's own agent alone if free, else
+everyone free - and whoever accepts takes the call, saved answered, `transferred`
+(`/incoming/seri-back`, `AUTO-CALL-TRANSFER.md`, "From Seri on a call to us"). Nobody
+takes it: she comes back on the call, once ("Sorry, nobody could pick up just now -
+I'll take a few details so someone can call you back."), and carries on; a second
+ring nobody takes is a goodbye and a callback due now.
+
 #### Who is there - told to Seri on every turn
 
 Before each reply the server works out who could take the call now (`whoIsThere`, `relay-store.ts`), with the same rules the transfer and the hold line use - so what she is told is what the transfer will find:
@@ -404,6 +412,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-27 · On a call to us: an agent free - the offer, the transfer through the claim, her comeback when nobody takes it · F21
 - 2026-12-27 · A call to us with nobody to ring goes to her when she can take it · F19
 - 2026-12-26 · What she heard fills a lead's empty fields and a list customer's new email, recorded by Seri; her call back done the lead's missed-call one · F15
 - 2026-12-26 · On a call to us: her own greeting - she answers for a busy team, then the first question - and only the details the pack's rule names · F14

@@ -277,6 +277,7 @@ WHERE source = 'eztexting' AND payload->>'fromNumber' = '16025550147' ORDER BY i
 
 ## History
 
+- 2026-12-27 · A transfer from Seri on a call to us: `call.taken` and `lead.picked_up` by the claim, her result `transferred` or `transfer_missed` on the call, a callback's `callback.booked` · F21
 - 2026-12-27 · `call.to_seri` · F20
 - 2026-12-27 · `call.incoming` with `to: 'seri'` for a call to us handed to her, nobody to ring - not `call.missed` · F19
 - 2026-12-27 · Seri's result on a call to us - a lead's or a list customer's - kept with the call (`script_result`), her callback `callback.booked`, a list customer's stop `dnc.blocked` and `list_customer.stopped`, each in her result's transaction · F18

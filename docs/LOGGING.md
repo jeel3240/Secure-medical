@@ -139,8 +139,12 @@ a reply and the next question; the text after a missed call logs
 | `call.seri_hand_over_failed` | error | Handing a rung-out call to Seri threw: the line and today's end. `callSid`, `err` (F20) | `api/twilio-webhooks.ts` |
 | `call.seri_unavailable` | warn | A call to us handed to Seri, nobody to ring, but her greeting not to be had - the bucket's calls switched off a moment before: the goodbye, and a callback due now. `callId` (F19) | `api/twilio-webhooks.ts` |
 | `call.seri_answer_failed` | error | Handing a call to us to Seri threw: the goodbye all the same. `callId`, `err` (F19) | `api/twilio-webhooks.ts` |
+| `call.seri_transfer` | info | Her yes on a call to us rung: `callId`, `rung` - how many - and `holderFirst`, the lead's own agent alone (F21) | `api/twilio-webhooks.ts` |
+| `call.seri_transferred` | info | Her transfer on a call to us taken and over: `callId` (F21) | `api/twilio-webhooks.ts` |
+| `call.seri_back` | info | Nobody took her transfer: she comes back on the call - `callId` (F21) | `api/twilio-webhooks.ts` |
+| `call.seri_back_failed` | error | Her comeback, or the transfer's end, threw: the goodbye, or the call ends quietly. `callId`, `err` (F21) | `api/twilio-webhooks.ts` |
 | `call.seri_after` | info | The end of Seri's part of a call to us (F18): `callId`, Twilio's `status` (`ended`, `failed`, `completed`), the `action` carried out (null: she ended with none), `hungUp`, Twilio's `errorCode` on a failure, `why` for a fallback | `api/twilio-webhooks.ts` |
-| `call.seri_callback_booked` | info | Her callback on a call to us was booked: `callId`, `callbackId`; `because: 'seri_failed'` for the one due now when she failed (F18) | `api/twilio-webhooks.ts` |
+| `call.seri_callback_booked` | info | Her callback on a call to us was booked: `callId`, `callbackId`; `because: 'seri_failed'` for the one due now when she failed (F18), `'transfer_missed'` when her transfer rang out twice (F21) | `api/twilio-webhooks.ts` |
 | `call.unknown_seri_call` | warn | `/incoming/seri-after` named a row that is not a call to us she could take, on that CallSid: the call ends quietly. `path`, `callId` (F18) | `api/twilio-webhooks.ts` |
 | `call.seri_after_failed` | error | `/incoming/seri-after` threw - the call ends quietly: `callId`, `err` (F18) | `api/twilio-webhooks.ts` |
 | `call.ring_not_taken` | warn | A ring to everyone free that Twilio said `completed` but nobody took - its only accept refused: a missed call. `dialStatus` | `api/twilio-webhooks.ts` |
@@ -370,6 +374,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-27 · `call.seri_transfer`, `call.seri_transferred`, `call.seri_back`, `call.seri_back_failed` · F21
 - 2026-12-27 · `call.to_seri`, `call.seri_hand_over_failed` · F20
 - 2026-12-27 · `call.incoming` with `to: 'seri'`; `call.seri_unavailable`, `call.seri_answer_failed` · F19
 - 2026-12-27 · `call.seri_after`, `call.seri_callback_booked`, `call.unknown_seri_call`, `call.seri_after_failed` · F18

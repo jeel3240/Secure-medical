@@ -538,6 +538,8 @@ describe('a call to us: what she hears kept as it is said (F13, F14)', () => {
   let call: Conversation;
   beforeEach(() => {
     details = [];
+    // Hers because nobody was free; someone coming free is F21's offer, below.
+    who = 'nobody';
     const intake = new Brain(
       { callId: 8, knowledge, lead: { firstName: null, phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259', mode: 'intake', greeting },
       { understand, speak }

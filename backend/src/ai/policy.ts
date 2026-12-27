@@ -513,7 +513,10 @@ export function decide(previous: CallState, acts: readonly Act[], context: Polic
  * the name, the email, the time. With the time agreed and nothing left, the call
  * back is booked and the call ends. A question about the offer is answered from the
  * pack on the way; a stop is a stop; asking for a person with nobody free is told
- * so, once. A transfer offer when someone comes free is F15's.
+ * so, once. **Someone free** (F21, `whoIsThere`): she offers to put them through,
+ * once, in place of her next question - never when someone is only coming, as a
+ * call to us has no hold line - and a yes, or asking for a person, is the transfer.
+ * Nobody free by the yes: told so, once, and on.
  */
 function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext): Decision {
   const i = s.intake as IntakeSlots;
@@ -527,6 +530,13 @@ function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext
   if (has('stop')) return done([{ move: 'end', handoff: { action: 'opt_out' } }]);
   if (has('emergency')) return done([answer(s, EMERGENCY_ANSWER, context), end('end_call', 'emergency')]);
   if (acts.length > 0 && acts.every((a) => a.act === 'machine')) return done([]);
+
+  // A person (F21): a yes to her offer, or asked for - put through when someone is free now.
+  const free = context.who === 'free';
+  if (open === 'offer_connect' && agrees) s.offers.connect.answer = 'yes';
+  if (open === 'offer_connect' && declines) s.offers.connect.answer = 'no';
+  const wantsPerson = has('wants_person') !== undefined || (open === 'offer_connect' && agrees);
+  if (wantsPerson && free) return done([{ move: 'end', handoff: { action: 'transfer_to_agent' } }]);
 
   const saves: Move[] = [];
   const keep = (field: DetailField, value: string, confirmed: boolean) => saves.push({ move: 'save', detail: { field, value, confirmed } });
@@ -611,12 +621,14 @@ function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext
   }
 
   const statements = answersFor(s, acts, context);
-  const busy: Move[] = has('wants_person') && !s.busySaid ? [{ move: 'busy' }] : [];
+  const busy: Move[] = wantsPerson && !s.busySaid ? [{ move: 'busy' }] : [];
   const next = nextIntake(s);
   // The three minutes: a time agreed is booked; none, the next question is the last.
   if (s.wrapUp === 'due') s.wrapUp = 'offered';
   else if (s.wrapUp === 'offered' && !next) return done([...saves, ...statements, i.timeAgreed && s.callback.proposed ? book(s, context) : end('end_call', 'other')]);
   if (!next) return done([...saves, ...statements, book(s, context)]);
+  // Someone free while she takes the details (F21): a person offered, once, in place of her next question.
+  if (free && s.offers.connect.made === 0 && !wantsPerson) return done([...saves, ...statements, { move: 'offer', kind: 'connect' }]);
   return done([...saves, ...busy, ...statements, next]);
 }
 

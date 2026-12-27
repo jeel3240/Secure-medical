@@ -178,6 +178,29 @@ holds. A click saves first and flips after, disabled meanwhile. The "Missed a
 transfer · Taking calls off" notice is amber on the navy bar
 (`.taking-calls__notice`, `role="status"`).
 
+### From Seri on a call to us
+
+Her yes on a call to us (F21, `MISSED-CALLS.md`) is not the robot's transfer: a call
+to us has no hold line and no voicemail verdict. `/incoming/seri-after` with her
+`transfer_to_agent` rings the lead's own agent alone if they are free, else
+everyone free, at most ten - a list customer, everyone free - each through
+`/incoming/claim`, so whoever accepts takes the call and the lead
+(`takeIncomingCall`), as on a ring to everyone free (`ringEveryoneTwiml`,
+`ringListCallBackTwiml`, with the recording notice first). The ring's end is
+`/incoming/seri-back?call=<id>`:
+
+| How the ring ended | What follows |
+|---|---|
+| Accepted and talked | `transferred`, then the call ended answered with the ring's talk time |
+| Nobody took it, the caller there | Her comeback on the call (`seriTwiml` with `back`, F10) - once |
+| Nobody took it, her comeback used | "Sorry, nobody could pick up just now. Someone from our team will call you back. Have a great day!" - `transfer_missed`, a callback due now, nobody's, booked first; the call ended missed |
+| The caller hung up while it rang | `transfer_missed`, the call ended missed |
+| Nobody free by the yes | As nobody taking it, at once |
+
+Whoever let it ring out is switched off after the answer, as for any ring to
+everyone (F06). `transferContext` reads a call to us's party as it does an
+automated call's.
+
 ### The transfer
 
 A "yes" - Seri's `transfer_to_agent`, after her own "Great, connecting you now." -
@@ -515,6 +538,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-27 · From Seri on a call to us: rung through the claim, `/incoming/seri-back`, her comeback · F21
 - 2026-12-27 · A ring to one agent handed to Seri lets them go - free again · F20
 - 2026-12-26 · A call to us let ring out turns the switch off too, `missed_ring`; "Missed a call" in the app bar · F06
 - 2026-12-22 · A new caller and a call-list customer calling back ring everyone free as a lead nobody owns does · docs audit, Phase 10
