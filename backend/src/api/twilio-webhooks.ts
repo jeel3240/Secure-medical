@@ -170,6 +170,7 @@ function autoCalls() {
     linkAutomatedCall: rows.linkAutomatedCall,
     seriCallToUs: rows.seriCallToUs,
     handListCallToSeri: rows.handListCallToSeri,
+    seriComesBack: rows.seriComesBack,
     keepCallResult: rows.keepCallResult,
     listCallResult: rows.listCallResult,
     listCallSpeech: listCalls.listCallSpeech,
@@ -811,6 +812,34 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   };
 
   /**
+   * Her own call's yes nobody took (F23) - the ring run out, the hold over, nobody to
+   * ring: she comes back on the line, once, when she can take it - her comeback in
+   * `intake` ("Sorry, nobody could pick up just now"), her end at `/auto/ai-after`.
+   * Null when she cannot, or for a list customer's call (F22's), for today's busy line.
+   */
+  const comebackTwiml = async (callId: number): Promise<string | null> => {
+    if (!deps.seriCanTake) return null;
+    try {
+      const ac = autoCalls();
+      if (!(await ac.seriComesBack(callId, deps.seriCanTake))) return null;
+      const greeting = await ac.seriGreeting(callId, deps.openAiKey ?? '', { mode: 'intake', back: true });
+      if (greeting === null) {
+        log.warn('auto_call.seri_unavailable', { callId });
+        return null;
+      }
+      log.info('auto_call.seri_back', { callId });
+      return seriTwiml(deps.twilio!, { callId, greeting, mode: 'intake', back: true });
+    } catch (err) {
+      log.error('auto_call.seri_back_failed', { callId, err: errText(err) });
+      return null;
+    }
+  };
+
+  /** Nobody took a yes: a list customer's 1 to Seri (F22), or Seri back on her own call (F23) - null for the busy line. */
+  const nobodyTookYes = async (callId: number, via: 'press_1' | 'ring' | 'hold'): Promise<string | null> =>
+    (await listToSeriTwiml(callId, via)) ?? (via === 'press_1' ? null : await comebackTwiml(callId));
+
+  /**
    * A list customer's 1 put through (C15, made for C14's transfer): "Connecting
    * you now", then as Seri's "yes" - everyone free rung, nobody holding them; on
    * hold for someone on a call; or, nobody at all, to Seri (F22) - else the busy
@@ -1023,6 +1052,11 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       return hangupTwiml();
     }
     const yes = await planYes(call.callId, lines, { kind: 'transfer', say: [] });
+    // Nobody to ring and nobody coming by now: she comes back at once (F23).
+    if (yes.plan.kind === 'end') {
+      const back = await comebackTwiml(call.callId);
+      if (back) return back;
+    }
     const kept = await ac.keepCallResult({
       callId: call.callId,
       result: yes.plan.kind === 'end' ? yes.plan.result : null,
@@ -1488,8 +1522,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
             reply = await ringTwiml(call, lines, plan, { party: context, notice: false });
           } else if (plan?.kind === 'hold' && lines) {
             reply = await holdNowTwiml(call.callId, lines, plan, false);
-          } else if (plan?.kind === 'end' && (seriReply = await listToSeriTwiml(call.callId, 'ring'))) {
-            // A list customer's 1 rung out, the caller there: to Seri (F22).
+          } else if (plan?.kind === 'end' && (seriReply = await nobodyTookYes(call.callId, 'ring'))) {
+            // A list customer's 1 rung out, the caller there: to Seri (F22); her own yes - she comes back (F23).
             reply = seriReply;
           } else {
             await ac.missTransfer(call.callId);
@@ -1572,8 +1606,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
             track: holdTrack(track),
             nextTrack: track + 1,
           });
-        } else if (state && (seriReply = await listToSeriTwiml(call.callId, 'hold'))) {
-          // A list customer's hold over with nobody: to Seri (F22) - the hold over for it.
+        } else if (state && (seriReply = await nobodyTookYes(call.callId, 'hold'))) {
+          // The hold over with nobody: a list customer's to Seri (F22), her own yes back to her (F23) - the hold over for it.
           reply = seriReply;
         } else {
           // Not waiting any more - or no longer on hold at all, when the

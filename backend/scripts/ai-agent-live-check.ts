@@ -572,9 +572,9 @@ async function main(): Promise<void> {
       "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with Wren?"
     );
     check(
-      'her comeback on it',
+      'her comeback on it - Wren not checked again, the time asked (F23)',
       await seriGreeting(pool, weightCall, 'sk-test', { mode: 'intake', back: true }),
-      "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with Wren?"
+      "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. When would be a good time for someone to call you back?"
     );
 
     // Two buckets, calls on in one: each call follows its own bucket's switch, hers too (B58).

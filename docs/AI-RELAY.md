@@ -56,7 +56,7 @@ applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
 | `welcomeGreeting` | "Hi, is this Dana?" with the lead's first name made fit to say (`cleanFirstName`), "Hi there!" without one (`welcomeGreeting`, `backend/src/ai/instructions.ts`), with her friendly tone (`greetingWithTone`). On a call to us (`mode` `intake`, F14) her own - "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now..." with the brand of the call's pack, then the first question; after a transfer nobody took (`back`), "Sorry, nobody could pick up just now..." (`intakeGreeting`). Which, by the mode: `greetingFor`, through `seriGreeting` (`backend/src/ai/answer.ts`); the relay builds the same one from the same mode and name as her first turn and hands it to her brain. Twilio says it the moment the relay is connected, with no wait on OpenAI |
 | `<Parameter name="call">` | Our row (`CALL_PARAMETER`); it arrives in `setup` under `customParameters` |
 | `<Parameter name="mode">` | Why the call is hers (F10, `SERI_MODES`): `intake` - a call nobody took - or `call_back` - the next-day call. Not written for her own call: none means `sales`, so a call placed before F10 that reconnects goes on as it began. A mode nobody knows is refused at setup (`bad_mode`) |
-| `<Parameter name="back" value="1">` | Her comeback on the call after a transfer nobody took (F10): setup starts it as one (`startComeback`) - its own start and end (`ai_back_at`, `ai_back_ended_with`), its own turns on a reconnect - never her first part again |
+| `<Parameter name="back" value="1">` | Her comeback on the call after a transfer nobody took (F10): setup starts it as one (`startComeback`) - its own start and end (`ai_back_at`, `ai_back_ended_with`), its own turns on a reconnect - never her first part again. Her own call's (F23) and a call to us's (F21) alike: two sessions on one call, the brain told it is a comeback (`back`), so a name held is not checked again |
 
 ## Who may connect
 
@@ -192,6 +192,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-27 · Her comeback on her own call (F23); the brain told it is one · F23
 - 2026-12-27 · Her comeback on a call to us after a transfer nobody took - `back`, `intake` (F21) · F21
 - 2026-12-27 · A call to us reaches her relay - `intake`, nobody to ring (F19) · F19
 - 2026-12-27 · How a session on a call to us ends: `/incoming/seri-after` · F18

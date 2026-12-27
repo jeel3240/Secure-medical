@@ -979,14 +979,26 @@ async function main(): Promise<void> {
 
   // Maya lets it ring out; nobody is on a call, so nobody is coming.
   const rangOut = await twilioAsks(attribute(rileyYes.twiml, 'Dial', 'action'), { ...rileyParams, DialCallStatus: 'no-answer' });
-  check('Riley hears the busy line', rangOut.twiml.includes('An agent will call you back shortly'), true);
-  check('the call: a yes nobody took', await seriRecord(riley), { script_result: 'transfer_missed', ai_ended_with: 'transfer_to_agent' });
+  check('nobody took it: Seri comes back on the line - not the busy line (F23)', [
+    rangOut.twiml.includes('<ConversationRelay'),
+    attribute(rangOut.twiml, 'ConversationRelay', 'welcomeGreeting').includes('Sorry, nobody could pick up just now'),
+    rangOut.twiml.includes('<Parameter name="back" value="1"/>'),
+    rangOut.twiml.includes('An agent will call you back shortly'),
+  ], [true, true, true, false]);
+  // Riley hangs up before she says a word: her session's end, with nothing of hers to carry out.
+  await twilioAsks(attribute(rangOut.twiml, 'Connect', 'action'), {
+    CallSid: rileyCall.sid,
+    CallStatus: 'completed',
+    SessionId: `VX${rileyCall.id}b`,
+    SessionStatus: 'completed',
+  });
   const switchedOff = await eventually(
     async () => (await pool.query(`SELECT taking_calls, taking_calls_why FROM users WHERE id = $1`, [maya])).rows[0],
     (row) => row.taking_calls === false
   );
   check('letting it ring out switched Maya off', [switchedOff.taking_calls, switchedOff.taking_calls_why], [false, 'missed_transfer']);
   await ri.over(40);
+  check('the call: a yes nobody took - Riley gone before she came back', await seriRecord(riley), { script_result: 'transfer_missed', ai_ended_with: 'transfer_to_agent' });
 
   const firstInQueue = (await listQueue({})).leads[0];
   check('Riley is first in the queue, before every scored lead: Wants a call', [firstInQueue?.id, firstInQueue?.tag], [riley, { kind: 'wants_call' }]);

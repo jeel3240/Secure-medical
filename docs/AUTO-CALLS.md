@@ -402,7 +402,7 @@ All ten answer 404 while automated calls are off, and 403 unsigned (`TWILIO.md`,
 | Webhook | What it does |
 |---|---|
 | `POST /api/webhooks/twilio/auto/answer` | The lead picked up: the call is connected to Seri (`seriTwiml`, `AI-AGENT.md`, section 2). She cannot take it - its bucket's calls switched off since the call was placed, her key gone, the bucket's pack unknown: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!" in the bucket's voice, the call ends `callback_booked`, and a call back due now, open to everyone, is booked with it, so the lead is first in the queue (`auto_call.seri_unavailable`; `CALLBACKS.md`, "Seri's call backs"). Anything wrong - no row, the database down - ends the call quietly, never Twilio's "application error" |
-| `POST /api/webhooks/twilio/auto/status` | How it ended, saved as every call's end is (`finishCall`): outcome, talk time, `call.ended`; then a call with no result yet given one, and a list call's try settled in the same transaction (`settleAutomatedCall`, C16). Never a missed-call text |
+| `POST /api/webhooks/twilio/auto/status` | How it ended, saved as every call's end is (`finishCall`): outcome, talk time, `call.ended`; then a call with no result yet given one - `transfer_missed` for a yes nobody took (held, or her transfer taken by nobody, F23), `hung_up` or `unanswered` otherwise - and a list call's try settled in the same transaction (`settleAutomatedCall`, C16). Never a missed-call text |
 | `POST /api/webhooks/twilio/auto/amd` | Who picked up, kept as `answered_by`, then acted on: a machine gets the voicemail message - a list call's, its list's voicemail line (C16) - a fax is hung up on - the beep decides ("Voicemail"). Twilio has its answer first |
 | `POST /api/webhooks/twilio/auto/claim` | A person accepted the transfer: the call and the lead become theirs (`takeTransfer`), run on their leg before they are connected |
 | `POST /api/webhooks/twilio/auto/after` | The transfer's ringing is over: taken, nothing more; the lead's own agent did not take it, everyone else free rung; not taken, the hold line or the busy line; whoever let it ring out switched off. A ring from hold not taken: back on hold. The address names who was rung - `holder`, `rung` or `offer` (`AUTO-CALL-TRANSFER.md`) |
@@ -693,6 +693,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-27 · A call's end: her transfer taken by nobody, with nothing booked, is `transfer_missed` · F23
 - 2026-12-27 · The room counts a call to us Seri is on as a call under way · F18
 - 2026-12-26 · A lead is called only with a permission to be called; `no_permission`, a refusal · F04
 - 2026-12-17 · What stops only Seri's leads and what stops the lists (C11); one Calls switch (B58); `ai_agent` gone from `settings` (045); `NOT_PLACED_LIMIT` and `listRoom` where the code has them · audit

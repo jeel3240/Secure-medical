@@ -89,7 +89,14 @@ export function intakeGreeting(brand: string, held: { firstName: string | null; 
   const opening = back
     ? "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back."
     : `Thanks for calling ${brand}, this is Seri. Everyone's busy right now, so I'll take a few details for a call back.`;
-  const ask = held.numberNeeded ? "What's the best number to reach you?" : name ? `Am I speaking with ${name}?` : 'May I have your name?';
+  // Back on the line (F23): the name we hold was checked before the transfer - she goes on to the time.
+  const ask = held.numberNeeded
+    ? "What's the best number to reach you?"
+    : name
+      ? back
+        ? 'When would be a good time for someone to call you back?'
+        : `Am I speaking with ${name}?`
+      : 'May I have your name?';
   return `${opening} ${ask}`;
 }
 

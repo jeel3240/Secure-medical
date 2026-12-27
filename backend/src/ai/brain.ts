@@ -46,6 +46,8 @@ export interface BrainSetup {
   mode?: SeriMode;
   /** The greeting Twilio said (F14) - her own call's when not given. */
   greeting?: string;
+  /** Her comeback after a transfer nobody took (F10): a name we hold is not checked again (F23). */
+  back?: boolean;
   /**
    * Whom she is talking to, and what we hold of them (F09): a lead - a new caller
    * among them - or a list customer. The intake asks only for what is missing
@@ -205,7 +207,7 @@ export class Brain implements SeriModel {
     this.state =
       setup.record ??
       (setup.mode === 'intake'
-        ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null })
+        ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null }, setup.back === true)
         : setup.resumed
           ? { ...startState(), stage: 'talking', identity: true, open: null }
           : startState());

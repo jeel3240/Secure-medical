@@ -151,10 +151,11 @@ describe('her greeting on a call to us (F14)', () => {
     expect(intakeGreeting('eDrugstore', { firstName: null, numberNeeded: true })).toMatch(/What's the best number to reach you\?$/);
   });
 
-  it('back on the line after a transfer nobody took: nobody could pick up', () => {
+  it('back on the line after a transfer nobody took: nobody could pick up - the name we hold not checked again, the time asked (F23)', () => {
     expect(intakeGreeting('eDrugstore', { firstName: 'Ana' }, true)).toBe(
-      "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with Ana?"
+      "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. When would be a good time for someone to call you back?"
     );
+    expect(intakeGreeting('eDrugstore', { firstName: null }, true)).toMatch(/May I have your name\?$/);
   });
 
   it('by why the call is hers: her own call\'s greeting as before', () => {

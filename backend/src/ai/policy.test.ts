@@ -855,6 +855,15 @@ describe('a call to us - the intake (F12)', () => {
     });
   });
 
+  it('her comeback with a name held (F23): not checked again - the time open, an email still missing asked after it', () => {
+    const back = startIntake({ firstName: 'Ana', email: null }, true);
+    expect([back.open, back.intake?.name]).toEqual(['time', 'done']);
+    const timed = intakeTurn(back, [tomorrowAt2]);
+    const agreed = intakeTurn(timed.state, [yes]);
+    expect(said(agreed.moves)).toEqual(['ask_email']);
+    expect(startIntake({ firstName: null, email: null }, true).open).toBe('intake_name');
+  });
+
   it('her own calls are not intakes: the record starts as before', () => {
     expect(startState().mode).toBeUndefined();
     expect(startState().intake).toBeUndefined();
