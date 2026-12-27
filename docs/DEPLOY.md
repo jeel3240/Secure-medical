@@ -199,38 +199,99 @@ during the recording notice - in two or three minutes they are on the card.
 
 ### Phase 11's deploy
 
-Being built (`MISSED-CALLS.md`); each ticket adds what its deploy does here, and
-F29 writes the whole runbook. So far:
+It brings Phase 11 (`MISSED-CALLS.md`, F01-F30): migrations 057 to 066, and the code
+with which Seri answers a call nobody takes, books the caller's time, and calls back
+the next calling day whoever hung up before giving one; texts go only to leads from
+EZ Texting. `main` holds 001-056: if E12's deploy has not run, this one brings 056
+too - `migrate` applies them in order, and E12's checks follow. Deploy it in the usual
+order, after 5 PM Arizona time. **Nothing is run by hand, and nothing is set**: no
+new setting in the server's `.env` - `OPENAI_API_KEY`, `AUTO_CALLS` and `PUBLIC_URL`
+are there for Seri's own calls already - and no `twilio:configure`: the number still
+answers at `/incoming`, and Seri's new routes (`/incoming/seri-after`,
+`/incoming/seri-back`) are named in each call's TwiML.
+
+**The migrations**, each safe for the minute the old code runs on between `migrate`
+and `up`:
 
 - 057 (F01) fills in the permissions list for everything already held - every
   arrival, list customer and 2 pressed. The old code never reads it. What the old
   code takes in between `migrate` and `up` - a lead, a caller, an upload, a 2 - has
   no grant from it; the new worker writes those at its first cycle, dated by their
   events (F30, `PERMISSIONS.md`, "Caught up"), and logs `permission.caught_up` once.
-  Nothing is run by hand, and nothing is set.
-- 058 (F06) widens the switch's reasons by `missed_ring`. From `up`, an agent who
-  lets a call to us ring out has Taking calls turned off ("Missed a call" in the app
-  bar), and a lead whose own agent is switched off rings everyone free. Tell the
-  agents.
-- 059 (F07) only adds and widens checks on `calls`; nothing writes the new columns
-  yet.
-- 060 (F08) lets a callback name a list customer; nothing books one until Seri
-  answers them (F15, F22).
-- 061 (F13) adds `call_details_heard`; nothing writes it until Seri answers a call to
-  us (F19).
-- 062 (F15) lets a list customer's details be Seri's, naming her call; it only adds a
-  column and widens a check, and nothing writes one until Seri answers a call to us
-  (F19).
-- 066 (F28) adds `buckets.call_back_voicemail_body` and fills antibiotics' line; the
-  old code never reads it.
+- 058 (F06) widens the switch's reasons by `missed_ring`.
+- 059 (F07) only adds columns and widens checks on `calls`.
+- 060 (F08) lets a callback name a list customer.
+- 061 (F13) adds `call_details_heard`.
+- 062 (F15) lets a list customer's details be Seri's, naming her call.
+- 063 (F22) is an index only.
+- 064 (F24) only widens `calls_one_party`.
 - 065 (F25) adds `calls.call_back_of` and rebuilds
   `calls_one_automated_per_conversation` with next-day calls left out - every call
-  already there meets it; nothing writes the column until F26.
-- 064 (F24) only widens `calls_one_party`; nothing writes a call naming nobody
-  until this deploy's code hands a hidden number to Seri.
-- 063 (F22) is an index only. From this deploy a list customer who pressed 1 before
-  it, whom nobody took and nobody has got back to since, shows on the Queue page's
-  Missed calls card - tell the agents to expect them.
+  already there meets it.
+- 066 (F28) adds `buckets.call_back_voicemail_body` and fills antibiotics' line.
+
+None of 058 to 066 is written by the old code: each only allows what the new code
+writes.
+
+**From `up` - tell the agents first:**
+
+- **Letting a call to us ring out switches Taking calls off** (F06): "Missed a call"
+  in the app bar; they switch it back on. A lead whose own agent is off rings
+  everyone free.
+- **Seri answers what nobody takes** (F19-F23): a call to us with nobody free, or
+  rung 20 seconds with nobody picking up; a list customer's 1 nobody took; her own
+  call's yes nobody took - she comes back on. She takes the name, the email if we
+  hold none, a time, and books it. Only while antibiotics' Calls switch is on with
+  its pack and she is healthy - as for her own calls; otherwise the line, as today.
+- **"Wants a call · Tue 10 AM"** on the queue and the Missed calls card for each time
+  she books; at that time, first (F16). What she heard is on the lead's and the
+  list customer's page, under the call (F17).
+- **The next-day call** (F25-F28): whoever hung up on her, or before she answered,
+  gets her call the next calling day at about the time they called - only while
+  someone has Taking calls on - "We see you called us yesterday. Can I connect you to
+  an agent?"; no answer, a voicemail with the day.
+- **Texts only to leads from EZ Texting** (F02, F03): a caller made a lead, or a list
+  customer, is never sent the missed-call text, and the SMS box says so.
+- **A list customer who pressed 1 before this deploy**, whom nobody took and nobody
+  has got back to, shows on the Missed calls card (063).
+
+**After `up`:**
+
+1. **The logs** ("Logs", below): `worker.started`; then, if the old code took anyone
+   in during the deploy, one `permission.caught_up` with the counts - else nothing.
+2. **One test call** (F29's last *Done when*), after 5 PM with nobody taking calls,
+   from a phone that is no lead - a team member's: ring (480) 470-8259. Seri answers
+   at once - "Thanks for calling eDrugstore, this is Seri. Everyone's busy right
+   now..." - or, if someone left Taking calls on, after their 20 seconds, and they
+   are switched off. Give a name, an email - or say you would rather not - and a
+   time tomorrow, and agree to it as she says it back. In the logs
+   `call.incoming` with `to: 'seri'`, `call.seri_after` with `book_callback`,
+   `call.seri_callback_booked`; on the queue the new lead, "Wants a call" with the
+   time; on its page, under the call, what she heard. It is a real lead from then:
+   close it or keep it.
+3. **One hang-up:** ring again from another phone that is no lead and hang up during
+   her greeting. The next calling day, at about that time and with someone on
+   Taking calls, her next-day call rings it: `auto_call.call_back_placed`. Answer:
+   she names the day, never the time, and asks to connect you; say no, and end it.
+
+**What to watch** with the first real callers:
+
+- `call.seri_answer_failed`, `call.seri_hand_over_failed`, `call.seri_back_failed`,
+  `auto_call.list_to_seri_failed`, `auto_call.seri_back_failed`: each falls back to
+  today's line or goodbye - one now and then is a dropped line; several, report it.
+- `call.ring_missed` with `switchedOff: true`: the agents it switched off - expected;
+  if agents leave Taking calls on while away, they will see it often.
+- `auto_call.call_back_refused` and its `reason`: a next-day call the rules stopped -
+  `got_back`, someone called them meanwhile, is the usual one.
+- `sms.no_permission`: a text refused for a number we may not text - expected for
+  callers and list customers.
+- `permission.caught_up` more than once: a writer forgot its grant - report it.
+
+**To stop Seri answering** - her calls to us, the next-day calls and her own calls
+alike - switch antibiotics' Calls off: Admin > Configuration > Calls, or
+`npm run bucket -- calls antibiotics off` ("Automated calls: switching the robot on
+and off", above). Callers then hear the line, as before this deploy, and the agents'
+switch-off after a missed ring stays.
 
 ### During a deploy
 
@@ -539,6 +600,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-27 · Phase 11's deploy written whole: the migrations in order, what changes from `up` for the agents, the test call and the hang-up after it, what to watch, how to stop Seri answering · F29
 - 2026-12-27 · Phase 11's deploy: what the old code takes in between `migrate` and `up` is given its grants by the worker · F30
 - 2026-12-27 · Phase 11's deploy: 066 · F28
 - 2026-12-27 · Phase 11's deploy: 065 · F25
