@@ -137,9 +137,9 @@ function noteStuck(look: DialLook): void {
 const WORKER_LOCK = 'worker_cycle';
 
 /**
- * One cycle: the buckets' groups, the poll, the expiry sweep, the opener retry,
- * transcripts and the robot's calls - each apart, so one failing never stops the
- * rest.
+ * One cycle: the buckets' groups, the grants older code left out (F30), the poll,
+ * the expiry sweep, the opener retry, transcripts and the robot's calls - each
+ * apart, so one failing never stops the rest.
  */
 async function cycle(): Promise<void> {
   // The buckets' EZ Texting groups, first, so the poll reads them as they are

@@ -32,7 +32,7 @@ production runbook below.
 
 - [ ] Each step of the walk seen, written under *As built*.
 - [x] `npm run e2e` with every path - 314 checks, 2026-12-27.
-- [ ] `docs/DEPLOY.md`, "Phase 11's deploy", written.
+- [x] `docs/DEPLOY.md`, "Phase 11's deploy", written - 2026-12-27.
 - [ ] The first calls on production after Jeel's deploy seen.
 
 ## Tests
@@ -66,7 +66,15 @@ So far, 2026-12-27:
   the walk needs no wait. Tried on the laptop: the usage line, a number off
   `AUTO_CALL_TEST_NUMBERS` refused, a test number with nobody due refused, nothing
   placed.
-- The walk on a real phone, and the deploy: Jeel's, below.
+- **F30**, found writing the runbook: what the old code takes in between `migrate`
+  and `up` had no grant for good; the worker now writes them by itself. Built and
+  merged before the runbook named it.
+- **The runbook**, `docs/DEPLOY.md`, "Phase 11's deploy": no setting and no
+  `twilio:configure`; 057-066 in order, each safe for the old code's minute; what
+  changes from `up`, to tell the agents; the logs, one test call to Seri and one
+  hang-up for the next-day call; what to watch; Seri stopped by antibiotics' Calls
+  switch.
+- The walk on a real phone, and the deploy: Jeel's.
 
 ---
 
