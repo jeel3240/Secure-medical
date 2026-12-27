@@ -600,6 +600,25 @@ async function main(): Promise<void> {
       phone: nobodyStarted.call.phone,
     }, { leadId: null, listCustomerId: null, phone: '' });
 
+    // Whom the number a hidden caller gives is (F34): a lead first, else the newest list's customer - read-only.
+    // Numbers a caller could have: a 555 with a real exchange (`readPhone`, as `nameHiddenCaller` reads them).
+    await seedLead(pool, { phone: '+15557009100', firstName: 'Wren', email: 'wren@example.com', conversation: { start: 'open' } });
+    const olderList = await seedCallList(pool, { name: 'Older', createdBy: maya });
+    const newerList = await seedCallList(pool, { name: 'Newer', createdBy: maya });
+    await seedListCustomer(pool, olderList, { phone: '+15557009101', firstName: 'Old', email: 'old@example.com' });
+    await seedListCustomer(pool, newerList, { phone: '+15557009101', firstName: 'Lena' });
+    await seedListCustomer(pool, newerList, { phone: '+15557009100', firstName: 'NotWren' });
+    check('whoHas: a lead with it - their name, an email held; ahead of a list customer with the same number', await store.whoHas!('5557009100'), {
+      firstName: 'Wren',
+      email: true,
+    });
+    check('whoHas: a list customer - the newest list\'s, its email none', await store.whoHas!('+15557009101'), { firstName: 'Lena', email: false });
+    check('whoHas: nobody we hold, or a number no one could be - none', [await store.whoHas!('5557009199'), await store.whoHas!('+442071234567')], [null, null]);
+    check('whoHas: names nothing - the call still names nobody', (await pool.query(`SELECT lead_id, list_customer_id FROM calls WHERE id = $1`, [nobodys])).rows[0], {
+      lead_id: null,
+      list_customer_id: null,
+    });
+
     // Her next-day call (F27): the call it returns a day ago - "yesterday", in their zone; her first line word for word.
     const rang = Number(
       (

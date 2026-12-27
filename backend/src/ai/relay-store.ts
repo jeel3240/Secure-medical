@@ -14,6 +14,8 @@
 
 import type { Pool } from 'pg';
 import { nameHiddenCaller, TAKEN_BY_VERDICT_SQL } from '../db/calls';
+import { readPhone } from '../core/call-list-file';
+import { callerCanBeLead } from '../core/new-caller';
 import type { CallHours } from '../core/auto-dial';
 import type { CallLines } from '../core/call-script';
 import { recordActivity } from '../db/activity';
@@ -124,6 +126,8 @@ export interface RelayStore {
   startComeback(input: { callId: number; callSid: string }): Promise<StartResult>;
   /** Keeps a detail she heard on the call (F13), and what it fills (F15). */
   saveHeard(callId: number, detail: HeardDetail): Promise<void>;
+  /** Whom a number a hidden caller gave is, if anyone we hold (F34) - absent in a fake store: nobody. */
+  whoHas?(number: string): Promise<NumberHolder | null>;
   resumeAiCall(input: { callId: number; callSid: string; attempt: number | null }): Promise<ResumeResult>;
   saveTurn(turn: Turn): Promise<void>;
   callSettings(callId: number): Promise<CallSettings>;
@@ -394,6 +398,36 @@ export async function saveHeard(pool: Pool, callId: number, detail: HeardDetail)
   }
 }
 
+/** Whom a number belongs to, as the intake needs it (F34): their first name, and whether we hold an email. */
+export interface NumberHolder {
+  firstName: string | null;
+  email: boolean;
+}
+
+/**
+ * Whom the number a hidden caller gave is (F34), by the same order that names the
+ * call once they confirm it (`nameHiddenCaller`): a lead with it, else the newest
+ * list's customer - their first name and whether we hold an email (a lead's, or a
+ * list customer's newest). Null for a number that could be no one's lead, or nobody
+ * we hold. Read-only: the call is named only once the number is confirmed.
+ */
+export async function whoHas(q: Db, number: string): Promise<NumberHolder | null> {
+  const phone = readPhone(number);
+  if (phone === null || !callerCanBeLead(phone)) return null;
+  const { rows } = await q.query(
+    `SELECT first_name AS "firstName", email FROM leads WHERE phone = $1
+     UNION ALL
+     (SELECT lc.first_name, COALESCE(${newestGivenEmailSql('lc.id')}, lc.email)
+      FROM list_customers lc
+      WHERE lc.phone = $1 AND NOT EXISTS (SELECT 1 FROM leads WHERE phone = $1)
+      ORDER BY lc.list_id DESC, lc.id DESC
+      LIMIT 1)`,
+    [phone]
+  );
+  const held = rows[0] as { firstName: string | null; email: string | null } | undefined;
+  return held ? { firstName: held.firstName, email: Boolean(held.email?.trim()) } : null;
+}
+
 export async function saveTurn(q: Db, turn: Turn): Promise<void> {
   await q.query(`INSERT INTO call_ai_turns (call_id, who, text, latency_ms, data) VALUES ($1, $2, $3, $4, $5)`, [
     turn.callId,
@@ -505,6 +539,7 @@ export function pgRelayStore(pool: Pool): RelayStore {
     startAiCall: (input) => startAiCall(pool, input),
     startComeback: (input) => startComeback(pool, input),
     saveHeard: (callId, detail) => saveHeard(pool, callId, detail),
+    whoHas: (number) => whoHas(pool, number),
     resumeAiCall: (input) => resumeAiCall(pool, input),
     saveTurn: (turn) => saveTurn(pool, turn),
     callSettings: async (callId) => {

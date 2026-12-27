@@ -112,6 +112,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F31 | [Seri's words on a call we placed](F31-seri-on-our-call.md) | F22, F23 | S | Done 2026-12-27 |
 | F32 | [The read-back is what is kept](F32-read-back-is-what-is-kept.md) | F14, F24 | S | Done 2026-12-27 |
 | F33 | [A date means the next one](F33-a-date-means-the-next-one.md) | F12 | S | Done 2026-12-27 |
+| F34 | [A hidden number that is someone we hold](F34-hidden-number-known-caller.md) | F24 | S | Done 2026-12-27 |
 
 ## The order
 

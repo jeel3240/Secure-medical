@@ -61,7 +61,10 @@ for, each detail kept as heard (`save` - the action F13 makes of it), then the n
 question, in order:
 
 1. **a number** - only from a hidden number (F24): asked, read back digit by digit,
-   confirmed;
+   confirmed; as it is read back the brain asks whose it is (`whoHas`, a lead first,
+   else the newest list's customer - read-only), kept as `numberHolds`, and once it
+   is confirmed a first name we hold is checked rather than asked and an email we
+   hold is not asked for (F34);
 2. **the name** - the one we hold checked ("Am I speaking with Ana?"), or asked; a
    "no, that's not me" asks theirs - never ends the call, as on her own calls;
 3. **the email** - only when we hold none: asked, read back with the part before
@@ -254,6 +257,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-27 · A hidden caller's number that is someone we hold: `numberHolds` from `whoHas` as it is read back - their name checked, their email not asked · F34
 - 2026-12-27 · A date before today is the next to come: "January tenth" said in December is next January's · F33
 - 2026-12-27 · The read-back said by code, exactly as kept; a correction of part of the email is the whole email corrected · F32
 - 2026-12-27 · The intake on a call we placed (`ours`): its reason "Asked for a person on our call", its brief and context not "they called us" · F31

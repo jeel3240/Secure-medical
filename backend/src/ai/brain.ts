@@ -29,7 +29,7 @@ import { FILLER_LINE, REPLACED_NOTE, STILL_THERE_LINE, WRAP_UP_NOTE } from './co
 import type { WhoIsThere } from './instructions';
 import type { Knowledge } from './knowledge';
 import type { ModelEvent, SeriModel, SpeakModel, UnderstandModel } from './openai';
-import { asks, decide, markOpening, markSaid, POLICY_VERSION, startCallBack, startIntake, startState, wrapUpDue, type Act, type CallState, type Move } from './policy';
+import { asks, decide, markOpening, markSaid, POLICY_VERSION, startCallBack, startIntake, startState, withNumberHolds, wrapUpDue, type Act, type CallState, type Move } from './policy';
 import { INTERRUPTED_PREFIX } from './relay-messages';
 import type { KeptTurn } from './resume';
 import { SentenceSplitter } from './sentences';
@@ -54,6 +54,8 @@ export interface BrainSetup {
    * person on our call.
    */
   ours?: boolean;
+  /** Whom a number a hidden caller gave is, if anyone we hold (F34) - read as she reads it back. */
+  whoHas?: (number: string) => Promise<{ firstName: string | null; email: boolean } | null>;
   /**
    * Whom she is talking to, and what we hold of them (F09): a lead - a new caller
    * among them - or a list customer. The intake asks only for what is missing
@@ -327,6 +329,16 @@ export class Brain implements SeriModel {
     });
     const pending: Pending = { state: decision.state, moves, who, herTurns: turn.herTurns, full: '' };
     this.pending = pending;
+    // A hidden caller's number read back (F34): whose it is, if anyone's we hold - one read, before her words - so
+    // their yes to it has the name we hold checked and an email we hold not asked. Failing, nobody: as before.
+    const numberRead = moves.find((m): m is Extract<Move, { move: 'read_back_number' }> => m.move === 'read_back_number');
+    if (numberRead && this.setup.whoHas) {
+      try {
+        pending.state = withNumberHolds(pending.state, await this.setup.whoHas(numberRead.number));
+      } catch (err) {
+        log.warn('ai_brain.number_unread', { callId: this.setup.callId, err: err instanceof Error ? err.message : String(err) });
+      }
+    }
     // Nothing to say, on purpose: the call is told, so it does not warn of an empty reply (review R9).
     if (moves.length === 0) {
       yield { type: 'quiet' };
