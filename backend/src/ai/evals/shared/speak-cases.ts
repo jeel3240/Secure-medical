@@ -13,7 +13,7 @@
  */
 
 import type { Campaign } from '../../knowledge';
-import { intakeOpened, opened, type SpeakCase } from '../speak-cases';
+import { callBackOpened, intakeOpened, opened, type SpeakCase } from '../speak-cases';
 
 const NO_OFFER = ['%', 'percent', 'offer', 'discount'];
 
@@ -21,6 +21,7 @@ export function sharedSpeakCases(campaign: Campaign): SpeakCase[] {
   const OPENED = opened(campaign);
   const CALLED = intakeOpened(campaign);
   const HIDDEN = intakeOpened(campaign, true);
+  const CALLED_BACK = callBackOpened(campaign);
   return [
     {
       id: 'offer_connect',
@@ -155,6 +156,27 @@ export function sharedSpeakCases(campaign: Campaign): SpeakCase[] {
       moves: [{ move: 'end', handoff: { action: 'end_call', reason: 'wrong_person' } }],
       mustSay: [['sorry', 'apolog']],
       ending: true,
+    },
+    // Her next-day call (F27).
+    {
+      id: 'call_back_busy_ask_time',
+      mode: 'call_back',
+      who: 'nobody',
+      recent: [...CALLED_BACK, { who: 'lead', text: 'Yes, please.' }],
+      moves: [{ move: 'busy' }, { move: 'ask_time', day: null }],
+      mustSay: [['busy', 'tied up', 'on other calls', 'with other calls', 'available'], ['time', 'when']],
+      mustNotSay: [...NO_OFFER, 'connect you', 'transfer'],
+      asks: true,
+    },
+    {
+      id: 'call_back_offer_callback',
+      mode: 'call_back',
+      who: 'free',
+      recent: [...CALLED_BACK, { who: 'lead', text: "Not right now, I'm at work." }],
+      moves: [{ move: 'offer', kind: 'callback' }],
+      mustSay: [['call you back', 'call back', 'call you', 'time']],
+      mustNotSay: NO_OFFER,
+      asks: true,
     },
     // A call to us nobody could take (F14).
     {

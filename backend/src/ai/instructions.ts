@@ -100,9 +100,31 @@ export function intakeGreeting(brand: string, held: { firstName: string | null; 
   return `${opening} ${ask}`;
 }
 
-/** The greeting for a call by why it is hers (F14): her own call's, or a call to us's. */
-export function greetingFor(mode: SeriMode, brand: string, held: { firstName: string | null; numberNeeded?: boolean }, back = false): string {
-  return mode === 'intake' ? intakeGreeting(brand, held, back) : welcomeGreeting(held.firstName);
+/**
+ * Her first line on the next-day call (F27, docs/MISSED-CALLS.md, "The next-day
+ * call"), word for word, made by the code: "Hi Ana, this is Seri from eDrugstore. We
+ * see you called us yesterday. Can I connect you to an agent?" - `day` from
+ * `dayWords` ("yesterday", "on Friday"), never a time; no name we can say, "Hi,".
+ */
+export function callBackGreeting(brand: string, firstName: string | null, day: string): string {
+  const name = cleanFirstName(firstName);
+  return `${name ? `Hi ${name}` : 'Hi'}, this is Seri from ${brand}. We see you called us ${day}. Can I connect you to an agent?`;
+}
+
+/**
+ * The greeting for a call by why it is hers (F14): her own call's, a call to us's, or
+ * the next-day call's (F27) - which needs the day they called (`calledDay`); without
+ * it, her own call's.
+ */
+export function greetingFor(
+  mode: SeriMode,
+  brand: string,
+  held: { firstName: string | null; numberNeeded?: boolean; calledDay?: string | null },
+  back = false
+): string {
+  if (mode === 'intake') return intakeGreeting(brand, held, back);
+  if (mode === 'call_back' && held.calledDay) return callBackGreeting(brand, held.firstName, held.calledDay);
+  return welcomeGreeting(held.firstName);
 }
 
 // ---------------------------------------------------------------------------

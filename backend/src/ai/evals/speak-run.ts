@@ -19,8 +19,8 @@ import OpenAI from 'openai';
 import type { ReasoningEffort } from 'openai/resources/shared';
 import { DEFAULT_CALL_HOURS } from '../../core/auto-dial';
 import { SERI_MODEL } from '../model';
-import { intakeGreeting } from '../instructions';
-import { startIntake, startState } from '../policy';
+import { callBackGreeting, intakeGreeting } from '../instructions';
+import { startCallBack, startIntake, startState } from '../policy';
 import type { SeriMode } from '../relay-messages';
 import { codeLines, replyBrief, speakMessages, speakSystem } from '../speak';
 import { EvalSetError, speakSet, takePack } from './sets';
@@ -41,10 +41,13 @@ async function main(): Promise<void> {
   const prefixes = arg('--case', true) as string[];
   // Wednesday noon in Arizona, unless a case is set on its own day (call 129: a Saturday).
   // A call to us: from a number we do not know, her greeting on such a call said (F14).
+  // Her next-day call: to John, who called yesterday, her greeting on it said (F27).
   const systemAt = (now = '2026-11-11T19:00:00Z', mode: SeriMode = 'sales') =>
     mode === 'intake'
       ? speakSystem({ knowledge, lead: { firstName: null, phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS, mode, greeting: intakeGreeting(knowledge.campaign.brand, { firstName: null }) })
-      : speakSystem({ knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS });
+      : mode === 'call_back'
+        ? speakSystem({ knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS, mode, greeting: callBackGreeting(knowledge.campaign.brand, 'John', 'yesterday') })
+        : speakSystem({ knowledge, lead: { firstName: 'John', phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS });
   const cases = all.filter((c) => prefixes.length === 0 || prefixes.some((p) => c.id.startsWith(p)));
   const client = new OpenAI({ apiKey, timeout: 30_000, maxRetries: 0 });
   const jobs = cases.flatMap((c) => Array.from({ length: runs }, () => c));
@@ -69,7 +72,9 @@ async function main(): Promise<void> {
               c.recent,
               c.mode === 'intake'
                 ? replyBrief(knowledge.campaign, c.moves, { ...startIntake({ firstName: null, email: null }), ...c.state }, c.who, null)
-                : replyBrief(knowledge.campaign, c.moves, { ...startState(), ...c.state }, c.who, 'John'),
+                : c.mode === 'call_back'
+                  ? replyBrief(knowledge.campaign, c.moves, { ...startCallBack(), ...c.state }, c.who, 'John')
+                  : replyBrief(knowledge.campaign, c.moves, { ...startState(), ...c.state }, c.who, 'John'),
               codeLines(knowledge.campaign, c.moves, 'four eight zero, four seven zero, eight two five nine')
             ),
           });

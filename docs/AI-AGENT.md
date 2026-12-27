@@ -105,6 +105,13 @@ missing - the name, an email when we hold none, read back with the part before t
 @ spelled, and when to call back - never the offer, and books the call back
 ([AI-BRAIN.md](AI-BRAIN.md), "On a call to us - the intake").
 
+**Her next-day call** (F27, `AUTO-CALLS.md`, "The next-day call"): her first line is
+made by the code - "Hi Ana, this is Seri from eDrugstore. We see you called us
+yesterday. Can I connect you to an agent?" - the day, never the time. A yes is the
+transfer (nobody takes it: she comes back for a time, F23 - a list customer's too); a
+no, a call back offered, then a goodbye; a question answered from the pack; a stop a
+stop. Booked, its note reads "Called us; we called back - wants a call back."
+
 **Her own call's yes nobody took** (F23, `AUTO-CALL-TRANSFER.md`, "Nobody took her
 yes: Seri comes back"): she comes back on the line, once, and books a time.
 
@@ -419,6 +426,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-27 · Her next-day call: her first line by the code, the day never the time; yes the transfer, no a time offered · F27
 - 2026-12-27 · Her own call's yes nobody took: she comes back on the line; a comeback checks no name we hold again · F23
 - 2026-12-27 · A list customer's 1 nobody took goes to her, in `intake` · F22
 - 2026-12-27 · On a call to us: an agent free - the offer, the transfer through the claim, her comeback when nobody takes it · F21

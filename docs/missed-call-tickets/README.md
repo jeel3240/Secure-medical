@@ -103,7 +103,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | | **F. The next-day call** | | | |
 | F25 | [Who is due a next-day call, and when](F25-next-day-due.md) | F20 | M | Done 2026-12-27 |
 | F26 | [The dialler places it](F26-dialler-places-it.md) | F04, F25 | M | Done 2026-12-27 |
-| F27 | [What Seri says on it](F27-next-day-words.md) | F14, F23, F26 | M | To do |
+| F27 | [What Seri says on it](F27-next-day-words.md) | F14, F23, F26 | M | Done 2026-12-27 |
 | F28 | [The voicemail with the day](F28-next-day-voicemail.md) | F26 | S | To do |
 | | **G. Shipping** | | | |
 | F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28 | S | To do |

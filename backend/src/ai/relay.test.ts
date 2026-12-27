@@ -40,7 +40,7 @@ const STOP = ANTIBIOTICS_LINES.optOutBody;
 
 const TOKEN = 'test-auth-token';
 const PUBLIC = 'https://calls.example.test';
-const party = { listCustomerId: null, direction: 'automated' as const, lastName: null, email: null };
+const party = { listCustomerId: null, direction: 'automated' as const, lastName: null, email: null, calledAt: null };
 const JOHN: AiCall = { callId: 7, leadId: 3, firstName: 'john', phone: '+15550001111', ...party };
 const SETUP = { type: 'setup', sessionId: 'VX1', callSid: 'CA1', callType: 'PSTN', customParameters: { call: '7' } };
 

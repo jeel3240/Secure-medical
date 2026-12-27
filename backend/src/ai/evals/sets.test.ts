@@ -9,7 +9,7 @@ import { TEST_PACK_KEY, testPack } from '../pack-fixtures';
 import { REAL_PERSON, REQUIRED_IDS, UNCOVERED } from '../policy';
 import { sharedSpeakCases } from './shared/speak-cases';
 import { casesFile, EvalSetError, OWN_CASES, packsWithCases, SHARED_UNDERSTAND, speakSet, takePack, understandSet } from './sets';
-import { intakeOpened, opened } from './speak-cases';
+import { callBackOpened, intakeOpened, opened } from './speak-cases';
 import antibioticsFile from './antibiotics/understand-cases.json';
 import sharedFile from './shared/understand-cases.json';
 
@@ -90,20 +90,22 @@ describe('a pack\'s set - refused when it cannot be run', () => {
 });
 
 describe('antibiotics\' set: every case, each once - those before B42 and a call to us (F14)', () => {
-  it('speak: 39 - 20 shared (6 a call to us), 19 its own - run with its pack', () => {
+  it('speak: 41 - 22 shared (6 a call to us, 2 her next-day call), 19 its own - run with its pack', () => {
     const set = speakSet('antibiotics');
     expect(set.knowledge).toBe(antibiotics);
-    expect([set.cases.length, sharedSpeakCases(antibiotics.campaign).length, OWN_CASES.antibiotics.speak?.length]).toEqual([39, 20, 19]);
+    expect([set.cases.length, sharedSpeakCases(antibiotics.campaign).length, OWN_CASES.antibiotics.speak?.length]).toEqual([41, 22, 19]);
     expect(set.cases.filter((c) => c.mode === 'intake').length).toBe(6);
-    expect(new Set(set.cases.map((c) => c.id)).size).toBe(39);
+    expect(set.cases.filter((c) => c.mode === 'call_back').length).toBe(2);
+    expect(new Set(set.cases.map((c) => c.id)).size).toBe(41);
   });
 
-  it('understand: 211 - 44 shared (15 a call to us), 167 its own - run with its pack', () => {
+  it('understand: 215 - 48 shared (15 a call to us, 4 her next-day call), 167 its own - run with its pack', () => {
     const set = understandSet('antibiotics');
     expect(set.knowledge).toBe(antibiotics);
-    expect([set.cases.length, SHARED_UNDERSTAND.length, OWN_CASES.antibiotics.understand?.length]).toEqual([211, 44, 167]);
+    expect([set.cases.length, SHARED_UNDERSTAND.length, OWN_CASES.antibiotics.understand?.length]).toEqual([215, 48, 167]);
     expect(set.cases.filter((c) => c.mode === 'intake').length).toBe(15);
-    expect(new Set(set.cases.map((c) => c.id)).size).toBe(211);
+    expect(set.cases.filter((c) => c.mode === 'call_back').length).toBe(4);
+    expect(new Set(set.cases.map((c) => c.id)).size).toBe(215);
   });
 
   it('every understand case as its file has it - what it allows and the time it wants kept', () => {
@@ -143,7 +145,7 @@ describe('the shared cases: nothing of any pack in them, so every pack runs them
   it('speak, run with any pack: none of any pack\'s words but its own introduction; no answer, objection or product of its', () => {
     for (const own of [antibiotics, acme]) {
       const intro = opened(own.campaign).at(-1)?.text as string;
-      const greetings = [intakeOpened(own.campaign)[0].text, intakeOpened(own.campaign, true)[0].text];
+      const greetings = [intakeOpened(own.campaign)[0].text, intakeOpened(own.campaign, true)[0].text, callBackOpened(own.campaign)[0].text];
       for (const c of sharedSpeakCases(own.campaign)) {
         const text = greetings.reduce((t, g) => t.split(JSON.stringify(g)).join('"(the greeting)"'), JSON.stringify(c).split(JSON.stringify(intro)).join('"(the introduction)"')).toLowerCase();
         for (const pack of [antibiotics, acme]) {

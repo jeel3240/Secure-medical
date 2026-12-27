@@ -192,7 +192,7 @@ async function main(): Promise<void> {
     const { rows: phoneRows } = await pool.query(`SELECT phone FROM leads WHERE id = $1`, [lead]);
     check('started: the call, and the lead she is talking to', await start(call), {
       ok: true,
-      call: { callId: call, leadId: lead, listCustomerId: null, direction: 'automated', firstName: 'John', lastName: null, email: null, phone: phoneRows[0].phone },
+      call: { callId: call, leadId: lead, listCustomerId: null, direction: 'automated', firstName: 'John', lastName: null, email: null, phone: phoneRows[0].phone, calledAt: null },
     });
     check('the row marked, with the pack and its version (B36)', await started(call), { started: true, key: 'antibiotics', version: 'approved-test' });
     check('recorded, by the system, with the call, the pack and its version', await records(call), [
@@ -269,7 +269,7 @@ async function main(): Promise<void> {
     const phone = (await pool.query(`SELECT phone FROM leads WHERE id = $1`, [caller])).rows[0].phone;
     check('handed to her: started, the lead and all we hold of them', await start(toUs, `CA-check-${caller}-inbound`), {
       ok: true,
-      call: { callId: toUs, leadId: caller, listCustomerId: null, direction: 'inbound', firstName: 'Ivy', lastName: 'Reed', email: 'ivy@example.com', phone },
+      call: { callId: toUs, leadId: caller, listCustomerId: null, direction: 'inbound', firstName: 'Ivy', lastName: 'Reed', email: 'ivy@example.com', phone, calledAt: null },
     });
     const callsOn = (await pool.query(`SELECT calls_on FROM buckets WHERE id = $1`, [antibiotics])).rows[0].calls_on;
     check('its bucket - the lead\'s newest conversation\'s: the pack, the switch', await bucketOf(toUs), { pack: 'antibiotics', calls_on: callsOn });
@@ -284,7 +284,7 @@ async function main(): Promise<void> {
     const listCall = await seedListCall(pool, customer, { callSid: 'CA-F09-LIST' });
     check('a list customer\'s call: started, the customer and their newest email', await start(listCall, 'CA-F09-LIST'), {
       ok: true,
-      call: { callId: listCall, leadId: null, listCustomerId: customer, direction: 'automated', firstName: 'Cal', lastName: null, email: 'new@example.com', phone: '+15550007701' },
+      call: { callId: listCall, leadId: null, listCustomerId: customer, direction: 'automated', firstName: 'Cal', lastName: null, email: 'new@example.com', phone: '+15550007701', calledAt: null },
     });
     check(
       'recorded naming the customer',
@@ -461,7 +461,7 @@ async function main(): Promise<void> {
     await saveTurn(pool, { callId: call, who: 'lead', text: 'Who?' });
     check('picked up: the call, when she took it, every turn in order, and no action yet', await resume(call), {
       ok: true,
-      call: { callId: call, leadId: lead, listCustomerId: null, direction: 'automated', firstName: 'Ivy', lastName: null, email: null, phone: phoneRows[0].phone },
+      call: { callId: call, leadId: lead, listCustomerId: null, direction: 'automated', firstName: 'Ivy', lastName: null, email: null, phone: phoneRows[0].phone, calledAt: null },
       startedAt: startedRows[0].ai_started_at,
       turns: [
         { who: 'seri', text: 'Hi, is this Ivy?' },
@@ -592,6 +592,31 @@ async function main(): Promise<void> {
       listCustomerId: nobodyStarted.call.listCustomerId,
       phone: nobodyStarted.call.phone,
     }, { leadId: null, listCustomerId: null, phone: '' });
+
+    // Her next-day call (F27): the call it returns a day ago - "yesterday", in their zone; her first line word for word.
+    const rang = Number(
+      (
+        await pool.query(
+          `INSERT INTO calls (lead_id, direction, outcome, script_result, seri_ready_at, created_at, started_at, ended_at)
+           VALUES ($1, 'inbound', 'missed', 'hung_up', now() - interval '1 day', now() - interval '1 day', now() - interval '1 day', now() - interval '1 day') RETURNING id`,
+          [weightLead]
+        )
+      ).rows[0].id
+    );
+    const nextDayCall = Number(
+      (
+        await pool.query(
+          `INSERT INTO calls (lead_id, conversation_id, direction, call_back_of, started_at)
+           SELECT $1, (SELECT id FROM conversations WHERE lead_id = $1 ORDER BY id DESC LIMIT 1), 'automated', $2, now() RETURNING id`,
+          [weightLead, rang]
+        )
+      ).rows[0].id
+    );
+    check(
+      'her next-day call: her first line by the code - their name, the brand, the day, never a time',
+      await seriGreeting(pool, nextDayCall, 'sk-test', { mode: 'call_back' }),
+      'Hi Wren, this is Seri from eDrugstore. We see you called us yesterday. Can I connect you to an agent?'
+    );
 
     // Two buckets, calls on in one: each call follows its own bucket's switch, hers too (B58).
     await switchCalls(pool, weight.bucketId, false);
