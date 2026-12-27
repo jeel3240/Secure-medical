@@ -127,6 +127,21 @@ conversation keeps it and goes on, and the relay writes it (`saveHeard`) to
 `call_details_heard` - add-only, as heard, with whether she read it back and they
 confirmed it. It is no action and no turn: her recorded ending never meets it.
 
+In the same transaction it fills what we hold (F15, `core/heard-details.ts`), each
+fill recorded by Seri - `by: 'seri'`, the call, no person:
+
+- **A lead's empty field** - first name, last name, email (`fillLeadFromHeard`,
+  `db/lead-detail.ts`; `lead.details_saved`). Never a field that holds a value: a
+  different one stays in what she heard, for the agent.
+- **A list customer's email**, when it differs from the newest they have given - a
+  new version of their details (`saveHeardEmail`, `db/list-customers.ts`;
+  `CALL-LISTS.md`, "The customer's page"). Their name stays in what she heard.
+- **An email only once read back and confirmed**; a name, never read back, as heard.
+- **Only the person we hold:** once the first name heard on the call is not the one
+  we hold ("No, this is her husband, Mark"), nothing more fills.
+- **Only what an agent could have typed** (`checkLeadDetails`): a name up to 100
+  characters, an email of the usual shape. A number heard fills nothing (F24's).
+
 #### The five actions
 
 She ends every call with exactly one. She says her last line herself, in her voice; the relay ends the session with the action as `handoffData`, and Twilio posts to `/auto/ai-after`, which carries it out and says nothing more of its own - only the recording notice before a transfer, and the hold or busy line when the transfer reaches them.
@@ -338,6 +353,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 | The Calls toggle and its card: the bucket's switch, no key - on refused, off allowed - an unknown bucket, a bucket with no pack, her own route gone (404); the card with no key, no pack, off - none of its leads called - and the request naming the bucket (B35, B54, B58) | `api/__tests__/admin-screens.test.ts`, `frontend/src/pages/admin/ConfigSwitches.test.tsx`, `frontend/src/api/admin.test.ts` |
 | Her conversation under the call | `frontend/src/components/SeriConversation.test.tsx` |
 | On a real Postgres: starting once, two connections racing, each refusal, turns in order, picking back up, who is there, each call's bucket's pack and the key and version saved per call, two buckets with calls on in one - each call its own bucket's switch, both ways (B35, B58), the pack given back on a reconnect, a call in a bucket with no pack not hers (B40), her result once, the block once, her call backs, the fallback streak - a bucket's own, fallbacks spread over buckets no streak, the buckets whose calls go to her, three fallbacks in one holding it back and not another (B41) - the voicemail rule with her turns, the brain's record; failing - the call back open to everyone, due now, its note, the result and the fallback recorded, first in the queue, booked once (B51) | `scripts/ai-agent-live-check.ts`; also `queue-live-check`, `agent-sms-live-check` (rule 2d), `presence-live-check` (her transfer ringing), `activity-live-check`, `admin-live-check` |
+| What she heard filling the record (F15): a lead's empty fields - an email once confirmed - each recorded by Seri; a field that holds a value left; someone else on the line filling nothing; a list customer's new email a version by Seri, the same one not, the file kept; the rule alone | `scripts/details-heard-live-check.ts`, `backend/src/core/heard-details.test.ts` |
 | End to end, Twilio stubbed at its HTTP edge and OpenAI a local server: calls switched on with the command's own function (`switchCalls`); the robot placing nothing while OpenAI does not answer, then calling again; her calls through her real relay - a call back (booked, due, first in the queue, taken on pick-up, on My Callbacks), a transfer taken, the link texted once, a stop with no OpenAI asked, her call saving its bucket's pack - antibiotics' key and version (B40), the understand step failing - the goodbye and a call back due now, and the api stopped mid-call with the call picked up by a fresh relay | `npm run e2e` |
 | Her brain - understand, decide, speak, and the test sets run against OpenAI, one pack a run: its own cases and the shared ones (B42) | `AI-BRAIN.md`, "Tests" |
 | Every path on a real phone, on the dev number: A21's checklist, walked again as A34 on calls 113-140 - the three minutes left to the tests; the api restarted mid-call and the call picked back up, heard on call 92 | `ai-agent-tickets/A21-every-path-on-a-real-phone.md`, `ai-agent-tickets/A34-a21-walked-again.md` |
@@ -384,6 +400,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-26 · What she heard fills a lead's empty fields and a list customer's new email, recorded by Seri; her call back done the lead's missed-call one · F15
 - 2026-12-26 · On a call to us: her own greeting - she answers for a busy team, then the first question - and only the details the pack's rule names · F14
 - 2026-12-26 · A detail she keeps mid-call - not an ending: `call_details_heard` · F13
 - 2026-12-26 · Whether she can take a call to us, asked by the api at once - `seriCanTake`, OpenAI's probe in the background · F11

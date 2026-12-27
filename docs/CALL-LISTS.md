@@ -444,8 +444,9 @@ Opened by accepting the ring, or from the list's page. Anyone signed in can open
   link's code hidden, so no one signed in can open the customer's form - its link's
   state (sent, filled, expired) and every version the customer submitted.
 - **Details:** phone, email and mailing address, the newest version shown - from the
-  form, or saved here by a rep. A rep can save a new version; every version is kept,
-  with who saved it. **Opened by accepting the ring, the details open ready to type
+  form, saved here by a rep, or taken down by Seri on a call to us ("From Seri's
+  call", F15). A rep can save a new version; every version is kept, with who saved
+  it. **Opened by accepting the ring, the details open ready to type
   in**, filled with the newest version, so the rep fills them in during the call;
   opened later from the list's page, they show with Edit.
 - **Status:** SMS, Email or Remove from list - one at a time, changeable, each change
@@ -520,6 +521,18 @@ transaction with the customer's row locked and recorded with what it replaced:
   the form's; `list_customer.details_saved` names it and each field changed from the
   newest before. Nothing different, nothing saved. The file's values are never
   written.
+
+How Seri adds one (F15, `MISSED-CALLS.md`, "What is saved"): on a call to us nobody
+took, an email the customer reads back and confirms, when it differs from the newest
+they have given - else the file's - is a new version (`saveHeardEmail`, from
+`saveHeard`, in the transaction that keeps what she heard): `source` `seri`, naming
+the call, no user; its phone, street, apt, city, state and ZIP copied from their
+newest version - the file's phone when there is none - and its email hers.
+`list_customer.details_saved`, by nobody, `by: 'seri'`, the call, the email from and
+to; the history reads "Details saved · email · from Seri's call". The same email,
+one not confirmed, or someone else on the line - a first name heard that is not the
+file's - adds none. A name she hears stays in what she heard (`call_details_heard`):
+the file is kept as uploaded. In the results file, Details From reads "Seri".
 
 ### The Lists page
 
@@ -688,7 +701,7 @@ Each table and column, with its constraints and the migration that adds it, is
 `activity_log.list_customer_id` and the two settings rows (047, C01); `calls` for a
 list customer (048, C02); `list_customer_details` and `list_texts` (049, C03); a
 list customer's call inbound, a call back, never settling a try (053, E09); a rep's
-call to one, outbound (054, E11).
+call to one, outbound (054, E11); a version of their details by Seri (062, F15).
 `dnc_list`'s reason `list_removed` needed no migration: the column has no check
 (C24).
 
@@ -700,8 +713,8 @@ call to one, outbound (054, E11).
   with who or what set it and when, who confirmed the email and when, and the form's
   code and when it expires.
 - **A list customer's details:** each version - phone, email, street, apt, city,
-  state, ZIP, the way they want to hear from us - with whether the form or a rep
-  saved it, and who. Add-only.
+  state, ZIP, the way they want to hear from us - with whether the form, a rep or
+  Seri saved it, and who, or the call she heard it on (062, F15). Add-only.
 - **A list customer's texts:** the form's text, its words, its state and EZ Texting's
   id.
 - **A list customer's notes.**
@@ -751,7 +764,8 @@ tickets.
 | The routes: the upload, the moves, the lines, the customers, the results; a customer's page; the form | `api/__tests__/call-lists.test.ts`, `list-customers.test.ts`, `list-form.test.ts` |
 | The pages | `ListsPage.test.tsx`, `ListPage.test.tsx`, `ListCustomerPage.test.tsx`, `FormPage.test.tsx` |
 | Every table, constraint and statement | `call-lists-live-check`, `list-dial-live-check`, `list-calls-live-check` |
-| The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check`, `list-call-backs-upgrade-check` (053), `list-calls-by-reps-upgrade-check` (054) |
+| The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check`, `list-call-backs-upgrade-check` (053), `list-calls-by-reps-upgrade-check` (054), `details-by-seri-upgrade-check` (062) |
+| A version by Seri: a confirmed new email, its fields copied, recorded; the same one, one not confirmed, someone else on the line, a name - none; the file kept; Details From "Seri"; the page's and the history's words | `details-heard-live-check`, `ListCustomerPage.test.tsx` |
 | A rep's call from a customer's page: theirs and the rep's, asked again once; refused - not found, an inactive account, no phone, the DNC list, a lead's number, a call under way; the robot never calls them meanwhile; never a try or a text | `calls-live-check`, the end-to-end script (Maya calls Cal), `ListCustomerPage.test.tsx` |
 | A call back nobody took on the Missed calls card, and each way off it | `calls-live-check`, the end-to-end script (Cal missed, then called), `QueuePage.test.tsx` |
 | A customer calling us back: rung as theirs, the newest list's; taken once; missed with no text; never a lead or a try; the robot's call under way, the goodbye | `calls-live-check`, the end-to-end script (Cal rings back) |
@@ -807,6 +821,7 @@ tickets.
 
 ## History
 
+- 2026-12-26 · A version of a customer's details by Seri, on a call to us: a confirmed new email, naming the call (062) · F15
 - 2026-12-26 · A list customer's callback, done when someone gets back to them · F08
 - 2026-12-26 · Who is due: a permission to be called; `startListCall` refuses without one, `no_permission` · F04
 - 2026-12-26 · The form's text passes the permission check, the 2 having granted it · F02

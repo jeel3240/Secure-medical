@@ -136,6 +136,12 @@ export async function finishMissedCallCallbacks(
  * null is returned. In the caller's transaction, with its record in the same
  * statement - `callback.booked`, the system's doing, `via: 'seri'`. The note
  * is on the callback, not in the log: it is her words.
+ *
+ * One callback per missed call (F15, MISSED-CALLS.md, "What is saved"): a lead's
+ * open `missed_call` callback - a ring to one agent nobody took - is done when hers
+ * is booked, in the same statement, `callback.done` by nobody, `because:
+ * 'seri_booked'`, naming the callback that replaced it. Hers holds the time they
+ * asked for; an agent's own booking is theirs to finish, and stays.
  */
 export async function bookAiCallback(
   q: Db,
@@ -179,6 +185,12 @@ export async function bookAiCallback(
        ON CONFLICT (booked_by_call_id) WHERE booked_by_call_id IS NOT NULL DO NOTHING
        RETURNING id, agent_id, scheduled_at
      ),
+     replaced AS (
+       UPDATE callbacks cb SET done_at = now()
+       FROM booked b
+       WHERE cb.lead_id = $1 AND cb.done_at IS NULL AND cb.reason = 'missed_call'
+       RETURNING cb.id, cb.lead_id, cb.agent_id, cb.scheduled_at, b.id AS booked_id
+     ),
      logged AS (
        ${activityInsertWithCustomerSql}
        SELECT NULL::int, 'callback.booked', $1, agent_id,
@@ -186,6 +198,12 @@ export async function bookAiCallback(
                                  'callId', $2::int, 'timeZone', $5::text),
               $6::int
        FROM booked
+       UNION ALL
+       SELECT NULL::int, 'callback.done', lead_id, agent_id,
+              jsonb_build_object('callbackId', id, 'scheduledAt', scheduled_at, 'because', 'seri_booked',
+                                 'bookedCallbackId', booked_id),
+              NULL::int
+       FROM replaced
      )
      SELECT id, agent_id FROM booked`,
     [opts.leadId, opts.callId, opts.at, opts.note, opts.timeZone, listCustomerId]

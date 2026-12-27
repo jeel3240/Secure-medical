@@ -218,11 +218,11 @@ export interface ListCustomerCall {
   transcript: { status: 'pending' | 'queued' | 'completed' | 'failed'; lines: { speaker: 'agent' | 'lead'; text: string }[] } | null;
 }
 
-/** A version of a list customer's details - the form's, or a rep's. */
+/** A version of a list customer's details - the form's, a rep's, or Seri's on a call to us (F15). */
 export interface ListCustomerDetails {
   id: number;
   at: string;
-  source: 'form' | 'rep';
+  source: 'form' | 'rep' | 'seri';
   by: string | null;
   phone: string | null;
   email: string | null;

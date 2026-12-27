@@ -445,6 +445,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-26 · `details-heard-live-check` and `details-by-seri-upgrade-check`, new; `callbacks-live-check`: Seri's booking replacing a missed call's, hers for a list customer; `core/heard-details.test.ts` · F15
 - 2026-12-26 · `call-details-heard-upgrade-check`, new; `ai-agent-live-check` keeps details; `actions.test.ts`, `conversation.test.ts`: a detail kept, the call going on · F13
 - 2026-12-26 · `policy.test.ts`: the intake - each slot, read-backs, a time agreed early, a hidden number, a stop, her own calls unchanged · F12
 - 2026-12-26 · `health.test.ts`: the background probe and each reason she cannot take a call to us; `health-live-check`: `seriCanTake` against Postgres · F11

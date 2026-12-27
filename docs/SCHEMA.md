@@ -44,7 +44,7 @@ written.
 | `call_lists` | An uploaded call list - never deleted | `CALL-LISTS.md` |
 | `list_customers` | Each row of a list's file: the file's values, kept, and where the customer stands - never deleted | `CALL-LISTS.md` |
 | `list_customer_notes` | A rep's notes on a list customer - add-only | `CALL-LISTS.md` |
-| `list_customer_details` | Every version of a list customer's details, from the form or a rep - add-only | `CALL-LISTS.md`, "The form" |
+| `list_customer_details` | Every version of a list customer's details, from the form, a rep or Seri - add-only | `CALL-LISTS.md`, "The form" |
 | `list_texts` | The form's text to a list customer - never deleted | `CALL-LISTS.md`, "The form" |
 | `contact_permissions` | Who may be texted or called: each grant, where it came from and when - add-only | `PERMISSIONS.md` |
 | `schema_migrations` | Which migration files have run | `WORKFLOW.md`, "Migrations" |
@@ -514,6 +514,8 @@ sends twice saves one row. Index: `call_answers_lead` (015).
 One row per detail Seri heard on a call to us (F13; `MISSED-CALLS.md`): written the
 moment she hears it (`saveHeard`), as heard - a read-back confirmed is a new row.
 Add-only (`AUDIT.md`): `call_details_heard_add_only` refuses every change and delete.
+What it fills - a lead's empty fields, a list customer's new email - is written in
+the same transaction (F15; `AI-AGENT.md`, "A detail she keeps").
 
 | Column | What | Constraint | Migration |
 |---|---|---|---|
@@ -711,19 +713,21 @@ customer's notes, oldest first (047).
 
 ## `list_customer_details`
 
-Every version of a list customer's details - from the form, or a rep on their page -
-the newest being the customer's details (`CALL-LISTS.md`, "The form"). Add-only:
-`list_customer_details_add_only`. Written by `saveFormAnswers` (`db/list-form.ts`,
-C18) - a version per submission through the customer's link - and by `saveDetails`
-(`db/list-customers.ts`, C24), a rep's, `source` `rep`, only when it differs from the
-newest.
+Every version of a list customer's details - from the form, a rep on their page, or
+Seri on a call to us - the newest being the customer's details (`CALL-LISTS.md`, "The
+form"). Add-only: `list_customer_details_add_only`. Written by `saveFormAnswers`
+(`db/list-form.ts`, C18) - a version per submission through the customer's link - by
+`saveDetails` (`db/list-customers.ts`, C24), a rep's, `source` `rep`, only when it
+differs from the newest, and by `saveHeardEmail` (`db/list-customers.ts`, F15), Seri's,
+`source` `seri`, only for a confirmed email that differs from the newest.
 
 | Column | What | Constraint | Migration |
 |---|---|---|---|
 | `id` | | primary key | 049 |
 | `list_customer_id` | | not null, references `list_customers` (`list_customer_details_customer_fk`) | 049 |
-| `source` | `form` - the customer's own answers - or `rep` | not null; `list_customer_details_source_known` | 049 |
+| `source` | `form` - the customer's own answers - `rep`, or `seri` (062) | not null; `list_customer_details_source_known` | 049; `seri` 062 |
 | `user_id` | The rep who saved them | references `users` (`list_customer_details_user_fk`); `list_customer_details_by_whom`: set exactly for `rep` | 049 |
+| `call_id` | The call Seri heard it on | references `calls` (`list_customer_details_call_fk`); `list_customer_details_seri_names_its_call`: set exactly for `seri` | 062 |
 | `phone` | E.164 | `list_customer_details_phone_shape`: `+` and 8 to 15 digits | 049 |
 | `email`, `street`, `apt`, `city` | | `list_customer_details_lengths`: 1 to 200 characters where set | 049 |
 | `state` | Two letters: a state's, or DC | `list_customer_details_state_shape`: two capitals | 049 |
@@ -860,6 +864,7 @@ values are fixed in code instead.
 
 ## History
 
+- 2026-12-26 · `list_customer_details`: `source` `seri`, `call_id` (062) · F15
 - 2026-12-26 · `call_details_heard`, new (061) · F13
 - 2026-12-26 · `callbacks.list_customer_id`, `lead_id` nullable, one open per list customer (060) · F08
 - 2026-12-26 · `calls`: Seri's columns on a call to us and a list customer's call, `seri_ready_at`, her comeback's columns (059) · F07

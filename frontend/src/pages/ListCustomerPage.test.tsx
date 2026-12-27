@@ -266,6 +266,21 @@ describe("a list customer's page", () => {
     expect(within(items[1]).queryByText('Address')).toBeNull();
   });
 
+  it("a version Seri took down on a call to us: from her call, nobody's name (F15)", async () => {
+    getListCustomer.mockResolvedValue(
+      page({
+        details: [
+          { id: 10, at: '2026-12-26T18:00:00.000Z', source: 'seri', by: null, phone: '+15555550113', email: 'ana@example.com', street: null, apt: null, city: null, state: null, zip: null, contactBy: null },
+        ],
+      })
+    );
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const item = region('Details').getByRole('listitem');
+    expect(within(item).getByText(/^From Seri's call · /)).toBeTruthy();
+    expect(within(item).queryByText(/Saved by/)).toBeNull();
+  });
+
   it('the history, oldest first, in words, with who did each', async () => {
     open();
     await screen.findByRole('heading', { name: 'Test' });
@@ -351,6 +366,7 @@ describe('the words', () => {
     expect(say('list_customer.status_set', { from: null, to: 'sms' })).toBe('Status set · SMS');
     expect(say('list_customer.email_checked', { email: 'a@example.com' })).toBe('Email confirmed · a@example.com');
     expect(say('list_customer.details_saved', { changed: { phone: {}, apt: {} } })).toBe('Details saved · phone, apt');
+    expect(say('list_customer.details_saved', { by: 'seri', changed: { email: {} } })).toBe("Details saved · email · from Seri's call");
     expect(say('something.new_here')).toBe('something new here');
   });
 

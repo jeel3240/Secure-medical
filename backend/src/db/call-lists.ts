@@ -603,7 +603,7 @@ export async function listResults(
               ${date('lastcall.at')} AS last_call, ${date('sent.at')} AS form_sent, ${date('filled.at')} AS form_filled,
               lc.status, CASE lc.status_from WHEN 'form' THEN 'Form' ELSE su.name END AS status_by, ${date('lc.status_at')} AS status_at,
               nd.phone AS d_phone, nd.email AS d_email, nd.street, nd.apt, nd.city, nd.state, nd.zip,
-              CASE nd.source WHEN 'form' THEN 'Form' ELSE du.name END AS details_by, ${date('nd.created_at')} AS details_at,
+              CASE nd.source WHEN 'form' THEN 'Form' WHEN 'seri' THEN 'Seri' ELSE du.name END AS details_by, ${date('nd.created_at')} AS details_at,
               CASE WHEN lc.email_checked = COALESCE(ne.email, lc.email) THEN eu.name END AS checked_by,
               CASE WHEN lc.email_checked = COALESCE(ne.email, lc.email) THEN ${date('lc.email_checked_at')} END AS checked_at,
               d.phone IS NOT NULL AS on_dnc
