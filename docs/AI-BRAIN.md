@@ -75,8 +75,15 @@ was free" its note - and the call ends. A question about the offer is answered f
 the pack on the way; a stop blocks the number; asking for a person with nobody free
 is told so, once; three lines she cannot make out end it. Her greeting - said by
 Twilio - asks the first question (`intakeGreeting`, F14; `AI-AGENT.md`, "How a call
-goes"), so the record starts with that question open; a transfer when someone comes
-free is F15's. An answer's offers are not made on such a call - `decideIntake` says
+goes"), so the record starts with that question open.
+
+**Someone free while she takes the details** (F21, `whoIsThere` read before every
+turn): she offers to put them through - `offer` `connect`, once, in place of her
+next question, never when nothing is left but the booking - and a yes, or asking for
+a person at any point, is `transfer_to_agent`. Someone only coming is no offer: a
+call to us has no hold line. Nobody free by the yes: told so, once, and on with the
+details. A no is kept (`offers.connect.answer`), and the offer is not made again.
+An answer's offers are not made on such a call - `decideIntake` says
 the answer alone - so a caller with no text permission is never offered the link.
 
 A `save` move (F12) becomes a `detail` event, yielded before the reply's words (F13);
@@ -215,6 +222,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-27 · On a call to us: someone free - a person offered once, a yes put through · F21
 - 2026-12-26 · On a call to us: understand's own first line and three labels with their values, speak's own persona and briefs, the greeting asking the first question; the test sets' cases for it - understand 45 of 45 over three runs, speak 55 of 60 over ten, her own calls' prompts byte for byte as before · F14
 - 2026-12-26 · A `save` move yielded as a `detail` event, before her words · F13
 - 2026-12-26 · The intake on a call to us: its record, its path through `decide`, the details kept · F12

@@ -197,16 +197,19 @@ export async function linkAutomatedCall(callId: number, callSid: string): Promis
 }
 
 /**
- * Whether the row `callId` is a call to us Seri could take (`seri_ready_at`, F18)
- * on the Twilio call `callSid` - what `/incoming/seri-after` acts on. Its
- * CallSid was kept when it came in, so nothing is linked here.
+ * The row `callId` when it is a call to us Seri could take (`seri_ready_at`, F18)
+ * on the Twilio call `callSid` - what `/incoming/seri-after` and `/incoming/seri-back`
+ * act on - with whether she has come back on it already (`back`, F10, F21): her
+ * comeback is once. Null otherwise. Its CallSid was kept when it came in, so
+ * nothing is linked here.
  */
-export async function seriCallToUs(callId: number, callSid: string): Promise<boolean> {
-  const { rowCount } = await pool.query(
-    `SELECT 1 FROM calls WHERE id = $1 AND twilio_call_sid = $2 AND direction = 'inbound' AND seri_ready_at IS NOT NULL`,
+export async function seriCallToUs(callId: number, callSid: string): Promise<{ back: boolean } | null> {
+  const { rows } = await pool.query<{ back: boolean }>(
+    `SELECT ai_back_at IS NOT NULL AS back FROM calls
+     WHERE id = $1 AND twilio_call_sid = $2 AND direction = 'inbound' AND seri_ready_at IS NOT NULL`,
     [callId, callSid]
   );
-  return rowCount === 1;
+  return rows[0] ?? null;
 }
 
 /**
@@ -753,7 +756,7 @@ export async function transferContext(callId: number): Promise<TransferContext |
      LEFT JOIN leads l ON l.id = c.lead_id
      LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
      LEFT JOIN call_lists cl ON cl.id = lc.list_id
-     WHERE c.id = $1 AND c.direction = 'automated'`,
+     WHERE c.id = $1 AND (c.direction = 'automated' OR (c.direction = 'inbound' AND c.seri_ready_at IS NOT NULL))`,
     [callId]
   );
   const row = rows[0];

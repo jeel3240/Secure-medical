@@ -10,6 +10,7 @@
  *   POST /api/webhooks/twilio/incoming/after  ringing the agent is over: what to say
  *   POST /api/webhooks/twilio/incoming/claim  a person accepted a lead's call that rang everyone free (T19)
  *   POST /api/webhooks/twilio/incoming/seri-after  Seri's part of a call to us is over (F18), `?call=<id>`
+ *   POST /api/webhooks/twilio/incoming/seri-back   her transfer's ring on a call to us is over (F21), `?call=<id>`
  *
  * And the automated call's, T12 on (AUTO-CALLS.md) - each naming the call's
  * row, `?call=<id>`, in the address Twilio signs:
@@ -35,12 +36,13 @@
 
 import express, { type NextFunction, type Request, type Response, Router } from 'express';
 import { fallbackHandoff, fromHandoff, type Handoff } from '../ai/actions';
-import { afterSeri, DROPPED_CALLBACK_NOTE, NO_SCRIPT_GOODBYE, sessionStatus } from '../ai/after';
+import { afterSeri, DROPPED_CALLBACK_NOTE, NOBODY_TOOK_GOODBYE, NO_SCRIPT_GOODBYE, sessionStatus, TRANSFER_MISSED_NOTE } from '../ai/after';
 import type { SeriMode } from '../ai/relay-messages';
 import { checkCallbackTime } from '../ai/callback-time';
 import {
   holdGoesOn,
   machineVerdict,
+  MAX_RUNG_AT_ONCE,
   placeLine,
   planAfterHolder,
   planNobodyTook,
@@ -69,6 +71,7 @@ import {
   holdTrackIndex,
   holdTwiml,
   INCOMING_SERI_AFTER_PATH,
+  INCOMING_SERI_BACK_PATH,
   isFromTwilio,
   listCallTwiml,
   listWaitTwiml,
@@ -161,7 +164,7 @@ function autoCalls() {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const listTexts = require('../db/list-texts') as typeof import('../db/list-texts');
   return {
-    seriGreeting: (callId: number, apiKey: string, opts?: { mode?: SeriMode }) => seri.seriGreeting(pool, callId, apiKey, opts),
+    seriGreeting: (callId: number, apiKey: string, opts?: { mode?: SeriMode; back?: boolean }) => seri.seriGreeting(pool, callId, apiKey, opts),
     recordedHandoff: (callId: number) => relayStore.recordedHandoff(pool, callId),
     endAiCall: (callId: number, handoff: Handoff) => relayStore.endAiCall(pool, callId, handoff),
     linkAutomatedCall: rows.linkAutomatedCall,
@@ -241,7 +244,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   router.use((req: Request, res: Response, next: NextFunction) => {
     // The automated call's, ringing everyone free for a lead calling back (T19),
     // and Seri's part of a call to us (F18) exist only with automated calls on.
-    const autoOnly = req.path.startsWith('/auto/') || req.path === '/incoming/claim' || req.path === '/incoming/seri-after';
+    const autoOnly =
+      req.path.startsWith('/auto/') || ['/incoming/claim', '/incoming/seri-after', '/incoming/seri-back'].includes(req.path);
     if (!deps.twilio || (autoOnly && !deps.autoCalls)) {
       res.status(404).json({ error: 'not_found', message: 'No such endpoint.' });
       return;
@@ -1055,6 +1059,65 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
   };
 
   /**
+   * Her transfer on a call to us (F21, docs/MISSED-CALLS.md, step 7): the lead's
+   * own agent alone if they are free, else everyone free (at most ten) - a list
+   * customer, everyone free - rung through `/incoming/claim`, so whoever accepts
+   * takes the call (`takeIncomingCall`); the ring's end goes to `/incoming/seri-back`.
+   * Nobody free by now: as nobody taking it (`nobodyTookTwiml`).
+   */
+  const seriTransferTwiml = async (callId: number, callSid: string): Promise<string> => {
+    const ac = autoCalls();
+    const [context, free] = await Promise.all([ac.transferContext(callId), ac.freePeople()]);
+    if (!context) return hangupTwiml();
+    const holder = context.heldBy !== null && free.includes(context.heldBy) ? context.heldBy : null;
+    const agentIds = holder !== null ? [holder] : free.slice(0, MAX_RUNG_AT_ONCE);
+    if (agentIds.length === 0) return nobodyTookTwiml(callId, callSid, false);
+    log.info('call.seri_transfer', { callId, rung: agentIds.length, holderFirst: holder !== null });
+    const after = `${INCOMING_SERI_BACK_PATH}?call=${callId}`;
+    return context.kind === 'lead'
+      ? ringEveryoneTwiml(deps.twilio!, agentIds, context.lead, callSid, after)
+      : ringListCallBackTwiml(
+          deps.twilio!,
+          agentIds,
+          { id: context.customer.id, firstName: context.customer.firstName, listName: context.customer.listName },
+          callId,
+          callSid,
+          after
+        );
+  };
+
+  /**
+   * Nobody took her transfer on a call to us (F21): she comes back on the call - her
+   * comeback (F10), once: "Sorry, nobody could pick up just now", and on with the
+   * details. Come back once already (`back`), or not to be had: a goodbye, and a
+   * person calls them back, due now - `transfer_missed`, booked first.
+   */
+  const nobodyTookTwiml = async (callId: number, callSid: string, back: boolean): Promise<string> => {
+    const ac = autoCalls();
+    if (!back) {
+      try {
+        const greeting = await ac.seriGreeting(callId, deps.openAiKey ?? '', { mode: 'intake', back: true });
+        if (greeting !== null) {
+          log.info('call.seri_back', { callId });
+          return seriTwiml(deps.twilio!, { callId, greeting, mode: 'intake', back: true, actionPath: INCOMING_SERI_AFTER_PATH });
+        }
+      } catch (err) {
+        log.error('call.seri_back_failed', { callId, err: errText(err) });
+      }
+    }
+    const hours = await ac.readCallHours();
+    const kept = await ac.keepCallResult({
+      callId,
+      result: 'transfer_missed',
+      blockNumber: false,
+      callback: { at: new Date(), note: TRANSFER_MISSED_NOTE, timeZone: hours.timeZone },
+    });
+    if (kept.callbackId !== null) log.info('call.seri_callback_booked', { callId, callbackId: kept.callbackId, because: 'transfer_missed' });
+    await endCallToUs(callSid);
+    return missedCallTwiml(NOBODY_TOOK_GOODBYE);
+  };
+
+  /**
    * A call to us handed to Seri (F19): her TwiML in `intake`, her part's end at
    * `/incoming/seri-after` (F18), greeted for a call to us - the brand, and her
    * first question (F14). Her greeting not to be had - the bucket's calls switched
@@ -1084,9 +1147,8 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    * call ended here, as nothing else reports its end: saved `missed` - no person
    * took it - with no text and no missed-call callback (`finishCall`). Her result
    * kept first (`keepCallResult`): her callback, a stop, `hung_up` when she ended
-   * with nothing. When she failed, a goodbye and a callback due now. A transfer is
-   * F21's: until it is built, one is treated as her failing - the caller is never
-   * left. `textLink` as for her own calls.
+   * with nothing. When she failed, a goodbye and a callback due now. A transfer
+   * rings someone (`seriTransferTwiml`, F21). `textLink` as for her own calls.
    */
   const seriAfterTwiml = async (req: Request, textLink: (link: { leadId: number; callId: number }) => void): Promise<string> => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -1120,8 +1182,10 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     });
 
 
-    // She failed while they listen - or, before F21, handed over a transfer.
-    if (next.kind !== 'end') return seriFailedTwiml(callId, callSid);
+    // A yes to a person (F21): rung through the claim, the ring's end back to her.
+    if (next.kind === 'transfer') return seriTransferTwiml(callId, callSid);
+    // She failed while they listen.
+    if (next.kind === 'goodbye') return seriFailedTwiml(callId, callSid);
 
     const booking = next.callback && (await checkedCallback(next.callback));
     const { saved, leadId, callbackId } = await ac.keepCallResult({
@@ -1138,6 +1202,50 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     if (next.sendLink && saved && leadId !== null) textLink({ leadId, callId });
     return hangupTwiml();
   };
+
+  // Her transfer's ring on a call to us is over - F21: taken and over - the call
+  // ended answered, `transferred`; nobody took it - back to her, or the goodbye; the
+  // caller gone as it rang - `transfer_missed`, ended. Whoever let it ring out is
+  // switched off after the answer, as for any ring to everyone (F06).
+  router.post(
+    '/incoming/seri-back',
+    asyncHandler(async (req, res) => {
+      res.type('text/xml');
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const callId = autoCallId(req.query.call);
+      const callSid = field(body, 'CallSid');
+      const dialStatus = field(body, 'DialCallStatus');
+      const hungUp = field(body, 'CallStatus') === 'completed';
+      let reply = hangupTwiml();
+      try {
+        const ac = autoCalls();
+        const call = callId !== null && callSid ? await ac.seriCallToUs(callId, callSid) : null;
+        if (!call || callId === null) {
+          log.warn('call.unknown_seri_call', { path: req.path, callId: req.query.call });
+          res.send(reply);
+          return;
+        }
+        const taken = (dialStatus === 'completed' || dialStatus === 'answered') && (await db().incomingTakenBy(callSid)) !== null;
+        if (taken) {
+          await ac.keepCallResult({ callId, result: 'transferred', blockNumber: false });
+          await recordEnd(callSid, 'completed', body.DialCallDuration);
+          log.info('call.seri_transferred', { callId });
+          res.send(emptyTwiml());
+          return;
+        }
+        if (hungUp) {
+          await ac.keepCallResult({ callId, result: 'transfer_missed', blockNumber: false });
+          await endCallToUs(callSid);
+        } else {
+          reply = await nobodyTookTwiml(callId, callSid, call.back);
+        }
+      } catch (err) {
+        log.error('call.seri_back_failed', { callId: req.query.call, err: errText(err) });
+      }
+      res.send(reply);
+      await switchOffRungOut(callSid, dialStatus, true, hungUp);
+    })
+  );
 
   // Seri's part of a call to us is over - F18, docs/MISSED-CALLS.md: her
   // `<Connect>`'s action, however the session ended. Her result kept and the call

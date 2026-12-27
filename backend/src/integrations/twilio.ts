@@ -56,6 +56,8 @@ export const INCOMING_AFTER_PATH = '/api/webhooks/twilio/incoming/after';
 export const INCOMING_CLAIM_PATH = '/api/webhooks/twilio/incoming/claim';
 /** Seri's part of a call to us is over (F18): her `<Connect>`'s action, naming the call's row. */
 export const INCOMING_SERI_AFTER_PATH = '/api/webhooks/twilio/incoming/seri-after';
+/** The ring her transfer on a call to us made is over (F21): taken, or back to her. Names the call's row. */
+export const INCOMING_SERI_BACK_PATH = '/api/webhooks/twilio/incoming/seri-back';
 
 /**
  * The browser's permission to place calls through our TwiML App, as one agent,
@@ -189,7 +191,9 @@ export function ringEveryoneTwiml(
   agentIds: readonly number[],
   lead: { id: number; name: string; phone: string },
   /** The lead's call - our row for it, and what its recording is reported against. */
-  callSid: string
+  callSid: string,
+  /** Where the ring's end goes: `/incoming/after?ring=group`, or her transfer's (`/incoming/seri-back`, F21). */
+  after = `${INCOMING_AFTER_PATH}?ring=group`
 ): string {
   const response = new twilio.twiml.VoiceResponse();
   // A recorded call: the lead hears the notice first, then everyone rings.
@@ -197,7 +201,7 @@ export function ringEveryoneTwiml(
   const dial = response.dial({
     timeout: INCOMING_RING_SECONDS,
     answerOnBridge: true,
-    action: `${settings.publicUrl}${INCOMING_AFTER_PATH}?ring=group`,
+    action: `${settings.publicUrl}${after}`,
     method: 'POST',
     ...recordingAttributes(settings, callSid),
   });
@@ -225,14 +229,16 @@ export function ringListCallBackTwiml(
   customer: { id: number; firstName: string | null; listName: string },
   callId: number,
   /** Their call - our row for it, and what its recording is reported against. */
-  callSid: string
+  callSid: string,
+  /** Where the ring's end goes: `/incoming/after?ring=group`, or her transfer's (`/incoming/seri-back`, F21). */
+  after = `${INCOMING_AFTER_PATH}?ring=group`
 ): string {
   const response = new twilio.twiml.VoiceResponse();
   if (settings.transcriptionServiceSid) response.say(RECORDING_NOTICE);
   const dial = response.dial({
     timeout: INCOMING_RING_SECONDS,
     answerOnBridge: true,
-    action: `${settings.publicUrl}${INCOMING_AFTER_PATH}?ring=group`,
+    action: `${settings.publicUrl}${after}`,
     method: 'POST',
     ...recordingAttributes(settings, callSid),
   });

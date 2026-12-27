@@ -179,6 +179,11 @@ callback due now (`call.seri_unavailable`). Twilio asking again about the same
 call gives it to her again while nobody is free; someone free by then is rung. A
 call that rings someone does not go to her - when nobody picks up is F20's.
 
+**An agent comes free while she talks** (F21): she offers to put them through; a yes
+rings the lead's own agent if free, else everyone free, through the claim
+(`AUTO-CALL-TRANSFER.md`, "From Seri on a call to us"); nobody takes it, and she
+comes back on the call.
+
 **She cannot take it** - automated calls off, the bucket's calls off or without a
 pack, her streak holding the bucket back, OpenAI down - and the call is missed at
 once, as below.
@@ -558,6 +563,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-27 · Seri puts a caller to us through when an agent comes free · F21
 - 2026-12-27 · Every call to us she could take marked hers; a ring run out goes to her, the agent let go; unable by then, today's end · F20
 - 2026-12-27 · Nobody to ring: Seri answers when she can take it, else the line as before · F19
 - 2026-12-27 · A call Seri could take is saved missed with no text and no missed-call callback; `/incoming/seri-after` ends her part · F18

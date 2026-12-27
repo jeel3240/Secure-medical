@@ -10,7 +10,7 @@ nobody taking it brings her back to carry on.
 hold line, so she offers only when someone is free, never when someone is only
 "coming".
 
-**Depends on:** F20 · **Size:** M · **Status:** To do · **Deploy note:** callers
+**Depends on:** F20 · **Size:** M · **Status:** Done 2026-12-27 · **Deploy note:** callers
 talking to Seri are offered an agent when one is free.
 
 ## Build
@@ -32,11 +32,11 @@ talking to Seri are offered an agent when one is free.
 
 ## Done when
 
-- [ ] `ai/policy.test.ts`: someone free mid-intake - the offer, once; someone only
+- [x] `ai/policy.test.ts`: someone free mid-intake - the offer, once; someone only
       coming - no offer; yes - the transfer; no - on with the intake.
-- [ ] `api/__tests__/calls.test.ts`: the transfer's TwiML through the claim; nobody
+- [x] `api/__tests__/calls.test.ts`: the transfer's TwiML through the claim; nobody
       took it - her comeback; a third session refused.
-- [ ] `backend/scripts/calls-live-check.ts`: taken - the agent on the call, answered;
+- [x] `backend/scripts/calls-live-check.ts`: taken - the agent on the call, answered;
       not taken - Seri back, her callback booked.
 
 ## Tests
@@ -55,7 +55,35 @@ Seri's own sales call's transfer (F23).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **The policy** (`decideIntake`): `whoIsThere` free - `offer` `connect` once, in
+  place of her next question on the generic path, never when only the booking is
+  left; a yes to it, or `wants_person` at any point, with someone free -
+  `transfer_to_agent`; nobody free by then - `busy` once, and on. The intake's unit
+  tests now read nobody free by default (`intakeTurn`), as a call to us is hers
+  because nobody was; `brain.test.ts`'s call to us the same.
+- **The ring** reuses `ringEveryoneTwiml` and `ringListCallBackTwiml`, given a new
+  `after` path - `INCOMING_SERI_BACK_PATH?call=<id>` (new constant) - so even the
+  lead's own agent alone is rung through `/incoming/claim`: whoever accepts is set
+  on the call and takes the lead (`takeIncomingCall`), and `incomingEnd` sees a
+  person took it. No `ringAgentTwiml` change was needed.
+- **`/incoming/seri-back`** (new, under the `AUTO_CALLS` gate): taken -
+  `transferred`, then ended answered with `DialCallDuration`; not taken, the caller
+  there - her comeback (`nobodyTookTwiml`: `seriGreeting` with `back`, `seriTwiml`
+  with `back`); her comeback used (`seriCallToUs` now returns `{ back }`), or not to
+  be had - `NOBODY_TOOK_GOODBYE` and `transfer_missed` with a callback due now
+  (`TRANSFER_MISSED_NOTE`); the caller gone - `transfer_missed`, ended. The F06
+  switch-off runs after the answer, as for any ring to everyone.
+- **`transferContext`** reads an inbound call with `seri_ready_at` as it does an
+  automated call.
+- **An automated call in `intake`** (F22, F27) transfers by `/auto/ai-after` as her
+  calls do; its comeback is F23's, not built here.
+- **The route tests are in `auto-call-webhooks.test.ts`**, beside F18's, for the
+  same reason (the `autoCalls()` mocks); F18's "a transfer before F21" test is
+  replaced by them.
+- Log events `call.seri_transfer`, `call.seri_transferred`, `call.seri_back`,
+  `call.seri_back_failed`.
+- Checks: `policy.test.ts` 115, Seri's tests 928, `auto-call-webhooks.test.ts`
+  193, `calls-live-check` 324.
 
 ---
 
