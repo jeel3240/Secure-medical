@@ -748,6 +748,58 @@
    }
   },
   {
+   "id": "intake-email-part-fix",
+   "source": "F32, from F29's walk: the domain misheard, its last word corrected",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks, Ben. What's the best email to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben cole at gmail dot month."
+    }
+   ],
+   "seri": "Let me read that back: b e n c o l e at gmail dot month. Is that right?",
+   "lead": "Dot com.",
+   "want": [
+    "gives_email"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "email": "bencole@gmail.com"
+   }
+  },
+  {
+   "id": "intake-email-part-fix-local",
+   "source": "F32: a letter of the part before the @ corrected",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks, Ben. What's the best email to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben at example dot com."
+    }
+   ],
+   "seri": "Let me read that back: b e n at example dot com. Is that right?",
+   "lead": "No, it's two n's. B e n n.",
+   "want": [
+    "gives_email"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "email": "benn@example.com"
+   }
+  },
+  {
    "id": "intake-number-1",
    "source": "F14, written for a call to us nobody could take",
    "mode": "intake",

@@ -585,9 +585,10 @@ describe('a call to us: what she hears kept as it is said (F13, F14)', () => {
     understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
     await tells('Ben.');
     understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'ben at example dot com', number: null }));
-    speak.replies.push('[friendly] So that is b-e-n at example dot com - is that right?');
-    await tells('Ben at example dot com.');
-    expect(speak.briefs.at(-1)).toContain('"ben@example.com"');
+    const briefs = speak.briefs.length;
+    // Read back by code (F32): exactly the email kept - speak never asked to word it.
+    expect(await tells('Ben at example dot com.')).toBe('Let me read that back: b e n at example dot com. Is that right?');
+    expect(speak.briefs.length).toBe(briefs);
     const asked = understand.asked.length;
     speak.replies.push("[friendly] Got it. [curious] When's a good time for us to call you back?");
     await tells('Yes.');
@@ -597,4 +598,21 @@ describe('a call to us: what she hears kept as it is said (F13, F14)', () => {
       { field: 'email', value: 'ben@example.com', confirmed: true },
     ]);
   });
+
+  it('a part corrected after the read-back (F32): the whole email as corrected, read back again by code - a yes confirms that one', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
+    await tells('Ben.');
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'ben at gmail dot month', number: null }));
+    expect(await tells('Ben at gmail dot month.')).toBe('Let me read that back: b e n at gmail dot month. Is that right?');
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'ben@gmail.com', number: null }));
+    expect(await tells('Dot com.')).toBe('Let me read that back: b e n at gmail dot com. Is that right?');
+    speak.replies.push("[friendly] Got it. [curious] When's a good time for us to call you back?");
+    await tells('Yes.');
+    expect(details.filter((d) => d.field === 'email')).toEqual([
+      { field: 'email', value: 'ben@gmail.month', confirmed: false },
+      { field: 'email', value: 'ben@gmail.com', confirmed: false },
+      { field: 'email', value: 'ben@gmail.com', confirmed: true },
+    ]);
+  });
+
 });

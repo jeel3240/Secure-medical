@@ -33,7 +33,7 @@ import { asks, decide, markOpening, markSaid, POLICY_VERSION, startCallBack, sta
 import { INTERRUPTED_PREFIX } from './relay-messages';
 import type { KeptTurn } from './resume';
 import { SentenceSplitter } from './sentences';
-import { codeLines, needsSpeak, replyBrief, speakMessages, speakSystem, timesNamed } from './speak';
+import { codeLines, needsSpeak, readBackLine, replyBrief, speakMessages, speakSystem, timesNamed } from './speak';
 import { spokenWords } from './tone';
 import { actLabel, fastPath, parseActs, understandFormat, understandMessages, UnderstandError } from './understand';
 import type { SeriMode } from './relay-messages';
@@ -370,6 +370,13 @@ export class Brain implements SeriModel {
           yield { type: 'text', text };
         }
       }
+    }
+    // Said by code last (F32): the email or number read back, exactly as held - so a yes confirms what she said.
+    const readBack = readBackLine(moves);
+    if (readBack) {
+      const text = `${pending.full && !/\s$/.test(pending.full) ? ' ' : ''}${readBack} `;
+      pending.full += text;
+      yield { type: 'text', text };
     }
     if (ending) yield { type: 'tool', call: { id: `brain-${this.setup.callId}`, name: ending.handoff.action, arguments: JSON.stringify(this.toolArguments(ending.handoff)) } };
   }

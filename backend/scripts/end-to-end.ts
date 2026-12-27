@@ -1997,8 +1997,9 @@ async function main(): Promise<void> {
   spoken.push("Thanks, Rex. What's the best email for you?");
   await rx.says("It's Rex Hale.");
   understood.push({ acts: ['gives_email'], email: 'rex@example.com' });
-  spoken.push("That's r-e-x at example dot com?");
+  // Read back by code (F32) - exactly what is kept; OpenAI's speak is not asked.
   await rx.says('rex at example dot com');
+  check('his email read back by code, exactly as kept (F32)', rx.said().endsWith('Let me read that back: r e x at example dot com. Is that right? '), true);
   spoken.push('And when is a good time for someone to call you back?');
   await rx.says('Yes.');
   understood.push({ acts: ['wants_callback'], time: { day: 'tomorrow', hour: 3, minute: null, ampm: 'pm' } });
@@ -2261,8 +2262,8 @@ async function main(): Promise<void> {
   const callNames = async () => (await pool.query(`SELECT lead_id FROM calls WHERE id = $1`, [hiddenCall.id])).rows[0].lead_id as number | null;
   const hx = await Relay.open(seriPort, hiddenIn.twiml, hiddenSid);
   understood.push({ acts: ['gives_number'], number: '5557000204' });
-  spoken.push("That's 5 5 5, 7 0 0, 0 2 0 4?");
   await hx.says('Five five five, seven hundred, oh two oh four.');
+  check('the number read back by code, digit by digit (F32)', hx.said().endsWith('Let me read that back: 5 5 5, 7 0 0, 0 2 0 4. Is that right? '), true);
   check('heard, not yet read back and confirmed: still nobody', await callNames(), null);
   spoken.push('Thanks. May I have your name?');
   await hx.says('Yes.');
