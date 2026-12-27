@@ -254,7 +254,7 @@ async function main(): Promise<void> {
   console.log('\nhow it ended - saved as every call\'s end is');
   {
     const ended = await finishCall({ callSid: 'CA-AUTO-1', outcome: 'answered', durationSec: 31 });
-    check('recorded, and never a missed call', ended, { recorded: true, missedLeadId: null });
+    check('recorded, and never a missed call', ended, { recorded: true, missedLeadId: null, outcome: 'answered' });
     const row = await callRow(callId);
     check('answered, 31 seconds, ended', [row.outcome, row.duration, row.ended], ['answered', 31, true]);
     const record = await lastRecord(pat);

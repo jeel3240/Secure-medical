@@ -96,7 +96,7 @@ beforeEach(() => {
   poolQuery.mockClear();
   startCall.mockReset().mockResolvedValue({ ok: true, phone: '+16025550147' });
   startCustomerCall.mockReset().mockResolvedValue({ ok: true, phone: '+16025550133' });
-  finishCall.mockReset().mockResolvedValue({ recorded: true, missedLeadId: null });
+  finishCall.mockReset().mockResolvedValue({ recorded: true, missedLeadId: null, outcome: 'answered' });
   startIncomingCall.mockReset().mockResolvedValue({ kind: 'unknown' });
   recordAnsweredBy.mockReset().mockResolvedValue(true);
   takeIncomingCall.mockReset().mockResolvedValue({ ok: true, leadId: 7, tookOverFrom: null });
@@ -715,15 +715,27 @@ describe('a lead calling our number', () => {
     });
 
     it('records the missed call itself - an agent with no browser open sends no report of their own', async () => {
-      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7, outcome: 'missed' });
       const { app } = await buildApp({ twilio: SETTINGS });
       await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
       expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0 });
       expect(sendMissedCallText).toHaveBeenCalledWith(7);
     });
 
+    it('its log line says what was saved - missed - with what Twilio reported beside it (F35)', async () => {
+      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7, outcome: 'missed' });
+      const info = jest.spyOn(logModule.log, 'info').mockImplementation(() => undefined);
+      try {
+        const { app } = await buildApp({ twilio: SETTINGS });
+        await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
+        expect(info).toHaveBeenCalledWith('call.finished', expect.objectContaining({ outcome: 'missed', reported: 'no_answer', recorded: true, missed: true }));
+      } finally {
+        info.mockRestore();
+      }
+    });
+
     it('the line first, the text after (F05): a text that never finishes keeps nobody waiting', async () => {
-      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7, outcome: 'missed' });
       sendMissedCallText.mockReturnValue(new Promise<boolean>(() => undefined));
       const { app } = await buildApp({ twilio: SETTINGS });
       const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
@@ -732,7 +744,7 @@ describe('a lead calling our number', () => {
     });
 
     it('a text that fails after the line: the lead heard it all the same', async () => {
-      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7, outcome: 'missed' });
       sendMissedCallText.mockRejectedValue(new Error('EZ Texting down'));
       const { app } = await buildApp({ twilio: SETTINGS });
       const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
@@ -896,7 +908,7 @@ describe('a lead calling our number', () => {
     });
 
     it('she cannot take it now: the line, and today\'s end - the text and the callback, though it was marked hers', async () => {
-      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7, outcome: 'missed' });
       const { app } = await on();
       const res = await fromTwilio(app, AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
       expect(res.text).toContain(`<Say>${BUCKET_LINE}</Say>`);
@@ -1023,7 +1035,7 @@ describe('a lead calling our number', () => {
 
       it('"completed", but the one accept was refused - nobody\'s call: missed, the lead hears we will call back, and is texted (review H9)', async () => {
         incomingTakenBy.mockResolvedValue(null);
-        finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+        finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7, outcome: 'missed' });
         const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
         const res = await fromTwilio(app, GROUP_AFTER, { CallSid: 'CA300', DialCallStatus: 'completed', DialCallDuration: '0' });
         expect(incomingTakenBy).toHaveBeenCalledWith('CA300');
@@ -1033,7 +1045,7 @@ describe('a lead calling our number', () => {
       });
 
       it('nobody took it: missed - the lead hears we will call back, and is texted', async () => {
-        finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+        finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7, outcome: 'missed' });
         const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
         const res = await fromTwilio(app, GROUP_AFTER, { CallSid: 'CA300', DialCallStatus: 'no-answer' });
         expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0 });
@@ -1043,7 +1055,7 @@ describe('a lead calling our number', () => {
       });
 
       it('the lead hung up while it rang: missed, and texted', async () => {
-        finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+        finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7, outcome: 'missed' });
         const { app } = await buildApp({ twilio: SETTINGS, autoCalls: true });
         await fromTwilio(app, GROUP_AFTER, { CallSid: 'CA300', CallStatus: 'completed', DialCallStatus: 'no-answer' });
         expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA300', outcome: 'no_answer', durationSec: 0 });
@@ -1054,7 +1066,7 @@ describe('a lead calling our number', () => {
 
   describe('the end-of-call report', () => {
     it('for a call nobody answered: texts the lead that we will call back', async () => {
-      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7 });
+      finishCall.mockResolvedValue({ recorded: true, missedLeadId: 7, outcome: 'missed' });
       const { app } = await buildApp({ twilio: SETTINGS });
       const res = await fromTwilio(app, STATUS, { ParentCallSid: 'CA300', CallStatus: 'no-answer', CallDuration: '0' });
       expect(res.status).toBe(204);
@@ -1064,7 +1076,7 @@ describe('a lead calling our number', () => {
     it('for an answered call, or a repeat report: sends nothing', async () => {
       const { app } = await buildApp({ twilio: SETTINGS });
       await fromTwilio(app, STATUS, { ParentCallSid: 'CA300', CallStatus: 'completed', CallDuration: '30' });
-      finishCall.mockResolvedValue({ recorded: false, missedLeadId: null });
+      finishCall.mockResolvedValue({ recorded: false, missedLeadId: null, outcome: null });
       await fromTwilio(app, STATUS, { ParentCallSid: 'CA300', CallStatus: 'no-answer', CallDuration: '0' });
       expect(sendMissedCallText).not.toHaveBeenCalled();
     });
