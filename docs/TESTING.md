@@ -455,6 +455,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-27 · `permissions-live-check`: the grants older code left out - two arrivals, an upload, a 2 - caught up by their rules, dated by their events, recorded, once - 21 checks · F30
 - 2026-12-27 · The end-to-end script's 29g - the next-day call reaching a machine, its voicemail with the day - 29h, a hidden number named by the number Seri read back, and 29i, an agent come free while Seri talks, the offer and the transfer; its account of the run brought up to Phase 11 - 314 checks · F29
 - 2026-12-27 · `next-day-voicemail-upgrade-check`, new; `bucket-template-live-check`: the template's next-day voicemail, antibiotics' filled; `call-script.test.ts`: the line with a name and without, the day, the number; `auto-call-webhooks.test.ts`: a next-day call's machine, a list customer's too · F28
 - 2026-12-27 · `instructions.test.ts`: the next-day greeting - a name, none, yesterday, on Friday, never a time; `policy.test.ts`: `call_back` - yes the transfer, nobody busy and a time, no a call back offered and booked, a stop; `ai-agent-live-check`: her next-day greeting from the call it returns; the evals: four understand and two speak cases for her next-day call - understand 201 of 215 and speak 118 of 123 on the full sets, every new understand case passing, the call-back offer 5 of 5 once worded as one question; the end-to-end script's 29f: her first line · F27

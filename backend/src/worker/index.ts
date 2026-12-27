@@ -23,6 +23,7 @@ import { expireStaleConversations } from './expiry';
 import { groupsLogLines } from './groups';
 import { placeAutoCall, placeCallBack, placeListCall } from './place-auto-call';
 import { callBacksDue } from '../db/call-backs-due';
+import { grantMissing } from '../db/permissions';
 import { pollOnce } from './poller';
 import { errText, log } from '../lib/log';
 import { retryFailedOpeners } from './retry-openers';
@@ -149,6 +150,16 @@ async function cycle(): Promise<void> {
     for (const line of groupsLogLines(look)) log[line.level](line.event, line.fields);
   } catch (err) {
     log.error('bucket.groups_check_failed', { err: errText(err) });
+  }
+
+  // The grants an event should have written and did not (F30, `grantMissing`) -
+  // what the old code took in during a deploy - before anything here texts or
+  // calls by them.
+  try {
+    const caught = await grantMissing(pool);
+    if (caught.arrivals + caught.listCustomers + caught.pressed2 > 0) log.warn('permission.caught_up', { ...caught });
+  } catch (err) {
+    log.error('permission.catch_up_failed', { err: errText(err) });
   }
 
   try {

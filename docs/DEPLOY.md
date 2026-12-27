@@ -203,10 +203,11 @@ Being built (`MISSED-CALLS.md`); each ticket adds what its deploy does here, and
 F29 writes the whole runbook. So far:
 
 - 057 (F01) fills in the permissions list for everything already held - every
-  arrival, list customer and 2 pressed. Nothing reads it yet. A lead taken in, or a
-  list uploaded, between `migrate` and `up` has no grant until the new code runs,
-  so the steps go in the usual order with nothing in between. Nothing is run by
-  hand, and nothing is set.
+  arrival, list customer and 2 pressed. The old code never reads it. What the old
+  code takes in between `migrate` and `up` - a lead, a caller, an upload, a 2 - has
+  no grant from it; the new worker writes those at its first cycle, dated by their
+  events (F30, `PERMISSIONS.md`, "Caught up"), and logs `permission.caught_up` once.
+  Nothing is run by hand, and nothing is set.
 - 058 (F06) widens the switch's reasons by `missed_ring`. From `up`, an agent who
   lets a call to us ring out has Taking calls turned off ("Missed a call" in the app
   bar), and a lead whose own agent is switched off rings everyone free. Tell the
@@ -538,6 +539,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-27 · Phase 11's deploy: what the old code takes in between `migrate` and `up` is given its grants by the worker · F30
 - 2026-12-27 · Phase 11's deploy: 066 · F28
 - 2026-12-27 · Phase 11's deploy: 065 · F25
 - 2026-12-27 · Phase 11's deploy: 064 · F24

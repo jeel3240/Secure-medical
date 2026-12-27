@@ -106,7 +106,8 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F27 | [What Seri says on it](F27-next-day-words.md) | F14, F23, F26 | M | Done 2026-12-27 |
 | F28 | [The voicemail with the day](F28-next-day-voicemail.md) | F26 | S | Done 2026-12-27 |
 | | **G. Shipping** | | | |
-| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28 | S | In progress - the walk and the deploy Jeel's |
+| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30 | S | In progress - the walk and the deploy Jeel's |
+| F30 | [Grants caught up after the deploy](F30-grants-caught-up.md) | F01 | S | Done 2026-12-27 |
 
 ## The order
 
@@ -119,7 +120,8 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 4. F18 - how such a call ends; then F19 (nobody free) and F20 (rung out) turn her on
    for calls to us. Then F21 to F24.
 5. F25 to F28 - the next-day call.
-6. F29 - every path on a real phone on the dev number, then the production runbook.
+6. F30 - found writing F29's runbook: the grants the old code leaves out during the deploy, caught up.
+7. F29 - every path on a real phone on the dev number, then the production runbook.
 
 ## Waiting on
 
