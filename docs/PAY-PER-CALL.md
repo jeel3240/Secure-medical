@@ -129,7 +129,8 @@ detail she keeps").
 3. **One transaction** makes the lead, its conversation, its arrival and the
    call's record: a call never leaves half a lead.
 4. **The first to accept takes the call and the lead**, once.
-5. **A missed new caller is first in the queue** until someone gets back to them.
+5. **A missed new caller is first in the queue** until someone gets back to them - as
+   every lead whose call nobody took is, since F16 (`QUEUE.md`, "The order").
 
 ## Data
 
@@ -202,6 +203,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-26 · Rule 5: every lead whose call nobody took is first, not only a new caller · F16
 - 2026-12-26 · Name and email: Seri fills a lead's empty fields too, recorded by Seri · F15
 - 2026-12-26 · A lead made by a call is never texted - not even the missed-call text or an agent's: rule 2 was "Only its missed-call text, or what an agent sends" (Jeel, 2026-12-22); the decision "Missed: the bucket's line and missed-call text, and the queue as a missed call, first" now without the text - the client's decision · F02
 - 2026-12-26 · The arrival grants a call only · F01

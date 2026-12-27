@@ -24,7 +24,7 @@ import { ANTIBIOTICS_FLOW, startFlow } from './live-flow';
 import { bucketKeys, listQueue } from '../src/db/queue';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { keepCallResult, missTransfer } from '../src/db/auto-calls';
-import { createCallback, listCallbacks } from '../src/db/callbacks';
+import { bookAiCallback, createCallback, listCallbacks } from '../src/db/callbacks';
 import { claimLead, releaseLead } from '../src/db/claims';
 import { startCall } from '../src/db/calls';
 import { setDisposition } from '../src/db/dispositions';
@@ -646,6 +646,66 @@ async function main() {
       [caller, michael]
     );
     check('closed: out', at(await page(), caller), -1);
+  }
+
+  console.log('\na call to us nobody took: every lead first; a time given to Seri (F16)');
+  {
+    const page = async () => (await listQueue({ limit: 500 })).leads;
+    const where = (rows: { id: number }[], id: number) => rows.findIndex((l) => l.id === id);
+    const tagOf = (rows: { id: number; tag: unknown }[], id: number) => rows.find((l) => l.id === id)?.tag;
+    const missedCall = async (leadId: number, sid: string, minutesAgo: number, seri = false) =>
+      (
+        await pool.query(
+          `INSERT INTO calls (lead_id, twilio_call_sid, direction, outcome, duration_sec, started_at, ended_at, created_at, seri_ready_at)
+           VALUES ($1, $2, 'inbound', 'missed', 0, now() - $3::interval, now() - $3::interval, now() - $3::interval,
+                   CASE WHEN $4 THEN now() - $3::interval END)
+           RETURNING id`,
+          [leadId, sid, `${minutesAgo} minutes`, seri]
+        )
+      ).rows[0].id as number;
+    const hotF16 = await lead({ phone: '+15550000951', first: 'HotF16', source: 'API', ageMin: 1, status: 'completed', q1: '1', q2: '1', q3: '1', score: 97, tier: 'HOT' });
+    const sms = await lead({ phone: '+15550000952', first: 'SmsF16', source: 'API', ageMin: 300, status: 'completed', q1: '2', q2: '2', q3: '2', score: 20, tier: 'LOW' });
+    let rows = await page();
+    check('an SMS lead, LOW: after the HOT lead, as its tier says', where(rows, sms) > where(rows, hotF16), true);
+
+    await missedCall(sms, 'IN-F16-SMS', 4);
+    rows = await page();
+    check('its call nobody took, Seri unable: first - above the HOT lead - Missed call', [where(rows, sms) < where(rows, hotF16), tagOf(rows, sms)], [
+      true,
+      { kind: 'missed_call' },
+    ]);
+    await pool.query(
+      `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, direction, outcome, duration_sec, started_at, ended_at)
+       VALUES ($1, $2, 'CA-F16-SMS', 'outbound', 'no_answer', 0, now(), now())`,
+      [sms, michael]
+    );
+    rows = await page();
+    check('got back to - an agent called: neither first nor tagged', [where(rows, sms) > where(rows, hotF16), tagOf(rows, sms) ?? null], [true, null]);
+
+    // They rang, nobody took it, and they gave Seri a time - booked as her session books it (F15).
+    const ana = await silentLead('+15550000953', 'AnaF16');
+    const seriCall = await missedCall(ana, 'IN-F16-SERI', 2, true);
+    const wanted = new Date(Date.now() + 2 * 3_600_000);
+    await bookAiCallback(pool, { leadId: ana, callId: seriCall, at: wanted, note: 'Called us; nobody was free - wants a call back.', timeZone: 'America/Phoenix' });
+    rows = await page();
+    check('her call back: in, though it never replied', where(rows, ana) >= 0, true);
+    check('tagged Wants a call, with the time they gave', tagOf(rows, ana), { kind: 'wants_call', at: wanted.toISOString() });
+    check('not first until its time: after the HOT lead', where(rows, ana) > where(rows, hotF16), true);
+
+    await pool.query(`UPDATE callbacks SET scheduled_at = now() - interval '1 minute' WHERE lead_id = $1`, [ana]);
+    const dueAt = (await pool.query(`SELECT scheduled_at FROM callbacks WHERE lead_id = $1`, [ana])).rows[0].scheduled_at.toISOString();
+    rows = await page();
+    check('at its time: first, bold', [where(rows, ana) < where(rows, hotF16), tagOf(rows, ana)], [true, { kind: 'wants_call', at: dueAt, due: true }]);
+
+    // Before its time again, and a later call she did not answer: first again, from then.
+    await pool.query(`UPDATE callbacks SET scheduled_at = now() + interval '3 hours' WHERE lead_id = $1`, [ana]);
+    await missedCall(ana, 'IN-F16-LATER', 1);
+    rows = await page();
+    check('a later missed call Seri did not answer: first again', where(rows, ana) < where(rows, hotF16), true);
+    check('still Wants a call - the time stands', (tagOf(rows, ana) as { kind: string }).kind, 'wants_call');
+
+    await setDisposition(ana, michael, 'closed', 'not_interested');
+    check('an outcome finishes her call back: out', where(await page(), ana), -1);
   }
 
   console.log(verdict());

@@ -155,3 +155,37 @@ describe('held for a second bucket - B28, BUCKETS.md decision 1', () => {
     expect(queueTag(facts({ twoBuckets: false, conversationStatus: 'open' }))).toBeNull();
   });
 });
+
+describe('a call to us nobody took, and a time given to Seri (F16)', () => {
+  const at = '2026-12-29T17:00:00.000Z';
+
+  it('Wants a call, with the time they gave', () => {
+    expect(queueTag(facts({ missedCall: true, wantsCall: { at, due: false } }))).toEqual({ kind: 'wants_call', at });
+  });
+
+  it('marked due once the time has come - bold, first in the queue', () => {
+    expect(queueTag(facts({ missedCall: true, wantsCall: { at, due: true } }))).toEqual({ kind: 'wants_call', at, due: true });
+  });
+
+  it('in place of Missed call, and above a due callback, a missed "yes" and an unread text', () => {
+    const dueCallback = { agentId: null, agentName: null, at };
+    expect(queueTag(facts({ missedCall: true, wantsCall: { at, due: true }, dueCallback, missedYes: true, hasUnreadInbound: true }))).toEqual({
+      kind: 'wants_call',
+      at,
+      due: true,
+    });
+  });
+
+  it('but not someone working the lead', () => {
+    expect(queueTag(facts({ missedCall: true, wantsCall: { at, due: false }, holder: { id: 7, name: 'Michael' } }))?.kind).toBe('working');
+  });
+
+  it('got back to - no missed call left: her call back reads as one', () => {
+    const nextCallback = { agentId: null, agentName: null, at };
+    expect(queueTag(facts({ wantsCall: { at, due: false }, nextCallback }))).toEqual({ kind: 'callback', at });
+  });
+
+  it('a missed call she did not answer, with no time given: Missed call, as before', () => {
+    expect(queueTag(facts({ missedCall: true, wantsCall: null }))).toEqual({ kind: 'missed_call' });
+  });
+});

@@ -32,7 +32,7 @@ import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall
 import { markCompleted, markFailed, saveRecording } from '../src/db/transcripts';
 import * as transcriptClient from '../src/integrations/twilio-transcripts';
 import { advanceTranscripts } from '../src/worker/transcripts';
-import { createCallback, listCallbacks } from '../src/db/callbacks';
+import { bookAiCallback, createCallback, listCallbacks } from '../src/db/callbacks';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { listQueue } from '../src/db/queue';
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
@@ -1048,7 +1048,15 @@ async function main(): Promise<void> {
     );
     check('its bucket - for the line and the text - is the first, antibiotics', bucketOf.rows, [{ key: 'antibiotics', has_text: true }]);
     const queue = (await listQueue({ limit: 500 })).leads;
-    check('first in the queue, tagged Missed call', [queue[0]?.id === missedId, queue.find((l) => l.id === missedId)?.tag?.kind], [true, 'missed_call']);
+    // Every lead's missed call is first since F16, the longest waiting on top: only other promised calls ahead of
+    // it - missed calls, some held by the agent working them, so reading Working.
+    const ahead = queue.slice(0, queue.findIndex((l) => l.id === missedId));
+    const promised = (kind: string | undefined, due: boolean) => kind === 'missed_call' || kind === 'wants_call' || kind === 'working' || due;
+    check(
+      'first in the queue - only promised calls ahead of it - tagged Missed call',
+      [ahead.every((l) => promised(l.tag?.kind, l.tag?.due === true)), queue.find((l) => l.id === missedId)?.tag?.kind],
+      [true, 'missed_call']
+    );
     const retried = await startIncomingCall({ callSid: 'IN-E04-2', fromPhone: '+15559990011', ringFree: true });
     check('asked again: not texted a second time, nothing made twice', [retried.kind === 'missed' && retried.firstReport, (await madeOf('+15559990011')).arrivals?.length], [false, 1]);
 
@@ -1232,6 +1240,7 @@ async function main(): Promise<void> {
     const [first] = await card();
     check('on the card: her, her number, her list, one call', first && { ...first, calledAt: typeof first.calledAt }, {
       listCustomerId: eve, firstName: 'Eve', phone: '+15559990040', listId: list, listName: 'Card customers', calledAt: 'string', calls: 1,
+      callbackAt: null, due: false,
     });
     await missedCallBack(eve);
     check('she rings again, missed again: one row, two calls', await onCard(), [[eve, 2]]);
@@ -1286,6 +1295,50 @@ async function main(): Promise<void> {
     } finally {
       client.release();
     }
+  }
+
+  console.log("\nSeri's call back on the Missed calls card (F16)");
+  {
+    const uma = await makeUser('Uma');
+    const list = await seedCallList(pool, { name: 'F16 customers', state: 'calling' });
+    const kim = await seedListCustomer(pool, list, { phone: '+15559990060', firstName: 'Kim' });
+    const lou = await seedListCustomer(pool, list, { phone: '+15559990061', firstName: 'Lou' });
+    const max = await seedListCustomer(pool, list, { phone: '+15559990062', firstName: 'Max' });
+    const ours = [kim, lou, max];
+    const card = async () =>
+      (await missedListCalls())
+        .filter((m) => ours.includes(m.listCustomerId))
+        .map((m) => ({ id: m.listCustomerId, calls: m.calls, callbackAt: m.callbackAt, due: m.due }));
+    const callToUs = async (customer: number, sid: string, minutesAgo: number, seri: boolean) =>
+      (
+        await pool.query(
+          `INSERT INTO calls (list_customer_id, twilio_call_sid, direction, outcome, duration_sec, started_at, ended_at, created_at, seri_ready_at)
+           VALUES ($1, $2, 'inbound', 'missed', 0, now() - $3::interval, now() - $3::interval, now() - $3::interval,
+                   CASE WHEN $4 THEN now() - $3::interval END)
+           RETURNING id`,
+          [customer, sid, `${minutesAgo} minutes`, seri]
+        )
+      ).rows[0].id as number;
+    const book = (customer: number, callId: number, at: Date) =>
+      bookAiCallback(pool, { leadId: null, listCustomerId: customer, callId, at, note: 'Called us; nobody was free - wants a call back.', timeZone: 'America/Phoenix' });
+
+    await callToUs(kim, 'IN-F16-KIM', 10, false);
+    const louAt = new Date(Date.now() + 2 * 3_600_000);
+    await book(lou, await callToUs(lou, 'IN-F16-LOU', 5, true), louAt);
+    check("Lou with the time she gave Seri, not yet due; Kim, whom Seri could not take, with none - the newest call first", await card(), [
+      { id: lou, calls: 1, callbackAt: louAt.toISOString(), due: false },
+      { id: kim, calls: 1, callbackAt: null, due: false },
+    ]);
+
+    // A call back alone - booked on the robot's call, a 1 nobody took (F22): no call back of theirs missed.
+    const maxAt = new Date(Date.now() - 60_000);
+    await book(max, await seedListCall(pool, max, { callSid: 'LC-F16-MAX', outcome: 'answered', answeredBy: 'human', keyPressed: '1', startedAt: { ago: '30 minutes' } }), maxAt);
+    check('a time come: first, due - on the card with only a call back', (await card())[0], { id: max, calls: 0, callbackAt: maxAt.toISOString(), due: true });
+
+    await setListStatus(lou, 'sms', uma);
+    check('Lou got back to - her status set: her call back done, off the card', (await card()).map((r) => r.id), [max, kim]);
+    await blockNumber(pool, '+15559990062', DNC_REASONS.smsStop);
+    check("Max's number on the DNC list: off - nobody may call it", (await card()).map((r) => r.id), [kim]);
   }
 
   console.log('\na call to us whose end never came - the caller hung up before anyone took it - ended as missed (E12)');

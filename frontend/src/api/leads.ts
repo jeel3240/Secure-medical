@@ -95,9 +95,9 @@ export interface QueueTag {
   agentId?: number;
   /** `working`: who holds it - the name to show. `callback`: whose it is - absent for one Seri booked that nobody has taken. */
   agentName?: string;
-  /** `callback`: when it is due, ISO. */
+  /** `callback`: when it is due, ISO. `wants_call`: the time they gave Seri on a call to us (F16). */
   at?: string;
-  /** `callback`: one Seri booked whose time has come - bold, first in the queue (A16). */
+  /** `callback`: one Seri booked whose time has come - bold, first in the queue (A16). `wants_call`: their time has come (F16). */
   due?: true;
 }
 
@@ -140,10 +140,14 @@ export interface MissedListCall {
   phone: string | null;
   listId: number;
   listName: string;
-  /** When they last rang and nobody took it. */
+  /** When they last rang and nobody took it - or, with only a call back, the call it was booked on. */
   calledAt: string;
-  /** Their call backs nobody took since anyone got back to them. */
+  /** Their call backs nobody took since anyone got back to them; 0 with only a call back. */
   calls: number;
+  /** Seri's call back, open: the time they gave (F16). */
+  callbackAt: string | null;
+  /** Its time has come: first on the card. */
+  due: boolean;
 }
 
 export interface QueueResponse {

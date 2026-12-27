@@ -63,17 +63,17 @@ export function answersTitle(answers: QueueLead['answers']): string | undefined 
 }
 
 /**
- * The order, as the page states it - QUEUE.md, "The order". A "yes" on the
- * robot's call that nobody took comes first (T22), and so does a call back
- * Seri booked once it is due (A16), and a new caller nobody answered (E03,
- * PAY-PER-CALL.md); then the tiers, newest first in each (B01). The robot's half
- * is said only while automated calls are on, so nobody reads about transfers
- * that cannot happen; a missed new caller can be first either way.
+ * The order, as the page states it - QUEUE.md, "The order". A call to us
+ * nobody took comes first - every lead's since F16, a new caller's since E03 -
+ * and so does a "yes" on the robot's call that nobody took (T22) and a call back
+ * Seri booked once it is due (A16); then the tiers, newest first in each (B01).
+ * The robot's half is said only while automated calls are on, so nobody reads
+ * about transfers that cannot happen; a missed call can be first either way.
  */
 export function orderText(autoCalls: boolean): string {
   return autoCalls
-    ? "Missed transfers, missed new callers and Seri's due call backs first, then Hot, Warm and Low, newest first."
-    : 'Missed new callers first, then Hot, Warm and Low, newest first.';
+    ? "Missed calls, missed transfers and Seri's due call backs first, then Hot, Warm and Low, newest first."
+    : 'Missed calls first, then Hot, Warm and Low, newest first.';
 }
 
 /**
@@ -110,6 +110,7 @@ export function MissedCalls({ calls, now }: { calls: MissedListCall[]; now: Date
             <tr>
               <th>Customer</th>
               <th>List</th>
+              <th>Status</th>
               <th className="right">Called</th>
               <th aria-label="Actions" />
             </tr>
@@ -124,6 +125,12 @@ export function MissedCalls({ calls, now }: { calls: MissedListCall[]; now: Date
                   {call.firstName && call.phone ? <span className="cell-sub">{formatPhone(call.phone)}</span> : null}
                 </td>
                 <td>{call.listName}</td>
+                <td>
+                  {/* Seri's call back - the time they gave (F16) - else the call nobody took. */}
+                  <QueueStatus
+                    tag={call.callbackAt ? { kind: 'wants_call', at: call.callbackAt, ...(call.due ? { due: true as const } : {}) } : { kind: 'missed_call' }}
+                  />
+                </td>
                 <td className="right mono" title={formatDateTime(new Date(call.calledAt))}>
                   {formatAge(call.calledAt, now)}
                   {call.calls > 1 ? ` · ${call.calls} calls` : ''}

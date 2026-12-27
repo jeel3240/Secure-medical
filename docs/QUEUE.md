@@ -27,7 +27,7 @@ a call would interrupt them. `INCLUDED` in `db/queue.ts` is the rule.
 is absolute. A row released by START (`released_at` set) does not count -
 `STATE-MACHINE.md`, "Opting back in".
 
-**Six reasons stand on their own** - no score needed, and they keep even a
+**Seven reasons stand on their own** - no score needed, and they keep even a
 closed lead in:
 
 | Reason | Why a person is needed | Rule |
@@ -37,6 +37,7 @@ closed lead in:
 | An unreturned missed call | Rang our number and nobody answered. A lead who has never texted is in the queue for it. `INCOMING-CALLS.md`, "A missed call" | `MISSED_CALL_SQL` |
 | An unreturned missed "yes" | Said yes on the automated call, nobody took the transfer, and heard "An agent will call you back shortly" (`script_result = 'transfer_missed'`). The lead's own calls: a list customer's "1" nobody took puts nobody here - they are never in the queue (`CALL-LISTS.md`, rule 2) | `MISSED_YES_SQL` |
 | A promised call back, due | A call back Seri booked whose time has come - one booked when her call dropped, or she could not take it, is due at once (B51, B54) - or any open call back whose agent has been deactivated - `CALLBACKS.md`, "A call back nobody has". Before its time it puts nothing in | `PROMISED_CALLBACK_DUE_SQL` |
+| Seri's call back from a call to us, open | Rang us, nobody took it, and gave Seri a time (F16, `MISSED-CALLS.md`): "Wants a call · Tue 10 AM" until then, first at it. Before its time it does not move them up | `CALLED_US_CALLBACK_SQL` (`calledUsCallback`) |
 | Held for a second bucket, not picked up since | Arrived in a new bucket while active in another, so nothing was sent for it and only a person can take it on - `BUCKETS.md`, "Active in one bucket at a time". Often partway through the first bucket's questions | `TWO_BUCKETS_SQL` |
 
 The robot calls only leads who never replied, so a missed "yes" and most of
@@ -70,7 +71,7 @@ calling (`PAY-PER-CALL.md`, "The lead it makes").
 
 "Closed" is defined once, `CLOSED_SQL`, and Admin > Leads uses the same
 definition - `ADMIN-LEADS.md`, "Closed", has what closes a lead and what
-reopens it. So a closed lead is in the queue only for one of the six reasons
+reopens it. So a closed lead is in the queue only for one of the seven reasons
 that stand on their own, or because a callback booked after closing reopened it.
 A Closed is the conversation's it closed (B19): a person back for a new bucket is
 in the queue by the new conversation's rules, as a new lead.
@@ -87,13 +88,15 @@ completed a second conversation is not dragged back by the first having expired.
 ### The order
 
 1. **A promised call** - a missed "yes", a due promised call back, or a missed
-   new caller - sorted together on when the call was promised for, the
-   earliest first: `promised_at`, the `LEAST` of `MISSED_YES_AT_SQL` (when the
-   robot's call was made), `PROMISED_CALLBACK_DUE_AT_SQL` (the time the call back
-   was booked for) and `MISSED_CALLED_IN_AT_SQL` (when someone their call made a lead
-   rang and nobody answered - they heard "we will call you back", and a
-   ring to everyone books nobody's callback). An overdue one stays on top until
-   someone calls.
+   call - sorted together on when the call was promised for, the earliest first:
+   `promised_at`, the `LEAST` of `MISSED_YES_AT_SQL` (when the robot's call was
+   made), `PROMISED_CALLBACK_DUE_AT_SQL` (the time the call back was booked for)
+   and `MISSED_CALL_AT_SQL` (when the lead first rang and nobody took it, since
+   which nobody has got back to them - every lead, an SMS lead as much as a new
+   caller, F16; until then only a new caller, E03). A missed call with Seri's call
+   back open - one she booked on that call or a later one - ranks by the call back
+   alone: not first before its time, first at it. An overdue one stays on top
+   until someone calls.
 2. The tier: HOT, then WARM, then LOW - `tiers.sort_order`, as `tier_rank`.
    A lead with no tier comes after LOW.
 3. The most recently received ("When a lead was received", next).
@@ -153,10 +156,9 @@ usually out of the queue, as it never replied.
 An agent's own callback is not moved up: it is theirs, on My Callbacks, and
 keeps the lead in its tier's place.
 
-A lead with no tier and no promised call - held before it answered, one who rang
-us and was missed, or one their own call made a lead once someone has got back to
-them - sorts to the bottom, newest first. A new caller nobody answered is a promised
-call, first (`MISSED_CALLED_IN_AT_SQL`, `PAY-PER-CALL.md`). The list stops at
+A lead with no tier and no promised call - held before it answered, or one who
+rang us once someone has got back to them - sorts to the bottom, newest first. A
+call nobody took is a promised call, first (`MISSED_CALL_AT_SQL`). The list stops at
 100 rows by default, so in a queue that long it would not be shown; at 50-100
 leads a day the queue has not come close.
 
@@ -167,11 +169,11 @@ cannot drift apart. The rank is looked up for each queued lead
 join changed Postgres's plan for the whole statement and took the queue as it
 opens from 84 ms to 293 ms at 50,000 leads.
 
-**The page says the order** (`orderText`, `QueuePage.tsx`): "Missed transfers,
-missed new callers and Seri's due call backs first, then Hot, Warm and Low, newest
-first." while automated calls are on, and "Missed new callers first, then Hot,
-Warm and Low, newest first." while they are off, when no transfers are made - a
-new caller nobody answered is first either way. A missed "yes" nobody got back to before
+**The page says the order** (`orderText`, `QueuePage.tsx`): "Missed calls, missed
+transfers and Seri's due call backs first, then Hot, Warm and Low, newest first."
+while automated calls are on, and "Missed calls first, then Hot, Warm and Low,
+newest first." while they are off, when no transfers are made - a call nobody took
+is first either way (F16). A missed "yes" nobody got back to before
 automated calls were switched off still sorts first, under the second line.
 "Missed a transfer" is already what the app bar says to the person who let one
 ring out (`AUTO-CALL-TRANSFER.md`, "Letting a transfer ring out turns it off").
@@ -195,7 +197,8 @@ the first wins:
 | # | `kind` | Shown when | Carries |
 |---|---|---|---|
 | 1 | `working` | An **active** agent holds the lead. "Working – Michael" | `agentId`, `agentName` |
-| 2 | `missed_call` | The lead rang us, nobody answered, and nobody has got back to them since - `MISSED_CALL_SQL`. "Missed call", bold | |
+| 2 | `wants_call`, with `at` | A missed call, and Seri's call back from a call to us open (F16): they gave her a time. "Wants a call · Tue 10 AM" - the day and the hour, the minutes only when not on it, a date beyond the week (`formatDayAndHour`); bold once the time has come, when the row is first | `at`, and `due` once it has come |
+| 2 | `missed_call` | The lead rang us, nobody answered, and nobody has got back to them since - `MISSED_CALL_SQL`. "Missed call", bold. First in the queue (F16) | |
 | 3 | `wants_call` | A missed "yes": the lead said yes on the automated call, nobody took it, and nobody has got back to them since - `MISSED_YES_SQL`. "Wants a call". These rows are first in the queue | |
 | 4 | `callback`, `due` | A promised call back whose time has come - the earliest. "Callback · 3:00 PM" while it is nobody's, "Callback – Maya Chen · 3:00 PM" once taken; bold: we owe it | `at`, `due`, and `agentId`, `agentName` once taken |
 | 5 | `inbound_reply` | The lead has texted and nobody has read it. "Inbound reply", bold | |
@@ -215,6 +218,12 @@ call, though, not with row 7 - the lead was promised a call back a few minutes
 ago and wants to talk now, which outranks a text waiting to be read. The lead's
 card keeps saying it once the lead is picked up and the queue says Working: the
 `flags.missedYes` badge (`AGENT-WORKSPACE.md`, "The lead card").
+
+**Wants a call, with the time - F16.** They rang, nobody took it, and they gave
+Seri a time: the words of row 3, with the time they gave, in place of Missed call
+(Jeel, 2026-12-26: "write clear tag they want call"). It stays while the missed
+call stands; once someone gets back to them it is no missed call, and her call
+back reads as any - "Callback · 10:00 AM".
 
 **A callback names whose it is**, which answers the first of the two questions.
 It ranks below an unread reply, which needs reading whoever's call it is. A
@@ -325,13 +334,21 @@ their own, for everyone - the call rang everyone - until someone gets back to th
   DNC list. The robot reaching them is no one getting back.
 - **One row each:** their newest such call's time, and how many since anyone got
   back to them. Newest first, at most 50 (`MISSED_LIST_CALLS_LIMIT`).
+- **Seri's call back** (F16): a list customer's callback is hers alone, open until
+  someone gets back to them (`CALLBACKS.md`, "A list customer's callback"). Their row
+  carries its time (`callbackAt`), and its Status reads "Wants a call · Tue 10 AM" -
+  else "Missed call"; one whose time has come is first, bold, the longest waiting
+  on top (`due`). A customer with only a call back - booked on the robot's call
+  (F22) - is on the card too, with no missed calls counted, the call it was booked
+  on as Called.
 - **Not filtered.** The queue's filters are about leads.
 - **A caller who hung up during the notice,** before anything rang, reports
   nothing: the left-open sweep ends the call as missed two or three minutes on, and
   they are on the card from then (E12, `TWILIO.md`, "Calls whose end never came").
 
 Read on `calls_list_call_backs_missed` (055), an index of those calls alone, so the
-poll never walks the robot's list calls: 0.9 ms with a 100,000-customer list and
+poll never walks the robot's list calls - and the open call backs on
+`callbacks_one_open_per_list_customer` (060): 0.9 ms with a 100,000-customer list and
 134,000 calls ("How fast it is").
 
 ### How fast it is
@@ -343,7 +360,7 @@ leads - about a year and a half at 100 a day, with their answers, messages,
 calls, robot calls, call backs, notes and outcomes, an activity log of a dozen
 records a lead with every pick-up, and one person in a hundred held for a second
 bucket - vacuumed, as autovacuum keeps a live database, and times every screen's
-read. On a laptop the queue as it opens takes about 90 ms, one tier about the
+read. On a laptop the queue as it opens takes about 95 ms, one tier about the
 same, the last 7 days about 8 ms and a name search about 10 ms. The Missed calls
 card beside it (E10) about 1 ms. History has
 each measurement; on a busy machine, compare by running the two versions in turn
@@ -453,15 +470,15 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | File | What it does |
 |---|---|
 | `backend/src/api/leads.ts` | `GET /api/leads`: parses the filters, calls `listQueue` and `missedListCalls`. Also claim and release |
-| `backend/src/db/missed-list-calls.ts` | `missedListCalls`, `MISSED_LIST_CALLS_SQL`: the Missed calls card (E10) |
+| `backend/src/db/missed-list-calls.ts` | `missedListCalls`, `MISSED_LIST_CALLS_SQL`: the Missed calls card (E10), with Seri's call backs (F16) |
 | `backend/src/api/filters.ts` | `parseList`, `parseSearch`, `parseSince`, `parseBuckets` - shared with Admin > Leads and the DNC list |
 | `backend/src/db/queue.ts` | `INCLUDED`, the order (`queueOrder`), `listQueue` - the page, the counts, the sources and the buckets in one statement; `bucketKeys`, what the bucket filter takes; `queueByBucket`, the same set counted by bucket and tier for the dashboard (`DASHBOARD.md`) |
-| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `MISSED_CALLED_IN_AT_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `TWO_BUCKETS_SQL`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
+| `backend/src/db/lead-state.ts` | `CLOSED_SQL`, `MISSED_CALL_SQL`, `MISSED_YES_SQL`, `MISSED_YES_AT_SQL`, `MISSED_CALL_AT_SQL`, `calledUsCallback`, `CALLED_US_CALLBACK_SQL`, `PROMISED_CALLBACK_DUE_SQL`, `PROMISED_CALLBACK_DUE_AT_SQL`, `nobodysCallbackSql`, `TWO_BUCKETS_SQL`, `newestConversation`; "Received" - `receivedOrder`, `RECEIVED_SQL`, `SOURCE_SQL`, `RECEIVED_JOIN`, `receivedSinceSql` |
 | `backend/src/db/arrivals.ts` | `MAKES_NEW`, the arrivals that make a person new |
 | `backend/src/core/queue-tags.ts` | `queueTag`: which tag wins, pure |
 | `frontend/src/pages/QueuePage.tsx` | The screen; `orderText`, the line that says the order; `MissedCalls`, the card (E10) |
 | `frontend/src/lib/source.ts` | `sourceLabel`: a source in words, shared with Admin > Leads and the lead's page |
-| `frontend/src/components/QueueStatus.tsx` | A tag's icon and words, and which are bold |
+| `frontend/src/components/QueueStatus.tsx` | A tag's icon and words, and which are bold; `formatDayAndHour` (`lib/format.ts`) for "Tue 10 AM" |
 
 ## Tests
 
@@ -482,9 +499,11 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | The rule for each kind of history - one arrival, back, held, mid-flow, a wrong number, blocked only, blocked then back, back then blocked, none, two at one moment; the three forms agree for every lead and at every window's edge; each reads its index | `scripts/received-live-check.ts` |
 | The missed call: in with no score, reopening a closed lead, its tag, what settles it | `scripts/calls-live-check.ts` |
 | A lead its own call made (`called_in`): in with no score, after the tiered leads; missed, above a HOT lead, tagged Missed call; called back, back to its place; closed, out (E03) | `scripts/queue-live-check.ts`, "someone who rang us, made a lead - called_in (E03)" |
+| Every lead's missed call first: an SMS lead, LOW, missed with Seri unable - above a HOT lead, Missed call; got back to - neither. Seri's call back from a call to us: in with no score, Wants a call with the time, not first before it, first and bold at it; a later call she did not answer first again; an outcome out (F16) | `scripts/queue-live-check.ts`, "a call to us nobody took: every lead first; a time given to Seri (F16)"; `scripts/calls-live-check.ts` - a new caller first among the promised calls |
+| Seri's call back on the card: with its time, not due; one Seri could not take with none, newest first; a call back alone, from the robot's call, due and first; off once got back to, or on the DNC list (F16) | `scripts/calls-live-check.ts`, "Seri's call back on the Missed calls card (F16)" |
 | A read lead leaves the queue; a completed one stays | `scripts/read-flag-live-check.ts` |
-| The order line - missed new callers first, with automated calls on or off; the Source in words, the select asking by the raw value (E05) - and the Answers cell's tooltip - each question named on hover, nothing when nothing is answered; with one bucket no Bucket column or select, with two the column after Lead and a select of every bucket with its count, and a choice asking for that bucket (B27); the Missed calls card - none, no card; above the leads, each by name or number, list, how long ago, two calls said; a row opening the customer's page; shown with no lead in view (E10) | `pages/QueuePage.test.tsx` |
-| A tag's words and its own icon, no dot drawn; a callback's time - one of Seri's with no name yet, bold once due; the tier bars | `components/QueueStatus.test.tsx` |
+| The order line - missed calls first, every lead's (F16), with automated calls on or off; the Source in words, the select asking by the raw value (E05) - and the Answers cell's tooltip - each question named on hover, nothing when nothing is answered; with one bucket no Bucket column or select, with two the column after Lead and a select of every bucket with its count, and a choice asking for that bucket (B27); the Missed calls card - none, no card; above the leads, each by name or number, list, how long ago, two calls said; a row opening the customer's page; shown with no lead in view (E10); each row's Status - Missed call, or Wants a call with the time, bold once due (F16) | `pages/QueuePage.test.tsx` |
+| A tag's words and its own icon, no dot drawn; a callback's time - one of Seri's with no name yet, bold once due; Wants a call with the day and the hour, bold once due (F16); the tier bars | `components/QueueStatus.test.tsx` |
 | Speed with 50,000 leads | `npm run speed` - `backend/scripts/speed-check.ts` |
 
 ## Not done
@@ -517,6 +536,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 | The Callback tag back, naming whose callback it is | Jeel | 2026-09-29 |
 | A "yes" nobody takes puts the lead first in the queue as Wants a call - the longest waiting on top, ranked with the missed call | Jeel | 2026-10-17 |
 | A due call back Seri booked shares the top with a missed "yes", sorted on when each call was promised for | Jeel | 2026-11-11 |
+| Every lead whose call nobody took is first, not only a new caller; one who gave Seri a time reads "Wants a call · Tue 10 AM" until then, first at it - the same words on the Missed calls card (`MISSED-CALLS.md`, Decisions) | Jeel | 2026-12-26 |
 | Tier first, then newest, after the promised calls: HOT newest first, then WARM, then LOW. Score first keeps a HOT 90 that has waited five days above a HOT 85 that arrived two minutes ago. The page's line changes with it. Made while planning Phase 8 but not bucket work. Built - B01 (`bucket-tickets/B01-queue-tier-then-newest.md`) | Jeel | 2026-11-27 |
 | No STATE column on the screen: EZ Texting sends none; it returns if the partner ever sends state | Jeel | 2026-09-26 |
 | The screen rebuilt to Jeel's mockup: one card, a segmented tier switcher one choice at a time, tiers as bars, statuses as an icon and words | Jeel | 2026-09-28 |
@@ -525,6 +545,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-26 · Every lead's missed call first, not only a new caller's (`MISSED_CALLED_IN_AT_SQL` renamed `MISSED_CALL_AT_SQL`); Seri's call back from a call to us in on its own, "Wants a call · Tue 10 AM", first at its time; the card's rows with her call back, a due one first; the order line says missed calls. Timed at 50,000 leads, dev then this, each on its own database: the queue as it opens 91 ms and 95, one tier 90 and 95, the last 7 days 9 and 9, the card 0.9 and 1.0 - the missed call's time now worked out for every lead in the queue, not only a new caller · F16
 - 2026-12-24 · Missed calls: a call back the caller hung up on during the notice is on the card two or three minutes on - it had been saved answered and never shown · seen on production · E12
 - 2026-12-24 · The Missed calls card: a call-list customer's call back nobody took, above the leads until someone gets back to them; `missedListCalls` in the response; migration 055 · Jeel: "if no one pick it should show on queue so agent know he missed call" · E10
 - 2026-12-22 · The order line names missed new callers, first with automated calls on or off; Source in words (`lib/source.ts`); a `called_in` lead in the tiers' notes, the filters and the tests · docs audit, Phase 10

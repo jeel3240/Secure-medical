@@ -10,7 +10,7 @@ answer is first with "Missed call", every lead, not only new callers.
 (`MISSED_CALLED_IN_AT_SQL` in `backend/src/db/lead-state.ts` puts only a new caller
 first), and the card knows no callback.
 
-**Depends on:** F08, F15 · **Size:** M · **Status:** To do · **Deploy note:** every
+**Depends on:** F08, F15 · **Size:** M · **Status:** Done 2026-12-26 · **Deploy note:** every
 missed SMS lead nobody got back to moves to the top of the queue.
 
 ## Build
@@ -31,14 +31,14 @@ missed SMS lead nobody got back to moves to the top of the queue.
 
 ## Done when
 
-- [ ] `core/queue-tags.test.ts`: the tag with its time; the others unchanged.
-- [ ] `backend/scripts/queue-live-check.ts`: an SMS lead missed, Seri unable - first;
+- [x] `core/queue-tags.test.ts`: the tag with its time; the others unchanged.
+- [x] `backend/scripts/queue-live-check.ts`: an SMS lead missed, Seri unable - first;
       Seri's callback - in, tagged, not first until its time, first at it; got back
       to - neither.
-- [ ] `backend/scripts/calls-live-check.ts` (the card): a list customer's callback on
+- [x] `backend/scripts/calls-live-check.ts` (the card): a list customer's callback on
       the card with its time, due first.
-- [ ] `npm run speed`: the queue and the card at their times in `QUEUE.md`.
-- [ ] `QueueStatus.test.tsx`, `QueuePage.test.tsx`: the words.
+- [x] `npm run speed`: the queue and the card at their times in `QUEUE.md`.
+- [x] `QueueStatus.test.tsx`, `QueuePage.test.tsx`: the words.
 
 ## Tests
 
@@ -57,7 +57,40 @@ What she heard on the pages (F17).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **The tag:** `queueTag` takes `wantsCall` - Seri's open call back from a call to
+  us, the earliest (`calledUsCallback`, `backend/src/db/lead-state.ts`: `ai_booked`,
+  booked on an inbound call) - and with a missed call reads `wants_call` with `at`,
+  `due` once its time has come, in place of `missed_call` and above every tag but
+  Working. Once someone gets back to them there is no missed call, and her call back
+  reads as any: "Callback · 10:00 AM".
+- **Who is in:** `CALLED_US_CALLBACK_SQL` in `INCLUDED` - open, so none after an
+  outcome.
+- **The order:** `MISSED_CALLED_IN_AT_SQL` became `MISSED_CALL_AT_SQL`: the first
+  missed call nobody got back to, every lead's, skipping one with Seri's call back
+  open booked on it or a later call to us (`booked_by_call_id >= mc.id`). "While it
+  waits for its time" became "while it is open": at its time
+  `PROMISED_CALLBACK_DUE_AT_SQL` ranks it by the time they gave, not by the call - a
+  later missed call she did not answer puts them first again.
+- **The card:** `MISSED_LIST_CALLS_SQL` is the missed call backs (as before, on 055)
+  full-joined with each list customer's open call back (on 060's
+  `callbacks_one_open_per_list_customer`); a row carries `callbackAt` and `due`, a
+  due one first. A customer with only a call back - F22's 1 - is on the card too,
+  `calls` 0, Called the call it was booked on. Its Status column reads "Wants a call
+  · Tue 10 AM", or "Missed call".
+- **The words:** `formatDayAndHour` (`frontend/src/lib/format.ts`) - "Tue 10 AM",
+  "Tue 10:30 AM", a date beyond the week either side. The order line now says
+  "Missed calls ... first" (`orderText`), every lead's.
+- **Found on the way:** F15's `details-heard-live-check` passed `firstName: null` to
+  `seedListCustomer`, which takes a string or nothing - the scripts typecheck caught
+  it here; fixed (the check runs transpile-only, so it had passed).
+- **Speed** at 50,000 leads, dev then this, each on its own database: the queue as
+  it opens 91 ms and 95, one tier 90 and 95, the last 7 days 9 and 9, the card 0.9
+  and 1.0.
+- **Checks that read the old order:** `calls-live-check`'s new caller "first in the
+  queue" and four of the end-to-end script's now allow every promised call ahead -
+  missed calls among them, some read Working (`promisedCall` in `end-to-end.ts`).
+- **Checks:** `queue-live-check` (163), `calls-live-check` (264),
+  `queue-tags.test.ts` (30), `QueueStatus.test.tsx`, `QueuePage.test.tsx`.
 
 ---
 

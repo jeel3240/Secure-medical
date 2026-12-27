@@ -169,7 +169,7 @@ own wait play its error. A text that fails then is logged
 |---|---|
 | **The call is saved** | `calls` row with `direction = 'inbound'`, `outcome = 'missed'`, whatever Twilio called it (no-answer, busy, canceled). `agent_id` is the agent it rang, or null when it rang nobody or everyone free |
 | **The lead is texted** | Their bucket's text, `buckets.missed_call_text` (`sendMissedCallText`, `db/lead-texts.ts`, B33), sent through EZ Texting like every other text and saved in `messages` - for antibiotics: "eDrugstore: Sorry we missed your call. A team member will call you back shortly." Once per call; none for a lead with no conversation, and so no bucket. Only to a lead who may be texted - one from EZ Texting: one who called us has no permission (`PERMISSIONS.md`), and gets nothing, no message kept. Not sent to a blocked number - the do-not-call check is inside the sender |
-| **The lead goes to the queue** | Tagged **Missed call**, in bold - unless an agent holds the lead, when the queue still says Working – name and the lead's page and the callback carry it. A closed lead is reopened by it; a lead with no score is in the queue for it too, at the bottom - but one its own call made (`called_in`), which is first, as a promised call (`PAY-PER-CALL.md`). `QUEUE.md`, "The tag" |
+| **The lead goes to the queue** | Tagged **Missed call**, in bold - unless an agent holds the lead, when the queue still says Working – name and the lead's page and the callback carry it. A closed lead is reopened by it; a lead with no score is in the queue for it too. **First**, as a promised call, the longest waiting on top - every lead, an SMS lead as much as one its own call made (F16; until then only a `called_in` lead). One who gave Seri a time reads "Wants a call · Tue 10 AM" instead, first at that time. `QUEUE.md`, "The order", "The tag" |
 | **The agent gets a callback** | One for the agent it rang, `callbacks.reason = 'missed_call'`, due at once (`finishCall`, `db/calls.ts`) - how My Callbacks shows it: `CALLBACKS.md`, "A missed call's callback". The queue tag says a lead needs calling; this says whose job it is. One per lead however many times they ring. Not booked when the call rang nobody, or everyone free - the lead waits in the queue for anyone - for a deactivated agent, or for a number on the do-not-call list. An agent who pressed Decline gets it too: the lead was still told we would call back |
 | **The agent is told** | The card on their screen becomes a notice: "Missed call · Leo M. · Rang for 20s", with **Call back** ("On the screen") |
 | **The lead's page says so** | A **Missed call** badge beside the lead's other states, in the queue's words, and a line on the timeline: "Missed call · told we will call back" (`TIMELINE.md`) |
@@ -515,6 +515,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-26 · A missed call puts every lead first in the queue, not only a new caller; "Wants a call · Tue 10 AM" for one who gave Seri a time · F16
 - 2026-12-26 · A lead's own agent with Taking calls off is not rung alone - everyone free rings; an agent who lets a call ring out is switched off · F06
 - 2026-12-26 · The line first, the missed-call text after Twilio's answer · F05
 - 2026-12-26 · The missed-call text only to a lead who may be texted - never one who called us · F02
