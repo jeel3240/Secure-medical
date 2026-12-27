@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28 · **Size:** S · **Status:** To do · **Deploy note:** the
+**Depends on:** F01-F28 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -31,7 +31,7 @@ production runbook below.
 ## Done when
 
 - [ ] Each step of the walk seen, written under *As built*.
-- [ ] `npm run e2e` with every path.
+- [x] `npm run e2e` with every path - 314 checks, 2026-12-27.
 - [ ] `docs/DEPLOY.md`, "Phase 11's deploy", written.
 - [ ] The first calls on production after Jeel's deploy seen.
 
@@ -49,7 +49,24 @@ Any fix the walk finds: a ticket of its own.
 
 ## As built
 
-*Empty until the ticket is done.*
+So far, 2026-12-27:
+
+- **The end-to-end script, every path.** Three paths had no step: 29g, the next-day
+  call reaching a machine - Uma rings again, hangs up on Seri, and the next calling
+  day's call gets the next-day voicemail with the day and our number, no name held so
+  none said, one try; 29h, a hidden number (`anonymous`) - Seri asks for the best
+  number, it names nobody until she reads it back and it is confirmed, then a lead
+  made with it, called in, call permission only, her name and a time booked, never
+  texted; 29i, an agent come free - Vic talks to Seri with nobody free, Maya comes
+  free, the brief asks for the connect offer in place of the email, his yes rings
+  Maya with its end back to Seri, Maya takes him: answered, transferred, no callback.
+  314 checks, every one passing.
+- **`npm run dev:call-back -- <phone>`** (`backend/scripts/dev-call-back.ts`): the
+  next-day call placed now - the clock stood in, every other rule the dialler's - so
+  the walk needs no wait. Tried on the laptop: the usage line, a number off
+  `AUTO_CALL_TEST_NUMBERS` refused, a test number with nobody due refused, nothing
+  placed.
+- The walk on a real phone, and the deploy: Jeel's, below.
 
 ---
 

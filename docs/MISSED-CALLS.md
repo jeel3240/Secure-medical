@@ -199,7 +199,8 @@ the ticket that adds it.
 | Each of the four places handing to Seri, and today's line when she cannot | `api/__tests__/calls.test.ts`, `api/__tests__/auto-call-webhooks.test.ts`, `backend/scripts/calls-live-check.ts` (F18-F20, F22, F23) |
 | What she heard saved, fields filled never overwritten, the callback booked | live checks (F13, F15) |
 | The next-day call: who is due, when, what she says, the voicemail | unit tests for the day, a live check, `npm run e2e` (F25-F28) |
-| Every path on a real phone on the dev number | F29 |
+| Every path, end to end - a call to us nobody took, a ring run out, a 1, her comeback, a hidden number, an agent come free, the next-day call and its voicemail | `npm run e2e` (steps 12, 26b, 29b-29i) |
+| Every path on a real phone on the dev number | F29; `npm run dev:call-back` places a next-day call at once |
 
 ## Not done
 
@@ -237,6 +238,7 @@ the ticket that adds it.
 
 ## History
 
+- 2026-12-27 · F29 begun: the end-to-end script covers every path (314 checks); `dev:call-back` for the walk; the walk and the deploy to come · F29
 - 2026-12-27 · F28 built: the next-day call's voicemail - their name, the day, no offer (066) · F28
 - 2026-12-27 · F27 built: the next-day call's first line by the code, the day never the time; her rules on it · F27
 - 2026-12-27 · F26 built: the dialler places the next-day call first, only with someone free, never a list try · F26
