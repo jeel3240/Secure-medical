@@ -353,11 +353,16 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    * the caller to send once Twilio has its answer (`textAfterAnswer`, F05) - never
    * before, so the caller never waits on EZ Texting.
    */
-  const recordEnd = async (callSid: string, status: unknown, duration: unknown): Promise<number | null> => {
+  const recordEnd = async (
+    callSid: string,
+    status: unknown,
+    duration: unknown,
+    seri: { keepOpenForSeri?: boolean; seriPassed?: boolean } = {}
+  ): Promise<number | null> => {
     const outcome = outcomeForStatus(status);
     if (!callSid || !outcome) return null;
     const durationSec = talkSeconds(outcome, duration);
-    const { recorded, missedLeadId } = await db().finishCall({ callSid, outcome, durationSec });
+    const { recorded, missedLeadId } = await db().finishCall({ callSid, outcome, durationSec, ...seri });
     log.info('call.finished', { callSid, outcome, durationSec, recorded, missed: missedLeadId !== null });
     return missedLeadId;
   };
@@ -383,8 +388,14 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       // The callback is on the far leg - the lead's for a call we placed, the
       // agent's browser for one we received; our row is keyed by the first
       // leg, which Twilio sends as the parent. (A ring to everyone free, T19,
-      // has none: its end is `/incoming/after`'s.)
-      const missedLeadId = await recordEnd(field(body, 'ParentCallSid'), body.CallStatus, body.CallDuration);
+      // has none: its end is `/incoming/after`'s.) A ring not taken on a call to us
+      // Seri could take is left open for `/incoming/after` to hand her (F20).
+      const missedLeadId = await recordEnd(
+        field(body, 'ParentCallSid'),
+        body.CallStatus,
+        body.CallDuration,
+        deps.seriCanTake ? { keepOpenForSeri: true } : {}
+      );
 
       // Always 204: there is nothing for Twilio to retry, even for a status we
       // do not record.
@@ -522,10 +533,17 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
    * on. A ring to one agent names them on the call; a ring to everyone is asked of
    * Twilio, each agent by their ring (`rangOut`). Never throws.
    */
-  const switchOffRungOut = async (callSid: string, dialStatus: string, group: boolean, hungUp: boolean): Promise<void> => {
+  const switchOffRungOut = async (
+    callSid: string,
+    dialStatus: string,
+    group: boolean,
+    hungUp: boolean,
+    /** Who the call rang, read before Seri took it and let them go (F20). */
+    known?: { callId: number; agentId: number | null }
+  ): Promise<void> => {
     if (dialStatus !== 'no-answer' || !deps.twilio) return;
     try {
-      const call = await db().incomingCallOf(callSid);
+      const call = known ?? (await db().incomingCallOf(callSid));
       if (!call) return;
       let rung: number[] = call.agentId === null ? [] : [call.agentId];
       let byAgent: Map<number, string> | null = null;
@@ -581,18 +599,42 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
         log.warn('call.ring_not_taken', { callSid, dialStatus: status });
         status = 'no-answer';
       }
+      const callSid = field(body, 'CallSid');
+      // The caller still there when it ran out: Twilio says the call is over when they hung up.
+      const hungUp = field(body, 'CallStatus') === 'completed';
+      const group = req.query.ring === 'group';
+
+      // Nobody took it, the caller still there: Seri's, when she can take it now (F20) -
+      // the agent it rang let go, recorded; switched off after, as below, by who it rang.
+      let triedSeri = false;
+      if (!hungUp && deps.seriCanTake) {
+        triedSeri = true;
+        let handed: { callId: number; rang: number | null } | null = null;
+        try {
+          handed = await db().handToSeriAfterRing(callSid, deps.seriCanTake);
+        } catch (err) {
+          log.error('call.seri_hand_over_failed', { callSid, err: errText(err) });
+        }
+        if (handed) {
+          log.info('call.to_seri', { callId: handed.callId, rang: handed.rang });
+          res.send(await seriAnswersTwiml(handed.callId, callSid));
+          await switchOffRungOut(callSid, dialStatus, group, false, { callId: handed.callId, agentId: handed.rang });
+          return;
+        }
+      }
+
       let missedLeadId: number | null = null;
       try {
-        missedLeadId = await recordEnd(field(body, 'CallSid'), status, 0);
+        // Seri unable after all, the caller there: today's end - the text and the callback (F20).
+        missedLeadId = await recordEnd(callSid, status, 0, triedSeri ? { seriPassed: true } : {});
       } catch (err) {
         // The lead is listening: they still hear the message.
-        log.error('call.missed_not_recorded', { callSid: field(body, 'CallSid'), err: errText(err) });
+        log.error('call.missed_not_recorded', { callSid, err: errText(err) });
       }
-      res.send(missedCallTwiml(await missedLine({ callSid: field(body, 'CallSid') })));
+      res.send(missedCallTwiml(await missedLine({ callSid })));
       // The line first, the text after (F05), and anyone who let it ring out switched off (F06).
       await textAfterAnswer(missedLeadId);
-      // The caller still there when it ran out: Twilio says the call is over when they hung up.
-      await switchOffRungOut(field(body, 'CallSid'), dialStatus, req.query.ring === 'group', field(body, 'CallStatus') === 'completed');
+      await switchOffRungOut(callSid, dialStatus, group, hungUp);
     })
   );
 

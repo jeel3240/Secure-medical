@@ -1520,16 +1520,51 @@ async function main(): Promise<void> {
   ], [true, true, 'callback', true, undefined]);
 
   // --------------------------------------------------- 26. missed (B33)
-  step('26. Sol calls back, and nobody answers: the test bucket\'s missed-call line and text');
+  step('26. Sol calls back, rung, nobody answers - Seri unable just then: the test bucket\'s missed-call line and text');
   await browser.post('/api/calls/ringable').send({ available: true });
   const solRings = `CA${'d'.repeat(32)}`;
   const incoming = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: solRings, From: SOL, To: TWILIO.callerId, CallStatus: 'ringing' });
-  check('Sol\'s call rings everyone free - Maya', incoming.twiml.includes(`<Identity>agent-${maya}</Identity>`), true);
+  check('Sol\'s call rings everyone free - Maya - marked hers, the test bucket\'s calls on (F20)', [
+    incoming.twiml.includes(`<Identity>agent-${maya}</Identity>`),
+    (await pool.query(`SELECT seri_ready_at IS NOT NULL AS seri FROM calls WHERE twilio_call_sid = $1`, [solRings])).rows[0].seri,
+  ], [true, true]);
   const textsBeforeMissed = sent.length;
+  // OpenAI down as the ring runs out: she cannot take it after all.
+  openAiDown = true;
   const missed = await twilioAsks(attribute(incoming.twiml, 'Dial', 'action'), { CallSid: solRings, DialCallStatus: 'no-answer' });
-  check('nobody takes it: Sol hears the test bucket\'s missed-call line', [missed.status, missed.twiml.includes('E2E test: ')], [200, true]);
+  openAiDown = false;
+  check('nobody takes it, Seri unable: Sol hears the test bucket\'s missed-call line', [missed.status, missed.twiml.includes('E2E test: ')], [200, true]);
   const missedText = await eventually(async () => sent.slice(textsBeforeMissed), (after) => after.length > 0);
-  check('and is texted the test bucket\'s missed-call text, once', missedText.map((t) => [t.to, t.body.startsWith('E2E test: ')]), [[SOL.slice(1), true]]);
+  check('and is texted the test bucket\'s missed-call text, once - today\'s end', missedText.map((t) => [t.to, t.body.startsWith('E2E test: ')]), [[SOL.slice(1), true]]);
+
+  step('26b. Sol calls again, rung, nobody answers: Seri answers - and he hangs up on her: no text (F20)');
+  const solAgain = `CA${'d'.repeat(31)}e`;
+  const again = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: solAgain, From: SOL, To: TWILIO.callerId, CallStatus: 'ringing' });
+  const textsBeforeSeri = sent.length;
+  const toSeri = await twilioAsks(attribute(again.twiml, 'Dial', 'action'), { CallSid: solAgain, DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+  check('the ring run out, Sol still there: to Seri, taking his details - no line', [
+    toSeri.twiml.includes('<ConversationRelay'),
+    attribute(toSeri.twiml, 'ConversationRelay', 'welcomeGreeting').includes('this is Seri. Everyone\'s busy right now'),
+    attribute(toSeri.twiml, 'Connect', 'action').includes('/api/webhooks/twilio/incoming/seri-after?call='),
+    toSeri.twiml.includes('<Say'),
+  ], [true, true, true, false]);
+  const solCall = (await pool.query(`SELECT id, agent_id, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1`, [solAgain])).rows[0];
+  check('handed to her, recorded - still going, nobody\'s', [
+    solCall.ended,
+    solCall.agent_id,
+    (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'call.to_seri' AND detail->>'callId' = $1`, [String(solCall.id)])).rows[0].n,
+  ], [false, null, 1]);
+  const solGone = await twilioAsks(attribute(toSeri.twiml, 'Connect', 'action'), {
+    CallSid: solAgain,
+    CallStatus: 'completed',
+    SessionId: `VX${solCall.id}`,
+    SessionStatus: 'completed',
+  });
+  check('he hangs up on her: missed, hung up - and no text: she answered, nothing was missed', [
+    solGone.twiml.includes('<Hangup/>'),
+    (await pool.query(`SELECT outcome, script_result FROM calls WHERE id = $1`, [solCall.id])).rows[0],
+    sent.length,
+  ], [true, { outcome: 'missed', script_result: 'hung_up' }, textsBeforeSeri]);
 
   // ----------------------------------------------- 27. Seri fails (B51, B34)
   step('27. OpenAI fails on Lou\'s call in the test bucket: a goodbye, and Lou first in the queue');

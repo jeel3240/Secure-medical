@@ -52,6 +52,12 @@ export const ACTIVITY_ACTIONS = [
    */
   'call.taken',
   /**
+   * A call to us rung with nobody picking up, handed to Seri (F20, MISSED-CALLS.md)
+   * - `detail.callId`, and `rang`, the agent it rang alone, let go of it here so
+   * they are free again; null for a ring to everyone free.
+   */
+  'call.to_seri',
+  /**
    * A person took an automated call's transfer - `detail.callId`, and
    * `tookOverFrom` when the lead was someone else's (T15a, AUTO-CALLS.md).
    * Written once per call, whoever held the lead before.

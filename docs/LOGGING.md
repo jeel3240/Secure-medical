@@ -135,6 +135,8 @@ a reply and the next question; the text after a missed call logs
 | `call.switch_off_failed` | error | Switching off an agent who let a call to us ring out threw: `callSid`, `err` (F06) | `api/twilio-webhooks.ts` |
 | `call.missed_text_failed` | error | The missed-call text, sent after Twilio had the line, threw: `leadId`, `err` (F05) | `api/twilio-webhooks.ts` |
 | `call.missed_line_failed` | error | The missed-call line could not be read, so the caller heard the neutral one: `leadId`, `callSid` (B33) | `api/twilio-webhooks.ts` |
+| `call.to_seri` | info | A ring run out, the caller there, handed to Seri: `callId`, `rang` - the agent it rang alone, null for everyone free (F20) | `api/twilio-webhooks.ts` |
+| `call.seri_hand_over_failed` | error | Handing a rung-out call to Seri threw: the line and today's end. `callSid`, `err` (F20) | `api/twilio-webhooks.ts` |
 | `call.seri_unavailable` | warn | A call to us handed to Seri, nobody to ring, but her greeting not to be had - the bucket's calls switched off a moment before: the goodbye, and a callback due now. `callId` (F19) | `api/twilio-webhooks.ts` |
 | `call.seri_answer_failed` | error | Handing a call to us to Seri threw: the goodbye all the same. `callId`, `err` (F19) | `api/twilio-webhooks.ts` |
 | `call.seri_after` | info | The end of Seri's part of a call to us (F18): `callId`, Twilio's `status` (`ended`, `failed`, `completed`), the `action` carried out (null: she ended with none), `hungUp`, Twilio's `errorCode` on a failure, `why` for a fallback | `api/twilio-webhooks.ts` |
@@ -368,6 +370,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-27 · `call.to_seri`, `call.seri_hand_over_failed` · F20
 - 2026-12-27 · `call.incoming` with `to: 'seri'`; `call.seri_unavailable`, `call.seri_answer_failed` · F19
 - 2026-12-27 · `call.seri_after`, `call.seri_callback_booked`, `call.unknown_seri_call`, `call.seri_after_failed` · F18
 - 2026-12-26 · `ai_relay.detail_not_saved` · F13
