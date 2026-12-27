@@ -40,6 +40,27 @@ export interface MissedListCall {
 export const MISSED_LIST_CALLS_LIMIT = 50;
 
 /**
+ * Nobody has got back to the list customer of the call `call` since it (SQL, `lc`
+ * their row): no later call of theirs a rep placed, none a rep took or is on, and
+ * their status not set since - the Missed calls card's rule (below), and Seri's
+ * next-day call's (F25, `db/call-backs-due.ts`).
+ */
+export function listNobodyGotBackSince(call: string): string {
+  return `NOT EXISTS (
+        SELECT 1 FROM calls rc
+        WHERE rc.list_customer_id = ${call}.list_customer_id AND rc.id > ${call}.id
+          AND (
+            rc.direction = 'outbound'
+            OR (
+              rc.agent_id IS NOT NULL
+              AND (rc.outcome = 'answered' OR (rc.outcome IS NULL AND rc.started_at > now() - interval '${CALL_UNDER_WAY_HOURS} hours'))
+            )
+          )
+      )
+      AND (lc.status_at IS NULL OR lc.status_at < ${call}.created_at)`;
+}
+
+/**
  * Nobody has got back to the list customer since their call back `mc` was missed:
  *
  * - no later call of theirs a rep placed - from their page (E11), answered or not,
@@ -66,18 +87,7 @@ export const MISSED_LIST_CALLS_SQL = `
     SELECT mc.list_customer_id AS id, max(mc.created_at) AS called_at, count(*)::int AS calls
     FROM unmet mc
     JOIN list_customers lc ON lc.id = mc.list_customer_id
-    WHERE NOT EXISTS (
-        SELECT 1 FROM calls rc
-        WHERE rc.list_customer_id = mc.list_customer_id AND rc.id > mc.id
-          AND (
-            rc.direction = 'outbound'
-            OR (
-              rc.agent_id IS NOT NULL
-              AND (rc.outcome = 'answered' OR (rc.outcome IS NULL AND rc.started_at > now() - interval '${CALL_UNDER_WAY_HOURS} hours'))
-            )
-          )
-      )
-      AND (lc.status_at IS NULL OR lc.status_at < mc.created_at)
+    WHERE ${listNobodyGotBackSince('mc')}
     GROUP BY mc.list_customer_id
   ),
   -- Seri's open call back (F16): one per customer (060), on its partial index.

@@ -137,6 +137,34 @@ is then **asked again just before its call** (`stillDue`): the calls of one look
 out one after another, each waiting on Twilio, and meanwhile a lead may reply, ring
 us or be picked up. Then it is placed - "How a call is placed".
 
+### The next-day call
+
+A person whose call Seri could take and who hung up before giving a time - on her,
+or before she answered - is due **her call on the next calling day** (F25,
+`MISSED-CALLS.md`, "The next-day call"). Who and when are decided here; placing it,
+her words and the voicemail are F26-F28's.
+
+- **Who** (`callBacksDue`, `db/call-backs-due.ts`): per person, their newest call
+  with `seri_ready_at` - a call to us missed, a list customer's 1 handed to her, her
+  own yes nobody took that she came back to - ended, taken by no person, no callback
+  booked from it, and no result but a hang-up (`hung_up`, `transfer_missed`, none):
+  a stop or a "not interested" is no call to return. Nobody has got back to them
+  since (`nobodyGotBackSince` for a lead; the Missed calls card's rule,
+  `listNobodyGotBackSince`, for a list customer); a call permission and not on the
+  DNC list (`mayCallSql`); no next-day call for that call yet, nor one of theirs
+  under way; a list customer with no robot try due. Three missed calls from one
+  person are one next-day call. Keyed on `seri_ready_at`, so no call from before
+  Phase 11 ever comes due.
+- **When** (`nextDayCallFrom`, `core/call-back-day.ts`): the next calling day after
+  the day they called - Friday's, Monday - at about their time of day, moved inside
+  the hours: before they open, the opening; at or after they close, that day's
+  first hour. In the hours' zone, as the robot's days are.
+- **Once per missed call**: the next-day call names the call it returns
+  (`calls.call_back_of`, 065) - one per call, ever - and is left out of the robot's
+  one call per conversation (`calls_one_automated_per_conversation`).
+- **The day, in her words** (`dayWords`): "yesterday", or "on Friday", in the
+  person's zone - never the time (F27).
+
 ### Leads already waiting
 
 When automated calls are switched on, the leads already waiting for a reply are
@@ -693,6 +721,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-27 · The next-day call: who is due it and from when (065) · F25
 - 2026-12-27 · A call's end: her transfer taken by nobody, with nothing booked, is `transfer_missed` · F23
 - 2026-12-27 · The room counts a call to us Seri is on as a call under way · F18
 - 2026-12-26 · A lead is called only with a permission to be called; `no_permission`, a refusal · F04

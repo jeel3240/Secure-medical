@@ -549,6 +549,7 @@ cleared by marking a lead read (`AGENT-WORKSPACE.md`, "Marking a lead read").
 
 ## History
 
+- 2026-12-27 · The Missed calls card's got-back rule shared as `listNobodyGotBackSince` - the next-day call reads it too; the card unchanged · F25
 - 2026-12-27 · The Missed calls card: a list customer's 1 nobody took and Seri could not; still about 1.0 ms at 50,000 leads · F22
 - 2026-12-26 · Every lead's missed call first, not only a new caller's (`MISSED_CALLED_IN_AT_SQL` renamed `MISSED_CALL_AT_SQL`); Seri's call back from a call to us in on its own, "Wants a call · Tue 10 AM", first at its time; the card's rows with her call back, a due one first; the order line says missed calls. Timed at 50,000 leads, dev then this, each on its own database: the queue as it opens 91 ms and 95, one tier 90 and 95, the last 7 days 9 and 9, the card 0.9 and 1.0 - the missed call's time now worked out for every lead in the queue, not only a new caller · F16
 - 2026-12-24 · Missed calls: a call back the caller hung up on during the notice is on the card two or three minutes on - it had been saved answered and never shown · seen on production · E12

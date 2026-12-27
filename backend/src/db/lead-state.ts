@@ -258,7 +258,7 @@ export const MISSED_CALL_SQL = `(
  * up in - instead of once per lead. The queue asks it of every lead, every
  * five seconds: `QUEUE.md`, "How fast it is".
  */
-function nobodyGotBackSince(call: string): string {
+export function nobodyGotBackSince(call: string): string {
   return `NOT EXISTS (
         SELECT 1 FROM calls rc
         WHERE rc.lead_id = ${call}.lead_id AND rc.id > ${call}.id
