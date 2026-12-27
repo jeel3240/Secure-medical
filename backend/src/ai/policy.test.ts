@@ -22,6 +22,7 @@ import {
   type CallState,
   type Move,
   type PolicyContext,
+  dateAhead,
 } from './policy';
 
 const knowledge = pack('antibiotics');
@@ -626,6 +627,29 @@ describe('resolveTime - a time said on the lead\'s clock', () => {
     ['a date', { day: '2026-11-19', hour: 1, minute: null, ampm: 'pm' }, '2026-11-19T20:00:00.000Z'],
   ])('%s', (_, said, iso) => {
     expect(resolveTime(said, zone, WEDNESDAY_NOON)?.toISOString()).toBe(iso);
+  });
+
+  it('a date before today is the next to come (F33): "January tenth" said in December is next January\'s', () => {
+    const lateDecember = new Date('2026-12-27T19:00:00Z');
+    expect(resolveTime({ day: '2026-01-10', hour: 10, minute: null, ampm: 'am' }, zone, lateDecember)?.toISOString()).toBe('2027-01-10T17:00:00.000Z');
+    expect(dateAhead('2026-01-10', '2026-12-27')).toBe('2027-01-10');
+    // Last year's, as a model might write it: this year's when still ahead.
+    expect(dateAhead('2025-12-30', '2026-12-27')).toBe('2026-12-30');
+    expect(dateAhead('2026-12-27', '2026-12-27')).toBe('2026-12-27');
+    expect(dateAhead('2027-03-01', '2026-12-27')).toBe('2027-03-01');
+  });
+
+  it('a day alone before today (F33): the next one to come is the day checked - not "no time left" on last year\'s', () => {
+    const lateDecember = new Date('2026-12-27T19:00:00Z');
+    const dayAlone = (day: string) =>
+      turn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }, true), [{ act: 'wants_callback', time: { day, hour: null, minute: null, ampm: null } }], {
+        ...context('nobody'),
+        now: lateDecember,
+      }).moves.find((m) => m.move === 'ask_time');
+    // January 5th: a Tuesday next year - its time asked, no refusal.
+    expect(dayAlone('2026-01-05')).toEqual({ move: 'ask_time', day: '2026-01-05' });
+    // January 2nd: last year a Friday, next year a Saturday - refused as a closed day, so next year's was the one checked.
+    expect(dayAlone('2026-01-02')).toEqual({ move: 'ask_time', day: '2027-01-04', instead: { asked: 'Saturday', why: 'closed_day' } });
   });
 
   it('nothing it can read: null', () => {

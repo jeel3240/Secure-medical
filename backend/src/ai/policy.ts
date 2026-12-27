@@ -936,7 +936,7 @@ export function resolveTime(said: SaidTime, zone: string, now: Date): Date | nul
   const on = (date: string) => atLocalTime(`${date}T${clock}`, zone);
   const day = (said.day ?? '').trim().toLowerCase();
 
-  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) return on(day);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) return on(dateAhead(day, today));
   if (day === 'today') return on(today);
   if (day === 'tomorrow') return on(dateAfter(today, 1));
   const weekday = DAY_WORDS[day] ?? (WEEKDAYS.includes(day as Weekday) ? (day as Weekday) : undefined);
@@ -950,6 +950,21 @@ export function resolveTime(said: SaidTime, zone: string, now: Date): Date | nul
   if (day) return null;
   const sameDay = on(today);
   return sameDay && sameDay > now ? sameDay : on(dateAfter(today, 1));
+}
+
+/**
+ * A date as understand writes it (YYYY-MM-DD), made the next to come (F33): a
+ * caller names a day and month, never a year, and understand puts this year's on
+ * it - so "January tenth", said in December, was last January's: no time left that
+ * day, and Seri told the caller it was outside the team's hours (F29's walk). A date
+ * before today is the same day and month next to come - this year's if still
+ * ahead, else next year's. Today and later stand as said.
+ */
+export function dateAhead(date: string, today: string): string {
+  if (date >= today) return date;
+  const monthDay = date.slice(4);
+  const thisYear = `${today.slice(0, 4)}${monthDay}`;
+  return thisYear >= today ? thisYear : `${Number(today.slice(0, 4)) + 1}${monthDay}`;
 }
 
 /** The time she said back, said again - they cut in before it, and a yes to it booked a time they never heard. */
