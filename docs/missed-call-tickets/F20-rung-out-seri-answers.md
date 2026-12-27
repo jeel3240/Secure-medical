@@ -18,6 +18,9 @@ this deploy a call to us nobody picks up goes to Seri.
 
 ## Build
 
+- `backend/src/db/calls.ts` `startIncomingCall`: every ring - one agent or everyone free - also gets
+  `seri_ready_at` when Seri could take the call (moved here from F19: marked alone, a ring that ran out
+  would get the line with no text until this ticket hands it to her).
 - `backend/src/api/twilio-webhooks.ts`:
   - `/status` for an agent's leg that did not complete on a call with
     `seri_ready_at`: the end left to `/incoming/after`;

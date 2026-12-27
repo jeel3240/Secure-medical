@@ -288,6 +288,12 @@ export type IncomingCall =
   | { kind: 'list'; agentIds: number[]; callId: number; customer: { id: number; firstName: string | null; listName: string } }
   /** A call-list customer calling back with nobody to ring: saved as missed. Never texted - a list customer gets no text but the form's. */
   | { kind: 'list_missed'; listCustomerId: number }
+  /**
+   * Nobody to ring, and Seri can take it (F19, docs/MISSED-CALLS.md): the call left
+   * open, marked hers (`seri_ready_at`) - a lead's, a new caller's, or a list
+   * customer's - for `/incoming` to hand her. Its end is hers (`/incoming/seri-after`, F18).
+   */
+  | { kind: 'seri'; callId: number; leadId: number | null; listCustomerId: number | null }
   /** Nobody we know. Nothing to ring and no lead to record it against. */
   | { kind: 'unknown' };
 
@@ -305,6 +311,13 @@ export type IncomingCall =
  * (`FREE_SQL`, at most ten): a lead returning the robot's voicemail has no
  * agent yet. With nobody to ring, the call is saved as missed straight away,
  * so the lead is texted and shows in the queue.
+ *
+ * **Nobody to ring, Seri answers** (F19, docs/MISSED-CALLS.md) when she can take a
+ * call for its bucket now - `seriCanTake`, asked in this transaction: automated
+ * calls on, the bucket's calls on with a pack, her health. The bucket is the lead's
+ * newest conversation's (a new caller's, the first bucket's, made just now); a list
+ * customer's, their list's. The call is left open, `seri_ready_at` set - `seri`;
+ * she cannot, or the lead has no bucket: missed at once, as before.
  *
  * A number we hold no lead for is `unknown`. `calls` needs a lead, so that call
  * is kept only in the activity log, by its phone number.
@@ -326,10 +339,14 @@ export async function startIncomingCall(opts: {
   callSid: string;
   fromPhone: string;
   ringFree?: boolean;
+  /** Whether Seri can take a call for a bucket now (F11) - absent: never. */
+  seriCanTake?: (q: PoolClient, bucketId: number) => Promise<boolean>;
 }): Promise<IncomingCall> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const seriTakes = async (bucketId: number | null): Promise<boolean> =>
+      bucketId !== null && opts.seriCanTake !== undefined && (await opts.seriCanTake(client, bucketId));
 
     const findLead = () => client.query<{
       id: number;
@@ -388,7 +405,7 @@ export async function startIncomingCall(opts: {
     if (!lead) {
       const customer = await listCustomerCalling(client, opts.fromPhone);
       if (customer) {
-        const listCall = await startListCallBack(client, customer, opts);
+        const listCall = await startListCallBack(client, customer, { ...opts, seriTakes });
         await client.query('COMMIT');
         return listCall;
       }
@@ -408,8 +425,9 @@ export async function startIncomingCall(opts: {
     // time holds - a call that is over stays over, one agent's ring rings them
     // again, and a ring to everyone free rings whoever is free now. Nobody
     // free now, that call is missed at once, and only then texted.
-    const { rows: before } = await client.query<{ id: number; agent_id: number | null; ended: boolean }>(
-      `SELECT id, agent_id, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1 AND direction = 'inbound'`,
+    const { rows: before } = await client.query<{ id: number; agent_id: number | null; ended: boolean; seri: boolean }>(
+      `SELECT id, agent_id, ended_at IS NOT NULL AS ended, seri_ready_at IS NOT NULL AS seri
+       FROM calls WHERE twilio_call_sid = $1 AND direction = 'inbound'`,
       [opts.callSid]
     );
     if (before[0]) {
@@ -420,6 +438,8 @@ export async function startIncomingCall(opts: {
       else {
         const free = await everyoneFree();
         if (free.length > 0) again = { kind: 'group', agentIds: free, lead: who };
+        // Nobody free still, and hers the first time (F19): hers again.
+        else if (call.seri) again = { kind: 'seri', callId: call.id, leadId: lead.id, listCustomerId: null };
         else {
           await client.query(`UPDATE calls SET outcome = 'missed', duration_sec = 0, ended_at = now() WHERE id = $1`, [call.id]);
           await recordActivity(client, {
@@ -438,28 +458,33 @@ export async function startIncomingCall(opts: {
     // Nobody's own: everyone free, when automated calls are on (T19).
     const free = lead.agent_id === null && opts.ringFree ? await everyoneFree() : [];
 
-    // With nobody to ring it is over before it starts: saved as missed now.
+    // With nobody to ring: Seri, when she can take a call for the lead's bucket
+    // (F19) - left open, hers; otherwise over before it starts, saved as missed now.
     const nobody = lead.agent_id === null && free.length === 0;
+    const toSeri = nobody && (await seriTakes((await client.query(`SELECT ${leadBucketIdSql('$1::int')} AS id`, [lead.id])).rows[0].id));
+    const missedNow = nobody && !toSeri;
     const inserted = await client.query(
-      `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, direction, outcome, duration_sec, ended_at)
+      `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, started_at, direction, outcome, duration_sec, ended_at, seri_ready_at)
        VALUES ($1, $2, $3, now(), 'inbound',
                CASE WHEN $4::boolean THEN 'missed' END,
                CASE WHEN $4::boolean THEN 0 END,
-               CASE WHEN $4::boolean THEN now() END)
+               CASE WHEN $4::boolean THEN now() END,
+               CASE WHEN $5::boolean THEN now() END)
        ON CONFLICT (twilio_call_sid) DO NOTHING
        RETURNING id`,
-      [lead.id, lead.agent_id, opts.callSid, nobody]
+      [lead.id, lead.agent_id, opts.callSid, missedNow, toSeri]
     );
     if (inserted.rowCount === 1) {
       await recordActivity(client, {
-        action: nobody ? 'call.missed' : 'call.incoming',
+        action: missedNow ? 'call.missed' : 'call.incoming',
         actorId: null,
         leadId: lead.id,
         subjectUserId: lead.agent_id,
         detail: {
           callId: inserted.rows[0].id,
           callSid: opts.callSid,
-          ...(nobody ? { because: 'no_agent' } : {}),
+          ...(missedNow ? { because: 'no_agent' } : {}),
+          ...(toSeri ? { to: 'seri' } : {}),
           ...(free.length > 0 ? { ring: 'group', rung: free.length } : {}),
           ...(lead.owner_off !== null ? { ownerOff: lead.owner_off } : {}),
           ...(newLead ? { newLead: true } : {}),
@@ -469,6 +494,13 @@ export async function startIncomingCall(opts: {
 
     await client.query('COMMIT');
 
+    if (toSeri) {
+      // Another request for the same call a moment ago wrote it: its row.
+      const callId: number =
+        inserted.rows[0]?.id ??
+        (await pool.query(`SELECT id FROM calls WHERE twilio_call_sid = $1 AND direction = 'inbound'`, [opts.callSid])).rows[0].id;
+      return { kind: 'seri', callId, leadId: lead.id, listCustomerId: null };
+    }
     if (nobody) {
       return { kind: 'missed', leadId: lead.id, firstReport: inserted.rowCount === 1 };
     }
@@ -482,10 +514,13 @@ export async function startIncomingCall(opts: {
   }
 }
 
-/** A call-list customer by their number - the newest list's (E09) - locked to this transaction. */
-async function listCustomerCalling(q: PoolClient, phone: string): Promise<{ id: number; firstName: string | null; listName: string } | null> {
-  const { rows } = await q.query<{ id: number; first_name: string | null; list_name: string }>(
-    `SELECT lc.id, lc.first_name, cl.name AS list_name
+/** A call-list customer by their number - the newest list's (E09) - locked to this transaction, with their list's bucket (F19). */
+async function listCustomerCalling(
+  q: PoolClient,
+  phone: string
+): Promise<{ id: number; firstName: string | null; listName: string; bucketId: number } | null> {
+  const { rows } = await q.query<{ id: number; first_name: string | null; list_name: string; bucket_id: number }>(
+    `SELECT lc.id, lc.first_name, cl.name AS list_name, cl.bucket_id
      FROM list_customers lc JOIN call_lists cl ON cl.id = lc.list_id
      WHERE lc.phone = $1
      ORDER BY lc.list_id DESC, lc.id DESC
@@ -493,7 +528,7 @@ async function listCustomerCalling(q: PoolClient, phone: string): Promise<{ id: 
      FOR UPDATE OF lc`,
     [phone]
   );
-  return rows[0] ? { id: rows[0].id, firstName: rows[0].first_name, listName: rows[0].list_name } : null;
+  return rows[0] ? { id: rows[0].id, firstName: rows[0].first_name, listName: rows[0].list_name, bucketId: rows[0].bucket_id } : null;
 }
 
 /**
@@ -503,13 +538,15 @@ async function listCustomerCalling(q: PoolClient, phone: string): Promise<{ id: 
  * asking again keeps the first decision, as for a lead. The robot's call to them
  * still under way - one call at a time (`calls_one_list_call_under_way`) - leaves
  * this one the goodbye. Never a lead, never texted, and never a try: tries are
- * the robot's (053).
+ * the robot's (053). Nobody free and Seri able for their list's bucket (F19): the
+ * call left open, hers.
  */
 async function startListCallBack(
   client: PoolClient,
-  customer: { id: number; firstName: string | null; listName: string },
-  opts: { callSid: string; fromPhone: string; ringFree?: boolean }
+  found: { id: number; firstName: string | null; listName: string; bucketId: number },
+  opts: { callSid: string; fromPhone: string; ringFree?: boolean; seriTakes: (bucketId: number | null) => Promise<boolean> }
 ): Promise<IncomingCall> {
+  const customer = { id: found.id, firstName: found.firstName, listName: found.listName };
   const everyoneFree = async () => (await freePeople(client)).slice(0, MAX_RUNG_AT_ONCE);
   const missedNow = async (callId: number): Promise<IncomingCall> => {
     await recordActivity(client, {
@@ -521,14 +558,15 @@ async function startListCallBack(
     return { kind: 'list_missed', listCustomerId: customer.id };
   };
 
-  const { rows: before } = await client.query<{ id: number; ended: boolean }>(
-    `SELECT id, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1 AND direction = 'inbound'`,
+  const { rows: before } = await client.query<{ id: number; ended: boolean; seri: boolean }>(
+    `SELECT id, ended_at IS NOT NULL AS ended, seri_ready_at IS NOT NULL AS seri FROM calls WHERE twilio_call_sid = $1 AND direction = 'inbound'`,
     [opts.callSid]
   );
   if (before[0]) {
     if (before[0].ended) return { kind: 'list_missed', listCustomerId: customer.id };
     const free = await everyoneFree();
     if (free.length > 0) return { kind: 'list', agentIds: free, callId: before[0].id, customer };
+    if (before[0].seri) return { kind: 'seri', callId: before[0].id, leadId: null, listCustomerId: customer.id };
     await client.query(`UPDATE calls SET outcome = 'missed', duration_sec = 0, ended_at = now() WHERE id = $1`, [before[0].id]);
     return missedNow(before[0].id);
   }
@@ -546,16 +584,27 @@ async function startListCallBack(
 
   const free = opts.ringFree ? await everyoneFree() : [];
   const nobody = free.length === 0;
+  const toSeri = nobody && (await opts.seriTakes(found.bucketId));
   const { rows } = await client.query<{ id: number }>(
-    `INSERT INTO calls (list_customer_id, agent_id, twilio_call_sid, started_at, direction, outcome, duration_sec, ended_at)
+    `INSERT INTO calls (list_customer_id, agent_id, twilio_call_sid, started_at, direction, outcome, duration_sec, ended_at, seri_ready_at)
      VALUES ($1, NULL, $2, now(), 'inbound',
              CASE WHEN $3::boolean THEN 'missed' END,
              CASE WHEN $3::boolean THEN 0 END,
-             CASE WHEN $3::boolean THEN now() END)
+             CASE WHEN $3::boolean THEN now() END,
+             CASE WHEN $4::boolean THEN now() END)
      RETURNING id`,
-    [customer.id, opts.callSid, nobody]
+    [customer.id, opts.callSid, nobody && !toSeri, toSeri]
   );
   const callId = rows[0].id;
+  if (toSeri) {
+    await recordActivity(client, {
+      action: 'call.incoming',
+      actorId: null,
+      listCustomerId: customer.id,
+      detail: { callId, callSid: opts.callSid, to: 'seri' },
+    });
+    return { kind: 'seri', callId, leadId: null, listCustomerId: customer.id };
+  }
   if (nobody) return missedNow(callId);
   await recordActivity(client, {
     action: 'call.incoming',

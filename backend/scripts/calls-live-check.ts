@@ -1556,6 +1556,83 @@ async function main(): Promise<void> {
     check('nor a call to us she has not answered', [(await dialRoom({ seriOn: true })).underway, waiting > 0], [before, true]);
   }
 
+  console.log('\nnobody free: a call to us to Seri, when she can take it (F19)');
+  {
+    await pool.query(`UPDATE users SET ringable_until = NULL`);
+    const antibiotics = Number((await pool.query(`SELECT id FROM buckets ORDER BY id LIMIT 1`)).rows[0].id);
+    const asked: number[] = [];
+    const able = (yes: boolean) => async (_q: unknown, bucketId: number) => {
+      asked.push(bucketId);
+      return yes;
+    };
+    const rowOf = async (sid: string) =>
+      (
+        await pool.query(
+          `SELECT lead_id, list_customer_id, agent_id, outcome, ended_at IS NOT NULL AS ended, seri_ready_at IS NOT NULL AS seri
+           FROM calls WHERE twilio_call_sid = $1`,
+          [sid]
+        )
+      ).rows[0];
+
+    const fay = await makeLead('+15559990190', 'Fay', null);
+    asked.length = 0;
+    const fayIn = await startIncomingCall({ callSid: 'IN-F19-1', fromPhone: '+15559990190', ringFree: true, seriCanTake: able(true) });
+    check('a lead, nobody free, Seri able: hers', fayIn.kind === 'seri' && { leadId: fayIn.leadId, listCustomerId: fayIn.listCustomerId }, { leadId: fay, listCustomerId: null });
+    check('asked for the lead\'s bucket - its newest conversation\'s', asked, [antibiotics]);
+    check('the call left open, nobody\'s, marked hers', await rowOf('IN-F19-1'), { lead_id: fay, list_customer_id: null, agent_id: null, outcome: null, ended: false, seri: true });
+    check(
+      'recorded as a call in, to Seri - not missed',
+      (await pool.query(`SELECT action, detail->>'to' AS to FROM activity_log WHERE detail->>'callSid' = 'IN-F19-1'`)).rows,
+      [{ action: 'call.incoming', to: 'seri' }]
+    );
+    const again = await startIncomingCall({ callSid: 'IN-F19-1', fromPhone: '+15559990190', ringFree: true, seriCanTake: able(false) });
+    check('Twilio asking again, nobody free still: hers again, the same row - not asked again', [again.kind, again.kind === 'seri' && again.callId === (fayIn as { callId: number }).callId], ['seri', true]);
+
+    const gus = await makeLead('+15559990191', 'Gus', null);
+    const gusIn = await startIncomingCall({ callSid: 'IN-F19-2', fromPhone: '+15559990191', ringFree: true, seriCanTake: able(false) });
+    check('Seri unable: missed at once, as before - and the lead to text', [gusIn, (await rowOf('IN-F19-2')).outcome], [{ kind: 'missed', leadId: gus, firstReport: true }, 'missed']);
+
+    asked.length = 0;
+    const newIn = await startIncomingCall({ callSid: 'IN-F19-3', fromPhone: '+15559990192', ringFree: true, seriCanTake: able(true) });
+    const newLead = (await pool.query(`SELECT id FROM leads WHERE phone = '+15559990192'`)).rows[0].id;
+    check('someone we do not know: made a lead, then hers - asked for the first bucket', [newIn.kind === 'seri' && newIn.leadId, asked], [newLead, [antibiotics]]);
+
+    const list = await seedCallList(pool, { name: 'Seri answers', state: 'calling' });
+    const hal = await seedListCustomer(pool, list, { phone: '+15559990193', firstName: 'Hal' });
+    asked.length = 0;
+    const halIn = await startIncomingCall({ callSid: 'IN-F19-4', fromPhone: '+15559990193', ringFree: true, seriCanTake: able(true) });
+    check('a list customer calling back: hers, never a lead - asked for their list\'s bucket', [
+      halIn.kind === 'seri' && { leadId: halIn.leadId, listCustomerId: halIn.listCustomerId },
+      asked,
+      (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+15559990193'`)).rows[0].n,
+    ], [{ leadId: null, listCustomerId: hal }, [antibiotics], 0]);
+    check('their call left open, marked hers', await rowOf('IN-F19-4'), { lead_id: null, list_customer_id: hal, agent_id: null, outcome: null, ended: false, seri: true });
+    const halAgain = await startIncomingCall({ callSid: 'IN-F19-4', fromPhone: '+15559990193', ringFree: true, seriCanTake: able(false) });
+    check('Twilio asking again: hers again', halAgain.kind, 'seri');
+    const ida = await seedListCustomer(pool, list, { phone: '+15559990194', firstName: 'Ida' });
+    check('Seri unable: missed at once, as before', await startIncomingCall({ callSid: 'IN-F19-5', fromPhone: '+15559990194', ringFree: true, seriCanTake: able(false) }), {
+      kind: 'list_missed',
+      listCustomerId: ida,
+    });
+
+    // A lead with no conversation has no bucket: not hers to take.
+    const old = (await seedLead(pool, { phone: '+15559990195', firstName: 'Old', conversation: null })).leadId;
+    asked.length = 0;
+    const oldIn = await startIncomingCall({ callSid: 'IN-F19-6', fromPhone: '+15559990195', ringFree: true, seriCanTake: able(true) });
+    check('a lead with no bucket: missed at once, Seri never asked', [oldIn, asked], [{ kind: 'missed', leadId: old, firstReport: true }, []]);
+
+    // Someone free: rung, as before - Seri is for nobody to ring.
+    const pia = await makeUser('Pia');
+    await pool.query(`UPDATE users SET taking_calls = true, ringable_until = now() + interval '2 minutes' WHERE id = $1`, [pia]);
+    asked.length = 0;
+    const jan = await makeLead('+15559990196', 'Jan', null);
+    const janIn = await startIncomingCall({ callSid: 'IN-F19-7', fromPhone: '+15559990196', ringFree: true, seriCanTake: able(true) });
+    check('someone free: everyone free rung, Seri never asked', [janIn.kind, asked, (await rowOf('IN-F19-7')).seri], ['group', [], false]);
+    const fayLater = await startIncomingCall({ callSid: 'IN-F19-1', fromPhone: '+15559990190', ringFree: true, seriCanTake: able(true) });
+    check('Twilio asking again about hers, someone free now: rung - a person first', [fayLater.kind, jan > 0], ['group', true]);
+    await pool.query(`UPDATE users SET ringable_until = NULL WHERE id = $1`, [pia]);
+  }
+
   console.log(verdict());
   await pool.end();
   process.exit(failureCount() === 0 ? 0 : 1);

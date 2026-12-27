@@ -252,7 +252,11 @@ A pack per bucket, four JSON files in `backend/src/ai/knowledge/<key>/` - the ap
 switch on with a pack this build holds, her key, her fallback streak not holding the
 bucket back, and OpenAI up by the last answer of a probe the api asks in the
 background every minute (`backgroundProbe`) - never waited on, so a caller never
-hears a pause for it; up until the first answer comes. Nothing asks it before F19.
+hears a pause for it; up until the first answer comes. `startIncomingCall` asks it
+with nobody to ring (F19, `INCOMING-CALLS.md`, "A missed call"), inside the
+transaction that decides the call: yes, and the call goes to her at once - her
+TwiML in `intake`, her end at `/incoming/seri-after` (F18); no, the caller hears
+today's line.
 
 ### 7. Switches and rollout
 
@@ -400,6 +404,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-27 · A call to us with nobody to ring goes to her when she can take it · F19
 - 2026-12-26 · What she heard fills a lead's empty fields and a list customer's new email, recorded by Seri; her call back done the lead's missed-call one · F15
 - 2026-12-26 · On a call to us: her own greeting - she answers for a busy team, then the first question - and only the details the pack's rule names · F14
 - 2026-12-26 · A detail she keeps mid-call - not an ending: `call_details_heard` · F13

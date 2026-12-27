@@ -36,6 +36,7 @@
 import express, { type NextFunction, type Request, type Response, Router } from 'express';
 import { fallbackHandoff, fromHandoff, type Handoff } from '../ai/actions';
 import { afterSeri, DROPPED_CALLBACK_NOTE, NO_SCRIPT_GOODBYE, sessionStatus } from '../ai/after';
+import type { SeriMode } from '../ai/relay-messages';
 import { checkCallbackTime } from '../ai/callback-time';
 import {
   holdGoesOn,
@@ -67,6 +68,7 @@ import {
   holdTrack,
   holdTrackIndex,
   holdTwiml,
+  INCOMING_SERI_AFTER_PATH,
   isFromTwilio,
   listCallTwiml,
   listWaitTwiml,
@@ -159,7 +161,7 @@ function autoCalls() {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const listTexts = require('../db/list-texts') as typeof import('../db/list-texts');
   return {
-    seriGreeting: (callId: number, apiKey: string) => seri.seriGreeting(pool, callId, apiKey),
+    seriGreeting: (callId: number, apiKey: string, opts?: { mode?: SeriMode }) => seri.seriGreeting(pool, callId, apiKey, opts),
     recordedHandoff: (callId: number) => relayStore.recordedHandoff(pool, callId),
     endAiCall: (callId: number, handoff: Handoff) => relayStore.endAiCall(pool, callId, handoff),
     linkAutomatedCall: rows.linkAutomatedCall,
@@ -450,13 +452,25 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       try {
         // With automated calls on, a lead nobody holds or has called rings
         // everyone free (T19) - a lead returning the robot's voicemail.
-        incoming = await db().startIncomingCall({ callSid, fromPhone, ringFree: deps.autoCalls });
+        // Nobody to ring, Seri answers when she can take it (F19).
+        incoming = await db().startIncomingCall({ callSid, fromPhone, ringFree: deps.autoCalls, seriCanTake: deps.seriCanTake });
       } catch (err) {
         log.error('call.incoming_failed', { callSid, err: errText(err) });
         res.send(missedCallTwiml(NEUTRAL_MISSED_CALL_SPEECH));
         return;
       }
 
+      // Nobody to ring them, and Seri can take it (F19): straight to her, taking their details.
+      if (incoming.kind === 'seri') {
+        log.info('call.incoming', {
+          callSid,
+          callId: incoming.callId,
+          ...(incoming.leadId !== null ? { leadId: incoming.leadId } : { listCustomerId: incoming.listCustomerId }),
+          to: 'seri',
+        });
+        res.send(await seriAnswersTwiml(incoming.callId, callSid));
+        return;
+      }
       if (incoming.kind === 'ring') {
         log.info('call.incoming', { callSid, leadId: incoming.lead.id, agentId: incoming.agentId });
         res.send(ringAgentTwiml(deps.twilio!, incoming.agentId, incoming.lead, callSid));
@@ -970,6 +984,57 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
     })
   );
 
+  /** A call to us Seri could take, ended: `missed`, no person having taken it - never texted (F18). */
+  const endCallToUs = async (callSid: string): Promise<void> => {
+    try {
+      await recordEnd(callSid, 'no-answer', 0);
+    } catch (err) {
+      log.error('call.end_not_recorded', { callSid, err: errText(err) });
+    }
+  };
+
+  /**
+   * Seri cannot carry on with a caller on a call to us (F18, F19): a person calls
+   * them, booked first - due now, nobody's, so they are first in the queue - then
+   * the goodbye, and the call ends `missed`.
+   */
+  const seriFailedTwiml = async (callId: number, callSid: string): Promise<string> => {
+    const ac = autoCalls();
+    const hours = await ac.readCallHours();
+    const kept = await ac.keepCallResult({
+      callId,
+      result: 'callback_booked',
+      blockNumber: false,
+      callback: { at: new Date(), note: DROPPED_CALLBACK_NOTE, timeZone: hours.timeZone },
+    });
+    if (kept.callbackId !== null) log.info('call.seri_callback_booked', { callId, callbackId: kept.callbackId, because: 'seri_failed' });
+    await endCallToUs(callSid);
+    return missedCallTwiml(NO_SCRIPT_GOODBYE);
+  };
+
+  /**
+   * A call to us handed to Seri (F19): her TwiML in `intake`, her part's end at
+   * `/incoming/seri-after` (F18), greeted for a call to us - the brand, and her
+   * first question (F14). Her greeting not to be had - the bucket's calls switched
+   * off, or its pack gone, since the call came in - is her failing: a goodbye, and
+   * a callback due now (`seriFailedTwiml`). Anything wrong, the same.
+   */
+  const seriAnswersTwiml = async (callId: number, callSid: string): Promise<string> => {
+    try {
+      const greeting = await autoCalls().seriGreeting(callId, deps.openAiKey ?? '', { mode: 'intake' });
+      if (greeting !== null) return seriTwiml(deps.twilio!, { callId, greeting, mode: 'intake', actionPath: INCOMING_SERI_AFTER_PATH });
+      log.warn('call.seri_unavailable', { callId });
+    } catch (err) {
+      log.error('call.seri_answer_failed', { callId, err: errText(err) });
+    }
+    try {
+      return await seriFailedTwiml(callId, callSid);
+    } catch (err) {
+      log.error('call.seri_answer_failed', { callId, err: errText(err) });
+      return missedCallTwiml(NO_SCRIPT_GOODBYE);
+    }
+  };
+
   /**
    * `/incoming/seri-after`'s answer to Twilio (F18): Seri's part of a call to us
    * is over - she ended it, or the caller hung up. As `afterSeriTwiml` for her own
@@ -1012,29 +1077,9 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       ...(handoff?.action === 'fallback' ? { why: handoff.why } : {}),
     });
 
-    /** The call ended: `missed`, no person having taken it - never texted. */
-    const endCall = async () => {
-      try {
-        await recordEnd(callSid, 'no-answer', 0);
-      } catch (err) {
-        log.error('call.end_not_recorded', { callSid, err: errText(err) });
-      }
-    };
 
-    if (next.kind !== 'end') {
-      // She failed while they listen - or, before F21, handed over a transfer: a
-      // person calls them, booked first, due now; then the goodbye.
-      const hours = await ac.readCallHours();
-      const kept = await ac.keepCallResult({
-        callId,
-        result: 'callback_booked',
-        blockNumber: false,
-        callback: { at: new Date(), note: DROPPED_CALLBACK_NOTE, timeZone: hours.timeZone },
-      });
-      if (kept.callbackId !== null) log.info('call.seri_callback_booked', { callId, callbackId: kept.callbackId, because: 'seri_failed' });
-      await endCall();
-      return missedCallTwiml(NO_SCRIPT_GOODBYE);
-    }
+    // She failed while they listen - or, before F21, handed over a transfer.
+    if (next.kind !== 'end') return seriFailedTwiml(callId, callSid);
 
     const booking = next.callback && (await checkedCallback(next.callback));
     const { saved, leadId, callbackId } = await ac.keepCallResult({
@@ -1047,7 +1092,7 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
       log.info('call.seri_callback_booked', { callId, callbackId });
       if (booking?.refused) log.error('auto_call.callback_time_refused', { callId, callbackId, why: booking.refused });
     }
-    await endCall();
+    await endCallToUs(callSid);
     if (next.sendLink && saved && leadId !== null) textLink({ leadId, callId });
     return hangupTwiml();
   };

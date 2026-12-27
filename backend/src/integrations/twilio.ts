@@ -54,6 +54,8 @@ export const INCOMING_PATH = '/api/webhooks/twilio/incoming';
 export const INCOMING_AFTER_PATH = '/api/webhooks/twilio/incoming/after';
 /** A person accepted a lead's call that rang everyone free (T19): on their leg, before they are connected. */
 export const INCOMING_CLAIM_PATH = '/api/webhooks/twilio/incoming/claim';
+/** Seri's part of a call to us is over (F18): her `<Connect>`'s action, naming the call's row. */
+export const INCOMING_SERI_AFTER_PATH = '/api/webhooks/twilio/incoming/seri-after';
 
 /**
  * The browser's permission to place calls through our TwiML App, as one agent,
