@@ -247,6 +247,7 @@ async function main(): Promise<void> {
       incomingRings: async () => null,
       identityOf: (id) => `agent-${id}`,
       sendMissedCallText: async () => false,
+      settleCallToUs: async () => undefined,
     });
     check('then the left-open sweep reaching the same call: ended already, settled again - nothing', await close('LIST-C16-U', unanswered), true);
     check('still one try, one record', [(await tryOf(ringing)).tries, await settledRecords(ringing)], [1, 1]);

@@ -3,12 +3,12 @@ import { KnowledgeError, loadPacks, packKeys, unknownPacks, type Knowledge } fro
 import { Brain } from '../ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../ai/openai';
 import { attachRelay, type Relay } from '../ai/relay';
-import { pgRelayStore } from '../ai/relay-store';
+import { pgRelayStore, recordedHandoff } from '../ai/relay-store';
 import { readAutoCalls } from '../auto-calls-settings';
 import { config } from '../config';
 import { recordActivity } from '../db/activity';
 import { bucketPackKeys } from '../db/buckets';
-import { callsOnHold, settleAutomatedCall } from '../db/auto-calls';
+import { callsOnHold, settleAutomatedCall, settleCallToUs } from '../db/auto-calls';
 import { readHoldMaxSeconds } from '../db/call-script';
 import { callsLeftOpen, finishCall } from '../db/calls';
 import { sendMissedCallText } from '../db/lead-texts';
@@ -125,6 +125,8 @@ const closeIfOver = twilioSettings
       incomingRings: (callSid) => incomingRings(twilioSettings, callSid),
       identityOf: (agentId) => identityFor(agentId, twilioSettings.identityPrefix),
       sendMissedCallText,
+      // A call to us Seri could take: her result, from the relay's record (F18).
+      settleCallToUs: async (callId) => settleCallToUs(callId, await recordedHandoff(pool, callId)),
     })
   : null;
 if (closeIfOver) watchLeftOpen({ callsLeftOpen: () => callsLeftOpen(LEFT_OPEN_MINUTES, INCOMING_LEFT_OPEN_MINUTES), closeIfOver });

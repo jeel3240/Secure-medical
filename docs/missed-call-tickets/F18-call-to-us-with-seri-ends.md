@@ -13,7 +13,7 @@ callback: `/incoming/after` and `/status` through `recordEnd` and `finishCall`
 Decided 2026-12-26: no text when Seri talked to them, nor when they hung up before a
 time.
 
-**Depends on:** F07, F11 · **Size:** M · **Status:** To do · **Deploy note:** none -
+**Depends on:** F07, F11 · **Size:** M · **Status:** Done 2026-12-27 · **Deploy note:** none -
 `seri_ready_at` is set from F19.
 
 ## Build
@@ -35,11 +35,11 @@ time.
 
 ## Done when
 
-- [ ] `api/__tests__/calls.test.ts`: `/incoming/seri-after` after each ending, and
+- [x] `api/__tests__/calls.test.ts`: `/incoming/seri-after` after each ending, and
       after the caller hung up - the call ended `missed`, her result kept, no text.
-- [ ] `api/left-open.test.ts`: a call with `seri_ready_at` closed by the sweep - no
+- [x] `api/left-open.test.ts`: a call with `seri_ready_at` closed by the sweep - no
       text.
-- [ ] `backend/scripts/calls-live-check.ts`: `finishCall` on such a call - no text,
+- [x] `backend/scripts/calls-live-check.ts`: `finishCall` on such a call - no text,
       no `missed_call` callback; her result for a lead and a list customer; a list
       customer's stop carried out; the dial room counts her call.
 
@@ -60,7 +60,40 @@ Sending calls to her (F19, F20).
 
 ## As built
 
-*Empty until the ticket is done.*
+- **`/incoming/seri-after?call=<id>`** (`api/twilio-webhooks.ts`, under the
+  `AUTO_CALLS` gate with `/auto/*`): the row checked to be a call to us she could
+  take on that CallSid (`seriCallToUs`, `db/auto-calls.ts`); her end recorded and
+  read as on her own calls (`afterSeri`); her result kept (`keepCallResult`) - a
+  null result is `hung_up`, as a call to us has no `/auto/status` to settle it -
+  then the call ended (`recordEnd` with `no-answer`: `missed`). Nothing said after
+  her own goodbye; when she failed, `NO_SCRIPT_GOODBYE` and a callback due now,
+  booked first. **A transfer** is F21's: until then one is handled as her failing -
+  goodbye and a callback due now - so the caller is never left; her intake does not
+  transfer before F21 in any case. Log events `call.seri_after`,
+  `call.seri_callback_booked`, `call.unknown_seri_call`, `call.seri_after_failed`.
+- **`keepCallResult`** keeps a call to us's result through `inCallLock`, which now
+  locks an inbound call with `seri_ready_at` that no person answered. A list
+  customer's result is saved on the call, their callback booked as theirs
+  (`bookAiCallback` with `listCustomerId`), and a stop blocks the number and stops
+  them (`saveCustomerOutcome`, `stopListCustomer` with `dnc`, Form sent included).
+  A list customer's own automated call still keeps nothing there.
+- **`finishCall`**: a call with `seri_ready_at` saved `missed` returns no
+  `missedLeadId` and books no `missed_call` callback; `call.missed` is still
+  recorded.
+- **The sweep**: `closeFromTwilio` asks `settleCallToUs` after every call to us it
+  ends - her recorded action carried out as for a caller who hung up (`afterSeri`
+  with `hungUp`), else `hung_up`; nothing for a call she could not take or a person
+  took. Wired in `api/index.ts` with `recordedHandoff`. "Her result kept" was read
+  as this: the sweep only ever sees a call whose `/incoming/seri-after` never came,
+  and a callback she booked or a stop she heard must not be lost with it.
+- **`dialRoom`**: `underway` counts an inbound call with `ai_started_at`, no
+  outcome and no agent, inside `UNDER_WAY_MINUTES`.
+- **The route tests are in `api/__tests__/auto-call-webhooks.test.ts`**, not
+  `calls.test.ts`: the route reaches the automated-call database code
+  (`autoCalls()`), which that file already stands in for.
+- No migration: `script_result` on an inbound call with `seri_ready_at` was allowed
+  by 059.
+- Checks: `calls-live-check` 21 new; route tests 11; `left-open.test.ts` 14.
 
 ---
 

@@ -101,7 +101,9 @@ A detail she keeps mid-call (F13) is the brain's `detail` event: the relay write
 
 ## How a session ends
 
-Twilio requests the `<Connect>` action URL, `/auto/ai-after`, with `SessionStatus`:
+Twilio requests the `<Connect>` action URL - `/auto/ai-after` on her own calls,
+`/incoming/seri-after` on a call to us (F18, `seriTwiml`'s `actionPath`) - with
+`SessionStatus`:
 
 | `SessionStatus` | When | Also sent |
 |---|---|---|
@@ -114,6 +116,16 @@ Twilio requests the `<Connect>` action URL, `/auto/ai-after`, with `SessionStatu
 | 64105 | Our WebSocket dropped mid-call - then the action URL |
 | 64112 | "Error converting tokens to speech" - ElevenLabs's `v3_conversational` model, which would not play at all |
 | 12200 | The XML warning about `applicationReconnect`, on every call |
+
+**On a call to us** (`/incoming/seri-after`, F18) the same three end her part, and
+the call ends there too - nothing else reports a call to us's end: her result kept
+(`keepCallResult`: her callback, a stop, `hung_up` when she ended with nothing),
+then the call saved `missed` - no person took it - with no missed-call text and no
+missed-call callback (`finishCall`). `failed` - or a transfer, until F21 puts one
+through - is a goodbye ("Sorry, we're having trouble on this line. Someone from our
+team will call you back.") and a callback due now, booked first. A request for a row
+that is not a call to us she could take, on that CallSid, ends the call quietly
+(`call.unknown_seri_call`).
 
 **The reconnect, Twilio's side** ([its best practices](https://www.twilio.com/docs/voice/conversationrelay/best-practices#handling-connection-drops)): our line closing with 1001, 1006, 1011, 1012 or 1013, or no answer to its pings for 45 seconds, starts a reconnect - up to 3 tries, 0.5 then 1 second apart, 3 seconds each, and at most 5 reconnects a call. Meanwhile Twilio keeps the call, holds up to 500 events (10 seconds) of what the lead says, and replays them after the new `setup`. A 4xx answer other than 408 or 429 stops it; any other close code of ours ends the call. All tries failing ends the call `failed`. Our side - picking the call back up - is `AI-AGENT.md`, "When the line drops".
 
@@ -180,6 +192,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-27 · How a session on a call to us ends: `/incoming/seri-after` · F18
 - 2026-12-26 · The greeting by the call's mode - a call to us's own, her comeback's - the same in the TwiML and her first turn · F14
 - 2026-12-26 · A detail kept mid-call: written by the relay, nothing sent to Twilio · F13
 - 2026-12-26 · The TwiML's `mode` and `back` parameters and the action path; two sessions on one call - her first part and her comeback · F10

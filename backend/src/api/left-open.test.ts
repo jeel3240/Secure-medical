@@ -6,7 +6,9 @@ import { closeFromTwilio, closeLeftOpen } from './left-open';
 const incomingRings = jest.fn(async (_sid: string): Promise<{ to: string; status: string; durationSec: number }[] | null> => []);
 const identityOf = (agentId: number) => `agent-${agentId}`;
 const sendMissedCallText = jest.fn(async (_leadId: number) => true);
-const incomingDeps = { incomingRings, identityOf, sendMissedCallText };
+/** A call to us Seri could take: her result kept (F18) - the database decides which calls that is. */
+const settleCallToUs = jest.fn(async (_callId: number) => undefined);
+const incomingDeps = { incomingRings, identityOf, sendMissedCallText, settleCallToUs };
 
 describe('a call ended from Twilio\'s record', () => {
   const finishCall = jest.fn(async () => undefined);
@@ -22,8 +24,9 @@ describe('a call ended from Twilio\'s record', () => {
     expect(await close('CA1', 7)).toBe(true);
     expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA1', outcome: 'answered', durationSec: 95 });
     expect(settleAutomatedCall).toHaveBeenCalledWith(7);
-    // Not a call to us: its rings are never asked about.
+    // Not a call to us: its rings are never asked about, nor Seri's result on one.
     expect(incomingRings).not.toHaveBeenCalled();
+    expect(settleCallToUs).not.toHaveBeenCalled();
   });
 
   it('not answered: no talk time', async () => {
@@ -60,6 +63,7 @@ describe('a call to us whose end never came, ended by who took it (E12)', () => 
     settleAutomatedCall.mockClear();
     incomingRings.mockReset().mockResolvedValue([]);
     sendMissedCallText.mockClear();
+    settleCallToUs.mockClear();
   });
 
   it('the caller hung up during the notice - nothing rang: missed, not answered, though Twilio says completed', async () => {
@@ -101,6 +105,14 @@ describe('a call to us whose end never came, ended by who took it (E12)', () => 
     const going = closeFromTwilio({ callEnd: async () => null, finishCall, settleAutomatedCall, ...incomingDeps });
     expect(await going('CA-GOING', 6, { agentId: 22 })).toBe(false);
     expect(incomingRings).not.toHaveBeenCalled();
+  });
+
+  it('every call to us closed: then asked to keep Seri\'s result - after its end, so it is a call no person took (F18)', async () => {
+    await close()('CA-SERI', 8, { agentId: null });
+    expect(settleCallToUs).toHaveBeenCalledWith(8);
+    expect(finishCall.mock.invocationCallOrder[0]).toBeLessThan(settleCallToUs.mock.invocationCallOrder[0]);
+    // One she could take sends no text: the database says so (`finishCall`, no missed lead).
+    expect(sendMissedCallText).not.toHaveBeenCalled();
   });
 
   it('already ended by its own report meanwhile: nothing sent again', async () => {

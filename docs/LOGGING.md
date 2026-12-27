@@ -135,12 +135,16 @@ a reply and the next question; the text after a missed call logs
 | `call.switch_off_failed` | error | Switching off an agent who let a call to us ring out threw: `callSid`, `err` (F06) | `api/twilio-webhooks.ts` |
 | `call.missed_text_failed` | error | The missed-call text, sent after Twilio had the line, threw: `leadId`, `err` (F05) | `api/twilio-webhooks.ts` |
 | `call.missed_line_failed` | error | The missed-call line could not be read, so the caller heard the neutral one: `leadId`, `callSid` (B33) | `api/twilio-webhooks.ts` |
+| `call.seri_after` | info | The end of Seri's part of a call to us (F18): `callId`, Twilio's `status` (`ended`, `failed`, `completed`), the `action` carried out (null: she ended with none), `hungUp`, Twilio's `errorCode` on a failure, `why` for a fallback | `api/twilio-webhooks.ts` |
+| `call.seri_callback_booked` | info | Her callback on a call to us was booked: `callId`, `callbackId`; `because: 'seri_failed'` for the one due now when she failed (F18) | `api/twilio-webhooks.ts` |
+| `call.unknown_seri_call` | warn | `/incoming/seri-after` named a row that is not a call to us she could take, on that CallSid: the call ends quietly. `path`, `callId` (F18) | `api/twilio-webhooks.ts` |
+| `call.seri_after_failed` | error | `/incoming/seri-after` threw - the call ends quietly: `callId`, `err` (F18) | `api/twilio-webhooks.ts` |
 | `call.ring_not_taken` | warn | A ring to everyone free that Twilio said `completed` but nobody took - its only accept refused: a missed call. `dialStatus` | `api/twilio-webhooks.ts` |
 | `call.taken` | info | Someone accepted a call that rang everyone free: `agentId`, `leadId`, `tookOverFrom` when the lead was someone else's - or `listCustomerId` for a call-list customer's call back (E09) | `api/twilio-webhooks.ts` |
 | `call.take_refused` | warn | A second accept, or an account deactivated: `reason` - `taken`, `inactive`, `not_found` | `api/twilio-webhooks.ts` |
 | `call.unknown_take` | warn | An accept naming no lead's call, or another server's browser: `parentSid`, and `toBrowser` - whether Twilio's `To` was a browser name at all, never its value, which can be a phone number | `api/twilio-webhooks.ts` |
 | `call.take_failed` | error | The database failed as someone accepted; they are connected anyway | `api/twilio-webhooks.ts` |
-| `call.end_not_recorded` | error | A ring taken whose end could not be saved | `api/twilio-webhooks.ts` |
+| `call.end_not_recorded` | error | A ring taken whose end could not be saved - or a call to us Seri could take, at `/incoming/seri-after` (F18) | `api/twilio-webhooks.ts` |
 | `call.closed_late` | warn | A call whose end never came, ended from Twilio's record 15 minutes or more after it started - a call to us 2, ended by who took it (E12) (`TWILIO.md`, "Calls whose end never came"): `callId` | `api/left-open.ts` |
 | `call.close_late_failed` | error | One that could not be ended so: `callId`, `err` | `api/left-open.ts` |
 | `call.left_open_watch_failed` | error | The whole look for such calls failed | `api/left-open.ts` |
@@ -362,6 +366,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-27 · `call.seri_after`, `call.seri_callback_booked`, `call.unknown_seri_call`, `call.seri_after_failed` · F18
 - 2026-12-26 · `ai_relay.detail_not_saved` · F13
 - 2026-12-26 · `call.ring_missed`, `call.rings_unread`, `call.switch_off_failed` · F06
 - 2026-12-26 · `call.missed_text_failed` · F05

@@ -13,6 +13,7 @@ import type { TwilioSettings } from '../../twilio-settings';
 import { buildApp } from './helpers';
 
 const linkAutomatedCall = jest.fn<Promise<boolean>, [number, string]>();
+const seriCallToUs = jest.fn<Promise<boolean>, [number, string]>();
 type ActArgs = Parameters<typeof import('../../db/auto-calls').actOnVerdict>;
 type Acted = Awaited<ReturnType<typeof import('../../db/auto-calls').actOnVerdict>>;
 const actOnVerdict = jest.fn<Promise<Acted>, ActArgs>();
@@ -56,6 +57,7 @@ type HoldState = Awaited<ReturnType<typeof import('../../db/auto-calls').holdSta
 const holdState = jest.fn<Promise<HoldState>, unknown[]>();
 jest.mock('../../db/auto-calls', () => ({
   linkAutomatedCall: (...a: [number, string]) => linkAutomatedCall(...a),
+  seriCallToUs: (...a: [number, string]) => seriCallToUs(...a),
   keepCallResult: (...a: KeepResultArgs) => keepCallResult(...a),
   actOnVerdict: (...a: ActArgs) => actOnVerdict(...a),
   takenByVerdict: (callId: number) => takenByVerdict(callId),
@@ -168,6 +170,7 @@ const transferTakenBy = jest.fn<Promise<number | null>, [number]>();
 
 beforeEach(() => {
   linkAutomatedCall.mockReset().mockResolvedValue(true);
+  seriCallToUs.mockReset().mockResolvedValue(true);
   transferTakenBy.mockReset().mockResolvedValue(16);
   keepCallResult.mockReset().mockResolvedValue({ saved: true, leadId: 7, takenByVerdict: false, callbackId: null });
   // Every day, all day: a call back's time is the relay's to check, not this test's.
@@ -857,6 +860,152 @@ describe('after Seri (A14)', () => {
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/<Response><Hangup\/><\/Response>$/);
     expect(error).toHaveBeenCalledWith('auto_call.ai_after_failed', expect.objectContaining({ callId: '42' }));
+  });
+});
+
+describe("Seri's part of a call to us is over (F18)", () => {
+  const SERI_AFTER = '/api/webhooks/twilio/incoming/seri-after?call=51';
+  const ended = (handoff: Handoff) => ({
+    CallSid: 'CA951',
+    CallStatus: 'in-progress',
+    SessionStatus: 'ended',
+    SessionId: 'VX9',
+    HandoffData: JSON.stringify(handoff),
+  });
+  const hungUp = { CallSid: 'CA951', CallStatus: 'completed', SessionStatus: 'completed', SessionId: 'VX9' };
+  const failed = { CallSid: 'CA951', CallStatus: 'in-progress', SessionStatus: 'failed', SessionId: 'VX9', ErrorCode: '64105' };
+  const HANGUP = /<Response><Hangup\/><\/Response>$/;
+  const GOODBYE = `<Response><Say>${NO_SCRIPT_GOODBYE}</Say><Hangup/></Response>`;
+  /** Ended as a call to us no person took: `missed` from `no_answer`, never texted. */
+  const endedMissed = () => expect(finishCall).toHaveBeenCalledWith({ callSid: 'CA951', outcome: 'no_answer', durationSec: 0 });
+  let info: jest.SpyInstance;
+  let error: jest.SpyInstance;
+  beforeEach(() => {
+    info = jest.spyOn(logModule.log, 'info').mockImplementation(() => undefined);
+    error = jest.spyOn(logModule.log, 'error').mockImplementation(() => undefined);
+    keepCallResult.mockResolvedValue({ saved: true, leadId: 7, takenByVerdict: false, callbackId: null });
+  });
+  afterEach(() => {
+    info.mockRestore();
+    error.mockRestore();
+  });
+
+  it('nobody while automated calls are off, and only Twilio', async () => {
+    const off = await buildApp({ twilio: SETTINGS, autoCalls: false });
+    expect((await fromTwilio(off.app, SERI_AFTER, hungUp)).status).toBe(404);
+    const { app } = await on();
+    expect((await request(app).post(SERI_AFTER).type('form').send(hungUp)).status).toBe(403);
+    expect(seriCallToUs).not.toHaveBeenCalled();
+  });
+
+  it('a call that is not a call to us she could take, on that CallSid: the call ends quietly, nothing kept', async () => {
+    seriCallToUs.mockResolvedValue(false);
+    const { app } = await on();
+    expect((await fromTwilio(app, SERI_AFTER, ended({ action: 'opt_out' }))).text).toMatch(HANGUP);
+    expect(seriCallToUs).toHaveBeenCalledWith(51, 'CA951');
+    expect(keepCallResult).not.toHaveBeenCalled();
+    expect(finishCall).not.toHaveBeenCalled();
+  });
+
+  it('she booked their time: her end recorded, the callback kept with the result, the call ended missed - no text, nothing more said', async () => {
+    keepCallResult.mockResolvedValue({ saved: true, leadId: 7, takenByVerdict: false, callbackId: 12 });
+    const booked = { action: 'book_callback' as const, at: '2026-12-29T17:00:00.000Z', timeZone: 'America/Phoenix', reason: 'Called us; nobody was free - wants a call back.' };
+    const { app } = await on();
+    const res = await fromTwilio(app, SERI_AFTER, ended(booked));
+    expect(res.text).toMatch(HANGUP);
+    expect(endAiCall).toHaveBeenCalledWith(expect.anything(), 51, booked);
+    expect(keepCallResult).toHaveBeenCalledWith({
+      callId: 51,
+      result: 'callback_booked',
+      blockNumber: false,
+      callback: { at: new Date(booked.at), note: booked.reason, timeZone: 'America/Phoenix' },
+    });
+    endedMissed();
+    // Her result before the call's end: a result is kept only on a call no person has taken.
+    expect(keepCallResult.mock.invocationCallOrder[0]).toBeLessThan(finishCall.mock.invocationCallOrder[0]);
+    expect(sendMissedCallText).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith('call.seri_callback_booked', { callId: 51, callbackId: 12 });
+    expect(info).toHaveBeenCalledWith('call.seri_after', { callId: 51, status: 'ended', action: 'book_callback', hungUp: false });
+  });
+
+  it('a stop: the number blocked with the result', async () => {
+    const { app } = await on();
+    await fromTwilio(app, SERI_AFTER, ended({ action: 'opt_out' }));
+    expect(keepCallResult).toHaveBeenCalledWith({ callId: 51, result: 'opted_out', blockNumber: true, callback: null });
+    endedMissed();
+  });
+
+  it('the caller hung up before she ended with anything: hung_up - the call has no end of its own to say it', async () => {
+    const { app } = await on();
+    expect((await fromTwilio(app, SERI_AFTER, hungUp)).text).toMatch(HANGUP);
+    expect(keepCallResult).toHaveBeenCalledWith({ callId: 51, result: 'hung_up', blockNumber: false, callback: null });
+    expect(endAiCall).not.toHaveBeenCalled();
+    endedMissed();
+  });
+
+  it('the caller hung up after she booked: the callback, from the relay\'s record', async () => {
+    const booked = { action: 'book_callback' as const, at: '2026-12-29T17:00:00.000Z', timeZone: 'America/Phoenix', reason: 'Wants a call back.' };
+    recordedHandoff.mockResolvedValue(booked);
+    const { app } = await on();
+    await fromTwilio(app, SERI_AFTER, hungUp);
+    expect(recordedHandoff).toHaveBeenCalledWith(expect.anything(), 51);
+    expect(keepCallResult).toHaveBeenCalledWith(expect.objectContaining({ result: 'callback_booked', callback: expect.objectContaining({ at: new Date(booked.at) }) }));
+  });
+
+  it('she ended the call - not interested: that result', async () => {
+    const { app } = await on();
+    await fromTwilio(app, SERI_AFTER, ended({ action: 'end_call', reason: 'not_interested' }));
+    expect(keepCallResult).toHaveBeenCalledWith({ callId: 51, result: 'not_interested', blockNumber: false, callback: null });
+  });
+
+  it('she failed while they listen: a callback due now, booked first, then the goodbye - recorded as a fallback', async () => {
+    keepCallResult.mockResolvedValue({ saved: true, leadId: 7, takenByVerdict: false, callbackId: 13 });
+    const { app } = await on();
+    const before = Date.now();
+    const res = await fromTwilio(app, SERI_AFTER, failed);
+    expect(res.text.endsWith(GOODBYE)).toBe(true);
+    expect(endAiCall).toHaveBeenCalledWith(expect.anything(), 51, { action: 'fallback', why: 'twilio_failed' });
+    const [kept] = keepCallResult.mock.calls[0];
+    expect(kept).toMatchObject({ callId: 51, result: 'callback_booked', blockNumber: false, callback: { note: DROPPED_CALLBACK_NOTE, timeZone: 'America/Phoenix' } });
+    expect(kept.callback!.at.getTime()).toBeGreaterThanOrEqual(before);
+    expect(kept.callback!.at.getTime()).toBeLessThanOrEqual(Date.now());
+    endedMissed();
+    expect(info).toHaveBeenCalledWith('call.seri_callback_booked', { callId: 51, callbackId: 13, because: 'seri_failed' });
+    expect(info).toHaveBeenCalledWith('call.seri_after', expect.objectContaining({ status: 'failed', errorCode: '64105', why: 'twilio_failed' }));
+  });
+
+  it('a transfer, before F21 puts one through: as her failing - the caller is never left', async () => {
+    const { app } = await on();
+    const res = await fromTwilio(app, SERI_AFTER, ended({ action: 'transfer_to_agent' }));
+    expect(res.text.endsWith(GOODBYE)).toBe(true);
+    expect(keepCallResult.mock.calls[0][0]).toMatchObject({ result: 'callback_booked', callback: { note: DROPPED_CALLBACK_NOTE } });
+    expect(freePeople).not.toHaveBeenCalled();
+    endedMissed();
+  });
+
+  it('the link: texted after Twilio has its answer, once - to a lead', async () => {
+    const { app } = await on();
+    await fromTwilio(app, SERI_AFTER, ended({ action: 'send_link' }));
+    await afterResponse();
+    expect(keepCallResult).toHaveBeenCalledWith({ callId: 51, result: 'link_sent', blockNumber: false, callback: null });
+    expect(sendCallLinkText).toHaveBeenCalledWith(7, 51);
+    sendCallLinkText.mockClear();
+    keepCallResult.mockResolvedValue({ saved: true, leadId: null, takenByVerdict: false, callbackId: null });
+    await fromTwilio(app, SERI_AFTER, ended({ action: 'send_link' }));
+    await afterResponse();
+    expect(sendCallLinkText).not.toHaveBeenCalled();
+  });
+
+  it('the end not saved, or the database failing: the call still ends quietly', async () => {
+    finishCall.mockRejectedValueOnce(new Error('connection refused'));
+    const { app } = await on();
+    expect((await fromTwilio(app, SERI_AFTER, hungUp)).text).toMatch(HANGUP);
+    expect(error).toHaveBeenCalledWith('call.end_not_recorded', expect.objectContaining({ callSid: 'CA951' }));
+    keepCallResult.mockRejectedValue(new Error('connection refused'));
+    const res = await fromTwilio(app, SERI_AFTER, hungUp);
+    expect(res.status).toBe(200);
+    expect(res.text).toMatch(HANGUP);
+    expect(error).toHaveBeenCalledWith('call.seri_after_failed', expect.objectContaining({ callId: '51' }));
   });
 });
 

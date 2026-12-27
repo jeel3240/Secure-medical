@@ -161,12 +161,15 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
   }>(
     // Under way, on hold and silent count every automated call, list calls included
     // (C05): a list call takes a place in the room and holds it as a lead's does, or
-    // the robot would place more than its calls per person free. Refused counts
+    // the robot would place more than its calls per person free. Under way counts a
+    // call to us Seri is on too, while no person has taken it (F18): its "yes" -
+    // an agent come free - needs a person as her own calls' do. Refused counts
     // leads' calls only: old numbers are refused more often than new leads', and a
     // list call Twilio refuses must not pause Seri - it pauses list calls (C11).
     `SELECT (SELECT count(*)::int FROM users u WHERE ${FREE_SQL}) AS free,
             (SELECT count(*)::int FROM calls c
-             WHERE c.direction = 'automated' AND c.outcome IS NULL AND c.agent_id IS NULL
+             WHERE (c.direction = 'automated' OR (c.direction = 'inbound' AND c.ai_started_at IS NOT NULL))
+               AND c.outcome IS NULL AND c.agent_id IS NULL
                AND c.started_at > now() - interval '${UNDER_WAY_MINUTES} minutes') AS underway,
             EXISTS (SELECT 1 FROM calls c WHERE ${ON_HOLD_SQL} AND c.held_at > now() - make_interval(secs => $1)) AS on_hold,
             (SELECT count(*)::int FROM calls c

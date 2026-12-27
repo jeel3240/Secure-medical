@@ -17,6 +17,10 @@
  * notice, when nothing rang and nothing reports the end - is missed, as
  * `/incoming/after` would have had it: a lead's missed-call text sent, a list
  * customer on the queue's Missed calls card.
+ *
+ * A call to us Seri could take (F18) is missed the same way, with no text
+ * (`finishCall`), and her result kept from the relay's record - her callback, a
+ * stop - as `/incoming/seri-after` would have kept it (`settleCallToUs`).
  */
 
 import type { CallOutcome } from '../core/calls';
@@ -44,6 +48,8 @@ export interface CloseDeps {
   identityOf: (agentId: number) => string;
   /** A lead whose call to us was missed: the text that says we will call back, as `/incoming/after` sends it. */
   sendMissedCallText: (leadId: number) => Promise<unknown>;
+  /** A call to us Seri could take: her result kept from the relay's record (F18) - nothing for any other call. */
+  settleCallToUs: (callId: number) => Promise<unknown>;
 }
 
 /**
@@ -51,7 +57,8 @@ export interface CloseDeps {
  * would have: its outcome and length, then an automated call's result. True
  * when Twilio says it is over. Shared by the hold watcher and the sweep below.
  * A call to us (`incoming` given) is ended by who took it (`incomingEnd`, E12),
- * a lead's missed one texted.
+ * a lead's missed one texted - not one Seri could take, whose result she keeps
+ * (F18).
  */
 export function closeFromTwilio(deps: CloseDeps): (callSid: string, callId: number, incoming?: IncomingFacts) => Promise<boolean> {
   return async (callSid, callId, incoming) => {
@@ -62,6 +69,7 @@ export function closeFromTwilio(deps: CloseDeps): (callSid: string, callId: numb
       if (!rings) return false;
       const ended = incomingEnd(rings, incoming.agentId === null ? null : deps.identityOf(incoming.agentId));
       const finished = await deps.finishCall({ callSid, ...ended });
+      await deps.settleCallToUs(callId);
       if (finished && finished.missedLeadId !== null) await deps.sendMissedCallText(finished.missedLeadId);
       return true;
     }

@@ -17,6 +17,8 @@ import { onVerdict, type CallResult, type MachineVerdict, type VerdictAction } f
 import { FORM_LINK_LIFETIME, newFormCode } from '../core/list-form';
 import type { ListVerdict } from '../core/list-lines';
 import type { TryOut } from '../core/list-tries';
+import type { Handoff } from '../ai/actions';
+import { afterSeri } from '../ai/after';
 import { KEY_TURN_PREFIX } from '../ai/relay-messages';
 import { activityInsertWithCustomerSql, recordActivity } from './activity';
 import { TAKEN_BY_VERDICT_SQL } from './calls';
@@ -24,6 +26,7 @@ import { conversationCallsOnSql, conversationPackedSql } from './buckets';
 import { bookAiCallback, finishListCustomerCallbacks } from './callbacks';
 import { blockNumber, DNC_REASONS } from './dnc';
 import { takeCallWithLead, type TakeCallResult } from './claims';
+import { stopListCustomer } from './list-dial';
 import { settleListTry } from './list-tries';
 import { callGrantedSql, grantPermission } from './permissions';
 import { pool } from './pool';
@@ -194,6 +197,19 @@ export async function linkAutomatedCall(callId: number, callSid: string): Promis
 }
 
 /**
+ * Whether the row `callId` is a call to us Seri could take (`seri_ready_at`, F18)
+ * on the Twilio call `callSid` - what `/incoming/seri-after` acts on. Its
+ * CallSid was kept when it came in, so nothing is linked here.
+ */
+export async function seriCallToUs(callId: number, callSid: string): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    `SELECT 1 FROM calls WHERE id = $1 AND twilio_call_sid = $2 AND direction = 'inbound' AND seri_ready_at IS NOT NULL`,
+    [callId, callSid]
+  );
+  return rowCount === 1;
+}
+
+/**
  * Twilio refused to place the call, so it never rang: the row is ended as
  * `failed`, with Twilio's status and error code, and its `call.ended` record
  * written in the same statement. Only once - an ended row is left alone.
@@ -243,6 +259,13 @@ export async function failAutomatedCall(
  * `callback`: the call back she booked (A15), saved in the same transaction
  * as `callback_booked` - only by the request that saved it, so the result and
  * the booking never come apart. `callbackId` is the booking, or null.
+ *
+ * **A call to us Seri could take** (F18) keeps its result here too, a lead's or a
+ * list customer's - `callback_booked`, `hung_up`, `opted_out` and the rest. A list
+ * customer's callback is theirs, nobody's (F08); their stop blocks the number and
+ * stops their list's calls to them (`stopListCustomer`), as a lead's ends their
+ * text questions. A list customer's own automated call keeps nothing here: its
+ * results are `listCallResult`'s.
  */
 export async function keepCallResult(opts: {
   callId: number;
@@ -251,14 +274,24 @@ export async function keepCallResult(opts: {
   callback?: { at: Date; note: string; timeZone: string } | null;
 }): Promise<{ saved: boolean; leadId: number | null; takenByVerdict: boolean; callbackId: number | null }> {
   const r = await inCallLock(opts.callId, async (client, call) => {
-    // Seri's calls are leads'; a list customer's call keeps its result through
-    // `listCallResult` (C13), so here it keeps nothing.
-    if (call.leadId === null || call.phone === null) return { saved: false, callbackId: null };
-    const lead = { leadId: call.leadId, phone: call.phone };
-    const saved = await saveOutcome(client, lead, opts);
+    if (call.phone === null) return { saved: false, callbackId: null };
+    if (call.leadId !== null) {
+      const lead = { leadId: call.leadId, phone: call.phone };
+      const saved = await saveOutcome(client, lead, opts);
+      const booked =
+        saved && opts.callback
+          ? await bookAiCallback(client, { leadId: lead.leadId, callId: opts.callId, ...opts.callback })
+          : null;
+      return { saved, callbackId: booked?.callbackId ?? null };
+    }
+    // A list customer's own automated call keeps its result through `listCallResult`
+    // (C13); only their call to us, Seri's, keeps one here (F18).
+    if (call.listCustomerId === null || call.direction !== 'inbound') return { saved: false, callbackId: null };
+    const customer = { listCustomerId: call.listCustomerId, phone: call.phone };
+    const saved = await saveCustomerOutcome(client, customer, opts);
     const booked =
       saved && opts.callback
-        ? await bookAiCallback(client, { leadId: lead.leadId, callId: opts.callId, ...opts.callback })
+        ? await bookAiCallback(client, { leadId: null, listCustomerId: customer.listCustomerId, callId: opts.callId, ...opts.callback })
         : null;
     return { saved, callbackId: booked?.callbackId ?? null };
   });
@@ -317,18 +350,21 @@ export async function listCallResult(
   return { saved: r.done?.saved ?? false, keySaved: r.done?.keySaved ?? false, takenByVerdict: r.takenByVerdict };
 }
 
-/** An automated call, locked: its party - a lead or a list customer (C02) - and that party's phone. */
+/** A call locked by `inCallLock`: its party - a lead or a list customer (C02) - that party's phone, and which way it went. */
 interface LockedCall {
   leadId: number | null;
   listCustomerId: number | null;
   phone: string | null;
+  /** `automated` - the robot's or Seri's own; `inbound` - a call to us Seri could take (F18). */
+  direction: 'automated' | 'inbound';
 }
 
 /**
  * Runs `work` in one transaction with the automated call `callId` locked - a
- * lead's or a list customer's (C13) - unless it is not an automated call (both
- * ids null), or the voicemail message has taken it (T18): then nothing is done
- * or kept.
+ * lead's or a list customer's (C13) - or a call to us Seri could take, while no
+ * person has taken it (`seri_ready_at`, F18) - unless it is neither (both ids
+ * null), or the voicemail message has taken it (T18): then nothing is done or
+ * kept.
  */
 async function inCallLock<T>(
   callId: number,
@@ -340,11 +376,13 @@ async function inCallLock<T>(
 
     const { rows } = await client.query<LockedCall & { taken: boolean }>(
       `SELECT c.lead_id AS "leadId", c.list_customer_id AS "listCustomerId", COALESCE(l.phone, lc.phone) AS phone,
-              ${TAKEN_BY_VERDICT_SQL} AS taken
+              c.direction, ${TAKEN_BY_VERDICT_SQL} AS taken
        FROM calls c
        LEFT JOIN leads l ON l.id = c.lead_id
        LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
-       WHERE c.id = $1 AND c.direction = 'automated'
+       WHERE c.id = $1
+         AND (c.direction = 'automated'
+              OR (c.direction = 'inbound' AND c.seri_ready_at IS NOT NULL AND c.outcome IS DISTINCT FROM 'answered'))
        FOR UPDATE OF c`,
       [callId]
     );
@@ -407,6 +445,51 @@ async function saveOutcome(
     );
   }
   return saved;
+}
+
+/**
+ * A list customer's call to us's result, saved once, as `saveOutcome` saves a
+ * lead's (F18) - and on a stop, the number blocked (`call_opt_out`) if it is not
+ * already, and their list's calls to them stopped (`stopListCustomer`, `dnc`): a
+ * customer whose 2 wrote Form sent included, as a blocked text stops them. True
+ * when the result was saved now.
+ */
+async function saveCustomerOutcome(
+  client: PoolClient,
+  call: { listCustomerId: number; phone: string },
+  opts: { callId: number; result: CallResult | null; blockNumber: boolean }
+): Promise<boolean> {
+  const saved = opts.result
+    ? (await client.query(`UPDATE calls SET script_result = $2 WHERE id = $1 AND script_result IS NULL`, [opts.callId, opts.result]))
+        .rowCount === 1
+    : false;
+  if (opts.blockNumber) {
+    const live = await client.query(`SELECT 1 FROM dnc_list WHERE phone = $1 AND released_at IS NULL`, [call.phone]);
+    if (live.rowCount === 0) await blockNumber(client, call.phone, DNC_REASONS.callOptOut);
+    await stopListCustomer(client, call.listCustomerId, 'dnc', { formSent: true });
+  }
+  return saved;
+}
+
+/**
+ * A call to us Seri could take, ended with nobody's `/incoming/seri-after` to keep
+ * her result - the left-open sweep closed it (F18, `closeFromTwilio`): what she
+ * had ended with, as the relay recorded it (`recorded`, `recordedHandoff`),
+ * carried out as for a caller who hung up (`afterSeri`) - her callback booked at
+ * the time she said, a stop blocked - else `hung_up`. Nothing for a call a person
+ * took, or one with a result already: `keepCallResult` keeps one once.
+ */
+export async function settleCallToUs(callId: number, recorded: Handoff | null): Promise<{ saved: boolean; callbackId: number | null }> {
+  const next = afterSeri(recorded, true);
+  // With the caller gone, she never puts through nor says goodbye.
+  if (next.kind !== 'end') return { saved: false, callbackId: null };
+  const kept = await keepCallResult({
+    callId,
+    result: next.result ?? 'hung_up',
+    blockNumber: next.blockNumber,
+    callback: next.callback ? { at: new Date(next.callback.at), note: next.callback.reason, timeZone: next.callback.timeZone } : null,
+  });
+  return { saved: kept.saved, callbackId: kept.callbackId };
 }
 
 /**
