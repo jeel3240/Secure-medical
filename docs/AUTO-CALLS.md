@@ -521,6 +521,15 @@ The words are the call's bucket's `voicemail_body` (B50), said in its voice (B53
 the number read digit by digit (`spokenNumber`). The rules are pure, in
 `core/call-script.ts`: `machineVerdict`, `onVerdict`, `voicemailLine`.
 
+**Seri's next-day call** (F28, "The next-day call") leaves its own message - the
+bucket's `call_back_voicemail_body` (066), written for the person by
+`callBackVoicemailBody`: their first name, made fit to say, or "Hi," with none;
+the day they called (`dayWords`, in their zone); our number - and no offer.
+Antibiotics': "Hi Ana, this is Seri from eDrugstore. We saw you called us on Friday
+and wanted to get back to you. Please call us back at 4 8 0, 4 7 0, 8 2 5 9. Thank
+you, and have a great day!" `/auto/amd` decides it first (`callBackPerson`), so a
+list customer's next-day call leaves it too, not the list's line.
+
 **How it is known.** Twilio listens beside the call from the moment it is answered
 (`asyncAmd`, `DetectMessageEnd` - "How a call is placed") and posts its verdict to
 `/auto/amd`: for a machine, once its greeting is over. Seri starts at once
@@ -739,6 +748,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-27 · The next-day call's voicemail: the person's name, the day they called, no offer (066) · F28
 - 2026-12-27 · The next-day call placed first in each look, in the same room; never a list customer's try · F26
 - 2026-12-27 · The next-day call: who is due it and from when (065) · F25
 - 2026-12-27 · A call's end: her transfer taken by nobody, with nothing booked, is `transfer_missed` · F23

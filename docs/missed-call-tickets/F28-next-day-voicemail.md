@@ -10,7 +10,7 @@ chosen in `/auto/amd` (`backend/src/api/twilio-webhooks.ts`): a list call's line
 first (`listSaid`), else the bucket's one line (`voicemail_body`) with only
 `{callback_number}` to fill (`voicemailLine`, `backend/src/core/call-script.ts`).
 
-**Depends on:** F26 · **Size:** S · **Status:** To do · **Deploy note:** a migration that adds a column and fills
+**Depends on:** F26 · **Size:** S · **Status:** Done 2026-12-27 · **Deploy note:** a migration that adds a column and fills
 antibiotics' line.
 
 ## Build
@@ -30,11 +30,11 @@ antibiotics' line.
 
 ## Done when
 
-- [ ] `core/call-script.test.ts`: with a name and without; "on Friday" and
+- [x] `core/call-script.test.ts`: with a name and without; "on Friday" and
       "yesterday"; the number as digits.
-- [ ] `api/__tests__/auto-call-webhooks.test.ts`: a next-day call's machine - this
+- [x] `api/__tests__/auto-call-webhooks.test.ts`: a next-day call's machine - this
       line, a list customer's too; Seri's own call and a list call - today's lines.
-- [ ] `backend/scripts/bucket-template-live-check.ts` and an upgrade check:
+- [x] `backend/scripts/bucket-template-live-check.ts` and an upgrade check:
       antibiotics' line filled; every bucket has one.
 
 ## Tests
@@ -54,7 +54,20 @@ Seri's own voice on a voicemail (`MISSED-CALLS.md`, "Not done").
 
 ## As built
 
-*Empty until the ticket is done.*
+- **Migration 066**: `call_back_voicemail_body`, not null with a default that names
+  no brand - so no insert of a bucket breaks - and
+  `buckets_call_back_voicemail_has_number`; antibiotics' set to the line Jeel checked.
+  The template and `bucketInsertSql` (`scripts/seed.ts`) write their own.
+- **`callBackVoicemailBody`** (`core/call-script.ts`, new): `{first_name}` or, with
+  none, its space dropped - "Hi," - and `{called_day}`; the number is
+  `voicemailLine`'s as before.
+- **`/auto/amd`**: `callBackPerson` (`db/auto-calls.ts`, new) first - a next-day
+  call's name (`cleanFirstName`), phone and the call it returns; its line with
+  `dayWords` in their zone; else the list's line, else the bucket's, as before.
+- **Admin > Configuration**: "Next-day voicemail" among the call lines, read-only
+  (`ownLines`); the page lists them as the API gives them, so no frontend change.
+- Checks: `call-script.test.ts` and the webhook tests 244, `bucket-template-live-check`
+  17, `next-day-voicemail-upgrade-check` 8.
 
 ---
 

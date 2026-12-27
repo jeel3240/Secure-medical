@@ -290,6 +290,23 @@ export async function seriComesBack(callId: number, seriCanTake: (q: PoolClient,
   });
 }
 
+/**
+ * Whom Seri's next-day call `callId` is for, for its voicemail (F28): their first
+ * name, their phone, and when the call it returns was made. Null for any other call.
+ */
+export async function callBackPerson(callId: number): Promise<{ firstName: string | null; phone: string | null; calledAt: Date } | null> {
+  const { rows } = await pool.query(
+    `SELECT COALESCE(l.first_name, lc.first_name) AS "firstName", COALESCE(l.phone, lc.phone) AS phone, k.created_at AS "calledAt"
+     FROM calls c
+     JOIN calls k ON k.id = c.call_back_of
+     LEFT JOIN leads l ON l.id = c.lead_id
+     LEFT JOIN list_customers lc ON lc.id = c.list_customer_id
+     WHERE c.id = $1`,
+    [callId]
+  );
+  return rows[0] ?? null;
+}
+
 /** Whether the automated call `callId` is Seri's next-day call (F26) - she answers it in `call_back`, not `sales`. */
 export async function isCallBack(callId: number): Promise<boolean> {
   const { rows } = await pool.query(`SELECT call_back_of IS NOT NULL AS back FROM calls WHERE id = $1`, [callId]);

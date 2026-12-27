@@ -17,6 +17,7 @@ import {
   planTransfer,
   rangOut,
   voicemailLine,
+  callBackVoicemailBody,
 } from './call-script';
 import { ANTIBIOTICS_LINES as LINES } from './call-script-fixtures';
 
@@ -245,6 +246,28 @@ describe('Twilio\'s verdict on who answered (T18)', () => {
   it('the call with its result, or over: nothing to leave', () => {
     expect(onVerdict('beep', call({ ended: true }))).toBe('carry_on');
     expect(onVerdict('machine', call({ ended: true }))).toBe('carry_on');
+  });
+});
+
+describe("Seri's next-day voicemail, written for the person (F28)", () => {
+  const BODY = LINES.callBackVoicemailBody;
+
+  it('with their name, and "on Friday"', () => {
+    expect(callBackVoicemailBody(BODY, { firstName: 'Ana', calledDay: 'on Friday' })).toBe(
+      'Hi Ana, this is Seri from eDrugstore. We saw you called us on Friday and wanted to get back to you. Please call us back at {callback_number}. Thank you, and have a great day!'
+    );
+  });
+
+  it('with no name: "Hi," - and "yesterday"', () => {
+    expect(callBackVoicemailBody(BODY, { firstName: null, calledDay: 'yesterday' })).toBe(
+      'Hi, this is Seri from eDrugstore. We saw you called us yesterday and wanted to get back to you. Please call us back at {callback_number}. Thank you, and have a great day!'
+    );
+  });
+
+  it('then our number, digit by digit, as every voicemail - and no offer in it', () => {
+    const said = voicemailLine({ voicemailBody: callBackVoicemailBody(BODY, { firstName: 'Ana', calledDay: 'yesterday' }) }, '+14804708259');
+    expect(said).toContain('Please call us back at 4 8 0, 4 7 0, 8 2 5 9.');
+    expect(said).not.toMatch(/%|offer|discount/i);
   });
 });
 

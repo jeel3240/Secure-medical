@@ -37,9 +37,11 @@
 -- with no brand in them - change them only if the client asks.
 -- Filled in when used: {first_name} in a text, {callback_number} read digit by
 -- digit, {place} the lead's place in line (the database refuses a
--- `hold_place_body` without it).
+-- `hold_place_body` without it), {called_day} the day a caller rang - "yesterday",
+-- "on Friday" - in the next-day voicemail.
 INSERT INTO buckets (key, name, missed_call_text, missed_call_speech, opt_out_words, opt_out_body,
-                     voicemail_body, link_text, voice, hold_body, hold_next_body, hold_place_body, busy_body)
+                     voicemail_body, link_text, voice, hold_body, hold_next_body, hold_place_body, busy_body,
+                     call_back_voicemail_body)
 VALUES (
   'example',
   'Example',
@@ -63,7 +65,11 @@ VALUES (
   'You are next.',
   'You are number {place} in line.',
   -- busy_body: a "yes" nobody took, and nobody coming.
-  'All our agents are busy right now. An agent will call you back shortly.'
+  'All our agents are busy right now. An agent will call you back shortly.',
+  -- call_back_voicemail_body: left when Seri's next-day call reaches a machine (F28) -
+  -- {first_name} ("Hi Ana," or, with no name, "Hi,"), {called_day}, {callback_number}
+  -- (required). No offer in it.
+  'Hi {first_name}, this is Seri from Example Clinic. We saw you called us {called_day} and wanted to get back to you. Please call us back at {callback_number}. Thank you, and have a great day!'
 );
 
 -- 2. Its flow ------------------------------------------------------------------

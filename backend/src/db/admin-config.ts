@@ -235,6 +235,7 @@ function ownLines(own: CallLines, recorded: boolean): CallLine[] {
   lines.push(line('hold_place', 'Place in line', 'On hold, further back', own.holdPlaceBody));
   lines.push(line('busy', 'Busy', 'A yes nobody took, and nobody coming - the call ends', own.busyBody));
   lines.push(line('voicemail', 'Voicemail', "A machine answered - left after its beep", own.voicemailBody));
+  lines.push(line('call_back_voicemail', 'Next-day voicemail', "Seri's next-day call reached a machine (F28)", own.callBackVoicemailBody));
   return lines;
 }
 
