@@ -15,6 +15,7 @@ import { pool } from './pool';
 import { inTransaction, LIST_DUE_PARTS } from './list-dial';
 import type { PoolClient } from 'pg';
 import { finishListCustomerCallbacks } from './callbacks';
+import { customerEmail, type Heard } from '../core/heard-details';
 
 /** What stands in a form text's link for its code. */
 export const HIDDEN_CODE = '••••';
@@ -75,8 +76,9 @@ export interface ListCustomerPage {
   details: {
     id: number;
     at: string;
-    source: 'form' | 'rep';
-    /** The rep who saved them; none for the form. */
+    /** The form, a rep, or Seri on a call to us (F15). */
+    source: 'form' | 'rep' | 'seri';
+    /** The rep who saved them; none for the form or Seri. */
     by: string | null;
     phone: string | null;
     email: string | null;
@@ -418,4 +420,51 @@ export async function saveDetails(
     });
     return { detailsId, changed };
   });
+}
+
+/**
+ * A list customer's email Seri heard on the call `callId`, as a new version of their
+ * details - F15, CALL-LISTS.md, "The customer's page" - in the caller's transaction,
+ * the one that kept the detail (`saveHeard`). The customer locked; the email is
+ * `customerEmail`'s - read back and confirmed, theirs, and not the newest they have
+ * given (else the file's). The new version: `source` `seri`, naming the call, no
+ * user; its other fields copied from their newest version - the file's phone when
+ * there is none. `list_customer.details_saved`, by nobody, `by: 'seri'`, the email
+ * from and to. A name stays in what she heard: the file is kept as uploaded. The new
+ * version's id, or null when nothing was written.
+ */
+export async function saveHeardEmail(
+  q: PoolClient,
+  id: number,
+  callId: number,
+  heard: Heard,
+  heardFirst: string | null
+): Promise<number | null> {
+  const c = await lockCustomer(q, id);
+  if (!c) return null;
+  const firstName: string | null = (await q.query(`SELECT first_name FROM list_customers WHERE id = $1`, [id])).rows[0].first_name;
+  const newestEmail: string | null = (await q.query(NEWEST_EMAIL_SQL, [id])).rows[0]?.email ?? c.fileEmail;
+  const email = customerEmail(heard, { firstName, newestEmail }, heardFirst);
+  if (email === null) return null;
+
+  const { rows } = await q.query(
+    `SELECT phone, street, apt, city, state, zip FROM list_customer_details
+     WHERE list_customer_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [id]
+  );
+  const kept = rows[0] ?? { phone: c.phone, street: null, apt: null, city: null, state: null, zip: null };
+  const detailsId: number = (
+    await q.query(
+      `INSERT INTO list_customer_details (list_customer_id, source, call_id, phone, email, street, apt, city, state, zip)
+       VALUES ($1, 'seri', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [id, callId, kept.phone, email, kept.street, kept.apt, kept.city, kept.state, kept.zip]
+    )
+  ).rows[0].id;
+  await recordActivity(q, {
+    action: 'list_customer.details_saved',
+    actorId: null,
+    listCustomerId: id,
+    detail: { listId: c.listId, detailsId, by: 'seri', callId, changed: { email: { from: newestEmail, to: email } } },
+  });
+  return detailsId;
 }

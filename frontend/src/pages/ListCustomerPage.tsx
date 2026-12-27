@@ -206,7 +206,7 @@ function Customer({
                 {page.details.map((d) => (
                   <li key={d.id} className="list-customer__item">
                     <p className="list-customer__meta">
-                      {d.source === 'form' ? 'From the form' : `Saved by ${d.by ?? 'a rep'}`} · {when(d.at)}
+                      {d.source === 'form' ? 'From the form' : d.source === 'seri' ? "From Seri's call" : `Saved by ${d.by ?? 'a rep'}`} · {when(d.at)}
                     </p>
                     <dl className="list-customer__fields">
                       <Field label="Phone">{d.phone ? formatPhone(d.phone) : null}</Field>

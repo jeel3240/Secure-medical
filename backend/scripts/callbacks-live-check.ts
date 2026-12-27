@@ -14,10 +14,10 @@
  *     EZT_USERNAME=x EZT_PASSWORD=x npx ts-node --transpile-only scripts/callbacks-live-check.ts
  */
 import { check, failureCount, verdict } from './check';
-import { seedArrival, seedConversation, seedLead } from './seed';
+import { seedArrival, seedCallList, seedConversation, seedLead, seedListCustomer } from './seed';
 import { pool } from '../src/db/pool';
 import { startOfTodaySql, startOfTomorrowSql } from '../src/db/sql';
-import { createCallback, listCallbacks, updateCallback } from '../src/db/callbacks';
+import { bookAiCallback, createCallback, listCallbacks, updateCallback } from '../src/db/callbacks';
 
 
 async function refuseIfNotEmpty(): Promise<void> {
@@ -205,6 +205,59 @@ async function main(): Promise<void> {
     check('back for a new arrival: its source this time', await sourceNow(), 'WebInterface');
     await seedArrival(pool, other, { result: 'mid_flow', at: 'now', source: 'OnlyRedelivered' });
     check('not a re-delivery\'s', await sourceNow(), 'WebInterface');
+  }
+
+  console.log("\nSeri books one on a call to us: the missed call's is done (F15)");
+  {
+    const rang = await makeLead('+15550000403');
+    const missed = (
+      await pool.query(`INSERT INTO callbacks (lead_id, agent_id, scheduled_at, reason) VALUES ($1, $2, now(), 'missed_call') RETURNING id`, [rang, maya])
+    ).rows[0].id as number;
+    const own = await createCallback(rang, sam, inMinutes(60));
+    const callToUs = async (party: { leadId?: number; listCustomerId?: number }, sid: string): Promise<number> =>
+      (
+        await pool.query(
+          `INSERT INTO calls (lead_id, list_customer_id, direction, twilio_call_sid, seri_ready_at)
+           VALUES ($1, $2, 'inbound', $3, now()) RETURNING id`,
+          [party.leadId ?? null, party.listCustomerId ?? null, sid]
+        )
+      ).rows[0].id;
+    const call = await callToUs({ leadId: rang }, 'CA-F15-CB');
+    const book = () =>
+      bookAiCallback(pool, { leadId: rang, callId: call, at: inMinutes(120), note: 'Called us; nobody was free - wants a call back.', timeZone: 'America/Phoenix' });
+    const booked = await book();
+    check('hers booked for the lead - nobody holds them, so nobody\'s', booked && booked.agentId, null);
+    const state = async () =>
+      (await pool.query(`SELECT reason, agent_id, done_at IS NOT NULL AS done, note FROM callbacks WHERE lead_id = $1 ORDER BY id`, [rang])).rows;
+    check('the missed call\'s done; the one an agent booked stays open; hers open, the note saying they called us', await state(), [
+      { reason: 'missed_call', agent_id: maya, done: true, note: null },
+      { reason: 'booked', agent_id: sam, done: false, note: null },
+      { reason: 'ai_booked', agent_id: null, done: false, note: 'Called us; nobody was free - wants a call back.' },
+    ]);
+    const doneRecords = async () =>
+      (await pool.query(`SELECT actor_id, subject_user_id, detail->>'because' AS because, (detail->>'callbackId')::int AS cb, (detail->>'bookedCallbackId')::int AS by
+                         FROM activity_log WHERE action = 'callback.done' AND lead_id = $1`, [rang])).rows;
+    check('recorded: by nobody, because Seri booked one, naming hers', await doneRecords(), [
+      { actor_id: null, subject_user_id: maya, because: 'seri_booked', cb: missed, by: booked ? booked.callbackId : -1 },
+    ]);
+    check('Twilio asking again: nothing booked, nothing more done', [await book(), (await doneRecords()).length], [null, 1]);
+    check('the agent\'s own still theirs', own.ok, true);
+
+    const list = await seedCallList(pool, { state: 'calling', createdBy: maya });
+    const cust = await seedListCustomer(pool, list, { phone: '+15550000404', firstName: 'Ana' });
+    const custBooked = await bookAiCallback(pool, {
+      leadId: null,
+      listCustomerId: cust,
+      callId: await callToUs({ listCustomerId: cust }, 'CA-F15-CB-LIST'),
+      at: inMinutes(120),
+      note: 'Called us; nobody was free - wants a call back.',
+      timeZone: 'America/Phoenix',
+    });
+    check(
+      'hers for a list customer on their call to us: theirs, nobody\'s',
+      [custBooked && custBooked.agentId, (await pool.query(`SELECT lead_id, reason FROM callbacks WHERE list_customer_id = $1`, [cust])).rows],
+      [null, [{ lead_id: null, reason: 'ai_booked' }]]
+    );
   }
 
   console.log('\nbad input');

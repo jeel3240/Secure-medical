@@ -24,7 +24,8 @@ import { freePeople, someoneOnOrJustOffCall } from '../db/presence';
 import { fallbackHandoff, fromHandoff, type Handoff } from './actions';
 import type { VerdictState } from './conversation';
 import type { WhoIsThere } from './instructions';
-import { newestGivenEmailSql } from '../db/list-customers';
+import { newestGivenEmailSql, saveHeardEmail } from '../db/list-customers';
+import { fillLeadFromHeard } from '../db/lead-detail';
 import type { HeardDetail } from './openai';
 
 /**
@@ -118,7 +119,7 @@ export interface RelayStore {
   startAiCall(input: { callId: number; callSid: string; knowledgeKey: string; knowledgeVersion: string }): Promise<StartResult>;
   /** Her comeback on the call after a transfer nobody took (F10). */
   startComeback(input: { callId: number; callSid: string }): Promise<StartResult>;
-  /** Keeps a detail she heard on the call (F13). */
+  /** Keeps a detail she heard on the call (F13), and what it fills (F15). */
   saveHeard(callId: number, detail: HeardDetail): Promise<void>;
   resumeAiCall(input: { callId: number; callSid: string; attempt: number | null }): Promise<ResumeResult>;
   saveTurn(turn: Turn): Promise<void>;
@@ -350,15 +351,39 @@ export async function resumeAiCall(
 /**
  * Keeps a detail Seri heard (F13) - `call_details_heard`, add-only: a name, an
  * email, a number, as heard, read back and confirmed or not. Its record is itself:
- * kept, like her turns, for the agent to read; F15 fills a lead's empty fields from it.
+ * kept, like her turns, for the agent to read. In the same transaction, what it
+ * fills (F15, `core/heard-details.ts`): a lead's empty field (`fillLeadFromHeard`),
+ * or a list customer's new email as a new version of their details
+ * (`saveHeardEmail`) - each recorded, by Seri. The first name heard on the call
+ * decides whether it is the person we hold: this detail's, when it is one, else
+ * the newest kept before it.
  */
-export async function saveHeard(q: Db, callId: number, detail: HeardDetail): Promise<void> {
-  await q.query(`INSERT INTO call_details_heard (call_id, field, value, confirmed) VALUES ($1, $2, $3, $4)`, [
-    callId,
-    detail.field,
-    detail.value,
-    detail.confirmed,
-  ]);
+export async function saveHeard(pool: Pool, callId: number, detail: HeardDetail): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`INSERT INTO call_details_heard (call_id, field, value, confirmed) VALUES ($1, $2, $3, $4)`, [
+      callId,
+      detail.field,
+      detail.value,
+      detail.confirmed,
+    ]);
+    const { rows } = await client.query(
+      `SELECT c.lead_id AS "leadId", c.list_customer_id AS "listCustomerId",
+              (SELECT h.value FROM call_details_heard h WHERE h.call_id = c.id AND h.field = 'first_name' ORDER BY h.id DESC LIMIT 1) AS "heardFirst"
+       FROM calls c WHERE c.id = $1`,
+      [callId]
+    );
+    const call = rows[0] as { leadId: number | null; listCustomerId: number | null; heardFirst: string | null };
+    if (call.leadId !== null) await fillLeadFromHeard(client, call.leadId, callId, detail, call.heardFirst);
+    else if (call.listCustomerId !== null) await saveHeardEmail(client, call.listCustomerId, callId, detail, call.heardFirst);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function saveTurn(q: Db, turn: Turn): Promise<void> {

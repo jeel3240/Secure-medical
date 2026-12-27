@@ -114,6 +114,11 @@ each field was and became, in one transaction (`AUDIT.md`, "How to add an entry"
 The poller never overwrites them: it saves a person once, by phone. It works on
 every lead, not only those a call made.
 
+**Seri fills the empty ones too** (F15): on a call to us nobody took, a name she
+hears and an email they confirm fill a lead's empty fields, each recorded as
+`lead.details_saved` by Seri - never a field that holds a value (`AI-AGENT.md`, "A
+detail she keeps").
+
 ## Rules
 
 1. **Only someone we do not know is made a lead by a call**: never a lead again,
@@ -197,6 +202,7 @@ the same for one number.
 
 ## History
 
+- 2026-12-26 · Name and email: Seri fills a lead's empty fields too, recorded by Seri · F15
 - 2026-12-26 · A lead made by a call is never texted - not even the missed-call text or an agent's: rule 2 was "Only its missed-call text, or what an agent sends" (Jeel, 2026-12-22); the decision "Missed: the bucket's line and missed-call text, and the queue as a missed call, first" now without the text - the client's decision · F02
 - 2026-12-26 · The arrival grants a call only · F01
 - 2026-12-26 · Not done: Seri answering when nobody is free points to Phase 11 · Phase 11 planned
