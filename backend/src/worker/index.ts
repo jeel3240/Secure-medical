@@ -21,7 +21,8 @@ import { DEFAULT_POLL_INTERVAL_SECONDS, pollIntervalSeconds } from '../db/sql';
 import { dialDueLeads, holdChanges, stopChange, worthLogging, type DialDeps, type DialLook } from './auto-calls';
 import { expireStaleConversations } from './expiry';
 import { groupsLogLines } from './groups';
-import { placeAutoCall, placeListCall } from './place-auto-call';
+import { placeAutoCall, placeCallBack, placeListCall } from './place-auto-call';
+import { callBacksDue } from '../db/call-backs-due';
 import { pollOnce } from './poller';
 import { errText, log } from '../lib/log';
 import { retryFailedOpeners } from './retry-openers';
@@ -73,6 +74,9 @@ function autoDialler(): DialDeps | null {
     tidyLists,
     listCustomersToCall: (limit) => listCustomersToCall(limit, only),
     placeList: (customer) => placeListCall({ listCustomerId: customer.listCustomerId, settings, numbers }),
+    // Seri's next-day calls (F25, F26): first in each look, the same test numbers outside production.
+    callBacksDue: (limit, now, held) => callBacksDue(limit, now, { only, held }),
+    placeCallBack: (due) => placeCallBack({ ...due, settings, numbers }),
   };
 }
 

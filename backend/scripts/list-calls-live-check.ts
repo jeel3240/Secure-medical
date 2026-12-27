@@ -542,6 +542,26 @@ async function main(): Promise<void> {
     check('a lead\'s call: never hers this way', await handListCallToSeri(leadCall, yes, 'ring'), false);
   }
 
+  console.log("\nSeri's next-day call to a list customer is no try (F26)");
+  {
+    const nia = await customer({ firstName: 'Nia' });
+    const missedOne = await seedListCall(pool, nia, { callSid: 'LIST-F26-1', keyPressed: '1', answeredBy: 'human', outcome: 'answered', scriptResult: 'hung_up' });
+    await pool.query(`UPDATE calls SET seri_ready_at = now() - interval '8 days', try_settled_at = now() WHERE id = $1`, [missedOne]);
+    const before = (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [nia])).rows[0];
+    const nextDay = Number(
+      (
+        await pool.query(
+          `INSERT INTO calls (list_customer_id, direction, call_back_of, twilio_call_sid, started_at) VALUES ($1, 'automated', $2, 'LIST-F26-2', now()) RETURNING id`,
+          [nia, missedOne]
+        )
+      ).rows[0].id
+    );
+    await finishCall({ callSid: 'LIST-F26-2', outcome: 'no_answer', durationSec: 0 });
+    await settleAutomatedCall(nextDay);
+    check('her next-day call ended unanswered: no try counted, no result written', (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [nia])).rows[0], before);
+    check('its try never settled - it was none', (await pool.query(`SELECT try_settled_at FROM calls WHERE id = $1`, [nextDay])).rows[0].try_settled_at, null);
+  }
+
   console.log(verdict());
   await pool.end();
   process.exit(failureCount() === 0 ? 0 : 1);

@@ -37,8 +37,8 @@ export async function settleListTry(q: PoolClient, callId: number): Promise<TryO
                       WHERE t.list_customer_id = lc.id AND t.created_at >= c.pressed_at
                       ORDER BY t.id DESC LIMIT 1), false) AS text_failed
      FROM calls c JOIN list_customers lc ON lc.id = c.list_customer_id
-     -- The robot's calls alone: a customer calling back (E09) is no try.
-     WHERE c.id = $1 AND c.direction = 'automated' AND c.outcome IS NOT NULL AND c.try_settled_at IS NULL
+     -- The robot's calls alone: a customer calling back (E09) is no try, nor Seri's next-day call (F26).
+     WHERE c.id = $1 AND c.direction = 'automated' AND c.call_back_of IS NULL AND c.outcome IS NOT NULL AND c.try_settled_at IS NULL
      FOR UPDATE OF c, lc`,
     [callId]
   );

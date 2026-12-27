@@ -171,6 +171,7 @@ function autoCalls() {
     seriCallToUs: rows.seriCallToUs,
     handListCallToSeri: rows.handListCallToSeri,
     seriComesBack: rows.seriComesBack,
+    isCallBack: rows.isCallBack,
     keepCallResult: rows.keepCallResult,
     listCallResult: rows.listCallResult,
     listCallSpeech: listCalls.listCallSpeech,
@@ -950,10 +951,12 @@ export function twilioWebhooksRouter(deps: AppDeps): Router {
           res.send(hangupTwiml());
           return;
         }
-        const greeting = await autoCalls().seriGreeting(call.callId, deps.openAiKey ?? '');
+        // Her next-day call (F26) is hers in `call_back`; every other, her own sales call.
+        const mode: SeriMode = (await autoCalls().isCallBack(call.callId)) ? 'call_back' : 'sales';
+        const greeting = await autoCalls().seriGreeting(call.callId, deps.openAiKey ?? '', { mode });
         if (greeting !== null) {
-          log.info('auto_call.answered', { callId: call.callId, callSid: call.callSid, to: 'seri' });
-          res.send(seriTwiml(deps.twilio!, { callId: call.callId, greeting }));
+          log.info('auto_call.answered', { callId: call.callId, callSid: call.callSid, to: 'seri', ...(mode === 'call_back' ? { mode } : {}) });
+          res.send(seriTwiml(deps.twilio!, { callId: call.callId, greeting, mode }));
           return;
         }
         log.warn('auto_call.seri_unavailable', { callId: call.callId, callSid: call.callSid });

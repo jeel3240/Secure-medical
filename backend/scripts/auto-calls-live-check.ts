@@ -32,6 +32,7 @@ import { seedArrival, seedBucket, seedCallList, seedLead, seedListCall, seedList
 import { keyTurn } from '../src/ai/relay-messages';
 import { endAiCall, pgRelayStore, saveTurn, startAiCall, startComeback } from '../src/ai/relay-store';
 import { listQueue } from '../src/db/queue';
+import { blockNumber, DNC_REASONS } from '../src/db/dnc';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
 import { loadCallLines } from '../src/db/call-script';
 import {
@@ -46,6 +47,7 @@ import {
   missTransfer,
   seriComesBack,
   settleAutomatedCall,
+  startCallBack,
   startAutomatedCall,
   takeTransfer,
   transferTakenBy,
@@ -1082,6 +1084,61 @@ async function main(): Promise<void> {
 
     const unable = await saidYes('+15550000722', 'CA-F23-3');
     check('she cannot take it: not back, the busy line\'s to say', [await seriComesBack(unable.callId, async () => false), (await rowOf(unable.callId)).seri], [false, false]);
+  }
+
+  console.log("\nSeri's next-day call: the lock (F26)");
+  {
+    const ANYONE = () => true;
+    /** A lead who rang us and hung up on her, a week ago. */
+    const hungUp = async (phone: string) => {
+      const lead = await makeLead(phone);
+      const callId = Number(
+        (
+          await pool.query(
+            `INSERT INTO calls (lead_id, direction, outcome, script_result, seri_ready_at, created_at, started_at, ended_at)
+             VALUES ($1, 'inbound', 'missed', 'hung_up', now() - interval '8 days', now() - interval '8 days', now() - interval '8 days', now() - interval '8 days') RETURNING id`,
+            [lead]
+          )
+        ).rows[0].id
+      );
+      return { lead, callId };
+    };
+    const refusalOf = async (callId: number) =>
+      (await pool.query(`SELECT detail->>'reason' AS reason FROM activity_log WHERE action = 'call.refused' AND detail->>'callBackOf' = $1 ORDER BY id DESC LIMIT 1`, [String(callId)])).rows[0]?.reason;
+
+    const ok = await hungUp('+15550000730');
+    const started = await startCallBack({ callId: ok.callId, seriOn: true, held: [], mayRing: ANYONE });
+    check('placed: the row to them, naming the call it returns, recorded', [
+      started.ok,
+      (await pool.query(`SELECT lead_id, direction, conversation_id IS NOT NULL AS has_conversation FROM calls WHERE call_back_of = $1`, [ok.callId])).rows,
+      (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'call.started' AND detail->>'callBackOf' = $1`, [String(ok.callId)])).rows[0].n,
+    ], [true, [{ lead_id: ok.lead, direction: 'automated', has_conversation: true }], 1]);
+    check('a second for the same missed call: refused - already', [(await startCallBack({ callId: ok.callId, seriOn: true, held: [], mayRing: ANYONE })).ok, await refusalOf(ok.callId)], [false, 'already']);
+    check('beside the robot\'s own call for the conversation: never in its way', (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE lead_id = $1 AND direction = 'automated'`, [ok.lead])).rows[0].n, 1);
+
+    check('no such call: not_found', (await startCallBack({ callId: 999999, seriOn: true, held: [], mayRing: ANYONE })).ok === false && (await refusalOf(999999)), 'not_found');
+    const dnc = await hungUp('+15550000731');
+    await blockNumber(pool, '+15550000731', DNC_REASONS.smsStop);
+    check('on the DNC list: blocked', [(await startCallBack({ callId: dnc.callId, seriOn: true, held: [], mayRing: ANYONE })).ok, await refusalOf(dnc.callId)], [false, 'blocked']);
+    const noGrant = (await seedLead(pool, { phone: '+15550000732', firstName: 'Pat', conversation: { start: 'open' }, arrival: false })).leadId;
+    const noGrantCall = Number(
+      (await pool.query(`INSERT INTO calls (lead_id, direction, outcome, script_result, seri_ready_at, started_at, ended_at) VALUES ($1, 'inbound', 'missed', 'hung_up', now(), now(), now()) RETURNING id`, [noGrant])).rows[0].id
+    );
+    check('no call permission: no_permission', [(await startCallBack({ callId: noGrantCall, seriOn: true, held: [], mayRing: ANYONE })).ok, await refusalOf(noGrantCall)], [false, 'no_permission']);
+    const back = await hungUp('+15550000733');
+    const agent = Number((await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('f26@example.com', 'x', 'F', 'agent') RETURNING id`)).rows[0].id);
+    await pool.query(`INSERT INTO calls (lead_id, agent_id, direction, outcome, started_at, ended_at) VALUES ($1, $2, 'outbound', 'answered', now(), now())`, [back.lead, agent]);
+    check('someone got back to them since: got_back', [(await startCallBack({ callId: back.callId, seriOn: true, held: [], mayRing: ANYONE })).ok, await refusalOf(back.callId)], [false, 'got_back']);
+    const off = await hungUp('+15550000734');
+    check('Seri off, or its bucket held back: bucket_off', [
+      (await startCallBack({ callId: off.callId, seriOn: false, held: [], mayRing: ANYONE })).ok,
+      await refusalOf(off.callId),
+    ], [false, 'bucket_off']);
+    const notTest = await hungUp('+15550000735');
+    check('outside production, not a test number: not_test_number', [
+      (await startCallBack({ callId: notTest.callId, seriOn: true, held: [], mayRing: () => false })).ok,
+      await refusalOf(notTest.callId),
+    ], [false, 'not_test_number']);
   }
 
   console.log(verdict());

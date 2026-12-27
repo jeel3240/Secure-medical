@@ -16,6 +16,7 @@ const linkAutomatedCall = jest.fn<Promise<boolean>, [number, string]>();
 const seriCallToUs = jest.fn<Promise<{ back: boolean } | null>, [number, string]>();
 const handListCallToSeri = jest.fn<Promise<boolean>, [number, unknown, string]>();
 const seriComesBack = jest.fn<Promise<boolean>, [number, unknown]>();
+const isCallBack = jest.fn<Promise<boolean>, [number]>();
 type ActArgs = Parameters<typeof import('../../db/auto-calls').actOnVerdict>;
 type Acted = Awaited<ReturnType<typeof import('../../db/auto-calls').actOnVerdict>>;
 const actOnVerdict = jest.fn<Promise<Acted>, ActArgs>();
@@ -62,6 +63,7 @@ jest.mock('../../db/auto-calls', () => ({
   seriCallToUs: (...a: [number, string]) => seriCallToUs(...a),
   handListCallToSeri: (...a: [number, unknown, string]) => handListCallToSeri(...a),
   seriComesBack: (...a: [number, unknown]) => seriComesBack(...a),
+  isCallBack: (callId: number) => isCallBack(callId),
   keepCallResult: (...a: KeepResultArgs) => keepCallResult(...a),
   actOnVerdict: (...a: ActArgs) => actOnVerdict(...a),
   takenByVerdict: (callId: number) => takenByVerdict(callId),
@@ -181,6 +183,7 @@ beforeEach(() => {
   seriCallToUs.mockReset().mockResolvedValue({ back: false });
   handListCallToSeri.mockReset().mockResolvedValue(false);
   seriComesBack.mockReset().mockResolvedValue(false);
+  isCallBack.mockReset().mockResolvedValue(false);
   incomingTakenBy.mockReset().mockResolvedValue(null);
   incomingCallOf.mockReset().mockResolvedValue({ callId: 51, agentId: null });
   transferTakenBy.mockReset().mockResolvedValue(16);
