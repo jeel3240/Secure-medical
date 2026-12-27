@@ -18,8 +18,23 @@ import fs from 'fs';
 import path from 'path';
 import type { PoolClient } from 'pg';
 import { check, failureCount, verdict } from './check';
-import { bucketInsertSql } from './seed';
 import { asBefore, hasColumn, migrateTo, refuseUnlessEmpty, rowsOf } from './upgrade';
+
+/**
+ * A bucket as 038 and 039 hold one - antibiotics' lines, each starting with the
+ * bucket's name - written by this check itself: `bucketInsertSql` (`seed.ts`) writes
+ * the database as it is now, with columns these versions do not have (066's, F28).
+ * `key` and `name` are the check's own words, never input.
+ */
+function bucketAsOf038(key: string, name: string): string {
+  const said = (column: string) => `'${name}: ' || ${column}`;
+  return `INSERT INTO buckets (key, name, missed_call_text, missed_call_speech, opt_out_words, opt_out_body, voicemail_body, link_text,
+                               voice, hold_body, hold_next_body, hold_place_body, busy_body)
+          SELECT '${key}', '${name}', ${said('missed_call_text')}, ${said('missed_call_speech')},
+                 opt_out_words, ${said('opt_out_body')}, ${said('voicemail_body')}, ${said('link_text')},
+                 voice, ${said('hold_body')}, ${said('hold_next_body')}, ${said('hold_place_body')}, ${said('busy_body')}
+          FROM buckets WHERE key = 'antibiotics'`;
+}
 import { pool } from '../src/db/pool';
 
 const MIGRATION = fs.readFileSync(path.join(__dirname, '../src/db/migrations/039_seri_switch_per_bucket.sql'), 'utf8');
@@ -58,7 +73,7 @@ async function main() {
   check('migrated to 038, and stopped there', migrateTo('038'), 'applied 38 migration(s) up to 038');
   check('the switch, as 022 seeds it and the code has written it since', (await pool.query(`SELECT value FROM settings WHERE key = 'ai_agent'`)).rows[0].value, 'off');
   // A second bucket, as a migration adding one would make it before 039.
-  await pool.query(bucketInsertSql('weightloss', 'Weight loss'));
+  await pool.query(bucketAsOf038('weightloss', 'Weight loss'));
 
   console.log('\nthe switch, as it may be stored');
   const antibioticsOn = (on: boolean): Switch[] => [
@@ -95,7 +110,7 @@ async function main() {
   check('antibiotics on, as production has her; weight loss off', await switches(), antibioticsOn(true));
   check('every setting as it was - ai_agent kept, for the code still running while it deploys', (await pool.query(`SELECT key, value FROM settings ORDER BY key`)).rows, before.settings);
   check('each bucket as it was, apart from its switch', asBefore(before.buckets, await rowsOf('buckets')), before.buckets);
-  await pool.query(bucketInsertSql('skincare', 'Skin care'));
+  await pool.query(bucketAsOf038('skincare', 'Skin care'));
   check('a bucket made after it starts off - its Seri switched on only once tested', (await switches()).at(-1), { key: 'skincare', ai_agent_on: false });
 
   console.log('\nthe rest, over the same rows');

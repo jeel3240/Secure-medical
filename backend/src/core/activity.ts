@@ -64,6 +64,13 @@ export const ACTIVITY_ACTIONS = [
    */
   'call.caller_named',
   /**
+   * The grants an event should have written and did not, written late by the
+   * worker (F30, PERMISSIONS.md "Caught up") - an arrival, an upload or a 2 the
+   * code from before F01 took in during a deploy. One row per event:
+   * `detail.arrivalId` or `callId`, `phone`, `source`, `kinds`. The system's doing.
+   */
+  'permission.caught_up',
+  /**
    * A person took an automated call's transfer - `detail.callId`, and
    * `tookOverFrom` when the lead was someone else's (T15a, AUTO-CALLS.md).
    * Written once per call, whoever held the lead before.

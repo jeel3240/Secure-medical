@@ -11,7 +11,8 @@ rule is `backend/src/core/permissions.ts`; the table and its SQL
 ### Where each permission comes from
 
 A permission is written once, by the event that gives it, in that event's own
-transaction - never by hand, never changed afterwards.
+transaction - never by hand, never changed afterwards. One exception, the deploy
+that brought the list: "Caught up", below.
 
 | Event | Call | Text | Written by |
 |---|---|---|---|
@@ -78,16 +79,31 @@ Migration 057 gave everything already held its permissions, each dated by its
 event: every arrival (028 gave every lead one), every list customer with a phone,
 every 2 pressed.
 
+### Caught up
+
+A deploy migrates while the old code still runs (`DEPLOY.md`, "Deploying"). So
+whatever the code from before F01 took in between 057 and the new code starting - a
+lead from the poll, a caller made a lead, an upload, a 2 - has no grant, and its
+event will never write one: from then on, that lead would never be texted or called
+by the app. The worker writes them itself, at the top of every cycle
+(`grantMissing`, F30): each source's grants an event should have and does not, by the
+same rules, each dated by its event and naming it - with one `permission.caught_up`
+activity row per event, in the same statement. After Phase 11's deploy it writes
+nothing; if it ever does again, a writer forgot its grant - the worker's log says so
+(`permission.caught_up`, `LOGGING.md`).
+
 ## Rules
 
 1. **A permission is only added**, by the event that gives it, in that event's
-   transaction. The table refuses every change and delete.
+   transaction - or, for an event older code took in, late, by the worker, dated by
+   the event ("Caught up"). The table refuses every change and delete.
 2. **Each permission names its event** - the arrival, the list customer, or the
    call a 2 was pressed on - and a source gives only its own kinds.
 3. **The DNC list overrides every permission.**
 4. **No activity row of its own:** a grant is part of an action already recorded in
    its transaction - the arrival, the upload (`list.uploaded`), the 2
-   (`list_call.pressed`) (`AUDIT.md`).
+   (`list_call.pressed`) (`AUDIT.md`). A grant caught up late has its own,
+   `permission.caught_up`, since no action of that moment recorded it.
 
 ## Data
 
@@ -99,7 +115,8 @@ every 2 pressed.
 | File | What it does |
 |---|---|
 | `backend/src/core/permissions.ts` | `SOURCE_GRANTS`, `arrivalGrants`, `mayText`, `mayCall` |
-| `backend/src/db/permissions.ts` | `grantPermission`, `permissionsOf`, `mayTextSql`, `mayCallSql` |
+| `backend/src/db/permissions.ts` | `grantPermission`, `permissionsOf`, `mayTextSql`, `mayCallSql`; `grantMissing`, the grants an event did not write (F30) |
+| `backend/src/worker/index.ts` | Runs `grantMissing` first in every cycle |
 | `backend/src/db/arrivals.ts` | `recordArrival` writes an arrival's grants with it |
 | `backend/src/db/call-lists.ts` | `createList` grants each customer with a phone a call |
 | `backend/src/db/auto-calls.ts` | `listCallResult` grants a 2 a text |
@@ -113,7 +130,7 @@ every 2 pressed.
 | What | Where |
 |---|---|
 | What each source gives; the rule, the DNC list overriding it | `backend/src/core/permissions.test.ts` |
-| Each event writes its grants; what the table refuses; the SQL agreeing with the rule | `backend/scripts/permissions-live-check.ts` |
+| Each event writes its grants; what the table refuses; the SQL agreeing with the rule; the grants older code left out, caught up once, dated and recorded | `backend/scripts/permissions-live-check.ts` |
 | 057's fill over 056's database, every other row as it was | `backend/scripts/permissions-upgrade-check.ts` |
 | A lead from EZ Texting, a list and a 2, a stranger calling - each its grants; the stranger never texted | `npm run e2e` |
 | `sendMessage` refuses a number with no text grant, after the DNC check | `backend/src/integrations/ezt-client.test.ts` |
@@ -136,6 +153,7 @@ every 2 pressed.
 
 ## History
 
+- 2026-12-27 · Caught up: the worker writes the grants an event from older code did not - the minute of a deploy between 057 and the new code · F30
 - 2026-12-26 · Every automated call checked: the dialler picks, and each lock refuses, by the call permission · F04
 - 2026-12-26 · The SMS box shut, and an agent's text refused before EZ Texting, for a lead with no text permission · F03
 - 2026-12-26 · Every text checked: `sendMessage` refuses a number with no text permission · F02

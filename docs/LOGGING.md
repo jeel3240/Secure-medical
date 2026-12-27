@@ -98,6 +98,8 @@ a reply and the next question; the text after a missed call logs
 | `sms.sent` | info | A text went out: `eztMessageId`, with `key` or `flow`; `retry` on a retried first question | `worker/poller.ts`, `worker/retry-openers.ts`, `api/reply-flow.ts`, `db/lead-texts.ts` |
 | `sms.failed` | error, warn | A text did not go out: `blocked` when refused for a blocked number or one with no permission to be texted, `err`; `agentSms: true` for an agent's own. **At `warn` for the missed-call text and the call's link**, a real refusal by EZ Texting included - an alarm on `level=error` alone does not catch them | `worker/poller.ts`, `worker/retry-openers.ts`, `api/reply-flow.ts`, `db/agent-sms.ts`, `db/lead-texts.ts` |
 | `sms.no_permission` | info | The missed-call text or the call's link not sent: the lead may not be texted - one who called us (`PERMISSIONS.md`). `leadId`, `key`. Nothing tried, no message kept | `db/lead-texts.ts` |
+| `permission.caught_up` | warn | The worker wrote grants an event should have written and did not (F30, `PERMISSIONS.md`, "Caught up"): `arrivals`, `listCustomers`, `pressed2` - how many events of each. Expected once after Phase 11's deploy; after that, a writer forgot its grant | `worker/index.ts` |
+| `permission.catch_up_failed` | error | Catching up the grants threw: `err`. The rest of the cycle goes on; the next cycle tries again | `worker/index.ts` |
 | `sms.unconfirmed` | warn | A send to EZ Texting timed out: it may or may not have gone. Not retried, and the only line for it - no `sms.failed` beside it, nor `opener.gave_up` on the last try | `db/outbound.ts` |
 | `sms.no_template` | error | No words to send - no active flow question, or no missed-call or link text: `key` | `worker/poller.ts`, `db/lead-texts.ts` |
 | `sms.name_dropped` | info | A first name too long for one segment, sent as "there" instead | `worker/opener.ts` |
@@ -380,6 +382,7 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-27 · `permission.caught_up`, `permission.catch_up_failed` · F30
 - 2026-12-27 · `auto_call.call_back_placed`, `auto_call.call_back_refused`; `auto_call.answered` with `mode: 'call_back'`; the look's `callBacksDue` and `callBacksPlaced` · F26
 - 2026-12-27 · `call.incoming` with `to: 'seri'` for a hidden number too · F24
 - 2026-12-27 · `auto_call.seri_back`, `auto_call.seri_back_failed` · F23
