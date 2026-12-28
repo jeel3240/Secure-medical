@@ -15,8 +15,8 @@ cut off and asked again and again. Twilio has a setting for the first,
 `echoPromptFiltering` (off by default), and `hints`, which Deepgram's Flux takes as
 key terms, for the second.
 
-**Depends on:** F19 · **Size:** S · **Status:** Done 2026-12-28 - heard on the walk
-next · **Deploy note:** none - each call's TwiML carries them from the deploy.
+**Depends on:** F19 · **Size:** S · **Status:** Done 2026-12-28 · **Deploy note:**
+none - each call's TwiML carries them from the deploy.
 
 ## Build
 
@@ -29,8 +29,8 @@ next · **Deploy note:** none - each call's TwiML carries them from the deploy.
 
 - [x] `twilio.test.ts`: her TwiML carries both.
 - [x] `ai-agent-live-check` 207; `npm run e2e` 327.
-- [ ] On the walk: a call on speaker - her greeting not cut off; a date said - heard
-      right, or said back for them to correct.
+- [x] On the walk (call 1763, on speaker): her greeting not cut off; "January tenth
+      at eleven" heard right the first time.
 
 ## Tests
 
