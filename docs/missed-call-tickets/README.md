@@ -106,7 +106,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F27 | [What Seri says on it](F27-next-day-words.md) | F14, F23, F26 | M | Done 2026-12-27 |
 | F28 | [The voicemail with the day](F28-next-day-voicemail.md) | F26 | S | Done 2026-12-27 |
 | | **G. Shipping** | | | |
-| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30-F43 | S | In progress - walked to step 9, F36-F43 from it; the rest and the deploy Jeel's |
+| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30-F44 | S | In progress - walked to step 10, F36-F44 from the walk; the rest and the deploy Jeel's |
 | F30 | [Grants caught up after the deploy](F30-grants-caught-up.md) | F01 | S | Done 2026-12-27 |
 | | **H. Found on the walk** (F29) | | | |
 | F31 | [Seri's words on a call we placed](F31-seri-on-our-call.md) | F22, F23 | S | Done 2026-12-27 |
@@ -122,6 +122,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F41 | [Only a US number is whole, and only as said](F41-whole-number-is-us.md) | F39 | S | Done 2026-12-28 |
 | F42 | [One question at a time, and the name taken named](F42-one-question-and-the-name.md) | F38 | S | Done 2026-12-28 |
 | F43 | [A hidden caller's name said once or twice](F43-name-said-once.md) | F42 | S | Done 2026-12-28 |
+| F44 | [Someone else on a number we hold is asked their email](F44-someone-else-asked-their-email.md) | F34 | S | Done 2026-12-28 |
 
 ## The order
 
