@@ -457,6 +457,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-28 · `policy.test.ts`: `isWholeNumber` US only; `understand.test.ts`: `digitsSaid`, `numberFromWords`; the fragment case 15 of 15; e2e 327 · F41
 - 2026-12-28 · `understand.test.ts`: `withSpelling`, `parseActs` with the lead's words; understand 222 (55 shared, 22 a call to us) - both spelled names right every run; the end-to-end script's 29k: Kym as spelled - 327 checks · F40
 - 2026-12-28 · `policy.test.ts`: part of a number asked again, `isWholeNumber`; `speak.test.ts`: its brief; `understand.test.ts`: the grader's `numberNotWhole`; understand 220 (53 shared, 20 a call to us) - every call-to-us case 3 of 3, the full set 205 of 220; the end-to-end script's 29h: part of a number first - 326 checks · F39
 - 2026-12-28 · `speak.test.ts`: `whereItStands`, a booking's goodbye with its time; the speak set 41 - `intake_book_after_details`, `intake_offer_number_unconfirmed` - 82/82 over two runs; the end-to-end script's 29k and 29j check the brief - 325 checks · F38

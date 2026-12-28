@@ -894,9 +894,9 @@ describe('a call to us - the intake (F12)', () => {
     expect(intakeTurn(start, [{ act: 'gives_number', number: '0123' }]).moves).toEqual([{ move: 'ask_number', partial: true }]);
   });
 
-  it('a whole number: a US one, or another country\'s eleven to fifteen digits - fewer is part of one (isWholeNumber, F39)', () => {
-    expect(['+16025553572', '447700900123', '493012345678901'].map(isWholeNumber)).toEqual([true, true, true]);
-    expect(['3572', '6025553572', '+1602555357', '1234567890123456', ''].map(isWholeNumber)).toEqual([false, false, false, false, false]);
+  it('a whole number: a US one, +1 and ten digits - fewer, more, or another country\'s is not (isWholeNumber, F39, F41)', () => {
+    expect(isWholeNumber('+16025553572')).toBe(true);
+    expect(['3572', '602555262', '6025553572', '+1602555357', '60255535726262', '447700900123', ''].map(isWholeNumber)).toEqual(Array(7).fill(false));
   });
 
   it('a hidden number that is someone we hold (F34): once confirmed, their name checked and an email we hold not asked', () => {
