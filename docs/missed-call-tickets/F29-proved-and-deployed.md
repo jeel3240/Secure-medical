@@ -121,8 +121,9 @@ So far, 2026-12-27:
   where the call stands - not scripted lines (F38).
 
   9 again, Taking calls off for everyone. 1753: her greeting stopped at "Thanks for
-  calling eDrugstore" by her own voice heard back as the caller's - they had said
-  nothing - and she answered it; they hung up (F42, "Not in this ticket"). 1754: the
+  calling eDrugstore" by her own voice heard back as the caller's - they were on
+  speaker and had said nothing - and she answered it; they hung up (F42, "Not in this
+  ticket"). 1754: the
   number read back by code and confirmed, "Am I speaking with Jeel?" - yes - and no
   email asked (F34, F38); the time said back with "any other questions?" after it, the
   "No" dropping the time; "ten" misheard as "Payne" and the caller called Payne (F42);
