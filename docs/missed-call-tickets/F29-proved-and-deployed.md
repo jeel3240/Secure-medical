@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28, F30-F43 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
+**Depends on:** F01-F28, F30-F44 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -139,8 +139,16 @@ So far, 2026-12-27:
   10 AM, the goodbye naming it. Found: "Jeel" in four replies running - F43.
 
   F43 built and merged the same day.
-- Still to walk: a hidden number that is nobody's (the read-back by code and a correction, F32; a
-  date, F33; a part of the number, F39); Seri's own call's transfer nobody took; Seri
+  10. A hidden number (1756), 480-555-0142 - a fake list customer's on the laptop, so
+     not nobody's. "Zero one four two" first: part of a number, the whole asked for
+     (F39, F41); the whole read back by code and confirmed; "Am I speaking with
+     Jessica?" - "No. It's Ben." - Ben kept, then straight to the time: the email we
+     hold for her taken as his, and the one he gave let go - F44. The time said back
+     alone, agreed, booked to her list record.
+
+  F44 built and merged the same day.
+- Still to walk: a hidden number that is nobody's (an email corrected, F32; a date,
+  F33); Seri's own call's transfer nobody took; Seri
   off; then the deploy - Jeel's.
 
 ---

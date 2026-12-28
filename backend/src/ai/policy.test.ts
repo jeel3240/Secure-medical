@@ -916,6 +916,25 @@ describe('a call to us - the intake (F12)', () => {
     expect(said(intakeTurn(known, [no]).moves)).toEqual(['ask_number']);
   });
 
+  it('someone else on a number we hold (F44, call 1756): the email we hold is not theirs - asked for', () => {
+    const given = intakeTurn(startIntake({ firstName: null, email: null, numberNeeded: true }), [{ act: 'gives_number', number: '+15555550142' }]);
+    const checking = intakeTurn(withNumberHolds(given.state, { firstName: 'Ana', email: true }), [yes]).state;
+    // "No. It's Ben." - his name kept, his email asked: the one we hold is Ana's.
+    const ben = intakeTurn(checking, [no, { act: 'gives_name', first: 'Ben', last: null }]);
+    expect(said(ben.moves)).toEqual(['save:first_name', 'ask_email']);
+    expect(ben.state.intake).toMatchObject({ name: 'done', heldName: 'Ben', email: 'to_ask' });
+    // A different name alone, the same.
+    expect(said(intakeTurn(checking, [{ act: 'gives_name', first: 'Ben', last: null }]).moves)).toEqual(['save:first_name', 'ask_email']);
+    // "No, that's not me": their name asked, then their email.
+    const notMe = intakeTurn(checking, [{ act: 'wrong_person' }]);
+    expect(said(notMe.moves)).toEqual(['ask_name']);
+    expect(said(intakeTurn(notMe.state, [{ act: 'gives_name', first: 'Ben', last: null }]).moves)).toEqual(['save:first_name', 'ask_email']);
+    // Ana herself - "Yes, it's ana" - her email still not asked.
+    expect(said(intakeTurn(checking, [yes, { act: 'gives_name', first: 'ana', last: null }]).moves)).toEqual(['save:first_name', 'ask_time']);
+    // From a number we hold, not hidden: the same.
+    expect(said(intakeTurn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }), [no, { act: 'gives_name', first: 'Ben', last: null }]).moves)).toEqual(['save:first_name', 'ask_email']);
+  });
+
   it('three lines she cannot make out: a goodbye', () => {
     let s = startIntake({ firstName: 'Ana', email: null });
     const unclear: Act = { act: 'unclear' };

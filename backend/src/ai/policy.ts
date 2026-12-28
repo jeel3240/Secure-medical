@@ -17,6 +17,7 @@
  */
 
 import { formatClock, indexOfWeekday, weekdayOfIndex, WEEKDAYS, type CallHours, type Weekday } from '../core/auto-dial';
+import { heardIsHeld } from '../core/heard-details';
 import type { EndReason, Handoff } from './actions';
 import { MAX_AHEAD_DAYS, atLocalTime, bookableAt, checkCallbackTime, dateAfter, spokenTime, toLocalTime, type CallbackRefusal } from './callback-time';
 import type { WhoIsThere } from './instructions';
@@ -614,6 +615,13 @@ function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext
 
   // The name - given, or the one we hold checked: kept as given; a "no, that's not me" asks theirs.
   const name = has('gives_name');
+  // Someone else on a number we hold (F44): a no to the name we hold, or another name given in its place - by the
+  // rule the record fills by (`heardIsHeld`, F15). The email we hold is the held person's, not theirs: theirs is asked.
+  // On F29's walk (call 1756) "No. It's Ben." went straight on to the time, and the email he gave was let go.
+  const checking = i.name === 'to_check' && i.heldName !== null;
+  const someoneElse =
+    checking && (name?.first ? !heardIsHeld(i.heldName, name.first) : open === 'intake_name_check' && (declines || has('wrong_person') !== undefined));
+  if (someoneElse && i.email === 'done' && i.emailHeard === null) i.email = 'to_ask';
   if (name && (name.first || name.last) && i.name !== 'done') {
     i.name = 'done';
     // Held from now (F42): her brief names whom she is speaking with, so a word misheard later is not taken for a new name.

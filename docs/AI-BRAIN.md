@@ -74,7 +74,10 @@ question, in order:
    "no, that's not me" asks theirs - never ends the call, as on her own calls; a name
    spelled out is kept as spelled - "Kristin, k r i s t e n" is Kristen - by code from
    the lead's words (`withSpelling`, F40);
-3. **the email** - only when we hold none: asked, read back with the part before
+3. **the email** - only when we hold none, or the caller is someone else - a no to the
+   name we hold, or another name in its place, by the rule the record fills by
+   (`heardIsHeld`): the email we hold is the held person's, so theirs is asked (F44,
+   call 1756: "No. It's Ben." went on to the time); asked, read back with the part before
    the @ spelled letter by letter and the rest said as words (F14), confirmed; "I'd
    rather not" moves on; a correction of part of it after the read-back - "Dot
    com." - is the whole email as corrected (understand's `gives_email`, F32), read
@@ -265,6 +268,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-28 · Someone else on a number we hold - a no to the name, or another name - is asked their email: the one we hold is not theirs · F44
 - 2026-12-28 · The name counted as said is the one the call knows - on a call to us the one taken on it (`firstName`), so a hidden caller's name is said once or twice, not in every reply · F43
 - 2026-12-28 · `throughQuestion`: nothing after her first question is said; `whereItStands` names the name taken, a given first name held (`heldName`); the confirm-time step says why it is the only question · F42
 - 2026-12-28 · `isWholeNumber` US numbers only; `numberFromWords`: a number as far as the lead's words bear it out · F41
