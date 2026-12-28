@@ -136,6 +136,13 @@ describe('marking an answer (evals/understand-grade.ts)', () => {
     expect(gradeUnderstand(c({ want: ['asks:price'] }), [{ act: 'asks', topic: 'shipping' }]).problems).toEqual(['missing asks:price', 'not wanted: asks:shipping']);
   });
 
+  it('a number that must not be whole (F39): unclear passes, part of one passes, a whole one fails', () => {
+    const fragment = c({ want: ['unclear|gives_number'], values: { numberNotWhole: true } });
+    expect(gradeUnderstand(fragment, [{ act: 'unclear' }]).pass).toBe(true);
+    expect(gradeUnderstand(fragment, [{ act: 'gives_number', number: '602555262' }]).pass).toBe(true);
+    expect(gradeUnderstand(fragment, [{ act: 'gives_number', number: '+16025553262' }]).problems).toEqual(['number: "+16025553262", a whole number from part of one']);
+  });
+
   it('"not_interested" takes any reason; a reason named takes only that one', () => {
     expect(gradeUnderstand(c({ want: ['not_interested'] }), [{ act: 'not_interested', reason: 'closed' }]).pass).toBe(true);
     expect(gradeUnderstand(c({ want: ['not_interested:timing'] }), [{ act: 'not_interested', reason: 'closed' }]).pass).toBe(false);

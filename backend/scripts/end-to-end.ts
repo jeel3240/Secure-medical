@@ -2249,7 +2249,7 @@ async function main(): Promise<void> {
   ], [true, 'voicemail_left', 0]);
 
   // --------------------------------------------------- 29h. a hidden number (F24)
-  step('29h. A hidden number rings, nobody free: Seri asks for the best number and reads it back - a lead made with it - then the name and the time (F24)');
+  step('29h. A hidden number rings, nobody free: Seri asks for the best number - part of one asked again (F39) - and reads it back - a lead made with it - then the name and the time (F24)');
   await browser.post('/api/calls/ringable').send({ available: false });
   const textsBeforeHidden = sent.length;
   const hiddenSid = `CA${'6'.repeat(31)}f`;
@@ -2262,6 +2262,14 @@ async function main(): Promise<void> {
   check('the call names nobody yet', [hiddenCall.lead_id, hiddenCall.list_customer_id], [null, null]);
   const callNames = async () => (await pool.query(`SELECT lead_id FROM calls WHERE id = $1`, [hiddenCall.id])).rows[0].lead_id as number | null;
   const hx = await Relay.open(seriPort, hiddenIn.twiml, hiddenSid);
+  understood.push({ acts: ['gives_number'], number: '0204' });
+  spoken.push('Sorry, I only caught part of that. Could you say the whole number again?');
+  await hx.says('Oh two oh four.');
+  check('part of a number: never kept or read back - the whole number asked again (F39)', [
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes("You didn't get the whole number"),
+    hx.said().includes('Let me read that back'),
+    (await pool.query(`SELECT count(*)::int AS n FROM call_details_heard WHERE call_id = $1`, [hiddenCall.id])).rows[0].n,
+  ], [true, false, 0]);
   understood.push({ acts: ['gives_number'], number: '5557000204' });
   await hx.says('Five five five, seven hundred, oh two oh four.');
   check('the number read back by code, digit by digit (F32)', hx.said().endsWith('Let me read that back: 5 5 5, 7 0 0, 0 2 0 4. Is that right? '), true);

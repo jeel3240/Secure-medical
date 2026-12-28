@@ -828,6 +828,84 @@
    }
   },
   {
+   "id": "intake-number-part-fix",
+   "source": "F39, from F29's walk (call 1752): the last four said again over a number read back wrong",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Six zero two, five five five, three five seven two."
+    }
+   ],
+   "seri": "Let me read that back: 6 0 2, 5 5 5, 3 2 6 2. Is that right?",
+   "lead": "Three five seven two.",
+   "want": [
+    "gives_number"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "number": "+16025553572"
+   }
+  },
+  {
+   "id": "intake-number-part-fix-said",
+   "source": "F39: the part corrected, said which",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Six zero two, five five five, three five seven two."
+    }
+   ],
+   "seri": "Let me read that back: 6 0 2, 5 5 5, 3 2 6 2. Is that right?",
+   "lead": "No, the last part is three five seven two.",
+   "want": [
+    "gives_number"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "number": "+16025553572"
+   }
+  },
+  {
+   "id": "intake-number-fragment",
+   "source": "F39, from F29's walk (call 1752): digits caught over her read-back, changing no clear part - unclear, or part of a number she asks again for (isWholeNumber); never a whole one",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Six zero two, five five five, three five seven two."
+    }
+   ],
+   "seri": "Let me read that back: 6 0 2, 5 5 5, 3 5 7 2. Is that right?",
+   "lead": "two six two.",
+   "want": [
+    "unclear|gives_number"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "numberNotWhole": true
+   }
+  },
+  {
    "id": "intake-name-and-email",
    "source": "F14, written for a call to us nobody could take",
    "mode": "intake",

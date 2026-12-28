@@ -331,3 +331,12 @@ describe('where a call to us stands, in her brief (whereItStands, F38, call 1752
     expect(moveBrief(campaign, book, 'nobody', null)).toBe('Say the call back is booked for the time they agreed, and say goodbye - no question.');
   });
 });
+
+describe('part of a number heard (F39)', () => {
+  it('the whole number asked for again - no number of her own', () => {
+    expect(moveBrief(campaign, { move: 'ask_number', partial: true }, 'nobody', null)).toBe(
+      "You didn't get the whole number - only part of it. Ask them to say the whole number again, all of it, with no number of your own."
+    );
+    expect(moveBrief(campaign, { move: 'ask_number' }, 'nobody', null)).toBe('Ask for the best number to call them back on.');
+  });
+});

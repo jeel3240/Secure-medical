@@ -61,7 +61,10 @@ for, each detail kept as heard (`save` - the action F13 makes of it), then the n
 question, in order:
 
 1. **a number** - only from a hidden number (F24): asked, read back digit by digit,
-   confirmed; as it is read back the brain asks whose it is (`whoHas`, a lead first,
+   confirmed - only a whole one (`isWholeNumber`, F39): part of one is never kept, and
+   the whole number is asked for again (`ask_number`, `partial`); a correction of one
+   part of the number read back is the whole number corrected (understand's
+   `gives_number`) - which part only when they say it, or give the last four; as it is read back the brain asks whose it is (`whoHas`, a lead first,
    else the newest list's customer - read-only), kept as `numberHolds`, and once it
    is confirmed a first name we hold is checked rather than asked and an email we
    hold is not asked for (F34);
@@ -257,6 +260,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-28 · `isWholeNumber`: part of a number never kept, the whole asked again; understand's `gives_number` a whole number, a part corrected the whole corrected; the grader's `numberNotWhole` · F39
 - 2026-12-28 · `whereItStands`: on a call to us the brief says where the call stands; a booking's goodbye names the time booked · F38
 - 2026-12-28 · `afterRefusal`: after a refused action she always speaks; the refusal counts for its own turn only · F37
 - 2026-12-27 · A hidden caller's number that is someone we hold: `numberHolds` from `whoHas` as it is read back - their name checked, their email not asked · F34

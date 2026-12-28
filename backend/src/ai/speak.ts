@@ -221,7 +221,10 @@ export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, first
       // Said by code since F32 (`readBackLine`) - never a step of speak's; kept for a record that names one.
       return '';
     case 'ask_number':
-      return 'Ask for the best number to call them back on.';
+      // Part of a number heard (F39): not one to call back on - all of it asked for, plainly, with no number of her own.
+      return move.partial
+        ? "You didn't get the whole number - only part of it. Ask them to say the whole number again, all of it, with no number of your own."
+        : 'Ask for the best number to call them back on.';
     case 'read_back_number':
       return '';
     case 'save':

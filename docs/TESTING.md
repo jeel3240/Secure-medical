@@ -316,7 +316,7 @@ the best number and reads it back - a lead made with it - then the name and a ti
 says yes, Maya takes him (F21). A hidden number that is Rex's: checked by name, his
 email not asked (F34). Kim names her time first: Seri says it back, takes her name
 and email, and the yes to the email books it (F36). Each lead, list customer and 2
-its permissions (F01). 325 checks.
+its permissions (F01). 326 checks.
 
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
@@ -457,6 +457,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-28 · `policy.test.ts`: part of a number asked again, `isWholeNumber`; `speak.test.ts`: its brief; `understand.test.ts`: the grader's `numberNotWhole`; understand 220 (53 shared, 20 a call to us) - every call-to-us case 3 of 3, the full set 205 of 220; the end-to-end script's 29h: part of a number first - 326 checks · F39
 - 2026-12-28 · `speak.test.ts`: `whereItStands`, a booking's goodbye with its time; the speak set 41 - `intake_book_after_details`, `intake_offer_number_unconfirmed` - 82/82 over two runs; the end-to-end script's 29k and 29j check the brief - 325 checks · F38
 - 2026-12-28 · `policy.test.ts`: `afterRefusal`; `brain.test.ts`: a refused booking has the time said back, never silence; the lead's words after a refusal understood; `ai-agent-live-check` 207, e2e 324 · F37
 - 2026-12-28 · `callback-time.test.ts`: `namesClock`; `conversation.test.ts`: a time agreed before the last details booked, a later time named the one checked; the end-to-end script's 29k - 324 checks · F36
