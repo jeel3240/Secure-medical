@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28, F30-F42 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
+**Depends on:** F01-F28, F30-F43 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -131,6 +131,14 @@ So far, 2026-12-27:
   goodbye naming it (F36, F38).
 
   F42 built and merged the same day.
+
+  9 a third time, on F42's code (1755): "620" heard as "624" in the first read-back,
+  corrected and read back right; "Am I speaking with Jeel?", no email asked; noise
+  ("n n") asked again; the time said back alone - F42 cut what she wrote after her
+  check of the name (`ai_brain.after_question`) - agreed and booked for tomorrow at
+  10 AM, the goodbye naming it. Found: "Jeel" in four replies running - F43.
+
+  F43 built and merged the same day.
 - Still to walk: a hidden number that is nobody's (the read-back by code and a correction, F32; a
   date, F33; a part of the number, F39); Seri's own call's transfer nobody took; Seri
   off; then the deploy - Jeel's.

@@ -692,4 +692,15 @@ describe('a call to us: what she hears kept as it is said (F13, F14)', () => {
     ]);
   });
 
+  it('a name taken on the call counts as said once she has said it - not in every reply (F43, call 1755)', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
+    speak.replies.push("[friendly] Thanks, Ben. [curious] What's the best email to reach you?");
+    await tells('Ben.');
+    expect(speak.briefs.at(-1)).not.toContain('You have already said their name');
+    understand.answers.push(JSON.stringify({ acts: ['declines'], reason: null, time: null, name: null, email: null, number: null }));
+    speak.replies.push("[curious] When's a good time for us to call you back?");
+    await tells("I'd rather not.");
+    expect(speak.briefs.at(-1)).toContain("You have already said their name on this call: don't say it again.");
+  });
+
 });
