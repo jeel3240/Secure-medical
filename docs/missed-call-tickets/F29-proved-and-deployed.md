@@ -158,7 +158,13 @@ So far, 2026-12-27:
   lead. Most of the walk's trouble was hearing, not understanding - F45.
 
   F45 built and merged the same day.
-- Still to walk: F45 heard - a call on speaker, a date; Seri's own call's transfer nobody took; Seri
+
+  F45 heard (1763), on speaker: her greeting not cut off; "January tenth at eleven"
+  heard right the first time; Ben, a lead since 1762, checked by name, his email not
+  asked; booked for Sunday, January 10 at 11 AM - Sunday a calling day only because the
+  laptop's hours were opened to every day for the walk, put back after this call to
+  Monday to Friday, 11 to 5.
+- Still to walk: Seri's own call's transfer nobody took; Seri
   off; then the deploy - Jeel's.
 
 ---

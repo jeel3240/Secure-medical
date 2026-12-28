@@ -123,7 +123,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F42 | [One question at a time, and the name taken named](F42-one-question-and-the-name.md) | F38 | S | Done 2026-12-28 |
 | F43 | [A hidden caller's name said once or twice](F43-name-said-once.md) | F42 | S | Done 2026-12-28 |
 | F44 | [Someone else on a number we hold is asked their email](F44-someone-else-asked-their-email.md) | F34 | S | Done 2026-12-28 |
-| F45 | [Her own voice not heard as the caller's; the words of a time and an email listened for](F45-echo-and-hints.md) | F19 | S | Done 2026-12-28 - heard on the walk next |
+| F45 | [Her own voice not heard as the caller's; the words of a time and an email listened for](F45-echo-and-hints.md) | F19 | S | Done 2026-12-28 |
 
 ## The order
 
