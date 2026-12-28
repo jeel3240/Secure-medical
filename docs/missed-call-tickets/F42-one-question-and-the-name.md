@@ -60,7 +60,8 @@ this tracker.
   sensitivity) stopped her before our code heard anything. Not seen on any call on a
   handset. A guard in our code - words that are only hers taken as her own voice -
   would also drop a caller saying her words back ("tomorrow at 10 AM"), so none is
-  built until real calls show it.
+  built; it came back on five more calls on speaker, and Twilio's own filter, by the
+  voice's word timings, is on since F45.
 - A "no" to a time said back still asks for a time afresh, as F12 wrote it; with one
   question, it answers the time.
 - Tones she makes up ("[courious]") are dropped before the voice (`withTone`), never

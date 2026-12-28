@@ -1,6 +1,7 @@
 import twilio from 'twilio';
 import type { TwilioSettings } from '../twilio-settings';
 import { NO_SCRIPT_GOODBYE } from '../ai/after';
+import { HINTS } from '../ai/relay-messages';
 import { ANTIBIOTICS_LINES as LINES } from '../core/call-script-fixtures';
 import {
   AUTO_ANSWER_PATH,
@@ -334,7 +335,8 @@ describe('the call connected to Seri, in Twilio\'s words (A13)', () => {
         ' ttsProvider="ElevenLabs" voice="9BWtsMINqrJLrRacOk9x-v4-0.4_0.8"' +
         ' transcriptionProvider="Deepgram" speechModel="flux"' +
         ' interruptible="speech" interruptSensitivity="low" ignoreBackchannel="true"' +
-        ' elevenlabsTextNormalization="on" dtmfDetection="true" events="speaker-events" applicationReconnect="true" partialPrompts="true" eotThreshold="0.6">' +
+        ' elevenlabsTextNormalization="on" dtmfDetection="true" events="speaker-events" applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"' +
+        ` echoPromptFiltering="true" hints="${HINTS.join(',')}">` +
         '<Parameter name="call" value="42"/></ConversationRelay></Connect></Response>'
     );
   });

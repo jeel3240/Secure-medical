@@ -12,6 +12,7 @@ transcriptionProvider="Deepgram" speechModel="flux"
 interruptible="speech" interruptSensitivity="low" ignoreBackchannel="true"
 elevenlabsTextNormalization="on" dtmfDetection="true" events="speaker-events"
 applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
+echoPromptFiltering="true" hints="January,February,...,Sunday,tomorrow,noon,AM,PM,dot com,...,iCloud"
 ```
 
 | Attribute | Value | What it does | Chosen on |
@@ -29,8 +30,10 @@ applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
 | `applicationReconnect` | `true` | Twilio reconnects if our WebSocket drops - an api restart. When `false`, the default, the call ends `failed`. Twilio's XML check logs a warning (12200) that the attribute is not allowed on `<ConversationRelay>`; it is in Twilio's ConversationRelay reference all the same, and the calls are unaffected | A13, A21's call 91 |
 | `partialPrompts` | `true` | The lead's words while they are still speaking, `last` false: understanding starts on them, and is kept when the final words match | A33 |
 | `eotThreshold` | `0.6` | How sure Flux must be that the lead has finished before Twilio sends their words - 0.5 to 0.9, Twilio's default 0.8. Lower sends them sooner, but may take a pause mid-sentence for the end; a pause of about a second said on purpose mid-question still came as one turn | A33, call 119 |
+| `echoPromptFiltering` | `true` | Twilio drops words from the caller's transcript that match what she just said - her own voice picked up by the caller's microphone, a phone on speaker - so it neither cuts her off nor comes to us as their words. Matched by the voice's word timings; Deepgram still hears all the audio. Twilio's default `false`: on F29's walk her greeting was cut off at "Thanks for calling eDrugstore" by "Thanks for calling." - her own voice, the caller on speaker - on six calls (1753, 1757-1761) | F45 |
+| `hints` | the days, months, hours and an email's parts (`HINTS`) | Words a caller is likely to say, which Flux takes as key terms and favours where the audio is unclear: the months and weekdays, "tomorrow", "noon", "AM", "PM", "dot com", "dot net", "dot org", Gmail, Yahoo, Hotmail, Outlook, iCloud. No campaign's words - the same on every bucket's call (B38). On the walk "January tenth at eleven" came as "Ten year return at eleven", "ten" as "Payne" (calls 1754, 1762) | F45 |
 
-**The greeting** is not in `RELAY_SETTINGS`: `seriTwiml` sets `welcomeGreeting` for each call, below - on a call to us her own (F14). Like every other line it can be talked over (Twilio's default, `welcomeGreetingInterruptible="any"`).
+**The greeting** is not in `RELAY_SETTINGS`: `seriTwiml` sets `welcomeGreeting` for each call, below - on a call to us her own (F14). Like every other line it can be talked over (Twilio's default, `welcomeGreetingInterruptible="any"`) - by the caller, not by her own voice heard back (`echoPromptFiltering`, F45).
 
 **Not used:** Smart Turn Detection (`turnDetection="true"`) does not apply with Flux, which keeps its own end of turn; only `nova-3` can use it, and `nova-3` without it cut sentences in half.
 
@@ -192,6 +195,7 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-28 · `echoPromptFiltering` on, and `hints` - the days, months, hours and an email's parts: her own voice from a caller's speaker cut her greeting on six walk calls, and a date came garbled · F45
 - 2026-12-27 · Her next-day call's greeting, word for word, the same in the TwiML and her first turn (`calledAt` on the call) · F27
 - 2026-12-27 · A call naming nobody - a hidden number - starts her session with no phone, the number asked first (F24) · F24
 - 2026-12-27 · Her comeback on her own call (F23); the brain told it is one · F23
