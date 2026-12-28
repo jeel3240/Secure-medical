@@ -810,6 +810,8 @@ describe('a call to us - the intake (F12)', () => {
     expect(start.open).toBe('intake_name');
     const named = intakeTurn(start, [{ act: 'gives_name', first: 'Ben', last: 'Cole' }]);
     expect(said(named.moves)).toEqual(['save:first_name', 'save:last_name', 'ask_email']);
+    // Held from now, so her brief names whom she is speaking with (F42, call 1754).
+    expect(named.state.intake?.heldName).toBe('Ben');
     const emailed = intakeTurn(named.state, [{ act: 'gives_email', email: 'ben@example.com' }]);
     expect(said(emailed.moves)).toEqual(['save:email', 'read_back_email']);
     expect(emailed.moves.find((m) => m.move === 'read_back_email')).toMatchObject({ email: 'ben@example.com' });

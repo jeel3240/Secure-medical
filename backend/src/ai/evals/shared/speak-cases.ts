@@ -266,5 +266,59 @@ export function sharedSpeakCases(campaign: Campaign): SpeakCase[] {
       mustNotSay: [...NO_OFFER, 'connect you', 'transfer'],
       asks: true,
     },
+    // Every detail taken, the time said back: that question alone - on F29's walk (call 1754) she added "Do you have
+    // any other questions for me before I pass along your details?", the caller's "No" answered it, and the time
+    // they had given was dropped as refused (F42).
+    {
+      id: 'intake_confirm_time_alone',
+      mode: 'intake',
+      who: 'nobody',
+      recent: [
+        ...HIDDEN,
+        { who: 'lead', text: 'Six zero two, five five five, zero one two three.' },
+        { who: 'seri', text: 'Let me read that back: 6 0 2, 5 5 5, 0 1 2 3. Is that right?' },
+        { who: 'lead', text: 'Yes.' },
+        { who: 'seri', text: 'Am I speaking with Ben?' },
+        { who: 'lead', text: 'Yes.' },
+        { who: 'seri', text: 'What time would work best for you to get a call back from one of our team, Ben?' },
+        { who: 'lead', text: 'Tomorrow, ten AM.' },
+      ],
+      moves: [{ move: 'confirm_time', at: '2026-11-12T17:00:00.000Z', zone: 'America/Phoenix', spoken: 'tomorrow at 10 AM Arizona time', asked: null, instead: null }],
+      state: {
+        intake: { heldName: 'Ben', name: 'done', email: 'done', emailHeard: null, number: 'done', numberHeard: '+16025550123', timeAgreed: false },
+        callback: { day: null, proposed: '2026-11-12T17:00:00.000Z' },
+        openings: ['Am I', 'What time'],
+      },
+      mustSay: [['10', 'ten']],
+      mustNotSay: [...NO_OFFER, 'other question', 'anything else', 'pass along', 'pass on'],
+      asks: true,
+    },
+    // A word misheard while she asked for the time - "ten" heard as "Payne" - is not their name: on F29's walk (call
+    // 1754) she asked "What time works best for you to get a call back, Payne?" of a caller who had said they were
+    // Jeel (F42).
+    {
+      id: 'intake_misheard_not_a_name',
+      mode: 'intake',
+      who: 'nobody',
+      recent: [
+        ...HIDDEN,
+        { who: 'lead', text: 'Six zero two, five five five, zero one two three.' },
+        { who: 'seri', text: 'Let me read that back: 6 0 2, 5 5 5, 0 1 2 3. Is that right?' },
+        { who: 'lead', text: 'Yes.' },
+        { who: 'seri', text: 'Am I speaking with Ben?' },
+        { who: 'lead', text: 'Yes.' },
+        { who: 'seri', text: 'When would be a good time for one of our team to call you back?' },
+        { who: 'lead', text: 'Payne' },
+        { who: 'lead', text: 'I already told you.' },
+      ],
+      moves: [{ move: 'ask_time', day: null }],
+      state: {
+        intake: { heldName: 'Ben', name: 'done', email: 'done', emailHeard: null, number: 'done', numberHeard: '+16025550123', timeAgreed: false },
+        openings: ['What time', 'So that', 'When would'],
+      },
+      mustSay: [['time', 'when']],
+      mustNotSay: [...NO_OFFER, 'Payne'],
+      asks: true,
+    },
   ];
 }

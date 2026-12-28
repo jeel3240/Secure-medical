@@ -193,7 +193,10 @@ export type DetailField = 'first_name' | 'last_name' | 'email' | 'callback_numbe
  * only from a hidden number (F24), read back; and the time to call back, always.
  */
 export interface IntakeSlots {
-  /** The first name we hold, checked rather than assumed - the phone may be a spouse's. */
+  /**
+   * The first name we hold, checked rather than assumed - the phone may be a spouse's;
+   * once given on the call, the one they gave (F42).
+   */
   heldName: string | null;
   name: 'to_check' | 'to_ask' | 'done';
   email: 'to_ask' | 'reading_back' | 'done';
@@ -613,6 +616,8 @@ function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext
   const name = has('gives_name');
   if (name && (name.first || name.last) && i.name !== 'done') {
     i.name = 'done';
+    // Held from now (F42): her brief names whom she is speaking with, so a word misheard later is not taken for a new name.
+    if (name.first) i.heldName = name.first;
     if (name.first) keep('first_name', name.first, false);
     if (name.last) keep('last_name', name.last, false);
   } else if (open === 'intake_name_check') {

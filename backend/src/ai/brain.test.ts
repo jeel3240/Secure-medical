@@ -387,6 +387,33 @@ describe('after an action the call refused (F37, call 1752)', () => {
   });
 });
 
+describe('at most one question, the last thing she says (F42, call 1754)', () => {
+  it('words after her question are never said or kept - a yes or no answers the one question she asked', async () => {
+    await says('Yes.');
+    understand.answers.push(acts(['asks:shipping']));
+    speak.replies.push('[friendly] It ships in a few days. [curious] Would you like the link? Do you have any other questions for me?');
+    // The approved shipping answer is said by code first; her own words follow it.
+    const said = await says('How long does shipping take?');
+    expect(said.endsWith('It ships in a few days. Would you like the link?')).toBe(true);
+    expect(said).not.toContain('other questions');
+    expect(logged.some((l) => l.event === 'ai_brain.after_question')).toBe(true);
+  });
+
+  it('cut inside a piece of her words, too - and nothing noted when only her question was written', async () => {
+    await says('Yes.');
+    understand.answers.push(acts(['asks:shipping']));
+    speak.replies.push('[curious] Would you like the link?Anything else?');
+    const first = await says('How long does shipping take?');
+    expect(first.endsWith('Would you like the link?')).toBe(true);
+    expect(first).not.toContain('Anything else');
+    logged.length = 0;
+    understand.answers.push(acts(['asks:shipping']));
+    speak.replies.push('[curious] Shall I text it to you?');
+    expect((await says('And the price?')).endsWith('Shall I text it to you?')).toBe(true);
+    expect(logged.some((l) => l.event === 'ai_brain.after_question')).toBe(false);
+  });
+});
+
 describe('what the lead heard', () => {
   it('an offer cut off when the lead talked over her was never made - it may be made again', async () => {
     await says('Yes.');

@@ -6,7 +6,7 @@ import productsFile from './knowledge/antibiotics/products.json';
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { pack } from './knowledge';
 import { startIntake, startState, markOpening, type Move } from './policy';
-import { answerLine, codeLines, emailAsSpelled, moveBrief, whereItStands, needsSpeak, numberAsSaid, numberAsSpelled, openingByCode, readBackLine, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
+import { answerLine, codeLines, emailAsSpelled, hasWords, moveBrief, throughQuestion, whereItStands, needsSpeak, numberAsSaid, numberAsSpelled, openingByCode, readBackLine, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
 import { checkSentence } from './safety';
 import { SentenceSplitter } from './sentences';
 import { TONES, spokenWords, strayBrackets } from './tone';
@@ -318,6 +318,14 @@ describe('where a call to us stands, in her brief (whereItStands, F38, call 1752
     expect(whereItStands(startState(), clock)).toEqual([]);
   });
 
+  it('a name taken is named - a word misheard later is not a new name (F42, call 1754: "Payne")', () => {
+    const s = startIntake({ firstName: 'Ben', email: null });
+    s.intake!.name = 'done';
+    expect(whereItStands(s, clock)).toContain('- Their name: Ben - taken, nothing more needed.');
+    s.intake!.heldName = null;
+    expect(whereItStands(s, clock)).toContain('- Their name: taken, nothing more needed.');
+  });
+
   it('her brief holds it after her steps; booked, the goodbye is told the day and time in words - not "the time they agreed"', () => {
     const s = startIntake({ firstName: 'Ben', email: 'ben@example.com' });
     s.intake!.name = 'done';
@@ -338,5 +346,19 @@ describe('part of a number heard (F39)', () => {
       "You didn't get the whole number - only part of it. Ask them to say the whole number again, all of it, with no number of your own."
     );
     expect(moveBrief(campaign, { move: 'ask_number' }, 'nobody', null)).toBe('Ask for the best number to call them back on.');
+  });
+});
+
+describe('her words through her first question (F42, call 1754)', () => {
+  it('nothing after the question; a piece with none is kept whole', () => {
+    expect(throughQuestion("So that's tomorrow at 10 AM Arizona time? Do you have any other questions?")).toBe("So that's tomorrow at 10 AM Arizona time?");
+    expect(throughQuestion('time?')).toBe('time?');
+    expect(throughQuestion('[friendly] Thanks, Ben. ')).toBe('[friendly] Thanks, Ben. ');
+  });
+
+  it('words, not only spaces, a closing quote or a tone', () => {
+    expect(hasWords(' Do ')).toBe(true);
+    expect(hasWords('" ')).toBe(false);
+    expect(hasWords(' [friendly] ')).toBe(false);
   });
 });

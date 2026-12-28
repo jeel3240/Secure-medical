@@ -196,7 +196,7 @@ export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, first
     case 'confirm_time':
       return move.instead
         ? `They asked for ${move.asked}, but ${REFUSED[move.instead] ?? 'that time is not possible'}. Say why first, plainly, then offer this time instead, as a question, in exactly these words for the time: "${move.spoken}".`
-        : `Say the time back as a question, in exactly these words for the time: "${move.spoken}" - for example "So that's ${move.spoken}?". Nothing after it.`;
+        : `Say the time back as a question, in exactly these words for the time: "${move.spoken}" - for example "So that's ${move.spoken}?". Nothing after it: their yes or no answers it, and a second question would leave which one they answered unclear.`;
     case 'ask_repeat':
       return "Say you didn't catch that, and ask them to say it again.";
     case 'still_here':
@@ -274,7 +274,15 @@ export function whereItStands(state: CallState, clock?: BriefClock): string[] {
     reading_back: 'read back to them, and they have not yet said it is right',
     done: 'confirmed',
   };
-  const name = i.name === 'done' ? 'taken' : i.name === 'to_check' && i.heldName ? `we hold ${i.heldName} - not checked with them yet` : 'not given yet';
+  // Named once taken (F42): told only "taken", she took "Payne" - "ten" misheard - for a new name (call 1754).
+  const name =
+    i.name === 'done'
+      ? i.heldName
+        ? `${i.heldName} - taken, nothing more needed`
+        : 'taken, nothing more needed'
+      : i.name === 'to_check' && i.heldName
+        ? `we hold ${i.heldName} - not checked with them yet`
+        : 'not given yet';
   const email = i.email === 'done' ? 'nothing more needed - never ask for it' : i.email === 'reading_back' ? 'read back to them, and they have not yet said it is right' : 'not given yet';
   const proposed = state.callback.proposed;
   const said = proposed && clock ? spokenTime(new Date(proposed), clock.zone, clock.now, clock.zoneKnown) : proposed ? 'a time said back' : null;
@@ -343,6 +351,23 @@ export function replyBrief(
         ? []
         : [`They have already heard the offer - ${campaign.offerBrief}: don't bring it up in this reply (call 135).`]),
   ].join('\n');
+}
+
+/**
+ * A piece of her streamed words up to and with her first question, nothing after
+ * it (F42): a reply asks at most one question, and it is the last thing she says -
+ * what she adds after it is not said. Her brief says so; on F29's walk (call 1754)
+ * she still added "Do you have any other questions for me?" after the time said
+ * back, and the caller's "No" took the time away.
+ */
+export function throughQuestion(text: string): string {
+  const q = text.indexOf('?');
+  return q === -1 ? text : text.slice(0, q + 1);
+}
+
+/** Whether a piece of her words holds anything said - not only spaces, a closing quote or a bracket. */
+export function hasWords(text: string): boolean {
+  return /[\p{L}\p{N}]/u.test(spokenWords(text));
 }
 
 /** A number to read back as a caller says theirs: a US one without its +1 - "480 555 0123" - any other as kept (F14). */
