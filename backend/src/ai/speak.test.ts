@@ -6,7 +6,7 @@ import productsFile from './knowledge/antibiotics/products.json';
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { pack } from './knowledge';
 import { startIntake, startState, markOpening, type Move } from './policy';
-import { answerLine, codeLines, emailAsSpelled, moveBrief, needsSpeak, numberAsSaid, numberAsSpelled, openingByCode, readBackLine, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
+import { answerLine, codeLines, emailAsSpelled, moveBrief, whereItStands, needsSpeak, numberAsSaid, numberAsSpelled, openingByCode, readBackLine, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
 import { checkSentence } from './safety';
 import { SentenceSplitter } from './sentences';
 import { TONES, spokenWords, strayBrackets } from './tone';
@@ -275,5 +275,59 @@ describe('her introduction, saved (2026-11-18)', () => {
     for (const sentence of sentences) expect(checkSentence(sentence, campaign.offerPercentage).reason).toBeFalsy();
     expect(sentences.filter((x) => x.includes('?'))).toEqual([sentences[sentences.length - 1]]);
     expect(spokenWords(OPENING_LINE)).toMatch(/^This is Seri from eDrugstore, calling about our offer of up to 25% off your first order\./);
+  });
+});
+
+describe('where a call to us stands, in her brief (whereItStands, F38, call 1752)', () => {
+  // Wednesday noon in Arizona; a call back tomorrow at 12 PM.
+  const clock = { now: new Date('2026-11-11T19:00:00Z'), zone: 'America/Phoenix', zoneKnown: true };
+  const TOMORROW_NOON = '2026-11-12T19:00:00.000Z';
+  const hidden = () => startIntake({ firstName: null, email: null, numberNeeded: true });
+
+  it('the goal, and each thing the team needs - taken or open - with the time in words', () => {
+    const s = hidden();
+    s.intake!.number = 'reading_back';
+    s.callback.proposed = TOMORROW_NOON;
+    s.intake!.timeAgreed = true;
+    expect(whereItStands(s, clock)).toEqual([
+      'Where this call stands - for you to know, not to read out:',
+      '- The goal: someone from our team calls them back at a time they agree, so you take down only what the team still needs, and agree that time.',
+      '- Their number: read back to them, and they have not yet said it is right.',
+      '- Their name: not given yet.',
+      '- Their email: not given yet.',
+      '- The call back: tomorrow at 12 PM your time - agreed.',
+      "Say nothing is confirmed, taken down or booked unless it is, here - and don't read this out.",
+    ]);
+  });
+
+  it('a name we hold not yet checked, an email held, no number needed, a time said back not agreed, a day with no hour', () => {
+    const s = startIntake({ firstName: 'Ben', email: 'ben@example.com' });
+    s.callback.proposed = TOMORROW_NOON;
+    const lines = whereItStands(s, clock);
+    expect(lines).toContain('- Their name: we hold Ben - not checked with them yet.');
+    expect(lines).toContain('- Their email: nothing more needed - never ask for it.');
+    expect(lines.some((l) => l.startsWith('- Their number'))).toBe(false);
+    expect(lines).toContain('- The call back: tomorrow at 12 PM your time - said back, not agreed yet.');
+    const day = startIntake({ firstName: null, email: null });
+    day.callback.day = 'tomorrow';
+    expect(whereItStands(day, clock)).toContain('- The call back: tomorrow, no hour yet.');
+    expect(whereItStands(startIntake({ firstName: null, email: null }), clock)).toContain('- The call back: no time agreed yet.');
+  });
+
+  it('nothing off a call to us', () => {
+    expect(whereItStands(startState(), clock)).toEqual([]);
+  });
+
+  it('her brief holds it after her steps; booked, the goodbye is told the day and time in words - not "the time they agreed"', () => {
+    const s = startIntake({ firstName: 'Ben', email: 'ben@example.com' });
+    s.intake!.name = 'done';
+    s.intake!.timeAgreed = true;
+    s.callback.proposed = TOMORROW_NOON;
+    const book: Move = { move: 'end', handoff: { action: 'book_callback', at: TOMORROW_NOON, timeZone: 'America/Phoenix', reason: 'Called us; nobody was free - wants a call back.' } };
+    const brief = replyBrief(campaign, [book], s, 'nobody', null, 0, clock);
+    expect(brief.indexOf('Where this call stands')).toBeGreaterThan(brief.indexOf('Your reply now'));
+    expect(brief).toContain('The call back is booked for tomorrow at 12 PM your time. Say so - that day and time, in those words - and say goodbye. No question.');
+    expect(brief).not.toContain('the time they agreed');
+    expect(moveBrief(campaign, book, 'nobody', null)).toBe('Say the call back is booked for the time they agreed, and say goodbye - no question.');
   });
 });

@@ -2316,7 +2316,7 @@ async function main(): Promise<void> {
   await vx.says("It's Vic.");
   check('Maya free now: in place of her next question, a person offered - the brief asks for it (F21)', [
     String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('Offer to connect them with someone on our team now.'),
-    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('email'),
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('Ask for the best email'),
   ], [true, false]);
   spoken.push('Great, connecting you now.');
   await vx.says('Yes please.');
@@ -2366,10 +2366,11 @@ async function main(): Promise<void> {
   understood.push({ acts: ['confirm_identity'] });
   spoken.push('And when is a good time for someone to call you back?');
   await rh.says("Yes, it's me.");
-  check('Rex: on to the time - his email, held, never asked', [
+  check('Rex: on to the time - his email, held, never asked; where the call stands says so (F38)', [
     String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('Ask'),
-    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').toLowerCase().includes('email'),
-  ], [true, false]);
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('Ask for the best email'),
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('- Their email: nothing more needed - never ask for it.'),
+  ], [true, false, true]);
   rh.close();
   await twilioAsks(attribute(rexHiddenIn.twiml, 'Connect', 'action'), { CallSid: rexHiddenSid, CallStatus: 'completed', SessionId: `VX${rexHiddenCall}`, SessionStatus: 'completed' });
 
@@ -2398,6 +2399,10 @@ async function main(): Promise<void> {
   const kimHandoff = await kx.ended();
   kx.close();
   check('her yes to the email: the time agreed before it booked, not refused (F36)', JSON.parse(kimHandoff).action, 'book_callback');
+  check('her goodbye told the day and time booked, and where the call stands - every detail taken (F38)', [
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('The call back is booked for tomorrow at 3 PM Arizona time.'),
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('- The call back: tomorrow at 3 PM Arizona time - agreed.'),
+  ], [true, true]);
   await twilioAsks(attribute(kimIn.twiml, 'Connect', 'action'), {
     CallSid: kimSid,
     CallStatus: 'in-progress',
