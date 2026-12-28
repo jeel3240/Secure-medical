@@ -2397,8 +2397,11 @@ async function main(): Promise<void> {
   spoken.push('Great. And may I have your name?');
   await kx.says('Yes.');
   understood.push({ acts: ['gives_name'], name: { first: 'Kim', last: null } });
-  spoken.push("Thanks, Kim. What's the best email for you?");
-  await kx.says("It's Kim.");
+  spoken.push("Thanks, Kym. What's the best email for you?");
+  await kx.says("It's Kim, k y m.");
+  check('her name kept as she spelled it, not as it sounded (F40)', (
+    await pool.query(`SELECT value FROM call_details_heard WHERE call_id = $1 AND field = 'first_name'`, [kimCall])
+  ).rows.map((r) => r.value), ['Kym']);
   understood.push({ acts: ['gives_email'], email: 'kim@example.com' });
   await kx.says('kim at example dot com');
   check('the last reply before her yes is the email read back - no time in it', kx.said().endsWith('Let me read that back: k i m at example dot com. Is that right? '), true);

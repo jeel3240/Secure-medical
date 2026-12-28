@@ -925,6 +925,45 @@
    }
   },
   {
+   "id": "intake-name-spelled",
+   "source": "F40, from F29's walk (call 1752): a first name heard one way, then spelled - kept as spelled by code (withSpelling); \"unclear\" beside the name changes nothing (the policy acts on the name)",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?",
+   "lead": "Kristin, k r i s t e n.",
+   "want": [
+    "gives_name"
+   ],
+   "values": {
+    "name": {
+     "first": "Kristen"
+    }
+   },
+   "allow": [
+    "unclear"
+   ]
+  },
+  {
+   "id": "intake-name-spelled-last",
+   "source": "F40: a last name spelled after it is said - kept as spelled by code (withSpelling); \"unclear\" beside the name changes nothing (the policy acts on the name)",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?",
+   "lead": "Ben Cole. That's Cole, k o h l.",
+   "want": [
+    "gives_name"
+   ],
+   "values": {
+    "name": {
+     "first": "Ben",
+     "last": "Kohl"
+    }
+   },
+   "allow": [
+    "unclear"
+   ]
+  },
+  {
    "id": "intake-time",
    "source": "F14, written for a call to us nobody could take",
    "mode": "intake",

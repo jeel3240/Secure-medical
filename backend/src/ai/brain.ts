@@ -484,7 +484,7 @@ export class Brain implements SeriModel {
     const messages = understandMessages(this.setup.knowledge, input, mode);
     const answer = await this.models.understand.understand(messages, understandFormat(this.setup.knowledge, mode), signal);
     try {
-      return parseActs(answer, this.setup.knowledge, mode);
+      return parseActs(answer, this.setup.knowledge, mode, input.said);
     } catch (err) {
       if (!(err instanceof UnderstandError)) throw err;
       // An answer it cannot read: treated as a line not made out - she asks them to say it again.
