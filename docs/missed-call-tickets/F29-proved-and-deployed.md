@@ -104,9 +104,25 @@ So far, 2026-12-27:
 
   Also found: `call.finished` logged Twilio's word, not the outcome saved - F35.
   F31-F35 built and merged the same day.
-- Still to walk: a hidden number that is the lead's (F34), one that is nobody's (the
-  read-back by code and a correction, F32; a date, F33), Seri's own call's transfer
-  nobody took, Seri off; then the deploy - Jeel's.
+- 2026-12-28, on a new tunnel (the first had expired):
+  9. A hidden number that is the lead's (F34), three calls. 1750: the number read
+     back and confirmed, the lead found - name to check, email held - but Taking
+     calls was on, so the offer came first; the transfer rang out and she came back
+     (a hidden caller always goes to Seri first, F24). 1752, Taking calls still on:
+     the caller's words came through in pieces over her read-back; a fragment changed
+     the number, "three five seven two" was kept and confirmed as the whole number
+     (F39, F41); she thanked them for confirming a number not confirmed (F38); a name
+     spelled was kept as heard (F40); the time named first, agreed, then the details
+     - the booking refused at the end (F36), "today" said for tomorrow at 12 (F38),
+     and every word after the refusal met with silence until they hung up (F37). The
+     email corrected by parts was right (F32).
+
+  F36-F41 built and merged the same day. Jeel: Seri fixed with context - the goal and
+  where the call stands - not scripted lines (F38).
+- Still to walk: step 9 again with Taking calls off - "Am I speaking with Jeel?" (F34);
+  a hidden number that is nobody's (the read-back by code and a correction, F32; a
+  date, F33; a part of the number, F39); Seri's own call's transfer nobody took; Seri
+  off; then the deploy - Jeel's.
 
 ---
 
