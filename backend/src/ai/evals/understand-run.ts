@@ -85,7 +85,7 @@ async function main(): Promise<void> {
               prompt_cache_key: UNDERSTAND_CACHE_KEY,
             });
             const ms = Date.now() - started;
-            const graded = gradeUnderstand(c, parseActs(reply.choices[0]?.message?.content ?? '', knowledge, mode));
+            const graded = gradeUnderstand(c, parseActs(reply.choices[0]?.message?.content ?? '', knowledge, mode, c.lead));
             results.push({ c, labels: graded.labels, pass: graded.pass, ms, problems: graded.problems });
           } catch (err) {
             results.push({ c, labels: [], pass: false, ms: Date.now() - started, problems: [`error: ${err instanceof Error ? err.message : err}`] });

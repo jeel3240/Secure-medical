@@ -69,7 +69,9 @@ question, in order:
    is confirmed a first name we hold is checked rather than asked and an email we
    hold is not asked for (F34);
 2. **the name** - the one we hold checked ("Am I speaking with Ana?"), or asked; a
-   "no, that's not me" asks theirs - never ends the call, as on her own calls;
+   "no, that's not me" asks theirs - never ends the call, as on her own calls; a name
+   spelled out is kept as spelled - "Kristin, k r i s t e n" is Kristen - by code from
+   the lead's words (`withSpelling`, F40);
 3. **the email** - only when we hold none: asked, read back with the part before
    the @ spelled letter by letter and the rest said as words (F14), confirmed; "I'd
    rather not" moves on; a correction of part of it after the read-back - "Dot
@@ -260,6 +262,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-28 · `withSpelling`: a name spelled out kept as spelled, from the lead's words in `parseActs` · F40
 - 2026-12-28 · `isWholeNumber`: part of a number never kept, the whole asked again; understand's `gives_number` a whole number, a part corrected the whole corrected; the grader's `numberNotWhole` · F39
 - 2026-12-28 · `whereItStands`: on a call to us the brief says where the call stands; a booking's goodbye names the time booked · F38
 - 2026-12-28 · `afterRefusal`: after a refused action she always speaks; the refusal counts for its own turn only · F37

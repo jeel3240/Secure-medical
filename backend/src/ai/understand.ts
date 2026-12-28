@@ -90,7 +90,7 @@ const INTAKE_LABELS = [
   '',
   '## On this call',
   'Nobody on the team was free to take this person - they rang us, or asked for someone on our call - so Seri is taking their details for a call back: their name, an email, and when to call.',
-  '- gives_name: they say their name ("It\'s Ben", "Ben Cole", "This is Ben speaking") - fill `name` with the first and last name as said, null for one not said.',
+  '- gives_name: they say their name ("It\'s Ben", "Ben Cole", "This is Ben speaking") - fill `name` with the first and last name as said, null for one not said. A name spelled out letter by letter is part of gives_name, not unclear.',
   '- gives_email: they say an email, spoken or spelled ("ben at example dot com", "b e n at gmail dot com"), or a corrected one ("No, it\'s ...") - or correct part of the one Seri just read back ("Dot com.", "No, gmail, not hotmail", "two e\'s") - fill `email` with the whole email, as corrected: the one she read back with their correction made. Write it as an address: lower case, no spaces, "at" as @ and "dot" as a full stop. Words said one after another with no "dot" between them are written together ("ben cole at example dot com" is bencole@example.com): never add a dot, dash or underscore they did not say. A name inside an email is not gives_name.',
   '- gives_number: they say a phone number to call them back on - fill `number` with its digits, the whole number. Or they correct one part of the number Seri just read back - fill `number` with the whole number as corrected: the one she read back with that part changed. Which part is clear only when they say it ("No, the area code is six zero two", "three five seven two at the end") or give exactly four digits, the last four ("Three five seven two." when she read back 3 2 6 2). Any other few digits - often the end of what they said, caught over her read-back - are not gives_number: unclear.',
   '- confirm_identity: "Yes, that\'s me" when Seri asks "Am I speaking with Ana?". "No" is declines; "No, this is her husband" is wrong_person; "No, this is her husband, Mark" is wrong_person and gives_name with his name.',
@@ -225,7 +225,11 @@ export class UnderstandError extends Error {
 }
 
 /** The acts in OpenAI's answer. Throws `UnderstandError` on anything it does not know. */
-export function parseActs(answer: string, knowledge: Knowledge, mode: SeriMode = 'sales'): Act[] {
+/**
+ * The acts in understand's answer. `said`, the lead's words: a name they spelled
+ * out is kept as spelled (`withSpelling`, F40).
+ */
+export function parseActs(answer: string, knowledge: Knowledge, mode: SeriMode = 'sales', said = ''): Act[] {
   let raw: unknown;
   try {
     raw = JSON.parse(answer);
@@ -249,7 +253,7 @@ export function parseActs(answer: string, knowledge: Knowledge, mode: SeriMode =
     if (label.startsWith('objection:')) return { act: 'objection', id: label.slice(10) };
     if (label === 'not_interested') return { act: 'not_interested', reason: noReason };
     if (label === 'wants_callback') return { act: 'wants_callback', time: saidTime(time) };
-    if (label === 'gives_name') return { act: 'gives_name', ...saidName(name) };
+    if (label === 'gives_name') return { act: 'gives_name', ...withSpelling(saidName(name), said) };
     if (label === 'gives_email') return { act: 'gives_email', email: emailAsWritten(email) };
     if (label === 'gives_number') return { act: 'gives_number', number: numberAsWritten(number) };
     return { act: label } as Act;
@@ -262,6 +266,36 @@ function saidName(raw: unknown): { first: string | null; last: string | null } {
   if (typeof raw !== 'object' || raw === null) return { first: null, last: null };
   const n = raw as Record<string, unknown>;
   return { first: part(n.first), last: part(n.last) };
+}
+
+/** Two or more single letters in a row, said apart - "k r i s t e n", "k-o-h-l". */
+const SPELLED = /(?<![\p{L}'])\p{L}(?:[\s,.-]+\p{L}(?![\p{L}']))+/gu;
+
+/**
+ * A name as they spelled it (F40): letters spelled out right after a name part
+ * replace it - "Kristin, k r i s t e n" is Kristen, "Ben Cole. That's Cole, k o h l"
+ * is Ben Kohl - the spelling, not the name as it sounded. On F29's walk (call 1752)
+ * "Jeanne, j e e n" was kept as Jeanne; told to take the spelling, the model still
+ * kept the name as heard in most runs - it is told words are sometimes misheard. One
+ * part given and spelled starting with its letter, that part. Letters followed by
+ * "at" are an email's, not a name's.
+ */
+export function withSpelling(name: { first: string | null; last: string | null }, said: string): { first: string | null; last: string | null } {
+  const out = { ...name };
+  for (const match of said.matchAll(SPELLED)) {
+    const letters = match[0].replace(/[^\p{L}]/gu, '');
+    if (letters.length < 2) continue;
+    const after = said.slice((match.index ?? 0) + match[0].length);
+    if (/^\s*(at\b|@)/i.test(after)) continue;
+    const spelled = letters.charAt(0).toUpperCase() + letters.slice(1).toLowerCase();
+    const before = said.slice(0, match.index).match(/(\p{L}[\p{L}'-]*)[^\p{L}]*$/u)?.[1]?.toLowerCase();
+    const parts = (['first', 'last'] as const).filter((p) => out[p] !== null);
+    const named = parts.find((p) => out[p]!.toLowerCase() === before);
+    const only = parts.length === 1 && out[parts[0]]!.charAt(0).toLowerCase() === letters.charAt(0).toLowerCase() ? parts[0] : undefined;
+    const part = named ?? only;
+    if (part) out[part] = spelled;
+  }
+  return out;
 }
 
 /**

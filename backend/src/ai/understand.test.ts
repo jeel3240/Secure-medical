@@ -6,7 +6,7 @@ import { packsWithCases, understandSet } from './evals/sets';
 import { criticalPrecision, gradeUnderstand, type UnderstandCase } from './evals/understand-grade';
 import { pack } from './knowledge';
 import { REAL_PERSON, REQUIRED_IDS, UNCOVERED, type Act } from './policy';
-import { actLabel, actLabels, emailAsWritten, fastPath, numberAsWritten, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError } from './understand';
+import { actLabel, actLabels, emailAsWritten, fastPath, numberAsWritten, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError, withSpelling } from './understand';
 
 const knowledge = pack('antibiotics');
 
@@ -242,5 +242,33 @@ describe('a call to us - the intake (F14)', () => {
   it('the labels as written for the record', () => {
     expect(actLabel({ act: 'gives_name', first: 'Ben', last: null })).toBe('gives_name');
     expect(actLabel({ act: 'gives_email', email: 'b@x.com' })).toBe('gives_email');
+  });
+});
+
+describe('a name as they spelled it (withSpelling, F40, call 1752)', () => {
+  const spelled = (first: string | null, last: string | null, said: string) => withSpelling({ first, last }, said);
+
+  it('letters spelled right after a name part replace it - the spelling, not the name as it sounded', () => {
+    expect(spelled('Kristin', null, 'Kristin, k r i s t e n.')).toEqual({ first: 'Kristen', last: null });
+    expect(spelled('Ben', 'Cole', "Ben Cole. That's Cole, k o h l.")).toEqual({ first: 'Ben', last: 'Kohl' });
+    expect(spelled('Jeanne', null, 'Jeanne, j e e n.')).toEqual({ first: 'Jeen', last: null });
+    expect(spelled('Al', null, 'Al, a l.')).toEqual({ first: 'Al', last: null });
+  });
+
+  it('one part given, spelled from its letter alone: that part; written with dashes too', () => {
+    expect(spelled('Kristin', null, 'k-r-i-s-t-e-n')).toEqual({ first: 'Kristen', last: null });
+  });
+
+  it('nothing spelled, an email spelled, letters after another word: left as given', () => {
+    expect(spelled('Ben', 'Cole', 'Ben Cole')).toEqual({ first: 'Ben', last: 'Cole' });
+    expect(spelled('Ben', null, 'Ben, and my email is b e n n at gmail dot com')).toEqual({ first: 'Ben', last: null });
+    expect(spelled('Ana', null, "It's Ana. I am a nurse.")).toEqual({ first: 'Ana', last: null });
+    expect(spelled('Ben', 'Cole', 'Ben Cole, and the code is x y z.')).toEqual({ first: 'Ben', last: 'Cole' });
+  });
+
+  it('parseActs keeps a gives_name as spelled, given the lead\'s words', () => {
+    const answer = JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Kristin', last: null }, email: null, number: null });
+    expect(parseActs(answer, knowledge, 'intake', 'Kristin, k r i s t e n.')).toEqual([{ act: 'gives_name', first: 'Kristen', last: null }]);
+    expect(parseActs(answer, knowledge, 'intake')).toEqual([{ act: 'gives_name', first: 'Kristin', last: null }]);
   });
 });
