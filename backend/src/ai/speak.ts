@@ -22,9 +22,10 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { CallHours } from '../core/auto-dial';
 import type { Handoff } from './actions';
+import { spokenTime } from './callback-time';
 import { callPart, cleanFirstName, type WhoIsThere } from './instructions';
 import type { Campaign, Knowledge } from './knowledge';
-import type { CallState, Move, OfferKind, OpenQuestion } from './policy';
+import type { CallState, IntakeSlots, Move, OfferKind, OpenQuestion } from './policy';
 import { TONES, spokenWords } from './tone';
 import type { SeriMode } from './relay-messages';
 
@@ -134,12 +135,26 @@ const LAST_LINE: Record<string, string> = {
   other: 'Thank them and say goodbye - no question.',
 };
 
-function endLine(handoff: Handoff, firstName: string | null): string {
+/**
+ * When her reply is said, for the times in its brief (F38): now, and whether the
+ * lead's zone is known - a time on their clock is said as theirs, or as Arizona's.
+ */
+export interface BriefClock {
+  now: Date;
+  zone: string;
+  zoneKnown: boolean;
+}
+
+function endLine(handoff: Handoff, firstName: string | null, clock?: BriefClock): string {
   switch (handoff.action) {
     case 'transfer_to_agent':
       return 'Say you are connecting them with someone now - one short sentence, no question.';
     case 'book_callback':
-      return 'Say the call back is booked for the time they agreed, and say goodbye - no question.';
+      // The time itself, as a fact (F38): told only "the time they agreed", agreed many replies before, she said
+      // "today" for tomorrow at 12 on F29's walk (call 1752).
+      return clock
+        ? `The call back is booked for ${spokenTime(new Date(handoff.at), handoff.timeZone, clock.now, clock.zoneKnown)}. Say so - that day and time, in those words - and say goodbye. No question.`
+        : 'Say the call back is booked for the time they agreed, and say goodbye - no question.';
     case 'send_link':
       return 'Say the link is on its way by text, and say goodbye - no question.';
     case 'end_call':
@@ -150,7 +165,7 @@ function endLine(handoff: Handoff, firstName: string | null): string {
 }
 
 /** The brief for one move, in words she acts on - the call's campaign for who she is and what she offers. */
-export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, firstName: string | null): string {
+export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, firstName: string | null, clock?: BriefClock): string {
   switch (move.move) {
     case 'opening':
       return `Say who you are - Seri from ${campaign.brand} - and that you're calling about our offer of ${campaign.offerBrief}, then ask if it's something they'd be interested in. The greeting is already said: don't say hello or their name again. Don't say how we got their details.`;
@@ -212,7 +227,7 @@ export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, first
     case 'save':
       return '';
     case 'end':
-      return endLine(move.handoff, firstName);
+      return endLine(move.handoff, firstName, clock);
     default: {
       const never: never = move;
       throw new Error(`a move speak does not know: ${JSON.stringify(never)}`);
@@ -239,6 +254,45 @@ export function timesNamed(replies: readonly string[], firstName: string | null)
   return replies.filter((r) => word.test(r)).length;
 }
 
+/**
+ * Where a call to us stands, for her own knowing (F38): the goal - the team calls
+ * them back at a time they agree - and each thing the team needs, taken or still
+ * open, with the time in words. Her brief said what to do in this reply, never where
+ * the call stood: on F29's walk (call 1752) she thanked a caller for confirming a
+ * number they had not confirmed, and closed with "today" for a call back agreed for
+ * tomorrow at 12. Facts, not lines: she words her reply herself. Empty off a call to
+ * us.
+ */
+export function whereItStands(state: CallState, clock?: BriefClock): string[] {
+  const i = state.intake;
+  if (!i) return [];
+  const number: Record<Exclude<IntakeSlots['number'], 'not_needed'>, string> = {
+    to_ask: 'not given yet',
+    reading_back: 'read back to them, and they have not yet said it is right',
+    done: 'confirmed',
+  };
+  const name = i.name === 'done' ? 'taken' : i.name === 'to_check' && i.heldName ? `we hold ${i.heldName} - not checked with them yet` : 'not given yet';
+  const email = i.email === 'done' ? 'nothing more needed - never ask for it' : i.email === 'reading_back' ? 'read back to them, and they have not yet said it is right' : 'not given yet';
+  const proposed = state.callback.proposed;
+  const said = proposed && clock ? spokenTime(new Date(proposed), clock.zone, clock.now, clock.zoneKnown) : proposed ? 'a time said back' : null;
+  const time = said
+    ? i.timeAgreed
+      ? `${said} - agreed`
+      : `${said} - said back, not agreed yet`
+    : state.callback.day
+      ? `${dayWords(state.callback.day)}, no hour yet`
+      : 'no time agreed yet';
+  return [
+    'Where this call stands - for you to know, not to read out:',
+    '- The goal: someone from our team calls them back at a time they agree, so you take down only what the team still needs, and agree that time.',
+    ...(i.number === 'not_needed' ? [] : [`- Their number: ${number[i.number]}.`]),
+    `- Their name: ${name}.`,
+    `- Their email: ${email}.`,
+    `- The call back: ${time}.`,
+    "Say nothing is confirmed, taken down or booked unless it is, here - and don't read this out.",
+  ];
+}
+
 /** One reply's brief: what to do, in order - the reply that follows an approved answer already said, if any. */
 export function replyBrief(
   campaign: Campaign,
@@ -246,17 +300,19 @@ export function replyBrief(
   state: CallState,
   who: WhoIsThere,
   firstName: string | null,
-  namesSaid = 0
+  namesSaid = 0,
+  clock?: BriefClock
 ): string {
   const named = namesSaid >= 1;
   const name = named ? null : cleanFirstName(firstName);
   // A detail kept (F13) says nothing, and a read-back is the code's (F32): only the moves she speaks are steps.
-  const steps = moves.filter((m) => m.move !== 'save' && !isReadBack(m)).map((m, i) => `${i + 1}. ${moveBrief(campaign, m, who, name)}`);
+  const steps = moves.filter((m) => m.move !== 'save' && !isReadBack(m)).map((m, i) => `${i + 1}. ${moveBrief(campaign, m, who, name, clock)}`);
   const ending = moves.some((m) => m.move === 'end');
   const readBackAfter = moves.some(isReadBack);
   return [
     'Your reply now - do these, in order, and nothing else:',
     ...steps,
+    ...whereItStands(state, clock),
     ...(who === 'nobody'
       ? ["Nobody on our team is free right now: never offer to connect them, put them through or have them talk to someone now - and don't mention who is free unless a step above says to (call 103)."]
       : []),

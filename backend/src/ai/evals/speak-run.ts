@@ -42,6 +42,8 @@ async function main(): Promise<void> {
   // Wednesday noon in Arizona, unless a case is set on its own day (call 129: a Saturday).
   // A call to us: from a number we do not know, her greeting on such a call said (F14).
   // Her next-day call: to John, who called yesterday, her greeting on it said (F27).
+  // The times in a brief (F38): the case's now, on an Arizona number, as the system's.
+  const clockAt = (now = '2026-11-11T19:00:00Z') => ({ now: new Date(now), zone: 'America/Phoenix', zoneKnown: true });
   const systemAt = (now = '2026-11-11T19:00:00Z', mode: SeriMode = 'sales') =>
     mode === 'intake'
       ? speakSystem({ knowledge, lead: { firstName: null, phone: '+14805551234' }, now: new Date(now), hours: DEFAULT_CALL_HOURS, mode, greeting: intakeGreeting(knowledge.campaign.brand, { firstName: null }) })
@@ -71,10 +73,10 @@ async function main(): Promise<void> {
               systemAt(c.now, c.mode),
               c.recent,
               c.mode === 'intake'
-                ? replyBrief(knowledge.campaign, c.moves, { ...startIntake({ firstName: null, email: null }), ...c.state }, c.who, null)
+                ? replyBrief(knowledge.campaign, c.moves, { ...startIntake({ firstName: null, email: null }), ...c.state }, c.who, null, 0, clockAt(c.now))
                 : c.mode === 'call_back'
-                  ? replyBrief(knowledge.campaign, c.moves, { ...startCallBack(), ...c.state }, c.who, 'John')
-                  : replyBrief(knowledge.campaign, c.moves, { ...startState(), ...c.state }, c.who, 'John'),
+                  ? replyBrief(knowledge.campaign, c.moves, { ...startCallBack(), ...c.state }, c.who, 'John', 0, clockAt(c.now))
+                  : replyBrief(knowledge.campaign, c.moves, { ...startState(), ...c.state }, c.who, 'John', 0, clockAt(c.now)),
               codeLines(knowledge.campaign, c.moves, 'four eight zero, four seven zero, eight two five nine')
             ),
           });

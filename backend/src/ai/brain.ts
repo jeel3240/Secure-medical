@@ -364,7 +364,11 @@ export class Brain implements SeriModel {
     }
 
     if (needsSpeak(moves) && !(ending && ending.handoff.action === 'opt_out')) {
-      const brief = replyBrief(this.setup.knowledge.campaign, moves, decision.state, who, this.setup.lead.firstName, turn.namesSaid);
+      const brief = replyBrief(this.setup.knowledge.campaign, moves, decision.state, who, this.setup.lead.firstName, turn.namesSaid, {
+        now,
+        zone: this.leadZone,
+        zoneKnown: this.leadZoneKnown,
+      });
       const stream = this.models.speak.stream(speakMessages(this.system, turn.recent, brief, byCode), signal);
       if (ending) {
         // A last line never asks: a sentence with a question is not said (call 95).

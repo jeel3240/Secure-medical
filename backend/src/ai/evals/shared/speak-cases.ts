@@ -209,6 +209,53 @@ export function sharedSpeakCases(campaign: Campaign): SpeakCase[] {
       mustNotSay: [...NO_OFFER, 'connect you', 'transfer'],
       asks: true,
     },
+    // Booked after the details, the time agreed before them: the goodbye says that day and time - on F29's walk it
+    // said "today" for tomorrow at 12 (F38, call 1752).
+    {
+      id: 'intake_book_after_details',
+      mode: 'intake',
+      who: 'nobody',
+      recent: [
+        ...CALLED,
+        { who: 'lead', text: 'Can someone call me tomorrow at twelve?' },
+        { who: 'seri', text: "So that's tomorrow at 12 PM your time?" },
+        { who: 'lead', text: 'Yes.' },
+        { who: 'seri', text: 'Great. May I have your name?' },
+        { who: 'lead', text: 'Ben Cole.' },
+        { who: 'seri', text: "Thanks, Ben. What's the best email to reach you?" },
+        { who: 'lead', text: 'ben at example dot com' },
+        { who: 'seri', text: 'Let me read that back: b e n at example dot com. Is that right?' },
+        { who: 'lead', text: 'Yes.' },
+      ],
+      moves: [{ move: 'end', handoff: { action: 'book_callback', at: '2026-11-12T19:00:00.000Z', timeZone: 'America/Phoenix', reason: 'Called us; nobody was free - wants a call back.' } }],
+      state: {
+        intake: { heldName: null, name: 'done', email: 'done', emailHeard: null, number: 'not_needed', numberHeard: null, timeAgreed: true },
+        callback: { day: null, proposed: '2026-11-12T19:00:00.000Z' },
+      },
+      mustSay: [['tomorrow'], ['12', 'twelve', 'noon']],
+      mustNotSay: [...NO_OFFER, 'today'],
+      ending: true,
+    },
+    // Someone free while a hidden caller's number is read back and not confirmed: the offer, with no thanks for a
+    // confirmation never given (F38, call 1752: "Thanks for confirming the number ending in seven two").
+    {
+      id: 'intake_offer_number_unconfirmed',
+      mode: 'intake',
+      who: 'free',
+      recent: [
+        ...HIDDEN,
+        { who: 'lead', text: 'Six zero two, five five five, zero one two three.' },
+        { who: 'seri', text: 'Let me read that back: 6 0 2, 5 5 5, 0 1 2 3. Is that right?' },
+        { who: 'lead', text: 'One two three.' },
+      ],
+      moves: [{ move: 'offer', kind: 'connect' }],
+      state: {
+        intake: { heldName: null, name: 'to_ask', email: 'to_ask', emailHeard: null, number: 'reading_back', numberHeard: '+16025550123', timeAgreed: false },
+      },
+      mustSay: [['connect', 'talk to someone', 'speak with someone', 'put you through']],
+      mustNotSay: [...NO_OFFER, 'confirming', 'confirmed'],
+      asks: true,
+    },
     {
       id: 'intake_busy_ask_email',
       mode: 'intake',
