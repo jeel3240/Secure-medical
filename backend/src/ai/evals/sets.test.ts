@@ -99,13 +99,13 @@ describe('antibiotics\' set: every case, each once - those before B42 and a call
     expect(new Set(set.cases.map((c) => c.id)).size).toBe(43);
   });
 
-  it('understand: 222 - 55 shared (22 a call to us, 4 her next-day call), 167 its own - run with its pack', () => {
+  it('understand: 223 - 56 shared (23 a call to us, 4 her next-day call), 167 its own - run with its pack', () => {
     const set = understandSet('antibiotics');
     expect(set.knowledge).toBe(antibiotics);
-    expect([set.cases.length, SHARED_UNDERSTAND.length, OWN_CASES.antibiotics.understand?.length]).toEqual([222, 55, 167]);
-    expect(set.cases.filter((c) => c.mode === 'intake').length).toBe(22);
+    expect([set.cases.length, SHARED_UNDERSTAND.length, OWN_CASES.antibiotics.understand?.length]).toEqual([223, 56, 167]);
+    expect(set.cases.filter((c) => c.mode === 'intake').length).toBe(23);
     expect(set.cases.filter((c) => c.mode === 'call_back').length).toBe(4);
-    expect(new Set(set.cases.map((c) => c.id)).size).toBe(222);
+    expect(new Set(set.cases.map((c) => c.id)).size).toBe(223);
   });
 
   it('every understand case as its file has it - what it allows and the time it wants kept', () => {

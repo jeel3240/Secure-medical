@@ -77,7 +77,12 @@ question, in order:
 3. **the email** - only when we hold none, or the caller is someone else - a no to the
    name we hold, or another name in its place, by the rule the record fills by
    (`heardIsHeld`): the email we hold is the held person's, so theirs is asked (F44,
-   call 1756: "No. It's Ben." went on to the time); asked, read back with the part before
+   call 1756: "No. It's Ben." went on to the time); only a whole email - a name, an @, a
+   domain (`emailShaped`, F46): part of one while they give it - a pause after the part
+   before the @ - and she says nothing, so their next words come with it and are read as
+   one turn; part of one as she read one back, and the whole is asked for again
+   (`ask_email`, `partial`) - on F29's walk the part was read back as their email and
+   the rest joined to it with two letters lost (call 1764); asked, read back with the part before
    the @ spelled letter by letter and the rest said as words (F14), confirmed; "I'd
    rather not" moves on; a correction of part of it after the read-back - "Dot
    com." - is the whole email as corrected (understand's `gives_email`, F32), read
@@ -268,6 +273,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-28 · Only a whole email kept and read back (`emailShaped`): part of one while given, nothing said - the next words read with it; part of one at a read-back, the whole asked again · F46
 - 2026-12-28 · Someone else on a number we hold - a no to the name, or another name - is asked their email: the one we hold is not theirs · F44
 - 2026-12-28 · The name counted as said is the one the call knows - on a call to us the one taken on it (`firstName`), so a hidden caller's name is said once or twice, not in every reply · F43
 - 2026-12-28 · `throughQuestion`: nothing after her first question is said; `whereItStands` names the name taken, a given first name held (`heldName`); the confirm-time step says why it is the only question · F42

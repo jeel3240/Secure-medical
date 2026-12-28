@@ -692,6 +692,25 @@ describe('a call to us: what she hears kept as it is said (F13, F14)', () => {
     ]);
   });
 
+  it('part of an email while they give it: nothing said - the rest, said next, read with it as one (F46, call 1764)', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
+    speak.replies.push("[friendly] Thanks, Ben. [curious] What's the best email to reach you?");
+    await tells('Ben.');
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'b e n c o l e', number: null }));
+    const before = hers().length;
+    const asked = understand.asked.length;
+    call.heard("It's b e n c o l e.");
+    await until(() => understand.asked.length > asked, 'the part understood');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(hers().length).toBe(before);
+    expect(details.filter((d) => d.field === 'email')).toEqual([]);
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'bencole11@gmail.com', number: null }));
+    expect(await tells('one one at gmail dot com.')).toBe('Let me read that back: b e n c o l e 1 1 at gmail dot com. Is that right?');
+    // Both parts reached the understand step as one turn.
+    expect(understand.asked.at(-1)).toContain("It's b e n c o l e.");
+    expect(understand.asked.at(-1)).toContain('one one at gmail dot com.');
+  });
+
   it('a name taken on the call counts as said once she has said it - not in every reply (F43, call 1755)', async () => {
     understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
     speak.replies.push("[friendly] Thanks, Ben. [curious] What's the best email to reach you?");

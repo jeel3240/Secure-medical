@@ -349,6 +349,14 @@ describe('part of a number heard (F39)', () => {
   });
 });
 
+describe('part of an email heard as one was read back (F46, call 1764)', () => {
+  it('the whole asked for again - never one read back or guessed', () => {
+    const brief = moveBrief(knowledge.campaign, { move: 'ask_email', partial: true }, 'nobody', null);
+    expect(brief).toContain('only part of it. Ask them to say the whole email again, all of it');
+    expect(brief).toContain("Don't read back or guess an email.");
+  });
+});
+
 describe('her words through her first question (F42, call 1754)', () => {
   it('nothing after the question; a piece with none is kept whole', () => {
     expect(throughQuestion("So that's tomorrow at 10 AM Arizona time? Do you have any other questions?")).toBe("So that's tomorrow at 10 AM Arizona time?");

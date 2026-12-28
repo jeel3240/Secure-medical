@@ -655,6 +655,29 @@
    }
   },
   {
+   "id": "intake-email-two-parts",
+   "source": "F46, F29's walk (call 1764): a pause after the part before the @ - the two parts reach her as one turn",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben Cole."
+    }
+   ],
+   "seri": "Thanks, Ben. What's the best email to reach you?",
+   "lead": "It's b e n c o l e. one one at gmail dot com.",
+   "want": [
+    "gives_email"
+   ],
+   "values": {
+    "email": "bencole11@gmail.com"
+   }
+  },
+  {
    "id": "intake-email-2",
    "source": "F14, written for a call to us nobody could take",
    "mode": "intake",
