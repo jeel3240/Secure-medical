@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28, F30-F41 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
+**Depends on:** F01-F28, F30-F42 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -119,8 +119,18 @@ So far, 2026-12-27:
 
   F36-F41 built and merged the same day. Jeel: Seri fixed with context - the goal and
   where the call stands - not scripted lines (F38).
-- Still to walk: step 9 again with Taking calls off - "Am I speaking with Jeel?" (F34);
-  a hidden number that is nobody's (the read-back by code and a correction, F32; a
+
+  9 again, Taking calls off for everyone. 1753: her greeting stopped at "Thanks for
+  calling eDrugstore" by her own voice heard back as the caller's - they had said
+  nothing - and she answered it; they hung up (F42, "Not in this ticket"). 1754: the
+  number read back by code and confirmed, "Am I speaking with Jeel?" - yes - and no
+  email asked (F34, F38); the time said back with "any other questions?" after it, the
+  "No" dropping the time; "ten" misheard as "Payne" and the caller called Payne (F42);
+  then the time said back alone, agreed, and booked for tomorrow at 10 AM - the
+  goodbye naming it (F36, F38).
+
+  F42 built and merged the same day.
+- Still to walk: a hidden number that is nobody's (the read-back by code and a correction, F32; a
   date, F33; a part of the number, F39); Seri's own call's transfer nobody took; Seri
   off; then the deploy - Jeel's.
 

@@ -33,7 +33,7 @@ import { afterRefusal, asks, decide, markOpening, markSaid, POLICY_VERSION, star
 import { INTERRUPTED_PREFIX } from './relay-messages';
 import type { KeptTurn } from './resume';
 import { SentenceSplitter } from './sentences';
-import { codeLines, needsSpeak, readBackLine, replyBrief, speakMessages, speakSystem, timesNamed } from './speak';
+import { codeLines, hasWords, needsSpeak, readBackLine, replyBrief, speakMessages, speakSystem, throughQuestion, timesNamed } from './speak';
 import { spokenWords } from './tone';
 import { actLabel, fastPath, parseActs, understandFormat, understandMessages, UnderstandError } from './understand';
 import type { SeriMode } from './relay-messages';
@@ -385,9 +385,23 @@ export class Brain implements SeriModel {
           yield { type: 'text', text: `${s} ` };
         }
       } else {
+        // At most one question, and it is the last thing she says (F42): nothing after it is said. On F29's walk
+        // (call 1754) the time said back had "Do you have any other questions?" after it, the caller's "No" answered
+        // that, and the time they gave was dropped as refused.
+        let asked = false;
         for await (const text of stream) {
-          pending.full += text;
-          yield { type: 'text', text };
+          // Once she has asked, nothing more is said; words after it are noted - a space or a closing quote is not.
+          const said: string = asked ? '' : throughQuestion(text);
+          if (said) {
+            pending.full += said;
+            yield { type: 'text', text: said };
+          }
+          if (hasWords(text.slice(said.length))) {
+            log.info('ai_brain.after_question', { callId: this.setup.callId });
+            break;
+          }
+          if (asked) break;
+          asked = said.includes('?');
         }
       }
     }

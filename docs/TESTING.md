@@ -457,6 +457,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-28 · `brain.test.ts`: nothing after her first question said, cut inside a piece too, `ai_brain.after_question` only for words; `speak.test.ts`: `throughQuestion`, `hasWords`, the name taken named; `policy.test.ts`: a given first name held; the speak set 43 (24 shared, 8 a call to us) - `intake_confirm_time_alone` 18/20 before, 40/40 after; `intake_misheard_not_a_name` "Payne" said 6/20 before, 0/30 after; the full set 86/86 over two runs · F42
 - 2026-12-28 · `policy.test.ts`: `isWholeNumber` US only; `understand.test.ts`: `digitsSaid`, `numberFromWords`; the fragment case 15 of 15; e2e 327 · F41
 - 2026-12-28 · `understand.test.ts`: `withSpelling`, `parseActs` with the lead's words; understand 222 (55 shared, 22 a call to us) - both spelled names right every run; the end-to-end script's 29k: Kym as spelled - 327 checks · F40
 - 2026-12-28 · `policy.test.ts`: part of a number asked again, `isWholeNumber`; `speak.test.ts`: its brief; `understand.test.ts`: the grader's `numberNotWhole`; understand 220 (53 shared, 20 a call to us) - every call-to-us case 3 of 3, the full set 205 of 220; the end-to-end script's 29h: part of a number first - 326 checks · F39
