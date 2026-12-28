@@ -705,12 +705,14 @@ export function afterRefusal(previous: CallState, action: string | null, context
 }
 
 /**
- * A number someone can be called back on (F39): a US one, +1 and ten digits, or
- * eleven to fifteen digits - another country's, as understand writes it
- * (`numberAsWritten`). Fewer is part of a number.
+ * A number someone can be called back on (F39): a US one, +1 and ten digits, as
+ * understand writes it (`numberAsWritten`). Any other run of digits is not kept
+ * (F41): another country's names nobody and is never dialled (`readPhone` takes US
+ * numbers), and in the eval "two six two" over her read-back once came back as
+ * fourteen digits - taken for another country's whole number.
  */
 export function isWholeNumber(number: string): boolean {
-  return /^\+1\d{10}$/.test(number) || /^\d{11,15}$/.test(number);
+  return /^\+1\d{10}$/.test(number);
 }
 
 /** The record with whom the number just read back is (F34) - pure; nothing else changes. */

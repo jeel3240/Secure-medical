@@ -6,7 +6,7 @@ import { packsWithCases, understandSet } from './evals/sets';
 import { criticalPrecision, gradeUnderstand, type UnderstandCase } from './evals/understand-grade';
 import { pack } from './knowledge';
 import { REAL_PERSON, REQUIRED_IDS, UNCOVERED, type Act } from './policy';
-import { actLabel, actLabels, emailAsWritten, fastPath, numberAsWritten, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError, withSpelling } from './understand';
+import { actLabel, actLabels, emailAsWritten, fastPath, numberAsWritten, parseActs, understandFormat, understandMessages, understandSystem, UnderstandError, withSpelling, digitsSaid, numberFromWords } from './understand';
 
 const knowledge = pack('antibiotics');
 
@@ -270,5 +270,31 @@ describe('a name as they spelled it (withSpelling, F40, call 1752)', () => {
     const answer = JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Kristin', last: null }, email: null, number: null });
     expect(parseActs(answer, knowledge, 'intake', 'Kristin, k r i s t e n.')).toEqual([{ act: 'gives_name', first: 'Kristen', last: null }]);
     expect(parseActs(answer, knowledge, 'intake')).toEqual([{ act: 'gives_name', first: 'Kristin', last: null }]);
+  });
+});
+
+describe('a number as far as their words bear it out (numberFromWords, F41)', () => {
+  it('counts the digits said - words, numerals, "double", "seven hundred"', () => {
+    expect(digitsSaid('Six zero two, five five five, three five seven two.')).toBe(10);
+    expect(digitsSaid("It's 480-555-0199.")).toBe(10);
+    expect(digitsSaid('Five five five, seven hundred, oh two oh four.')).toBe(10);
+    expect(digitsSaid('six oh two, double five five, three five seven two')).toBe(10);
+    expect(digitsSaid('two six two.')).toBe(3);
+  });
+
+  it('ten digits said, the last four, or a part named: as understand wrote it', () => {
+    expect(numberFromWords('+16025553572', 'Six zero two, five five five, three five seven two.')).toBe('+16025553572');
+    expect(numberFromWords('+16025553572', 'Three five seven two.')).toBe('+16025553572');
+    expect(numberFromWords('+16025553572', 'No, the area code is six oh two.')).toBe('+16025553572');
+  });
+
+  it('any other few digits: only those - part of a number, never one made whole from the read-back (call 1752)', () => {
+    expect(numberFromWords('+16025553262', 'two six two.')).toBe('262');
+    expect(numberFromWords('602555262', 'two six two.')).toBe('262');
+    expect(numberFromWords('+16025553572', "Yes, that's right.")).toBe('');
+  });
+
+  it('no words given: as written', () => {
+    expect(numberFromWords('+16025553572', '')).toBe('+16025553572');
   });
 });

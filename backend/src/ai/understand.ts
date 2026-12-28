@@ -255,7 +255,7 @@ export function parseActs(answer: string, knowledge: Knowledge, mode: SeriMode =
     if (label === 'wants_callback') return { act: 'wants_callback', time: saidTime(time) };
     if (label === 'gives_name') return { act: 'gives_name', ...withSpelling(saidName(name), said) };
     if (label === 'gives_email') return { act: 'gives_email', email: emailAsWritten(email) };
-    if (label === 'gives_number') return { act: 'gives_number', number: numberAsWritten(number) };
+    if (label === 'gives_number') return { act: 'gives_number', number: numberFromWords(numberAsWritten(number), said) };
     return { act: label } as Act;
   }).filter((a) => (a.act === 'gives_email' ? a.email !== '' : a.act === 'gives_number' ? a.number !== '' : a.act !== 'gives_name' || a.first !== null || a.last !== null));
 }
@@ -266,6 +266,38 @@ function saidName(raw: unknown): { first: string | null; last: string | null } {
   if (typeof raw !== 'object' || raw === null) return { first: null, last: null };
   const n = raw as Record<string, unknown>;
   return { first: part(n.first), last: part(n.last) };
+}
+
+const DIGIT_WORD = /\b(?:zero|oh|o|one|two|three|four|five|six|seven|eight|nine|double|triple|hundred|thousand)\b|\d/gi;
+const PART_NAMED = /\b(?:area code|first|middle|last|end|start|beginning|begins|ends)\b/i;
+
+/** How many digits their words say: each digit, word or numeral; "double five" two, "seven hundred" three. */
+export function digitsSaid(said: string): number {
+  let n = 0;
+  for (const [word] of said.matchAll(DIGIT_WORD)) {
+    const w = word.toLowerCase();
+    // "double" and "triple" repeat the digit after them; "hundred" and "thousand" are its zeros.
+    n += w === 'triple' || w === 'hundred' ? 2 : w === 'thousand' ? 3 : 1;
+  }
+  return n;
+}
+
+/**
+ * The number understand wrote, as far as their words bear it out (F41): fewer than
+ * ten digits said is part of a number. The model may make it whole from the number
+ * read back only where the part is clear - they named it ("the area code is ...",
+ * "... at the end") or said exactly four digits, the last four; otherwise only the
+ * digits they said are kept - part of a number, which the policy asks again for
+ * (`isWholeNumber`). In the eval "two six two" over a read-back came back two times
+ * in fifteen as a whole number with it merged in: the walk's wrong number. No words
+ * (a test, a replay): as written.
+ */
+export function numberFromWords(number: string, said: string): string {
+  if (!said.trim()) return number;
+  const n = digitsSaid(said);
+  if (n >= 10 || n === 4 || PART_NAMED.test(said)) return number;
+  const digits = number.replace(/\D/g, '');
+  return n > 0 ? digits.slice(-n) : '';
 }
 
 /** Two or more single letters in a row, said apart - "k r i s t e n", "k-o-h-l". */
