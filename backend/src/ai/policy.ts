@@ -18,6 +18,7 @@
 
 import { formatClock, indexOfWeekday, weekdayOfIndex, WEEKDAYS, type CallHours, type Weekday } from '../core/auto-dial';
 import { heardIsHeld } from '../core/heard-details';
+import { emailShaped } from '../core/lead-details';
 import type { EndReason, Handoff } from './actions';
 import { MAX_AHEAD_DAYS, atLocalTime, bookableAt, checkCallbackTime, dateAfter, spokenTime, toLocalTime, type CallbackRefusal } from './callback-time';
 import type { WhoIsThere } from './instructions';
@@ -335,7 +336,8 @@ export type Move =
   | { move: 'check_name'; name: string }
   | { move: 'ask_name' }
   /** The best email for them - not pressed when they would rather not. */
-  | { move: 'ask_email' }
+  /** `partial`: part of an email heard as one was read back - the whole asked for (F46). */
+  | { move: 'ask_email'; partial?: true }
   /** The email read back, letter by letter, as a question. */
   | { move: 'read_back_email'; email: string }
   /** A hidden number's: the best number to reach them (F24). */
@@ -638,6 +640,16 @@ function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext
 
   // The email - kept as spelled, read back, confirmed; "I'd rather not" moves on.
   const email = has('gives_email');
+  // Only a whole email (F46): on F29's walk (call 1764) the caller paused after the part before the @, it was read
+  // back as their email, and the rest said after it was joined to it with two letters lost. Part of one while they
+  // give it: nothing said - their next words come with these, and are read as one. Part of one as she read one back:
+  // the whole asked for again.
+  if (email && i.email !== 'done' && !emailShaped(email.email)) {
+    if (i.email === 'to_ask') return done([]);
+    i.email = 'to_ask';
+    i.emailHeard = null;
+    return done([...saves, { move: 'ask_email', partial: true }]);
+  }
   if (email && i.email !== 'done') {
     i.email = 'reading_back';
     i.emailHeard = email.email;

@@ -19,6 +19,11 @@ export const NAME_MAX = 100;
 export const EMAIL_MAX = 200;
 /** The same shape the app's sign-in emails and a list customer's are checked against. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Whether text has an email's shape - a name, an @, a domain with a dot - as the app checks one everywhere. */
+export function emailShaped(text: string): boolean {
+  return EMAIL_SHAPE.test(text);
+}
 /** A control character - a NUL byte Postgres refuses, a line break no name holds. */
 const CONTROL = /\p{Cc}/u;
 /** Characters as Postgres counts them: code points. */

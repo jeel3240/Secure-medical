@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28, F30-F45 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
+**Depends on:** F01-F28, F30-F46 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -164,8 +164,19 @@ So far, 2026-12-27:
   asked; booked for Sunday, January 10 at 11 AM - Sunday a calling day only because the
   laptop's hours were opened to every day for the walk, put back after this call to
   Monday to Friday, 11 to 5.
-- Still to walk: Seri's own call's transfer nobody took; Seri
-  off; then the deploy - Jeel's.
+  11. Seri's own call (1764), to a fresh test lead holding the walker's number
+     (`dev:auto-call --again`), Walk Test taking calls: "Would you like to hear more?"
+     - yes; her offer of a specialist - yes; the transfer rang the browser and was let
+     ring out; she came back - "Sorry, nobody could pick up just now" - and asked the
+     time first (F23, F31); "tomorrow at noon" said back and agreed, then the email
+     asked (F36); booked for tomorrow at 12 PM, the reason "Asked for a person on our
+     call; nobody was free - wants a call back." Walk Test's switch stayed on: only a
+     call to us rung out switches an agent off (F06). Found: a pause after the part of
+     the email before the @, and that part read back as the email, the rest joined to it
+     with two letters lost - a correction by parts put it right (F32) - F46.
+
+  F46 built and merged the same day.
+- Still to walk: Seri off; then the deploy - Jeel's.
 
 ---
 

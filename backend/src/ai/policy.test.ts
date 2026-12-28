@@ -935,6 +935,22 @@ describe('a call to us - the intake (F12)', () => {
     expect(said(intakeTurn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }), [no, { act: 'gives_name', first: 'Ben', last: null }]).moves)).toEqual(['save:first_name', 'ask_email']);
   });
 
+  it('only a whole email (F46, call 1764): part of one while they give it - nothing said, their next words read with it', () => {
+    const asking = intakeTurn(startIntake({ firstName: null, email: null }), [{ act: 'gives_name', first: 'Ben', last: null }]).state;
+    expect(asking.intake?.email).toBe('to_ask');
+    // "It's b e n c o l e." - the part before the @: no move at all, so she says nothing and the state stays.
+    const part = intakeTurn(asking, [{ act: 'gives_email', email: 'bencole' }]);
+    expect(part.moves).toEqual([]);
+    // The whole one: read back as before.
+    expect(said(intakeTurn(asking, [{ act: 'gives_email', email: 'bencole11@gmail.com' }]).moves)).toEqual(['save:email', 'read_back_email']);
+    // Part of one as she reads one back: the whole asked for again, nothing kept.
+    const reading = intakeTurn(asking, [{ act: 'gives_email', email: 'bencole@gmail.com' }]).state;
+    const fragment = intakeTurn(reading, [{ act: 'gives_email', email: 'gmail' }]);
+    expect(said(fragment.moves)).toEqual(['ask_email']);
+    expect(fragment.moves.at(-1)).toEqual({ move: 'ask_email', partial: true });
+    expect(fragment.state.intake).toMatchObject({ email: 'to_ask', emailHeard: null });
+  });
+
   it('three lines she cannot make out: a goodbye', () => {
     let s = startIntake({ firstName: 'Ana', email: null });
     const unclear: Act = { act: 'unclear' };

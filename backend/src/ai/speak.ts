@@ -216,7 +216,10 @@ export function moveBrief(campaign: Campaign, move: Move, who: WhoIsThere, first
     case 'ask_email':
       // Nothing after the question: "if you'd rather not, that's fine" came after it in the eval (F14) - a no is taken as it comes.
       // Never a guess read back (F32): on the walk she read back an email of her own making in place of the question.
-      return "Ask for the best email to reach them - the question is the last thing you say. Don't read back or guess an email.";
+      // Part of one heard as she read one back (F46): all of it asked for again.
+      return move.partial
+        ? "You didn't get the whole email - only part of it. Ask them to say the whole email again, all of it - the question is the last thing you say. Don't read back or guess an email."
+        : "Ask for the best email to reach them - the question is the last thing you say. Don't read back or guess an email.";
     case 'read_back_email':
       // Said by code since F32 (`readBackLine`) - never a step of speak's; kept for a record that names one.
       return '';
