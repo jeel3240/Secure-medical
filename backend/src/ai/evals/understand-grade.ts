@@ -11,7 +11,7 @@
  * take - read with the intake's labels, the runner asking as such a call would.
  */
 
-import type { Act, SaidTime } from '../policy';
+import { isWholeNumber, type Act, type SaidTime } from '../policy';
 import type { SeriMode } from '../relay-messages';
 import { actLabel } from '../understand';
 
@@ -20,6 +20,12 @@ export interface WantedValues {
   name?: { first?: string | null; last?: string | null };
   email?: string;
   number?: string;
+  /**
+   * A number read, if any, must not be a whole one (F39): digits caught over her
+   * read-back are unclear, or part of a number the policy asks again for - never
+   * one it would read back as theirs.
+   */
+  numberNotWhole?: true;
 }
 
 export interface UnderstandCase {
@@ -100,6 +106,7 @@ function valueProblems(values: WantedValues, acts: Act[]): string[] {
   if (values.email !== undefined && email !== values.email) problems.push(`email: ${JSON.stringify(email)}, wanted ${JSON.stringify(values.email)}`);
   const number = of('gives_number')?.number ?? null;
   if (values.number !== undefined && number !== values.number) problems.push(`number: ${JSON.stringify(number)}, wanted ${JSON.stringify(values.number)}`);
+  if (values.numberNotWhole && number !== null && isWholeNumber(number)) problems.push(`number: ${JSON.stringify(number)}, a whole number from part of one`);
   return problems;
 }
 

@@ -335,7 +335,8 @@ export type Move =
   /** The email read back, letter by letter, as a question. */
   | { move: 'read_back_email'; email: string }
   /** A hidden number's: the best number to reach them (F24). */
-  | { move: 'ask_number' }
+  /** `partial`: what they said was not a whole number - asked again for all of it (F39). */
+  | { move: 'ask_number'; partial?: true }
   /** The number read back, digit by digit, as a question. */
   | { move: 'read_back_number'; number: string }
   /** A detail kept as she heard it (F13) - nothing said for it; the call goes on. */
@@ -576,8 +577,11 @@ function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext
   const saves: Move[] = [];
   const keep = (field: DetailField, value: string, confirmed: boolean) => saves.push({ move: 'save', detail: { field, value, confirmed } });
 
-  // A number - a hidden number's (F24): kept, read back, confirmed.
+  // A number - a hidden number's (F24): kept, read back, confirmed - only a whole one (F39). On F29's walk (call
+  // 1752) "three five seven two", said over her read-back, was kept, read back and confirmed as the number, and
+  // nobody could be called back on it: digits that are not a whole number are not kept - she asks for all of it.
   const number = has('gives_number');
+  if (number && i.number !== 'not_needed' && !isWholeNumber(number.number)) return done([{ move: 'ask_number', partial: true }]);
   if (number && i.number !== 'not_needed') {
     i.number = 'reading_back';
     i.numberHeard = number.number;
@@ -698,6 +702,15 @@ export function afterRefusal(previous: CallState, action: string | null, context
     return { state: s, moves: shape([...(s.busySaid ? [] : [{ move: 'busy' } as Move]), { move: 'ask_time', day: s.callback.day }]) };
   }
   return { state: s, moves: [s.open ? { move: 'return_to', open: s.open } : { move: 'still_here' }] };
+}
+
+/**
+ * A number someone can be called back on (F39): a US one, +1 and ten digits, or
+ * eleven to fifteen digits - another country's, as understand writes it
+ * (`numberAsWritten`). Fewer is part of a number.
+ */
+export function isWholeNumber(number: string): boolean {
+  return /^\+1\d{10}$/.test(number) || /^\d{11,15}$/.test(number);
 }
 
 /** The record with whom the number just read back is (F34) - pure; nothing else changes. */

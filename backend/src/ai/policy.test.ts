@@ -10,6 +10,7 @@ import {
   afterRefusal,
   asks,
   decide,
+  isWholeNumber,
   markOpening,
   markSaid,
   REAL_PERSON,
@@ -879,6 +880,23 @@ describe('a call to us - the intake (F12)', () => {
     expect(said(given.moves)).toEqual(['save:callback_number', 'read_back_number']);
     expect(said(intakeTurn(given.state, [no]).moves)).toEqual(['ask_number']);
     expect(said(intakeTurn(given.state, [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+  });
+
+  it('part of a number - over her read-back or first - is never kept: the whole number asked again (F39, call 1752)', () => {
+    const start = startIntake({ firstName: null, email: null, numberNeeded: true });
+    const given = intakeTurn(start, [{ act: 'gives_number', number: '+16025553262' }]);
+    const part = intakeTurn(given.state, [{ act: 'gives_number', number: '3572' }]);
+    expect(part.moves).toEqual([{ move: 'ask_number', partial: true }]);
+    expect(part.state.intake).toMatchObject({ number: 'reading_back', numberHeard: '+16025553262' });
+    const again = intakeTurn(part.state, [{ act: 'gives_number', number: '+16025553572' }]);
+    expect(said(again.moves)).toEqual(['save:callback_number', 'read_back_number']);
+    expect(said(intakeTurn(again.state, [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+    expect(intakeTurn(start, [{ act: 'gives_number', number: '0123' }]).moves).toEqual([{ move: 'ask_number', partial: true }]);
+  });
+
+  it('a whole number: a US one, or another country\'s eleven to fifteen digits - fewer is part of one (isWholeNumber, F39)', () => {
+    expect(['+16025553572', '447700900123', '493012345678901'].map(isWholeNumber)).toEqual([true, true, true]);
+    expect(['3572', '6025553572', '+1602555357', '1234567890123456', ''].map(isWholeNumber)).toEqual([false, false, false, false, false]);
   });
 
   it('a hidden number that is someone we hold (F34): once confirmed, their name checked and an email we hold not asked', () => {
