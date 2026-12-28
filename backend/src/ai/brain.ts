@@ -364,7 +364,7 @@ export class Brain implements SeriModel {
     }
 
     if (needsSpeak(moves) && !(ending && ending.handoff.action === 'opt_out')) {
-      const brief = replyBrief(this.setup.knowledge.campaign, moves, decision.state, who, this.setup.lead.firstName, turn.namesSaid, {
+      const brief = replyBrief(this.setup.knowledge.campaign, moves, decision.state, who, this.firstName(decision.state), turn.namesSaid, {
         now,
         zone: this.leadZone,
         zoneKnown: this.leadZoneKnown,
@@ -475,8 +475,18 @@ export class Brain implements SeriModel {
     const recent = this.recentTurns(messages);
     const seri = recent.filter((t) => t.who === 'seri').pop()?.text ?? '';
     // Her replies since the greeting that said the lead's name - once more is enough (call 127).
-    const namesSaid = timesNamed(hers.slice(1).map((m) => spokenWords(String(m.content ?? ''))), this.setup.lead.firstName);
+    const namesSaid = timesNamed(hers.slice(1).map((m) => spokenWords(String(m.content ?? ''))), this.firstName(this.state));
     return { said, who, refused, herTurns: hers.length, recent, seri, namesSaid };
+  }
+
+  /**
+   * The lead's first name as the call knows it: the one we held when it began, or on
+   * a call to us the one taken on it - given, or ours checked from a hidden number
+   * (F43). Counted only from the lead's record, a hidden caller's name was never
+   * counted as said, and she said "Jeel" in four replies running (call 1755).
+   */
+  private firstName(state: CallState): string | null {
+    return this.setup.lead.firstName ?? (state.intake?.name === 'done' ? state.intake.heldName : null);
   }
 
   /** The call's turns as plain words: hers without tones, the lead's without the note of who is there. */
