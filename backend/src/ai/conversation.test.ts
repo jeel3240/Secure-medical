@@ -491,6 +491,42 @@ describe('her actions', () => {
     expect(ended).toEqual([{ action: 'book_callback', at: '2026-11-13T22:00:00.000Z', timeZone: 'America/Phoenix', reason: 'Wants to order' }]);
   });
 
+  it('a time said back and agreed before the last details: booked after them, against the reply that said it (F36, call 1752)', async () => {
+    model.replies.push([text("So that's tomorrow at 12 PM Arizona time?")]);
+    conversation.heard('Call me tomorrow at twelve PM.');
+    await until(() => tokens().length === 2, 'her time said back');
+    model.replies.push([text('Could I have your email?')]);
+    conversation.heard('Yes.');
+    await until(() => tokens().length === 4, 'her next question');
+    model.replies.push([text('Let me read that back: b e n at example dot com. Is that right?')]);
+    conversation.heard('ben at example dot com');
+    await until(() => tokens().length === 7, 'the read-back');
+    model.replies.push([
+      text('Thanks. Someone will call you tomorrow at 12 PM. Goodbye!'),
+      tool('book_callback', { time: '2026-11-13T12:00', time_zone: 'America/Phoenix', reason: 'Wants a call back' }),
+    ]);
+    conversation.heard('Yes.');
+    await until(() => ends().length === 1, 'the end');
+    expect(ended).toEqual([{ action: 'book_callback', at: '2026-11-13T19:00:00.000Z', timeZone: 'America/Phoenix', reason: 'Wants a call back' }]);
+  });
+
+  it('a later time she named is the one checked: a booking for the earlier one she said back is refused (F36)', async () => {
+    model.replies.push([text("So that's tomorrow at 3 PM your time?")]);
+    conversation.heard('Tomorrow at three.');
+    await until(() => tokens().length === 2, 'her time said back');
+    model.replies.push([text('Our team is also free at 4 PM, if that suits you better.')]);
+    conversation.heard('Hmm.');
+    await until(() => tokens().length === 4, 'another time named');
+    model.replies.push(
+      [tool('book_callback', { time: '2026-11-13T15:00', time_zone: 'America/Phoenix', reason: 'Wants to order' })],
+      [text("So that's tomorrow at 3 PM your time?")]
+    );
+    conversation.heard('Okay.');
+    await until(() => model.asked.length === 4, 'the refusal back to her');
+    expect(model.asked[3].at(-1)).toMatchObject({ role: 'tool', content: expect.stringMatching(/^Not booked: they have not agreed this time/) });
+    expect(ends()).toEqual([]);
+  });
+
   it('a call back at a time she never said back: refused back to her, and she asks when instead (call 92)', async () => {
     who = 'nobody';
     model.replies.push([text('Would you like me to connect you with someone now?')]);

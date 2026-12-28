@@ -95,10 +95,11 @@ export interface ActionContext {
   /** What she said in this reply before the action. */
   said: string;
   /**
-   * Her reply the lead has just answered - her words. A call back is booked
-   * only for a time named in it: she said it back, and they said yes (A21,
-   * call 92 - a "yes" to being put through, with nobody free, was booked for a
-   * time she chose herself).
+   * Her reply that said the time back - her words: the newest the lead has
+   * answered that named a time of day, else the one they just answered (F36). A
+   * call back is booked only for a time named in it: she said it back, and they
+   * answered (A21, call 92 - a "yes" to being put through, with nobody free, was
+   * booked for a time she chose herself). Whether they agreed is the brain's.
    */
   before: string;
 }

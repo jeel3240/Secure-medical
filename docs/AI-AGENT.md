@@ -187,7 +187,7 @@ She ends every call with exactly one. She says her last line herself, in her voi
 `backend/src/ai/actions.ts` defines the five once, for the relay and the page that carries them out:
 
 - **The JSON** - `{"action":"book_callback","at":"<instant>","timeZone":"America/New_York","reason":"..."}`; `end_call` carries its `reason`. `handoffData` writes it; `fromHandoff` reads Twilio's `HandoffData` back keeping only what it knows - anything missing, unreadable or unknown is a `fallback`, never an error.
-- **The guard** - `toHandoff` checks the brain's action against this turn's view of the call before it is taken. Refused: any action but a stop when her reply asked a question anywhere in it (`awaitLead`); a transfer with nobody there; a call back outside the hours, past, under 15 minutes or over 14 days ahead - with what to offer instead - or for a time not said back in the reply the lead has just answered (`saysClock`, `NOT_AGREED`); `end_call` without a known reason.
+- **The guard** - `toHandoff` checks the brain's action against this turn's view of the call before it is taken. Refused: any action but a stop when her reply asked a question anywhere in it (`awaitLead`); a transfer with nobody there; a call back outside the hours, past, under 15 minutes or over 14 days ahead - with what to offer instead - or for a time not named in the newest of her replies the lead has answered that named a time of day - the time she last said back, however many details were taken after it (`namesClock`, `saysClock`, `NOT_AGREED`; F36); `end_call` without a known reason.
 - **The last line** - `lineToAdd`: when she took the action with no words, the action's own line in her voice (`lastLine` - a call back's says the time as booked); an opt-out in words that lack the stop line gets the stop line after them.
 
 #### After her part: `/auto/ai-after`
@@ -231,7 +231,7 @@ On `ended` and `failed` her action is also passed to `endAiCall`: recorded once,
 
 - `leadTimeZone` maps 353 area codes to a zone - a code across two zones takes the one most of its people are in. An unknown one gives Arizona's zone and `known: false`, and every time on that call is said as Arizona time - "tomorrow at 2 PM Arizona time" (`FALLBACK_ZONE_SAID`) - so the lead hears the zone and can say another time.
 - `checkCallbackTime` accepts a time inside the hours, at least 15 minutes and at most 14 days ahead (`MIN_AHEAD_MINUTES`, `MAX_AHEAD_DAYS`). Refused, it says why - `past`, `too_soon`, `too_far`, `outside_hours` - and offers what a salesperson would: a weekend keeps the time on the lead's clock (Saturday at 3 is Monday at 3), a time outside the hours becomes the next opening (8 PM is tomorrow at 11 Arizona time), past or too soon the first quarter hour far enough ahead, too far the same time on the last day in reach.
-- `atLocalTime` reads a wall clock ("2026-11-12T15:00") in a zone; `spokenTime` says it back - "tomorrow at 1 PM your time", "Monday at 3 PM your time", the date from a week on; `saysClock` finds it in her words - "3 PM", "3:00 p.m.", "3pm", "noon", and in words, "twelve PM", "three thirty PM"; the minutes said unless on the hour; a number that only ends in the hour, "thirteen", is not it.
+- `atLocalTime` reads a wall clock ("2026-11-12T15:00") in a zone; `spokenTime` says it back - "tomorrow at 1 PM your time", "Monday at 3 PM your time", the date from a week on; `saysClock` finds it in her words - "3 PM", "3:00 p.m.", "3pm", "noon", and in words, "twelve PM", "three thirty PM"; the minutes said unless on the hour; a number that only ends in the hour, "thirteen", is not it. `namesClock` finds any time of day in them, as `saysClock` reads one - which of her replies said the time back (F36).
 - Holidays are not known, as they are not to the robot's own hours.
 
 **Booking it** - with her result, once, open to everyone or the lead's own agent's, and how it shows and who takes it - is `CALLBACKS.md`, "Seri's call backs"; when it is due, the lead is at the top of the queue (`QUEUE.md`, "The order").
@@ -428,6 +428,7 @@ Following `AUDIT.md`: nothing is lost, everything add-only. The columns and thei
 
 ## History
 
+- 2026-12-28 · The guard reads her newest answered reply that named a time, not only the last: a time agreed before the last details is booked · F36
 - 2026-12-27 · `whoHas`: a hidden caller's number that is someone we hold - checked by name, their email not asked · F34
 - 2026-12-27 · An email or number read back by code, exactly as kept · F32
 - 2026-12-27 · On a call we placed - a list customer's 1 nobody took - "Sorry, nobody could pick up just now", never "Thanks for calling"; her context and the callback's reason say they asked for a person on our call · F31

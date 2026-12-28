@@ -16,6 +16,7 @@ import {
   FALLBACK_ZONE,
   leadTimeZone,
   MAX_AHEAD_DAYS,
+  namesClock,
   saysClock,
   spokenTime,
   toLocalTime,
@@ -289,6 +290,26 @@ describe('whether a reply said a call back\'s time back (saysClock, A21 call 92)
     expect(said('So twenty-three PM?', '2026-11-12T15:00')).toBe(false);
     expect(said('Someone PM?', '2026-11-12T13:00')).toBe(false);
   });
+
+describe('whether a reply names a time of day at all (namesClock, F36)', () => {
+  it.each([
+    "So that's tomorrow at 12 PM Arizona time?",
+    'How about 3:30 p.m.?',
+    'Is 3pm good?',
+    'So twelve PM tomorrow?',
+    'three thirty PM works',
+    'ten oh five AM',
+    'Around noon, then?',
+  ])('names one: %s', (text) => expect(namesClock(text)).toBe(true));
+
+  it.each([
+    'Let me read that back: b e n 1 1 at gmail dot com. Is that right?',
+    'Let me read that back: 6 0 2, 5 5 5, 0 1 2 3. Is that right?',
+    'When would be a good time for a call back?',
+    'I can call you tomorrow afternoon.',
+    'Our 24 hour line',
+  ])('names none: %s', (text) => expect(namesClock(text)).toBe(false));
+});
 });
 
 describe('a calendar day some days on (review Q3)', () => {
