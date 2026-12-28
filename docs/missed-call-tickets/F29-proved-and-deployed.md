@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28, F30-F44 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
+**Depends on:** F01-F28, F30-F45 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -147,8 +147,18 @@ So far, 2026-12-27:
      alone, agreed, booked to her list record.
 
   F44 built and merged the same day.
-- Still to walk: a hidden number that is nobody's (an email corrected, F32; a date,
-  F33); Seri's own call's transfer nobody took; Seri
+
+  Then 1757-1761: each cut off in her greeting by her own voice heard back, the caller
+  on speaker ("Thanks for calling.", "Indy right now" for "busy right now"). 1762, the
+  phone at the ear: 928-555-0186, nobody's - read back and confirmed; the name and the
+  email asked; "ban at example dot net" corrected to "It's a b e n at example dot com"
+  and read back whole - "a b e n", the "a" heard as a letter, and confirmed so; the time
+  garbled twice ("Ten year return at eleven"), asked again, then "January tenth at
+  eleven" said back as Sunday, January 10, the next one (F33), and booked - a new
+  lead. Most of the walk's trouble was hearing, not understanding - F45.
+
+  F45 built and merged the same day.
+- Still to walk: F45 heard - a call on speaker, a date; Seri's own call's transfer nobody took; Seri
   off; then the deploy - Jeel's.
 
 ---

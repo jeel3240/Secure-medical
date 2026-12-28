@@ -56,6 +56,18 @@ export const BACK_PARAMETER = 'back';
  *   XML check warns the attribute is not allowed (12200, every A21 call); it
  *   is in Twilio's ConversationRelay reference all the same.
  */
+/**
+ * The words Flux listens for (F45): the days, months and hours of a call-back time,
+ * and an email's parts - what she takes on a call to us, the same on every bucket's
+ * call. No campaign's words (B38): a brand would be one bucket's.
+ */
+export const HINTS: readonly string[] = [
+  'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December',
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+  'tomorrow', 'noon', 'AM', 'PM',
+  'dot com', 'dot net', 'dot org', 'Gmail', 'Yahoo', 'Hotmail', 'Outlook', 'iCloud',
+];
+
 export const RELAY_SETTINGS: Readonly<Record<string, string>> = {
   ttsProvider: 'ElevenLabs',
   voice: '9BWtsMINqrJLrRacOk9x-v4-0.4_0.8',
@@ -72,6 +84,12 @@ export const RELAY_SETTINGS: Readonly<Record<string, string>> = {
   partialPrompts: 'true',
   // How sure Flux must be that the lead has finished before their words come (A33): 0.5-0.9, Twilio's default 0.8. Lower answers sooner - tried at 0.6 from call 119.
   eotThreshold: '0.6',
+  // Her own words heard back - a caller on speaker - dropped from what they said (F45): on F29's walk her greeting was
+  // cut off at "Thanks for calling eDrugstore" by "Thanks for calling.", her own voice, on six calls (1753, 1757-1761).
+  echoPromptFiltering: 'true',
+  // Words a caller is likely to say that phone audio garbles (F45): Flux takes them as key terms. "January tenth at
+  // eleven" came as "Ten year return at eleven" (call 1762).
+  hints: HINTS.join(','),
 };
 
 /**
