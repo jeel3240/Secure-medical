@@ -54,11 +54,13 @@ this tracker.
 
 - **Her own voice heard as the caller** (call 1753, the walk's first try): her
   greeting stopped at "Thanks for calling eDrugstore", "Thanks for calling." came back
-  as the caller's words, and she answered it; the caller had said nothing. Echo from
-  the phone's side - a speaker, or a phone without echo cancelling - stops her by
-  Twilio's speech detection (`interruptible: 'speech'`, low sensitivity) before our
-  code hears it. Not seen on any call before; looked at again if it comes back on a
-  handset.
+  as the caller's words, and she answered it; the caller had said nothing. The caller
+  was on speaker (Jeel, 2026-12-28): her voice from the phone's speaker reached its
+  microphone, and Twilio's speech detection (`interruptible: 'speech'`, low
+  sensitivity) stopped her before our code heard anything. Not seen on any call on a
+  handset. A guard in our code - words that are only hers taken as her own voice -
+  would also drop a caller saying her words back ("tomorrow at 10 AM"), so none is
+  built until real calls show it.
 - A "no" to a time said back still asks for a time afresh, as F12 wrote it; with one
   question, it answers the time.
 - Tones she makes up ("[courious]") are dropped before the voice (`withTone`), never
