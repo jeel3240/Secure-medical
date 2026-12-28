@@ -106,7 +106,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F27 | [What Seri says on it](F27-next-day-words.md) | F14, F23, F26 | M | Done 2026-12-27 |
 | F28 | [The voicemail with the day](F28-next-day-voicemail.md) | F26 | S | Done 2026-12-27 |
 | | **G. Shipping** | | | |
-| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30-F35 | S | In progress - walked to step 8; the rest and the deploy Jeel's |
+| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30-F36 | S | In progress - walked to step 9; the rest and the deploy Jeel's |
 | F30 | [Grants caught up after the deploy](F30-grants-caught-up.md) | F01 | S | Done 2026-12-27 |
 | | **H. Found on the walk** (F29) | | | |
 | F31 | [Seri's words on a call we placed](F31-seri-on-our-call.md) | F22, F23 | S | Done 2026-12-27 |
@@ -114,6 +114,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F33 | [A date means the next one](F33-a-date-means-the-next-one.md) | F12 | S | Done 2026-12-27 |
 | F34 | [A hidden number that is someone we hold](F34-hidden-number-known-caller.md) | F24 | S | Done 2026-12-27 |
 | F35 | [The end's log line says what was saved](F35-finished-log-says-saved.md) | F18 | S | Done 2026-12-27 |
+| F36 | [A time agreed before the last details is booked](F36-time-agreed-early-booked.md) | F12 | S | Done 2026-12-28 |
 
 ## The order
 
@@ -127,7 +128,8 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
    for calls to us. Then F21 to F24.
 5. F25 to F28 - the next-day call.
 6. F30 - found writing F29's runbook: the grants the old code leaves out during the deploy, caught up.
-7. F29 - every path on a real phone on the dev number, then the production runbook.
+7. F31 on - found on F29's walk, each built before the walk goes on.
+8. F29 - every path on a real phone on the dev number, then the production runbook.
 
 ## Waiting on
 

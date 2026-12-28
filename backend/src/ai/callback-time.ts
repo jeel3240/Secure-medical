@@ -328,6 +328,19 @@ export function saysClock(text: string, when: Date, zone: string): boolean {
   return clock.test(text) || (hour24 === 12 && minute === 0 && /\bnoon\b/i.test(text));
 }
 
+/**
+ * Whether `text` names a time of day at all - "3 PM", "11:30 a.m.", "twelve PM",
+ * "three thirty PM", "noon" - as `saysClock` reads one. A call back is checked
+ * against the newest of her replies that named one (F36): the time she last said
+ * back.
+ */
+export function namesClock(text: string): boolean {
+  const hour = `(?:\\d{1,2}|${[...ONES.slice(1), ...TEENS.slice(0, 3)].join('|')})`;
+  const minutes = `(?::\\d{2}|\\s+(?:oh[\\s-](?:${ONES.slice(1).join('|')})|${TEENS.join('|')}|(?:${TENS.slice(2).join('|')})(?:[\\s-](?:${ONES.slice(1).join('|')}))?))?`;
+  const clock = new RegExp(`(?<![\\w:-])${hour}${minutes}\\s*[ap]\\.?\\s*m\\b`, 'i');
+  return clock.test(text) || /\bnoon\b/i.test(text);
+}
+
 /** What a clock in `zone` reads at `when`, as said: "3 PM", "11:30 AM", "12 PM" for noon. */
 export function spokenClock(when: Date, zone: string): string {
   const minute = localTime(when.getTime(), zone).minute;

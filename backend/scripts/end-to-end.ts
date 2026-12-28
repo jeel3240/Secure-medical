@@ -549,6 +549,7 @@ const UMA = '+15557000203';
 /** The number a hidden caller gives Seri (F24), and a caller put through when an agent comes free (F21). */
 const HIDDEN_GIVES = '+15557000204';
 const VIC = '+15557000205';
+const KIM = '+15557000206';
 
 /** The test bucket's EZ Texting group (B43): its own, as each bucket has (BUCKETS.md). */
 const TEST_GROUP = { id: 'e2e-test-group', name: 'E2E test leads' };
@@ -2372,7 +2373,44 @@ async function main(): Promise<void> {
   rh.close();
   await twilioAsks(attribute(rexHiddenIn.twiml, 'Connect', 'action'), { CallSid: rexHiddenSid, CallStatus: 'completed', SessionId: `VX${rexHiddenCall}`, SessionStatus: 'completed' });
 
-  // Seri's last call is 29j's: her relay, and OpenAI's stand-in, done with.
+  // ------------------------------- 29k. the time first, then the details (F36)
+  step('29k. Kim rings, nobody free, and names her time first: Seri says it back, then takes her name and email - and the yes to the email books the time agreed before them (F36)');
+  const kimSid = `CA${'1'.repeat(31)}a`;
+  const kimIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: kimSid, From: KIM, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('nobody free: to Seri', [kimIn.twiml.includes('<Dial'), kimIn.twiml.includes('<ConversationRelay')], [false, true]);
+  const kim = await leadOf(KIM);
+  const kimCall = (await pool.query(`SELECT id FROM calls WHERE twilio_call_sid = $1`, [kimSid])).rows[0].id as number;
+  const kx = await Relay.open(seriPort, kimIn.twiml, kimSid);
+  understood.push({ acts: ['wants_callback'], time: { day: 'tomorrow', hour: 3, minute: null, ampm: 'pm' } });
+  spoken.push(sayTimeBack);
+  await kx.says('Can someone call me tomorrow at 3?');
+  check('her time said back before anything else', kx.said().endsWith("So that's tomorrow at 3 PM Arizona time? "), true);
+  spoken.push('Great. And may I have your name?');
+  await kx.says('Yes.');
+  understood.push({ acts: ['gives_name'], name: { first: 'Kim', last: null } });
+  spoken.push("Thanks, Kim. What's the best email for you?");
+  await kx.says("It's Kim.");
+  understood.push({ acts: ['gives_email'], email: 'kim@example.com' });
+  await kx.says('kim at example dot com');
+  check('the last reply before her yes is the email read back - no time in it', kx.said().endsWith('Let me read that back: k i m at example dot com. Is that right? '), true);
+  spoken.push('Perfect, someone will call you tomorrow at 3 PM Arizona time. Have a great day!');
+  await kx.says('Yes.');
+  const kimHandoff = await kx.ended();
+  kx.close();
+  check('her yes to the email: the time agreed before it booked, not refused (F36)', JSON.parse(kimHandoff).action, 'book_callback');
+  await twilioAsks(attribute(kimIn.twiml, 'Connect', 'action'), {
+    CallSid: kimSid,
+    CallStatus: 'in-progress',
+    SessionId: `VX${kimCall}`,
+    SessionStatus: 'ended',
+    HandoffData: kimHandoff,
+  });
+  check('her time booked, naming the call - and no refusal on the call\'s record', [
+    (await pool.query(`SELECT reason, booked_by_call_id FROM callbacks WHERE lead_id = $1 AND done_at IS NULL`, [kim])).rows,
+    (await pool.query(`SELECT count(*)::int AS n FROM call_ai_turns WHERE call_id = $1 AND who = 'system' AND text LIKE 'Not done:%'`, [kimCall])).rows[0].n,
+  ], [[{ reason: 'ai_booked', booked_by_call_id: kimCall }], 0]);
+
+  // Seri's last call is 29k's: her relay, and OpenAI's stand-in, done with.
   restarted.server.close();
   openAi.close();
 

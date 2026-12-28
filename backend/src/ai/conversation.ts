@@ -54,6 +54,7 @@ import type { CallHours } from '../core/auto-dial';
 import { saysStop } from '../core/answers';
 import { errText, log } from '../lib/log';
 import { fallbackHandoff, handoffData, lastLine, lineToAdd, toHandoff, waitsForAnswer, type Handoff } from './actions';
+import { namesClock } from './callback-time';
 import { whoIsThereNote, type WhoIsThere } from './instructions';
 import type { ModelToolCall, SeriModel } from './openai';
 import { endMessage, refusedNote, replacedNote, stopNote, textMessage, unsaidNote } from './relay-messages';
@@ -462,6 +463,25 @@ export class Conversation {
     return '';
   }
 
+  /**
+   * Her reply a call back is checked against (F36): the newest of her replies the
+   * lead has answered that named a time of day - the time she last said back -
+   * else the one they just answered. A caller who named their time before the
+   * details were all taken agreed it several replies before the yes that books it:
+   * on F29's walk (call 1752) "So that's tomorrow at 12 PM?" was answered, the
+   * number, name and email followed, and the booking - checked against the email's
+   * read-back alone - was refused.
+   */
+  private saidBackReply(): string {
+    let i = this.history.length - 1;
+    while (i >= 0 && this.history[i].role !== 'user') i--;
+    for (i--; i >= 0; i--) {
+      const message = this.history[i];
+      if (message.role === 'assistant' && typeof message.content === 'string' && namesClock(spokenWords(message.content))) return message.content;
+    }
+    return this.answeredReply();
+  }
+
   private replaceLastSaid(heard: string): void {
     for (let i = this.history.length - 1; i >= 0; i--) {
       const message = this.history[i];
@@ -641,7 +661,7 @@ export class Conversation {
     reply.action = tool.name;
     const result = toHandoff(
       { name: tool.name, arguments: tool.arguments },
-      { whoIsThere: reply.who, hours: this.setup.hours, now, said: words, before: spokenWords(this.answeredReply()) }
+      { whoIsThere: reply.who, hours: this.setup.hours, now, said: words, before: spokenWords(this.saidBackReply()) }
     );
 
     if (result.ok) {
