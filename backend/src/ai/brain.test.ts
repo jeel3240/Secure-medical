@@ -7,7 +7,7 @@ import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import * as logModule from '../lib/log';
 import type { Handoff } from './actions';
 import { Brain, PREFETCH_SETTLE_MS, RECORD_NOTE, recordFromTurns, saidWithSpecialistLine } from './brain';
-import { startState, type Move } from './policy';
+import { startIntake, startState, type CallState, type Move } from './policy';
 import { Conversation } from './conversation';
 import { SPECIALIST_LINE } from './safety';
 import type { Turn } from './relay-store';
@@ -334,6 +334,56 @@ describe('review fixes, 2026-11-22', () => {
       { role: 'tool', content: 'Refused.' },
     ];
     expect(read(history).who).toBe('free');
+  });
+});
+
+describe('after an action the call refused (F37, call 1752)', () => {
+  const NOT_AGREED_NOTE = 'Not booked: they have not agreed this time with you.';
+  // A call to us: every detail taken, the time said back and agreed - and the booking refused by the call's check.
+  const agreed = (): CallState => {
+    const s = startIntake({ firstName: 'Ben', email: 'ben@example.com' });
+    s.intake!.name = 'done';
+    s.intake!.timeAgreed = true;
+    s.callback.proposed = '2026-11-13T21:00:00.000Z';
+    s.open = null;
+    return s;
+  };
+  const refusedHistory = [
+    { role: 'assistant', content: 'Thanks for calling eDrugstore, this is Seri.' },
+    { role: 'user', content: '[Who is there: nobody] Yes.' },
+    { role: 'assistant', content: 'Thanks, Ben. Goodbye!', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'book_callback', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: 'c1', content: NOT_AGREED_NOTE },
+  ];
+  const intakeBrain = (state: CallState) => {
+    const brain = new Brain(
+      { callId: 9, knowledge, lead: { firstName: 'Ben', phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259', mode: 'intake', greeting: 'Thanks for calling eDrugstore, this is Seri.' },
+      { understand, speak }
+    );
+    (brain as unknown as { state: CallState }).state = state;
+    return brain;
+  };
+  async function replyTo(brain: Brain, history: unknown[]): Promise<{ type: string; text?: string }[]> {
+    const events: { type: string; text?: string }[] = [];
+    for await (const e of brain.reply(history as Parameters<Brain['reply']>[0], new AbortController().signal)) events.push(e as { type: string; text?: string });
+    return events;
+  }
+
+  it('a refused booking with nothing else to say: never silence - the time said back to confirm, agreed afresh', async () => {
+    const brain = intakeBrain(agreed());
+    speak.replies.push("[curious] So that's tomorrow at 2 PM your time?");
+    const events = await replyTo(brain, refusedHistory);
+    expect(events.some((e) => e.type === 'quiet')).toBe(false);
+    expect(events.filter((e) => e.type === 'text').map((e) => e.text).join('')).toContain("So that's tomorrow at 2 PM your time?");
+    expect(speak.briefs.at(-1)).toContain('exactly these words for the time: "tomorrow at 2 PM your time"');
+    expect(events.some((e) => e.type === 'tool')).toBe(false);
+    expect(logged.find((l) => l.event === 'ai_brain.turn')?.fields).toMatchObject({ understood: 'refused', moves: 'confirm_time', action: null });
+  });
+
+  it('the lead\'s words after a refusal are a turn of their own, understood - not the refusal again', async () => {
+    const brain = intakeBrain(agreed());
+    const read = (brain as unknown as { readHistory: (m: unknown[]) => { refused: string | null; said: string } }).readHistory.bind(brain);
+    expect(read(refusedHistory).refused).toBe('book_callback');
+    expect(read([...refusedHistory, { role: 'user', content: '[Who is there: nobody] Yes.' }])).toMatchObject({ refused: null, said: 'Yes.' });
   });
 });
 

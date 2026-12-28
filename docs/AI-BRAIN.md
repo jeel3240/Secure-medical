@@ -27,7 +27,7 @@ Before each reply the brain reads, from the call's own history, what happened si
 - **What the lead heard of her last reply.** The call keeps only what Twilio says was heard when she is talked over (`AI-AGENT.md`, section 1). Heard whole, or at least 60% of what she was given to say (`HEARD_MOST`), every move of it counts; cut off sooner, what she stated counts but not a question they barely heard - except the opening, which counts once any of it was heard, and the time said back, which counts as asked. Nothing heard: the decision is dropped. `markSaid` (`policy.ts`) adds to the record only those moves, so an offer cut off before it was made was never made.
 - **The time said back, talked over before the time itself** counts as asked but `unheard`: a "yes" to it has her say the time again, never books it.
 - **A sentence the safety check replaced** with the specialist line: the conversation puts a marker in the history (`REPLACED_NOTE`), and the record keeps the approved answers said before it, then the line itself and its question - a person offered with someone there, a call back asked for with nobody (`saidWithSpecialistLine`). The ending she had decided does not count.
-- **An action the call refused** (a tool note in the history): the policy was wrong. Its ending never counts, the next reply is decided with no acts - the policy's safe move - and `ai_policy.guard` is logged.
+- **An action the call refused** (a tool note in the history): the policy was wrong. Its ending never counts, the next reply is decided with no acts - the policy's safe move - and `ai_policy.guard` is logged. Nothing left to say but the ending, `afterRefusal` says what the action needed, asked again - never silence: a booking's time said back to confirm, agreed afresh; a transfer with nobody, everyone busy and the time asked; else her open question (F37). The refusal is that turn's only: the lead's words after the note are understood as their own turn - before, the note stayed after her last reply and every turn was read as the refusal, silent (call 1752).
 - **The three minutes** (`WRAP_UP_NOTE` in the history): the record marks the closing offer due (`wrapUpDue`).
 - **Who is there**, from the note on the lead's last turn wherever it is - `[Who is there: someone free]` (`whoIsThereNote`, `instructions.ts`). The call reads it from the database before it asks the brain (`AI-AGENT.md`, section 3), one after the other: a database read is quick beside OpenAI's second or so, and the understand step has often started already.
 - **How often her replies since the greeting said the lead's name** (`timesNamed`) - the greeting is one, so after one more the brief says not to say it again.
@@ -257,6 +257,7 @@ What the policy holds on every reply (`decide`, `policy.ts`). Each is a test in 
 
 ## History
 
+- 2026-12-28 · `afterRefusal`: after a refused action she always speaks; the refusal counts for its own turn only · F37
 - 2026-12-27 · A hidden caller's number that is someone we hold: `numberHolds` from `whoHas` as it is read back - their name checked, their email not asked · F34
 - 2026-12-27 · A date before today is the next to come: "January tenth" said in December is next January's · F33
 - 2026-12-27 · The read-back said by code, exactly as kept; a correction of part of the email is the whole email corrected · F32

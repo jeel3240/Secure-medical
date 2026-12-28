@@ -29,7 +29,7 @@ import { FILLER_LINE, REPLACED_NOTE, STILL_THERE_LINE, WRAP_UP_NOTE } from './co
 import type { WhoIsThere } from './instructions';
 import type { Knowledge } from './knowledge';
 import type { ModelEvent, SeriModel, SpeakModel, UnderstandModel } from './openai';
-import { asks, decide, markOpening, markSaid, POLICY_VERSION, startCallBack, startIntake, startState, withNumberHolds, wrapUpDue, type Act, type CallState, type Move } from './policy';
+import { afterRefusal, asks, decide, markOpening, markSaid, POLICY_VERSION, startCallBack, startIntake, startState, withNumberHolds, wrapUpDue, type Act, type CallState, type Move } from './policy';
 import { INTERRUPTED_PREFIX } from './relay-messages';
 import type { KeptTurn } from './resume';
 import { SentenceSplitter } from './sentences';
@@ -308,7 +308,11 @@ export class Brain implements SeriModel {
       acts = await this.understand(turn, signal);
     }
     const decidedAt = Date.now();
-    const decision = decide(this.state, acts, context);
+    let decision = decide(this.state, acts, context);
+    // A refused action is never taken; with nothing else to say, what it needed is asked again - never silence (F37).
+    if (turn.refused && decision.moves.every((m) => m.move === 'end' || m.move === 'save')) {
+      decision = afterRefusal(decision.state, turn.refused, context);
+    }
     const moves = turn.refused ? decision.moves.filter((m) => m.move !== 'end') : decision.moves;
     const ending = moves.find((m): m is Extract<Move, { move: 'end' }> => m.move === 'end');
     const understood = turn.refused ? 'refused' : fast ? 'fast' : prefetched ? 'early' : 'openai';
@@ -397,7 +401,7 @@ export class Brain implements SeriModel {
   private readHistory(messages: ChatCompletionMessageParam[]): {
     said: string;
     who: WhoIsThere;
-    refused: boolean;
+    refused: string | null;
     herTurns: number;
     recent: { who: 'lead' | 'seri'; text: string }[];
     seri: string;
@@ -407,8 +411,14 @@ export class Brain implements SeriModel {
     const lastHers = messages.reduce((at, m, i) => (m.role === 'assistant' ? i : at), -1);
     const since = messages.slice(lastHers + 1);
     // An action the call refused: its note follows her reply - before the wrap-up note, or after it. It was read off
-    // the last message alone, and missed with the wrap-up note after it (review M3, 2026-11-22).
-    const refused = since.some((m) => m.role === 'tool');
+    // the last message alone, and missed with the wrap-up note after it (review M3, 2026-11-22). Only this turn's: a
+    // lead's words after the note are a turn of their own, understood - before, the note stayed "since her reply"
+    // while she said nothing, and every turn after it was read as the refusal (F37, call 1752). Named by the action.
+    const toolAt = since.findIndex((m) => m.role === 'tool');
+    const refusedNow = toolAt >= 0 && !since.slice(toolAt + 1).some((m) => m.role === 'user');
+    const refusedCall = refusedNow ? messages[lastHers] : undefined;
+    const tool = refusedCall && 'tool_calls' in refusedCall ? refusedCall.tool_calls?.[0] : undefined;
+    const refused: string | null = refusedNow ? (tool && tool.type === 'function' ? tool.function.name : 'unknown') : null;
     const replaced = since.some((m) => m.role === 'system' && m.content === REPLACED_NOTE);
     // Her last reply, as the lead heard it - the call keeps only what Twilio says was heard when she is talked over.
     // Heard whole, every move counts; cut off, only what she stated, not the question she never finished; not heard

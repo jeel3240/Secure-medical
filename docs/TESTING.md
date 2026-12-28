@@ -457,6 +457,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-28 · `policy.test.ts`: `afterRefusal`; `brain.test.ts`: a refused booking has the time said back, never silence; the lead's words after a refusal understood; `ai-agent-live-check` 207, e2e 324 · F37
 - 2026-12-28 · `callback-time.test.ts`: `namesClock`; `conversation.test.ts`: a time agreed before the last details booked, a later time named the one checked; the end-to-end script's 29k - 324 checks · F36
 - 2026-12-27 · `calls.test.ts`: `call.finished` logs the saved outcome beside Twilio's; `calls-live-check` and `auto-calls-live-check`: `finishCall` returns it - `missed`, `answered`, null on a repeat; every live check (69), e2e 319 · F35
 - 2026-12-27 · `policy.test.ts`: a hidden number that is someone we hold - name checked, email not asked; nobody, or no name and email, as before; `ai-agent-live-check`: `whoHas` - a lead ahead of a list customer, the newest list's, nobody, a number no one could be - 207; the end-to-end script's 29j, a hidden caller who gives Rex's number - 319 checks · F34
