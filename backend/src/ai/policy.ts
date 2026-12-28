@@ -677,6 +677,29 @@ function decideIntake(s: CallState, acts: readonly Act[], context: PolicyContext
   return done([...saves, ...busy, ...statements, next]);
 }
 
+/**
+ * Her reply when the call's own check refused the action the policy chose
+ * (`ai_policy.guard`) and nothing else was left to say (F37) - never silence. On
+ * F29's walk (call 1752) a refused booking left her reply empty; the refusal note
+ * stayed the newest thing in the call's history, so every "yes" after it was read as
+ * the same refusal, and the call sat silent until the caller hung up. What the action
+ * needed is asked again: a call back's time said back to confirm - the check's own
+ * advice - or asked when none was said back, and agreed afresh; a transfer with
+ * nobody there, that everyone is busy and when to call; anything else, her open
+ * question again. Pure.
+ */
+export function afterRefusal(previous: CallState, action: string | null, context: PolicyContext): Decision {
+  const s = copy(previous);
+  if (action === 'book_callback') {
+    if (s.intake) s.intake.timeAgreed = false;
+    return { state: s, moves: [s.callback.proposed ? sayTimeAgain(s.callback.proposed, context) : { move: 'ask_time', day: s.callback.day }] };
+  }
+  if (action === 'transfer_to_agent') {
+    return { state: s, moves: shape([...(s.busySaid ? [] : [{ move: 'busy' } as Move]), { move: 'ask_time', day: s.callback.day }]) };
+  }
+  return { state: s, moves: [s.open ? { move: 'return_to', open: s.open } : { move: 'still_here' }] };
+}
+
 /** The record with whom the number just read back is (F34) - pure; nothing else changes. */
 export function withNumberHolds(s: CallState, holds: { firstName: string | null; email: boolean } | null): CallState {
   if (!s.intake) return s;

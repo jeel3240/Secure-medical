@@ -7,6 +7,7 @@ import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { pack, type Knowledge } from './knowledge';
 import type { WhoIsThere } from './instructions';
 import {
+  afterRefusal,
   asks,
   decide,
   markOpening,
@@ -956,5 +957,45 @@ describe('a call to us - the intake (F12)', () => {
   it('her own calls are not intakes: the record starts as before', () => {
     expect(startState().mode).toBeUndefined();
     expect(startState().intake).toBeUndefined();
+  });
+});
+
+describe('her reply after the call refused the action chosen (afterRefusal, F37)', () => {
+  const agreed = (): CallState => {
+    const s = startIntake({ firstName: 'Ben', email: 'ben@example.com' });
+    s.intake!.name = 'done';
+    s.intake!.timeAgreed = true;
+    s.callback.proposed = '2026-11-12T21:00:00.000Z';
+    return s;
+  };
+
+  it('a refused booking: the time said back to confirm, agreed afresh - its yes books it, a no asks again', () => {
+    const { state, moves } = afterRefusal(agreed(), 'book_callback', context('nobody'));
+    expect(moves).toEqual([
+      { move: 'confirm_time', at: '2026-11-12T21:00:00.000Z', zone: 'America/Phoenix', spoken: 'tomorrow at 2 PM your time', instead: null, asked: null },
+    ]);
+    expect(state.intake?.timeAgreed).toBe(false);
+    const heard = markSaid(state, moves);
+    expect(decide(heard, [{ act: 'agrees' }], context('nobody')).moves).toEqual([
+      expect.objectContaining({ move: 'end', handoff: expect.objectContaining({ action: 'book_callback', at: '2026-11-12T21:00:00.000Z' }) }),
+    ]);
+    expect(decide(heard, [{ act: 'declines' }], context('nobody')).moves).toEqual([{ move: 'ask_time', day: null }]);
+  });
+
+  it('a refused booking with no time said back: the time asked', () => {
+    const s = agreed();
+    s.callback.proposed = null;
+    expect(afterRefusal(s, 'book_callback', context('nobody')).moves).toEqual([{ move: 'ask_time', day: null }]);
+  });
+
+  it('a refused transfer: everyone busy - once - and the time asked', () => {
+    expect(afterRefusal(startState(), 'transfer_to_agent', context('nobody')).moves).toEqual([{ move: 'busy' }, { move: 'ask_time', day: null }]);
+    const said = { ...startState(), busySaid: true };
+    expect(afterRefusal(said, 'transfer_to_agent', context('nobody')).moves).toEqual([{ move: 'ask_time', day: null }]);
+  });
+
+  it('anything else: her open question again, or that she is here', () => {
+    expect(afterRefusal({ ...startState(), open: 'time' }, 'end_call', context()).moves).toEqual([{ move: 'return_to', open: 'time' }]);
+    expect(afterRefusal({ ...startState(), open: null }, 'unknown', context()).moves).toEqual([{ move: 'still_here' }]);
   });
 });
