@@ -266,7 +266,7 @@ nobody on them - no end, started within 10 minutes (`UNDER_WAY_MINUTES`) - and e
 call to us Seri is on while no person has it (F18, `MISSED-CALLS.md`): she may put
 that caller through, so it needs a person as her own calls do. It does
 not depend on Seri (C11): every bucket's calls off, or nobody to answer, keeps her
-leads out of it - the look's `room` is then none - and leaves it to the call lists
+leads out of it - the look's `room` is then none, though her next-day calls still take theirs (F48) - and leaves the rest to the call lists
 (`CALL-LISTS.md`, "When list calls go"). Her leads take it first; list customers
 what they leave (`listRoom`), at most `auto_call_calls_per_person` a look. A call
 taken by someone is theirs, so they are no longer free. With two people free and
@@ -453,7 +453,7 @@ All ten answer 404 while automated calls are off, and 403 unsigned (`TWILIO.md`,
 
 | Webhook | What it does |
 |---|---|
-| `POST /api/webhooks/twilio/auto/answer` | The lead picked up: the call is connected to Seri (`seriTwiml`, `AI-AGENT.md`, section 2). She cannot take it - its bucket's calls switched off since the call was placed, her key gone, the bucket's pack unknown: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!" in the bucket's voice, the call ends `callback_booked`, and a call back due now, open to everyone, is booked with it, so the lead is first in the queue (`auto_call.seri_unavailable`; `CALLBACKS.md`, "Seri's call backs"). Anything wrong - no row, the database down - ends the call quietly, never Twilio's "application error" |
+| `POST /api/webhooks/twilio/auto/answer` | The lead picked up: the call is connected to Seri (`seriTwiml`, `AI-AGENT.md`, section 2). She cannot take it - on her own call, its bucket's calls switched off since the call was placed (never on her next-day call, F48), her key gone, the bucket's pack unknown: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!" in the bucket's voice, the call ends `callback_booked`, and a call back due now, open to everyone, is booked with it, so the lead is first in the queue (`auto_call.seri_unavailable`; `CALLBACKS.md`, "Seri's call backs"). Anything wrong - no row, the database down - ends the call quietly, never Twilio's "application error" |
 | `POST /api/webhooks/twilio/auto/status` | How it ended, saved as every call's end is (`finishCall`): outcome, talk time, `call.ended`; then a call with no result yet given one - `transfer_missed` for a yes nobody took (held, or her transfer taken by nobody, F23), `hung_up` or `unanswered` otherwise - and a list call's try settled in the same transaction (`settleAutomatedCall`, C16). Never a missed-call text |
 | `POST /api/webhooks/twilio/auto/amd` | Who picked up, kept as `answered_by`, then acted on: a machine gets the voicemail message - a list call's, its list's voicemail line (C16) - a fax is hung up on - the beep decides ("Voicemail"). Twilio has its answer first |
 | `POST /api/webhooks/twilio/auto/claim` | A person accepted the transfer: the call and the lead become theirs (`takeTransfer`), run on their leg before they are connected |
@@ -763,6 +763,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-29 · `/auto/answer` reads the switch on her own call only; with every bucket's calls off her next-day calls still take the room (F48) · docs read against the code
 - 2026-12-28 · Her next-day calls go whatever any bucket's calls switch: their room whenever she takes calls, her health asked for every bucket with a pack, the due read and `startCallBack` never reading the switch · F48
 - 2026-12-28 · A bucket's calls off stops its leads' calls and her next-day calls, never her answering a call to us · F47
 - 2026-12-27 · `dev:call-back`: Seri's next-day call to one phone now, for a walk · F29

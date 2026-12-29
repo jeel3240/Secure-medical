@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28, F30-F48 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk, steps 1-12, 2026-12-27 and 28; the deploy is Jeel's · **Deploy note:** the
+**Depends on:** F01-F28, F30-F48 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk, steps 1-12, 2026-12-27 and 28; on `main` 2026-12-29 (PR #45); the deploy is Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -195,6 +195,9 @@ So far, 2026-12-27:
   The missed-call text of step 12 (1765) was sent (`sms.sent`) and reached the
   walker's phone - "eDrugstore: Sorry we missed your call. A team member will call you
   back shortly."
+- F48, built after the walk, 2026-12-28: not heard on a phone - its unit tests, the
+  live checks and the end-to-end script prove it; `npm run dev:call-back` places one.
+- Merged into `main` 2026-12-29 (PR #45), F01-F48 with it.
 - Still to do: the deploy - Jeel's.
 
 ---

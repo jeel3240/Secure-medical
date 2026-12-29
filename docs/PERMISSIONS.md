@@ -1,7 +1,8 @@
 # Who may be texted or called
 
 Every phone the app holds has a list of permissions - `call`, `text` - each with
-where it came from and when. Only a lead from EZ Texting may be texted; anyone the
+where it came from and when. Only a lead from EZ Texting may be texted - and a list
+customer who pressed 2 for the form's text, from then; anyone the
 app may call by itself has a call permission; the DNC list says no to both. The
 rule is `backend/src/core/permissions.ts`; the table and its SQL
 `backend/src/db/permissions.ts`.
@@ -153,6 +154,7 @@ nothing; if it ever does again, a writer forgot its grant - the worker's log say
 
 ## History
 
+- 2026-12-29 · The opening names the one text a list customer may get: the form's, after a 2 · docs read against the code
 - 2026-12-27 · Caught up: the worker writes the grants an event from older code did not - the minute of a deploy between 057 and the new code · F30
 - 2026-12-26 · Every automated call checked: the dialler picks, and each lock refuses, by the call permission · F04
 - 2026-12-26 · The SMS box shut, and an agent's text refused before EZ Texting, for a lead with no text permission · F03

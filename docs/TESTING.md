@@ -268,7 +268,7 @@ reply, Seri calls them with its pack - its brand and offer in her introduction a
 her brain's prompt, its key and version saved on the call - and the link she texts
 is its link text. With antibiotics' calls switched off - hers, one switch since
 B58 - its lead waiting is not called; switched off while a call of hers rings, the answered call gets the goodbye
-and a call back due now (`auto_call.seri_unavailable`). They ring back and nobody answers: its missed-call line and text. OpenAI
+and a call back due now (`auto_call.seri_unavailable`). They ring back and nobody answers, OpenAI down just then: its missed-call line and text; again, and Seri answers (F20). OpenAI
 fails on another call there: the goodbye, the call ends, and a call back due now
 puts that lead first in the queue, behind only call backs due before it; with the
 test bucket's calls switched off, its lead waiting is not even picked. Last,
@@ -457,6 +457,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-29 · The end-to-end paragraph: the missed-call line heard with OpenAI down, as the script has it since F20 · docs read against the code
 - 2026-12-28 · `auto-calls.test.ts`: every bucket's calls off - her next-day call placed in the room anyone free makes, none with nobody free or her taking calls nowhere, her health still asked; `auto-dial-live-check`: the same with the real room and due list; `call-backs-due-live-check`: calls off the same due, no pack none; `auto-calls-live-check`: `startCallBack` placed with calls off, `bucket_off` with no pack; `ai-agent-live-check`: her next-day greeting with calls off, `seriBucketIds` keeping a bucket switched off; `activity-live-check`: `readSeriTakesAnywhere`; `ConfigSwitches.test.tsx`: the card and confirm · F48
 - 2026-12-28 · `health.test.ts`: `seriCanTake` yes with the Calls switch off, never reading it; `health-live-check`: the same on a real database, no pack and no key still no; `calls-live-check`: a lead's call to us and a list customer calling back go to Seri with antibiotics' calls off, by the real check - both failing on the old rule; `ai-agent-live-check`: with calls off a call to us, a list customer's 1 and her comeback still hers, her own and next-day calls not; `ConfigSwitches.test.tsx`: the card and confirm say so · F47
 - 2026-12-28 · `policy.test.ts`: part of an email while given - no move; at a read-back - the whole asked again; `brain.test.ts`: nothing said on a part, the rest read with it as one turn - shown failing with the rule off; `speak.test.ts`: the brief; understand 223 (56 shared, 23 a call to us) - `intake-email-two-parts` 10/10 · F46
