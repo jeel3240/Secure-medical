@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28, F30-F47 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
+**Depends on:** F01-F28, F30-F47 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk, steps 1-12, 2026-12-27 and 28; the deploy is Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -184,8 +184,17 @@ So far, 2026-12-27:
      switch, which stops her outgoing calls only.
 
   F47 built and merged the same day.
-- Still to walk: step 12 again on F47 - antibiotics' Calls off, a call to us, and Seri
-  answers; then the deploy - Jeel's.
+
+  F47 heard (1766), step 12 again: antibiotics' Calls off, nobody taking calls, from the
+  lead holding the walker's number - Seri at once (`call.incoming` to `seri`, intake),
+  not the line; the name and the email held, so straight to the time; the time said
+  back alone and agreed; booked for the next day at 11 AM, after hours ("Called us;
+  nobody was free - wants a call back."); no text sent; Calls back on.
+- Not walked: a new caller missed with Seri off - the line, no text. Since F47 only
+  `AUTO_CALLS` off or no key turns her off for a call to us; the live checks cover it.
+  The missed-call text of step 12 (1765) was sent (`sms.sent`); its arrival on the
+  phone not yet confirmed.
+- Still to do: the deploy - Jeel's.
 
 ---
 

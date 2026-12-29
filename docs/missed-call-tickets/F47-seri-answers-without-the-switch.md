@@ -77,6 +77,8 @@ deploy: how to stop her answering), `docs/TESTING.md`, this tracker.
 - Checks: backend 2845 tests, lint, both tsc; frontend 753 tests, lint, tsc; every live
   check (`health` 41, `calls` 340, `ai-agent` 213 among them); `docker compose build
   api worker`; e2e 327.
+- Walked: F29's step 12 again (1766), 2026-12-28 - antibiotics' Calls off, nobody free,
+  a call to us: Seri answered and booked the call back; no text; Calls back on.
 
 ---
 
