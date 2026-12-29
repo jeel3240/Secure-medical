@@ -139,7 +139,7 @@ describe("what the Calls card says (B32, B58)", () => {
   });
 
   it('off: none of its leads is called', () => {
-    expect(callsState(calls({ on: false }), 'Antibiotics', true)).toEqual({ label: 'Off', note: 'None of its leads is called. Seri still answers calls to us.', canSwitchOn: true });
+    expect(callsState(calls({ on: false }), 'Antibiotics', true)).toEqual({ label: 'Off', note: 'None of its leads is called. Seri still answers calls to us and calls back whoever hung up on her.', canSwitchOn: true });
   });
 
   it('no key on the server: it cannot be switched on, and on calls nobody - every call is hers (B54)', () => {
@@ -240,11 +240,11 @@ describe('the Calls card on the Calls tab (B32)', () => {
     show('calls');
     fireEvent.click(toggleIn(await card('Calls'), 'Calls'));
     expect(screen.getByText('Switch calls off?')).toBeTruthy();
-    expect(screen.getByRole('dialog').textContent).toMatch(/None of the Antibiotics leads is called until calls are on again. A call already going finishes. Seri still answers calls to us./);
+    expect(screen.getByRole('dialog').textContent).toMatch(/None of the Antibiotics leads is called until calls are on again. A call already going finishes. Seri still answers calls to us and calls back whoever hung up on her./);
     fireEvent.click(confirmIn('Switch off'));
     await waitFor(() => expect(setBucketCalls).toHaveBeenCalledWith('antibiotics', false));
     await waitFor(async () => expect(isOn(toggleIn(await card('Calls'), 'Calls'))).toBe(false));
-    expect(screen.getByText('None of its leads is called. Seri still answers calls to us.')).toBeTruthy();
+    expect(screen.getByText('None of its leads is called. Seri still answers calls to us and calls back whoever hung up on her.')).toBeTruthy();
   });
 
   it('switching on says those already waiting come after every bucket\'s new leads', async () => {

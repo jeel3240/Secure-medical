@@ -320,7 +320,8 @@ export async function isCallBack(callId: number): Promise<boolean> {
  * names; refused - `not_found` (no such call, not one she could take), `already`
  * (its next-day call placed), `blocked`, `no_permission` (F04's check),
  * `got_back` (someone got back to them since), `bucket_off` (Seri cannot take a
- * call for its bucket: its calls off, no pack, held back, or her off), or
+ * call for its bucket: no pack, held back, or her off - never its calls switch,
+ * F48: they called us, so it is no call to its leads), or
  * `not_test_number` outside production - each recorded `call.refused` with
  * `callBackOf`. Otherwise the automated row naming the person and `call_back_of`
  * (a lead's: their newest conversation, as every automated call of a lead's names
@@ -344,7 +345,6 @@ export async function startCallBack(opts: {
       permitted: boolean;
       got_back: boolean;
       bucket: number | null;
-      calls_on: boolean;
       packed: boolean;
     }>(
       `SELECT c.lead_id, c.list_customer_id, COALESCE(l.phone, lc.phone) AS phone,
@@ -354,7 +354,6 @@ export async function startCallBack(opts: {
               ${callGrantedSql('COALESCE(l.phone, lc.phone)')} AS permitted,
               NOT (CASE WHEN c.lead_id IS NOT NULL THEN ${nobodyGotBackSince('c')} ELSE ${listNobodyGotBackSince('c')} END) AS got_back,
               ${callBucketIdSql('c.id')} AS bucket,
-              COALESCE((SELECT b.calls_on FROM buckets b WHERE b.id = ${callBucketIdSql('c.id')}), false) AS calls_on,
               COALESCE((SELECT b.knowledge_key IS NOT NULL FROM buckets b WHERE b.id = ${callBucketIdSql('c.id')}), false) AS packed
        FROM calls c
        LEFT JOIN leads l ON l.id = c.lead_id
@@ -379,7 +378,7 @@ export async function startCallBack(opts: {
               ? 'no_permission'
               : call.got_back
                 ? 'got_back'
-                : !call.calls_on || !call.packed || !opts.seriOn || (call.bucket !== null && opts.held.includes(call.bucket))
+                : !call.packed || !opts.seriOn || (call.bucket !== null && opts.held.includes(call.bucket))
                   ? 'bucket_off'
                   : !opts.mayRing(call.phone)
                     ? 'not_test_number'

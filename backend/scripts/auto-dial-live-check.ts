@@ -771,6 +771,8 @@ async function main(): Promise<void> {
       leadsToCall: (opts) => leadsToCall({ ...opts, only: [newPhone] }),
       stillDue: (opts) => stillDue({ ...opts, only: [newPhone] }),
       seriOn: async () => true,
+      // A pack and her key: her next-day calls go whatever any calls switch (F48).
+      seriTakes: async () => true,
       placeAutoCall: async ({ leadId, conversationId, seriOn }) => {
         const started = await startAutomatedCall({ leadId, conversationId, mayRing: () => true, seriOn });
         if (started.ok) placed.push(`lead:${leadId}`);
@@ -813,6 +815,18 @@ async function main(): Promise<void> {
     check('still due', (await callBacksDue(10, NOW, { only: ['+15550009703'] })).map((d) => d.callId), [missedAgain]);
     const early = await dialDueLeads(look, new Date('2026-10-26T12:00:00Z'));
     check('outside the calling hours: nothing', [early.inside, early.callBacksDue], [false, 0]);
+
+    // Every bucket's calls off (F48): none of their leads is called, and her next-day call goes all the same -
+    // they called us, and someone free is what it needs. The real room, the real list of who is due.
+    await pool.query(`UPDATE users SET ringable_until = now() + interval '2 minutes' WHERE id = $1`, [ola]);
+    const wasOn = (await pool.query(`SELECT id, calls_on FROM buckets`)).rows as { id: number; calls_on: boolean }[];
+    await pool.query(`UPDATE buckets SET calls_on = false`);
+    placed.length = 0;
+    const off = await dialDueLeads({ ...look, seriOn: async () => false, callBacksDue: (limit, now, held) => callBacksDue(limit, now, { only: ['+15550009703'], held }) }, NOW);
+    check('every bucket\'s calls off: why - and no room for its leads (F48)', [off.stopped, off.room, off.placed], ['calls_off', 0, 0]);
+    check('but her next-day call placed, in the room someone free makes (F48)', placed, [`back:${missedAgain}`]);
+    check('and the look counts it', [off.callBacksDue, off.callBacksPlaced], [1, 1]);
+    for (const b of wasOn) await pool.query(`UPDATE buckets SET calls_on = $2 WHERE id = $1`, [b.id, b.calls_on]);
   }
 
   console.log(verdict());

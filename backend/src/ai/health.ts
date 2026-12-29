@@ -4,8 +4,9 @@
  *
  * Each lead gets one robot call, so a call that reaches a broken Seri spends
  * it on a goodbye at best. Before a look that would place calls, for
- * each bucket whose calls go to her - its calls on, a knowledge pack, her key
- * (`seriBucketIds`, settings.ts; one switch since B58):
+ * each bucket the robot may place a call of hers for - a knowledge pack and her
+ * key, whatever its calls switch, as her next-day calls go either way (F48;
+ * `seriBucketIds`, settings.ts):
  *
  * - **Its last three calls of hers did not all fall back** (`fallbackStreak`).
  *   Three in a row, the latest started within the pause - 15 minutes, as the
@@ -195,7 +196,7 @@ export function seriCanTake(deps: {
  * down, and every one of them is held back.
  */
 export function seriReadiness(deps: {
-  /** The buckets whose robot calls go to her now (`seriBucketIds`). */
+  /** The buckets the robot may place a call of hers for now (`seriBucketIds`). */
   buckets: () => Promise<number[]>;
   paused: (bucketId: number) => Promise<boolean>;
   probe: () => Promise<Probe>;

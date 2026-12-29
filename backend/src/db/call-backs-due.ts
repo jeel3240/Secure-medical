@@ -17,9 +17,10 @@
  * - **no next-day call for it yet** (`calls.call_back_of`, once per missed call), and
  *   none of theirs under way;
  * - **a list customer with no robot try due** - the robot calls them anyway;
- * - **Seri able to take it for its bucket** - the bucket's calls on with a pack, not
- *   held back for her (B41) - and, outside production, a test number: so a look
- *   never refuses, and records, the same call every half minute (F26);
+ * - **Seri able to take it for its bucket** - a pack, not held back for her (B41),
+ *   whatever the bucket's calls switch: they called us, so it is no call to its
+ *   leads (F48) - and, outside production, a test number: so a look never refuses,
+ *   and records, the same call every half minute (F26);
  * - **its time come**: from the next calling day, at about the time of day they
  *   called (`nextDayCallFrom`).
  *
@@ -75,7 +76,7 @@ export const CALL_BACKS_DUE_SQL = `
     AND COALESCE(l.phone, lc.phone) IS NOT NULL
     AND ($2::text[] IS NULL OR COALESCE(l.phone, lc.phone) = ANY($2::text[]))
     AND ${mayCallSql('COALESCE(l.phone, lc.phone)')}
-    AND COALESCE((SELECT b.calls_on AND b.knowledge_key IS NOT NULL FROM buckets b WHERE b.id = ${callBucketIdSql('c.id')}), false)
+    AND COALESCE((SELECT b.knowledge_key IS NOT NULL FROM buckets b WHERE b.id = ${callBucketIdSql('c.id')}), false)
     AND NOT COALESCE(${callBucketIdSql('c.id')} = ANY($3::int[]), false)
     AND CASE
       WHEN c.lead_id IS NOT NULL THEN ${nobodyGotBackSince('c')}

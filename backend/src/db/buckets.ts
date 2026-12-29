@@ -63,6 +63,14 @@ export function conversationCallsOnSql(conversation: string): string {
 export const SERI_CALLS_BUCKET_SQL = `(b.calls_on AND b.knowledge_key IS NOT NULL)`;
 
 /**
+ * Whether Seri can take a call for the bucket `b` (so aliased) at all: a knowledge
+ * pack (B36, B40) - never its calls switch, which stops her calls to its leads only
+ * (F47, F48): a call to us, and her next-day call to whoever hung up on her, are
+ * hers whatever it says. Her key, and whether OpenAI answers, are the caller's to add.
+ */
+export const SERI_TAKES_BUCKET_SQL = `(b.knowledge_key IS NOT NULL)`;
+
+/**
  * Whether the bucket of the conversation `conversation` (an SQL expression for
  * its id) names a knowledge pack (B36) - Seri takes its calls only with one: she
  * would know nothing of its brand or offer. False for no such conversation.

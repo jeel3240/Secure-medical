@@ -1,6 +1,6 @@
 # Missed calls (Phase 11)
 
-**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13), her words, the pack and the evals for the intake (F14), what she heard filling the record (F15), the queue and the card showing her callback (F16), what she heard on the pages (F17), how a call to us with her on it ends (F18), Seri answering when nobody is free (F19), and when a ring runs out (F20), putting a caller through when an agent comes free (F21), a list customer's 1 nobody took going to her (F22), her own yes nobody took bringing her back (F23), a hidden number asked for one (F24), who is due the next-day call and when (F25), the dialler placing it (F26), what Seri says on it (F27), the voicemail with the day (F28), the grants older code left out during the deploy caught up by the worker (F30), her words on a call we placed (F31), the read-back made by the code (F32), a date said without its year the next to come (F33), a hidden number that is someone we hold checked by name (F34), the end's log line saying what was saved (F35), a time agreed before the last details booked (F36), never silent after a refused action (F37), where the call stands in each of her replies (F38), a number kept only whole (F39), a spelled name kept as spelled (F40), only a US number its words bear out (F41), one question at a time and the name taken named in her brief (F42), a hidden caller's name said once or twice, not in every reply (F43), someone else on a number we hold asked their email (F44), her own voice from a caller's speaker no longer taken as theirs and the words of a time and an email listened for (F45), only a whole email kept, a pause partway waited through (F46), Seri answering whatever any bucket's Calls switch says (F47) ([the tracker](missed-call-tickets/README.md)).
+**Status:** In progress - on `dev` since 2026-12-26: the permissions list (F01), every text checked against it (F02), the SMS box shut without one (F03), every automated call checked (F04), the missed-call text after Twilio's answer (F05), an agent who lets a call to us ring out switched off (F06), the database ready for Seri on any call (F07), a callback for a list customer (F08), Seri's session on any call (F09), why the call is hers and her comeback (F10), her readiness asked by the api (F11), the intake's rules (F12), a detail kept mid-call (F13), her words, the pack and the evals for the intake (F14), what she heard filling the record (F15), the queue and the card showing her callback (F16), what she heard on the pages (F17), how a call to us with her on it ends (F18), Seri answering when nobody is free (F19), and when a ring runs out (F20), putting a caller through when an agent comes free (F21), a list customer's 1 nobody took going to her (F22), her own yes nobody took bringing her back (F23), a hidden number asked for one (F24), who is due the next-day call and when (F25), the dialler placing it (F26), what Seri says on it (F27), the voicemail with the day (F28), the grants older code left out during the deploy caught up by the worker (F30), her words on a call we placed (F31), the read-back made by the code (F32), a date said without its year the next to come (F33), a hidden number that is someone we hold checked by name (F34), the end's log line saying what was saved (F35), a time agreed before the last details booked (F36), never silent after a refused action (F37), where the call stands in each of her replies (F38), a number kept only whole (F39), a spelled name kept as spelled (F40), only a US number its words bear out (F41), one question at a time and the name taken named in her brief (F42), a hidden caller's name said once or twice, not in every reply (F43), someone else on a number we hold asked their email (F44), her own voice from a caller's speaker no longer taken as theirs and the words of a time and an email listened for (F45), only a whole email kept, a pause partway waited through (F46), Seri answering whatever any bucket's Calls switch says (F47), and her next-day call too (F48) ([the tracker](missed-call-tickets/README.md)).
 
 A person who wants us and whom nobody takes is never left at a goodbye. Seri, the AI
 agent, answers the call, takes down only what we do not already hold - name, email,
@@ -51,8 +51,8 @@ someone can call you back", never "Thanks for calling", and her callback's reaso
 
 - **Seri can take it** when automated calls are on (`AUTO_CALLS`), the bucket has a
   pack, her key is set, and her health check passes (`seriCanTake`, `AI-AGENT.md`) -
-  **never the bucket's Calls switch** (F47): it stops her outgoing calls only - her
-  own calls and her next-day calls. Before, one bucket switched off silenced her for
+  **never the bucket's Calls switch** (F47): it stops her own calls to its leads
+  only - not her next-day calls (F48). Before, one bucket switched off silenced her for
   every caller, list customers too. The bucket is the lead's newest conversation's; a
   new caller's, the first bucket; a list customer's, their list's.
 - **A call she could take is marked so** as it comes in. A caller who hangs up
@@ -140,7 +140,9 @@ answered (during the recording notice, `TWILIO.md`, "Calls whose end never came"
 - **When:** from the next calling day (Friday's, Monday), at about the time of day
   they called, inside calling hours (`AUTO-CALLS.md`, rule 2). It is placed
   only while an agent has Taking calls on; a day with nobody moves it to the next
-  calling day. Before new leads' first calls.
+  calling day. Before new leads' first calls. **Whatever any bucket's Calls switch
+  says** (F48): they called us, so it is no call to its leads - it needs someone to
+  put them through to, not a bucket's calls on.
 - **What she says first**, word for word, made by the code: "Hi Ana, this is Seri
   from eDrugstore. We see you called us yesterday. Can I connect you to an agent?" -
   "yesterday", or the day ("on Friday"), in their time zone; never the time.
@@ -251,10 +253,12 @@ the ticket that adds it.
 | An agent who lets a call to us ring out has Taking calls turned off, as for a transfer | Jeel | 2026-12-26 |
 | Seri cannot take it: today's line, the text if they may be texted, and first in the queue | Jeel | 2026-12-26 |
 | A lead's own agent with Taking calls off is not rung alone: the call rings everyone free | Jeel | 2026-12-26 |
-| Seri answers every call that comes to her with nobody to take it - a call to us, a ring run out, a list customer's 1, her comeback - whatever any bucket's Calls switch says; the switch stops her outgoing calls only (F47). Her next-day call stays with the switch: an outgoing call, and the dialler's room for it is the switch's - Claude's pick when Jeel was away, to confirm | Jeel | 2026-12-28 |
+| Seri answers every call that comes to her with nobody to take it - a call to us, a ring run out, a list customer's 1, her comeback - whatever any bucket's Calls switch says; the switch stops her own calls to its leads only (F47) | Jeel | 2026-12-28 |
+| Her next-day call follows Taking calls - someone to put them through to - never a bucket's Calls switch: they called us (F48) | Jeel | 2026-12-28 |
 
 ## History
 
+- 2026-12-28 · F48 built, Jeel's call: the next-day call follows Taking calls, never a bucket's Calls switch. F47 had left it with the switch - "an outgoing call, and the dialler's room for it is the switch's", Claude's pick while Jeel was away · F48
 - 2026-12-28 · F47 built, Jeel's Part A: Seri answers every call that comes to her with nobody to take it whatever any bucket's Calls switch says; the switch stops her outgoing calls only, her next-day calls with them · F47
 - 2026-12-28 · F46 built, found on F29's walk (call 1764): only a whole email is kept and read back; part of one while it is given, she waits for the rest · F46
 - 2026-12-28 · F45 built, found on F29's walk (calls 1753-1762): Twilio's echo filtering on and Flux given the words of a time and an email - most of the walk's trouble was hearing, not understanding · F45
