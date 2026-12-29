@@ -236,9 +236,16 @@ describe('whether Seri can take a call to us (F11)', () => {
     expect(await can()(db(ready), 1)).toBe(true);
   });
 
+  it('the bucket\'s Calls switch off: still yes - it stops her outgoing calls only (F47)', async () => {
+    const asked: string[] = [];
+    const reading = db({ ...ready, calls_on: false });
+    const spy: Db = { query: async (sql: string, params?: unknown[]) => (asked.push(sql), reading.query(sql, params as never)) } as Db;
+    expect(await can()(spy, 1)).toBe(true);
+    expect(asked.some((sql) => sql.includes('calls_on'))).toBe(false);
+  });
+
   it('each reason she cannot', async () => {
     expect(await can({ enabled: false })(db(ready), 1)).toBe(false);
-    expect(await can()(db({ ...ready, calls_on: false }), 1)).toBe(false);
     expect(await can({ apiKey: '' })(db(ready), 1)).toBe(false);
     expect(await can()(db({ ...ready, knowledge_key: null }), 1)).toBe(false);
     expect(await can({ packs: () => ['other'] })(db(ready), 1)).toBe(false);

@@ -174,8 +174,9 @@ Seri. Everyone's busy right now, so I'll take a few details for a call back. May
 have your name?"), her part's end at `/incoming/seri-after` (F18). The bucket is
 the lead's newest conversation's - a new caller's the first bucket's, made a moment
 before - a list customer's their list's; a lead with no conversation has none, and
-she is not asked. Her greeting not to be had when the call reaches her - the
-bucket's calls switched off a moment before - is her failing: a goodbye, and a
+she is not asked. Her greeting not to be had when the call reaches her - its pack
+gone, or her key, a moment before; never the bucket's Calls switch, which stops her
+outgoing calls only (F47) - is her failing: a goodbye, and a
 callback due now (`call.seri_unavailable`). Twilio asking again about the same
 call gives it to her again while nobody is free; someone free by then is rung. A
 call that rings someone does not go to her - when nobody picks up is F20's.
@@ -564,6 +565,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-28 · Seri on a call to us whatever the bucket's Calls switch: her greeting not to be had is her pack or key gone, never the switch · F47
 - 2026-12-27 · A hidden number goes to Seri, who asks for a number · F24
 - 2026-12-27 · Seri puts a caller to us through when an agent comes free · F21
 - 2026-12-27 · Every call to us she could take marked hers; a ring run out goes to her, the agent let go; unable by then, today's end · F20

@@ -7,7 +7,7 @@ watched.
 **Why:** Each phase ends proved on a real call, not only in tests - Phase 10's E07.
 These calls involve Twilio, the relay and OpenAI together, which tests stand in for.
 
-**Depends on:** F01-F28, F30-F46 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
+**Depends on:** F01-F28, F30-F47 · **Size:** S · **Status:** In progress - the end-to-end script and the walk's helper done 2026-12-27; the walk and the deploy are Jeel's · **Deploy note:** the
 production runbook below.
 
 ## Build
@@ -176,7 +176,16 @@ So far, 2026-12-27:
      with two letters lost - a correction by parts put it right (F32) - F46.
 
   F46 built and merged the same day.
-- Still to walk: Seri off; then the deploy - Jeel's.
+  12. Antibiotics' Calls off (1765), nobody taking calls, from the lead holding the
+     walker's number: the line, not Seri, and the missed-call text to the SMS lead;
+     Calls back on. Found, with Jeel: one bucket's switch silenced Seri for every
+     caller - a new caller and a hidden number go to the first bucket, a list
+     customer to their list's, antibiotics for all - F47: she answers whatever the
+     switch, which stops her outgoing calls only.
+
+  F47 built and merged the same day.
+- Still to walk: step 12 again on F47 - antibiotics' Calls off, a call to us, and Seri
+  answers; then the deploy - Jeel's.
 
 ---
 

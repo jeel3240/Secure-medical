@@ -216,7 +216,8 @@ part's. A time booked is `callback_booked`, with her callback; nothing booked - 
 lead hangs up on her, or before she is back - is `transfer_missed` at the call's end
 (`settleAutomatedCall`: her transfer taken by nobody), so "Wants a call" still puts
 them first. Once: a second yes nobody takes is the busy line. She cannot - automated
-calls without her, her bucket's calls off, her health - and it is the busy line, as
+calls without her, no key, no pack, her health; never her bucket's Calls switch, the
+call already going (F47) - and it is the busy line, as
 before. Twilio asking again gets the same answer, recorded once. A list customer's
 1 is F22's (`CALL-LISTS.md`).
 
@@ -560,6 +561,7 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-28 · Her comeback after a transfer nobody took, whatever her bucket's Calls switch - the call already going · F47
 - 2026-12-27 · Nobody took her yes: Seri comes back on her own call, once; nothing booked is still `transfer_missed` · F23
 - 2026-12-27 · A list customer's hold over goes to Seri; a call she has is on hold no more · F22
 - 2026-12-27 · From Seri on a call to us: rung through the claim, `/incoming/seri-back`, her comeback · F21

@@ -413,8 +413,9 @@ it) and records `call.to_seri` with `via` (`press_1`, `ring`, `hold`); her TwiML
 `/auto/ai-after`, as on her own calls. Her result is kept on the call
 (`keepCallResult`), her callback is theirs, a stop to her stops them. **A time booked
 with her ends the robot's tries** (`reached`); a hang-up on her is a try, as before.
-She cannot take it - automated calls without her, the bucket's calls off, her
-health - and they hear today's busy line, `transfer_missed`, and are **on the Queue
+She cannot take it - automated calls without her, no key, no pack, her health;
+never the bucket's Calls switch, which stops her outgoing calls only (F47) - and they
+hear today's busy line, `transfer_missed`, and are **on the Queue
 page's Missed calls card** until someone gets back to them (`QUEUE.md`, "Missed
 calls"; 063's index).
 
@@ -854,6 +855,7 @@ tickets.
 
 ## History
 
+- 2026-12-28 · A list customer's 1 nobody took goes to Seri whatever the list's bucket's Calls switch · F47
 - 2026-12-27 · Seri's next-day call to a list customer is never a try · F26
 - 2026-12-27 · A 1 nobody takes goes to Seri; a time booked with her ends the tries; one she cannot take on the Missed calls card (063) · F22
 - 2026-12-27 · A customer calling back, nobody free: to Seri when she can take it · F19

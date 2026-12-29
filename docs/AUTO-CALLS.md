@@ -93,7 +93,8 @@ decision 4). It is called when:
   B58 - and Seri able to answer them: a knowledge pack for it (B36: without one she
   knows nothing of it) and her key (`callableBucketSql`, `SERI_CALLS_BUCKET_SQL`,
   B53, B54). Every call is hers, and what it says outside her own words is the
-  bucket's (B50, B53); with its calls off, none of its leads is called. Whether any
+  bucket's (B50, B53); with its calls off, none of its leads is called - a call to us
+  is still hers (F47: the switch stops her outgoing calls only). Whether any
   bucket's calls are hers - on with a pack - with her key (`readSeriCallsAnywhere`)
   is read once a look; each bucket's own switch is read with its leads.
 
@@ -757,6 +758,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-28 · A bucket's calls off stops its leads' calls and her next-day calls, never her answering a call to us · F47
 - 2026-12-27 · `dev:call-back`: Seri's next-day call to one phone now, for a walk · F29
 - 2026-12-27 · The next-day call's voicemail: the person's name, the day they called, no offer (066) · F28
 - 2026-12-27 · The next-day call placed first in each look, in the same room; never a list customer's try · F26

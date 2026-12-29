@@ -225,10 +225,15 @@ async function main(): Promise<void> {
     const antibiotics = (await bucketByKey(pool, 'antibiotics'))!;
     const can = (over: Partial<Parameters<typeof seriCanTake>[0]> = {}) =>
       seriCanTake({ enabled: true, apiKey: 'sk-test', packs: packKeys, probe: () => ({ ok: true }), pauseMinutes: 15, ...over })(pool, antibiotics);
+    // Its Calls switch stops her outgoing calls only (F47): a call that came to her is hers either way.
     await pool.query(`UPDATE buckets SET calls_on = false WHERE id = $1`, [antibiotics]);
-    check('its calls switched off: no', await can(), false);
+    check('its calls switched off: still yes (F47)', await can(), true);
     await pool.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [antibiotics]);
     check('switched on, with its pack: yes', await can(), true);
+    await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE id = $1`, [antibiotics]);
+    check('no pack: no', await can(), false);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [antibiotics]);
+    check('no key: no', await can({ apiKey: '' }), false);
     check('automated calls off: no', await can({ enabled: false }), false);
     check('OpenAI down by the last answer: no', await can({ probe: () => ({ ok: false, err: 'down' }) }), false);
     check('no such bucket: no', await seriCanTake({ enabled: true, apiKey: 'sk-test', packs: packKeys, probe: () => ({ ok: true }), pauseMinutes: 15 })(pool, 999999), false);

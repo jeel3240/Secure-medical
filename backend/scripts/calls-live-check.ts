@@ -26,6 +26,8 @@ import { keepCallResult, seriCallToUs, settleAutomatedCall, settleCallToUs, tran
 import { dialRoom } from '../src/db/auto-dial';
 import { endAiCall, recordedHandoff, saveHeard, saveTurn, startAiCall, startComeback } from '../src/ai/relay-store';
 import { seriGreeting } from '../src/ai/answer';
+import { seriCanTake } from '../src/ai/health';
+import { packKeys } from '../src/ai/knowledge';
 import { identityFor } from '../src/core/calls';
 import { listCustomersToCall } from '../src/db/list-dial';
 import { startCustomerCall, startListCall } from '../src/db/list-calls';
@@ -1626,6 +1628,21 @@ async function main(): Promise<void> {
     asked.length = 0;
     const oldIn = await startIncomingCall({ callSid: 'IN-F19-6', fromPhone: '+15559990195', ringFree: true, seriCanTake: able(true) });
     check('a lead with no bucket: missed at once, Seri never asked', [oldIn, asked], [{ kind: 'missed', leadId: old, firstReport: true }, []]);
+
+    // The bucket's Calls switch off (F47): it stops her outgoing calls only - a call to us is still hers, by the
+    // real check, for a lead and a list customer alike. Before, one bucket switched off silenced her for every caller.
+    {
+      const real = seriCanTake({ enabled: true, apiKey: 'sk-test', packs: packKeys, probe: () => ({ ok: true }), pauseMinutes: 15 });
+      const wasOn = (await pool.query(`SELECT calls_on FROM buckets WHERE id = $1`, [antibiotics])).rows[0].calls_on;
+      await pool.query(`UPDATE buckets SET calls_on = false WHERE id = $1`, [antibiotics]);
+      await makeLead('+15559990197', 'Kit', null);
+      const kitIn = await startIncomingCall({ callSid: 'IN-F47-1', fromPhone: '+15559990197', ringFree: true, seriCanTake: real });
+      check('antibiotics\' calls off, nobody free: a lead\'s call to us still hers (F47)', [kitIn.kind, (await rowOf('IN-F47-1')).seri], ['seri', true]);
+      await seedListCustomer(pool, list, { phone: '+15559990198', firstName: 'Lu' });
+      const luIn = await startIncomingCall({ callSid: 'IN-F47-2', fromPhone: '+15559990198', ringFree: true, seriCanTake: real });
+      check('and a list customer calling back still hers (F47)', [luIn.kind, (await rowOf('IN-F47-2')).seri], ['seri', true]);
+      await pool.query(`UPDATE buckets SET calls_on = $2 WHERE id = $1`, [antibiotics, wasOn]);
+    }
 
     // Someone free: rung, as before - Seri is for nobody to ring.
     const pia = await makeUser('Pia');
