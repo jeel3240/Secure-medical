@@ -38,7 +38,7 @@ async function main() {
       [party.leadId ?? null, party.listCustomerId ?? null, result, seri]
     );
   const dueIds = async () => (await callBacksDue(100)).map((d) => d.callId);
-  // Seri able to take antibiotics' calls - a fresh database has its calls off (044).
+  // Antibiotics' calls on, as production's - a fresh database has them off (044); F48 shows off changes nothing here.
   const antibiotics = id(`SELECT id FROM buckets ORDER BY id LIMIT 1`);
   await switchCalls(pool, await antibiotics, true);
 
@@ -101,10 +101,15 @@ async function main() {
   );
   check('a list customer with a robot try due: no - the robot calls them', (await dueIds()).includes(waitingCall), false);
 
-  console.log('\nSeri unable to take it for its bucket (F26)');
+  console.log('\nSeri unable to take it for its bucket (F26) - its calls switch never (F48)');
+  const dueBefore = await dueIds();
   await switchCalls(pool, await antibiotics, false);
-  check('its bucket\'s calls off: none due - a look would only refuse them', (await dueIds()).length, 0);
+  check('its bucket\'s calls off: the same due - they called us, no call to its leads (F48)', await dueIds(), dueBefore);
   await switchCalls(pool, await antibiotics, true);
+  const packOf = (await pool.query(`SELECT knowledge_key FROM buckets WHERE id = $1`, [await antibiotics])).rows[0].knowledge_key as string;
+  await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE id = $1`, [await antibiotics]);
+  check('its bucket with no pack: none due - a look would only refuse them', (await dueIds()).length, 0);
+  await pool.query(`UPDATE buckets SET knowledge_key = $2 WHERE id = $1`, [await antibiotics, packOf]);
   check('held back for her: none of that bucket\'s', (await callBacksDue(100, new Date(), { held: [await antibiotics] })).length, 0);
   check('outside production, only the test numbers', (await callBacksDue(100, new Date(), { only: ['+15550006502'] })).map((d) => d.callId), [benCall]);
 

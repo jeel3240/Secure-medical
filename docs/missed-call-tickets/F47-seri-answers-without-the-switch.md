@@ -61,11 +61,9 @@ deploy: how to stop her answering), `docs/TESTING.md`, this tracker.
 
 ## Not in this ticket
 
-- **Her next-day call** still follows the switch: it is an outgoing call, and the
-  dialler gives it room only where a bucket's calls are on (`dialRoom`'s `callable`,
-  `callBacksDue`, `startCallBack`'s `bucket_off`) - freeing it means changing the
-  dialler. Claude's pick while Jeel was away; Jeel to confirm, and if not, its own
-  ticket.
+- **Her next-day call** stayed with the switch here - the dialler gave it room only
+  where a bucket's calls were on - Claude's pick while Jeel was away. Jeel did not
+  confirm it: it follows Taking calls, never the switch - F48.
 - **Lists independent of buckets** (Part B): the brand, the shared lines and voice,
   and Seri knowing a list's purpose - not now (Jeel, 2026-12-28).
 - **Stopping her answering from the website**: there is no switch for it, by Jeel's

@@ -22,7 +22,7 @@
  * Refuses in production - `NODE_ENV`: the file is not compiled into dist/, but the
  * server's image does hold scripts/.
  */
-import { readSeriCallsAnywhere } from '../src/ai/settings';
+import { readSeriTakesAnywhere } from '../src/ai/settings';
 import { mayRing, readAutoCalls, readAutoCallTestNumbers } from '../src/auto-calls-settings';
 import { config } from '../src/config';
 import { callBacksDue } from '../src/db/call-backs-due';
@@ -66,7 +66,8 @@ async function main(): Promise<number> {
     );
     return 1;
   }
-  const seriOn = await readSeriCallsAnywhere(pool, config.openai.apiKey);
+  // A pack and her key, whatever any calls switch - as the worker asks (F48).
+  const seriOn = await readSeriTakesAnywhere(pool, config.openai.apiKey);
   const result = await placeCallBack({ callId: due.callId, settings: config.twilio.settings, numbers, seriOn, held: [] });
   console.log(`The call back of call ${due.callId}: ${describe(result)}`);
   return result.kind === 'placed' ? 0 : 1;

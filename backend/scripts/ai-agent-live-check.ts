@@ -654,9 +654,9 @@ async function main(): Promise<void> {
     check('and the antibiotics call not hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), null);
     await switchCalls(pool, weight.bucketId, false);
 
-    // Its Calls switch stops her outgoing calls only (F47): with weight loss's off, a call that came to her with
-    // nobody to take it is still hers - a call to us, a call we placed whose yes nobody took, her comeback - and
-    // her own call and her next-day call are not.
+    // Its Calls switch stops her calls to its leads only (F47, F48): with weight loss's off, a call that came to her
+    // with nobody to take it is still hers - a call to us, a call we placed whose yes nobody took, her comeback - and
+    // so is her next-day call to whoever hung up on her; her own call is not.
     check(
       'calls off: a call to us still hers (F47)',
       await seriGreeting(pool, weightCallsUs, 'sk-test', { mode: 'intake' }),
@@ -673,7 +673,12 @@ async function main(): Promise<void> {
       true
     );
     check('calls off: her own call not hers', await seriGreeting(pool, weightCall, 'sk-test'), null);
-    check('calls off: her next-day call not hers - an outgoing call', await seriGreeting(pool, nextDayCall, 'sk-test', { mode: 'call_back' }), null);
+    check(
+      'calls off: her next-day call still hers - they called us (F48)',
+      await seriGreeting(pool, nextDayCall, 'sk-test', { mode: 'call_back' }),
+      'Hi Wren, this is Seri from eDrugstore. We see you called us yesterday. Can I connect you to an agent?'
+    );
+    check('calls off, no key: her next-day call not hers', await seriGreeting(pool, nextDayCall, '', { mode: 'call_back' }), null);
     check('calls off, no key: a call to us not hers either', await seriGreeting(pool, weightCallsUs, '', { mode: 'intake' }), null);
 
     // Each call saves the pack and version it was taken with - what the relay passes from the pack it chose.
@@ -908,11 +913,14 @@ async function main(): Promise<void> {
     // Which buckets are hers, and the robot's readiness for them, with the real streak.
     await switchCalls(pool, antibiotics, true);
     await switchCalls(pool, skin, true);
-    check('the buckets whose calls go to her: antibiotics - skin care, on, has no pack', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
+    // Weight loss, from the checks above: its pack kept, its calls off - hers all the same for her next-day calls (F48).
+    const weightLoss = (await pool.query(`SELECT id, calls_on FROM buckets WHERE key = 'weightloss'`)).rows[0] as { id: number; calls_on: boolean };
+    check('weight loss here: its calls off', weightLoss.calls_on, false);
+    check('the buckets the robot may place her calls for: antibiotics and weight loss, each with a pack - skin care has none', await seriBucketIds(pool, 'sk-test'), [antibiotics, weightLoss.id]);
     await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [skin]);
-    check('given a pack: both', await seriBucketIds(pool, 'sk-test'), [antibiotics, skin]);
+    check('skin care given a pack: all three', await seriBucketIds(pool, 'sk-test'), [antibiotics, weightLoss.id, skin]);
     await switchCalls(pool, skin, false);
-    check('its calls off: antibiotics alone again', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
+    check('its calls off: all three still - her next-day calls go whatever the switch (F48)', await seriBucketIds(pool, 'sk-test'), [antibiotics, weightLoss.id, skin]);
     await switchCalls(pool, skin, true);
     check('without her key: none', await seriBucketIds(pool, ''), []);
     const readiness = seriReadiness({

@@ -2,10 +2,10 @@
  * Whether an answered automated call goes to Seri, and what she opens with -
  * A13, docs/AI-AGENT.md section 2.
  *
- * `/auto/answer` asks this when the lead picks up. On - for a call she places,
- * her own or her next-day call, the call's bucket's calls on, the one switch for
- * them (B34, B58); for a call that came to her with nobody to take it - a call to
- * us, a list customer's 1, her comeback - never the switch (F47) - and a key to
+ * `/auto/answer` asks this when the lead picks up. On - for her own call to a
+ * lead, the call's bucket's calls on, the one switch for them (B34, B58); for her
+ * next-day call (F48) and a call that came to her with nobody to take it - a call
+ * to us, a list customer's 1, her comeback - never the switch (F47) - and a key to
  * reach OpenAI with (settings.ts) - the call is connected to her relay
  * (`seriTwiml`, integrations/twilio.ts), and Twilio says her greeting the
  * moment it connects, with no wait on OpenAI. Every call is hers (B54): null
@@ -44,12 +44,12 @@ export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: 
     [callId]
   );
   const call = rows[0];
-  // A call she places - her own, her next-day call - with its bucket's calls switched off since: not hers. A call
-  // that came to her with nobody to take it is hers whatever the switch (F47): it stops her outgoing calls only.
-  // No key: not hers.
+  // Her own call to a lead, with its bucket's calls switched off since: not hers. A call that came to her with
+  // nobody to take it (F47), and her next-day call to whoever hung up on her (F48), are hers whatever the switch:
+  // it stops her calls to its leads only. No key: not hers.
   const mode = opts.mode ?? 'sales';
-  const outgoing = (mode === 'sales' || mode === 'call_back') && !opts.back;
-  if (!call || !onWithKey(outgoing ? call.callsOn : true, apiKey)) return null;
+  const toItsLeads = mode === 'sales' && !opts.back;
+  if (!call || !onWithKey(toItsLeads ? call.callsOn : true, apiKey)) return null;
   // No pack: not hers. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
   if (!packKeys().includes(call.packKey)) return null;
   // A call to us has its own (F14): the brand, and the intake's first question.

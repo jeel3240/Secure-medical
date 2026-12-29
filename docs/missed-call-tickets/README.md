@@ -106,7 +106,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F27 | [What Seri says on it](F27-next-day-words.md) | F14, F23, F26 | M | Done 2026-12-27 |
 | F28 | [The voicemail with the day](F28-next-day-voicemail.md) | F26 | S | Done 2026-12-27 |
 | | **G. Shipping** | | | |
-| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30-F47 | S | In progress - walked to step 12, again on F47 (1766); F36-F47 from the walk; the deploy Jeel's |
+| F29 | [Proved on the dev number, and the deploy](F29-proved-and-deployed.md) | F01-F28, F30-F48 | S | In progress - walked to step 12, again on F47 (1766); F36-F47 from the walk; the deploy Jeel's |
 | F30 | [Grants caught up after the deploy](F30-grants-caught-up.md) | F01 | S | Done 2026-12-27 |
 | | **H. Found on the walk** (F29) | | | |
 | F31 | [Seri's words on a call we placed](F31-seri-on-our-call.md) | F22, F23 | S | Done 2026-12-27 |
@@ -126,6 +126,7 @@ S is a few hours; M about a day. The *Depends on* column decides what can start.
 | F45 | [Her own voice not heard as the caller's; the words of a time and an email listened for](F45-echo-and-hints.md) | F19 | S | Done 2026-12-28 |
 | F46 | [Only a whole email; a pause partway waited through](F46-whole-email.md) | F14, F32 | S | Done 2026-12-28 |
 | F47 | [Seri answers every call nobody takes, whatever any Calls switch says](F47-seri-answers-without-the-switch.md) | F19, F22, F23 | S | Done 2026-12-28 |
+| F48 | [Seri's next-day call follows Taking calls, never a Calls switch](F48-next-day-call-without-the-switch.md) | F25, F26, F27, F47 | S | Done 2026-12-28 |
 
 ## The order
 

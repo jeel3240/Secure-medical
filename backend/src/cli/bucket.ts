@@ -28,7 +28,8 @@
  * Each change is one row in the activity log (`bucket.switched`). Switched on,
  * the bucket's leads already waiting are called after every bucket's new ones.
  * It is the one switch for its calls, Seri's too since B58: every call is hers,
- * so on, she calls its leads. On is refused without OPENAI_API_KEY or for a
+ * so on, she calls its leads. Off stops those calls only: she still answers calls
+ * to us (F47) and calls back whoever hung up on her (F48). On is refused without OPENAI_API_KEY or for a
  * bucket with no knowledge pack - it could call nobody - as the website refuses
  * it, and as Seri's own command did (`callsRefusal`); off always works.
  * Production's database is never edited by hand (WORKFLOW.md): the switches
@@ -80,7 +81,7 @@ async function main(): Promise<number> {
   } else if (command.on) {
     console.log(`${bucket.name}: calls are now on (they were off) - Seri calls its leads. Those already waiting are called after every bucket's new leads.`);
   } else {
-    console.log(`${bucket.name}: calls are now off (they were on). None of its leads is called; a call already going goes on. Seri still answers calls to us.`);
+    console.log(`${bucket.name}: calls are now off (they were on). None of its leads is called; a call already going goes on. Seri still answers calls to us and calls back whoever hung up on her.`);
   }
   if (!readAutoCalls(process.env).on) {
     console.log('Automated calls are off here (AUTO_CALLS), so no call is placed either way.');

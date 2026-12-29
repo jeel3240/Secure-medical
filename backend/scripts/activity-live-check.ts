@@ -16,7 +16,7 @@
 import { check, failureCount, verdict } from './check';
 import { bucketInsertSql, seedCallList, seedLead, seedListCustomer } from './seed';
 import { pool } from '../src/db/pool';
-import { readSeriCallsAnywhere, seriBucketIds } from '../src/ai/settings';
+import { readSeriCallsAnywhere, readSeriTakesAnywhere, seriBucketIds } from '../src/ai/settings';
 import { archiveWebhook, recordActivity } from '../src/db/activity';
 import { bucketByKey, switchCalls, switchTexts } from '../src/db/buckets';
 import { checkBucketGroups, ensureInAppGroup, setMainGroup } from '../src/db/bucket-groups';
@@ -295,6 +295,9 @@ async function main(): Promise<void> {
     check('the old settings row gone (B13) - 039 copied it, the activity log keeps every switch', (await pool.query(`SELECT 1 FROM settings WHERE key = 'ai_agent'`)).rowCount, 0);
 
     check('no bucket\'s calls on: Seri calls nowhere, as the dialler asks', await readSeriCallsAnywhere(pool, 'sk-test'), false);
+    check('but she takes calls - a pack, her key: her next-day calls go whatever the switch (F48)', await readSeriTakesAnywhere(pool, 'sk-test'), true);
+    check('and the buckets her health is asked for: antibiotics, its calls off (F48)', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
+    check('without her key: she takes none', await readSeriTakesAnywhere(pool, ''), false);
     await pool.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [antibiotics]);
     check('antibiotics\' calls on, with its pack: she calls there', await readSeriCallsAnywhere(pool, 'sk-test'), true);
     check('the buckets her health is asked for: antibiotics', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
@@ -303,6 +306,9 @@ async function main(): Promise<void> {
     check('a bucket with its calls on but no pack: not hers - antibiotics alone', await seriBucketIds(pool, 'sk-test'), [antibiotics]);
     await pool.query(`UPDATE buckets SET calls_on = false WHERE id = $1`, [antibiotics]);
     check('antibiotics off, weight loss with no pack: she calls nowhere', await readSeriCallsAnywhere(pool, 'sk-test'), false);
+    await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE id = $1`, [antibiotics]);
+    check('and no bucket with a pack: she takes calls nowhere either', await readSeriTakesAnywhere(pool, 'sk-test'), false);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics' WHERE id = $1`, [antibiotics]);
     await pool.query(`DELETE FROM buckets WHERE id = $1`, [weight]);
     // As 034 left it, for the calls switch's own checks below: written directly, a check's setting.
     await pool.query(`UPDATE buckets SET calls_on = true WHERE id = $1`, [antibiotics]);

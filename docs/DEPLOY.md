@@ -249,7 +249,7 @@ writes.
   list customer's page, under the call (F17).
 - **The next-day call** (F25-F28): whoever hung up on her, or before she answered,
   gets her call the next calling day at about the time they called - only while
-  someone has Taking calls on - "We see you called us yesterday. Can I connect you to
+  someone has Taking calls on, whatever antibiotics' Calls switch says (F48) - "We see you called us yesterday. Can I connect you to
   an agent?"; no answer, a voicemail with the day.
 - **Texts only to leads from EZ Texting** (F02, F03): a caller made a lead, or a list
   customer, is never sent the missed-call text, and the SMS box says so.
@@ -289,11 +289,11 @@ writes.
 - `permission.caught_up` more than once: a writer forgot its grant - report it.
 - `call.finished`: `outcome` is what was saved - `missed` for a call to us nobody took, Seri's included - and `reported` Twilio's word (F35).
 
-**To stop Seri's outgoing calls** - her own calls and the next-day calls - switch
-antibiotics' Calls off: Admin > Configuration > Calls, or
-`npm run bucket -- calls antibiotics off` ("Automated calls: switching the robot on
-and off", above). **Calls to us are still hers** (F47): the switch never stops her
-answering. To stop that too, on the server: `AUTO_CALLS` off (and recreate api and
+**To stop Seri's calls to antibiotics' leads**, switch antibiotics' Calls off:
+Admin > Configuration > Calls, or `npm run bucket -- calls antibiotics off`
+("Automated calls: switching the robot on and off", above). **Calls to us and her
+next-day calls are still hers** (F47, F48): the switch never stops her answering,
+nor calling back whoever hung up on her. To stop those too, on the server: `AUTO_CALLS` off (and recreate api and
 worker, above) - every automated call stops with it - or `OPENAI_API_KEY` taken
 out. Callers then hear the line, as before this deploy, and the agents' switch-off
 after a missed ring stays.
@@ -606,6 +606,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-28 · Phase 11's deploy: her next-day calls go whatever the Calls switch too; the switch stops her calls to antibiotics' leads only · F48
 - 2026-12-28 · Phase 11's deploy: Seri answers calls to us whatever the Calls switch; it stops her outgoing calls only - stopping her answering is `AUTO_CALLS` or the key · F47
 - 2026-12-27 · Phase 11's deploy: `call.finished`'s saved outcome, among what to watch · F35
 - 2026-12-27 · Phase 11's deploy written whole: the migrations in order, what changes from `up` for the agents, the test call and the hang-up after it, what to watch, how to stop Seri answering · F29

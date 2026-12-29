@@ -12,9 +12,13 @@
  * call follows it with no restart, and a call already talking to her goes on.
  *
  * She also needs `OPENAI_API_KEY`: without it, nobody is called.
+ *
+ * The switch stops her calls to its leads only: a call to us (F47) and her
+ * next-day call to whoever hung up on her (F48) are hers whatever it says, while
+ * the bucket has a pack and she has her key (`readSeriTakesAnywhere`).
  */
 
-import { SERI_CALLS_BUCKET_SQL } from '../db/buckets';
+import { SERI_CALLS_BUCKET_SQL, SERI_TAKES_BUCKET_SQL } from '../db/buckets';
 import type { Db } from '../db/flows';
 import { log } from '../lib/log';
 
@@ -53,12 +57,24 @@ export async function readSeriCallsAnywhere(q: Db, apiKey: string): Promise<bool
 }
 
 /**
- * The buckets whose robot calls go to Seri now, by id, oldest first: their calls
- * switched on and a knowledge pack - so an answered call there is hers. None
- * without her key. What her health is asked for, per bucket, before the robot
- * places calls (`seriReadiness`, B41).
+ * Whether Seri takes calls for any bucket now, its calls switch aside: one with a
+ * pack, and her key - the dialler's question for her next-day calls (F48), which
+ * go whatever any bucket's switch says. Each call's own bucket is read with it
+ * (`callBacksDue`, `startCallBack`).
+ */
+export async function readSeriTakesAnywhere(q: Db, apiKey: string): Promise<boolean> {
+  const { rows } = await q.query(`SELECT EXISTS (SELECT 1 FROM buckets b WHERE ${SERI_TAKES_BUCKET_SQL}) AS on`);
+  return onWithKey(rows[0].on, apiKey);
+}
+
+/**
+ * The buckets whose calls the robot may place for Seri now, by id, oldest first:
+ * those with a knowledge pack, whatever their calls switch - her next-day calls go
+ * either way (F48), and her calls to its leads are held to the switch by
+ * `callableBucketSql`. None without her key. What her health is asked for, per
+ * bucket, before the robot places calls (`seriReadiness`, B41).
  */
 export async function seriBucketIds(q: Db, apiKey: string): Promise<number[]> {
-  const { rows } = await q.query(`SELECT b.id FROM buckets b WHERE ${SERI_CALLS_BUCKET_SQL} ORDER BY b.id`);
+  const { rows } = await q.query(`SELECT b.id FROM buckets b WHERE ${SERI_TAKES_BUCKET_SQL} ORDER BY b.id`);
   return onWithKey(rows.length > 0, apiKey) ? rows.map((r: { id: number }) => r.id) : [];
 }

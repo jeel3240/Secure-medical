@@ -94,9 +94,10 @@ decision 4). It is called when:
   knows nothing of it) and her key (`callableBucketSql`, `SERI_CALLS_BUCKET_SQL`,
   B53, B54). Every call is hers, and what it says outside her own words is the
   bucket's (B50, B53); with its calls off, none of its leads is called - a call to us
-  is still hers (F47: the switch stops her outgoing calls only). Whether any
-  bucket's calls are hers - on with a pack - with her key (`readSeriCallsAnywhere`)
-  is read once a look; each bucket's own switch is read with its leads.
+  is still hers (F47), and so is her next-day call (F48): the switch stops her calls
+  to its leads only. Whether any bucket's calls are hers - on with a pack - with her
+  key (`readSeriCallsAnywhere`) is read once a look; each bucket's own switch is read
+  with its leads.
 
 So nothing from an earlier conversation stops a later one's call - closed as sold, a
 reply, an agent's work, the robot's call. Texts, notes, outcomes and an agent's calls
@@ -168,9 +169,13 @@ her words and the voicemail are F26-F28's.
 - **Placed first in each look** (F26, `worker/auto-calls.ts`): before any new lead's
   first call, in the same room - so only inside calling hours and only while
   someone is free to take its transfer: a day with nobody leaves it due for the next
-  calling day. The due read leaves out a call whose bucket Seri cannot take now -
-  its calls off, no pack, held back (B41) - and, outside production, any but a test
-  number, so a look never refuses the same one twice. `placeCallBack`
+  calling day. **Never a bucket's calls switch** (F48): they called us, so it is no
+  call to its leads. The room is made whenever she takes calls at all - a bucket
+  with a pack, and her key (`seriTakes`, `readSeriTakesAnywhere`) - even with every
+  bucket's calls off, and her health is asked first for every bucket with a pack
+  (`seriBucketIds`). The due read leaves out a call whose bucket Seri cannot take
+  now - no pack, held back (B41) - and, outside production, any but a test number,
+  so a look never refuses the same one twice. `placeCallBack`
   (`worker/place-auto-call.ts`) places it as her own calls are: the row first
   (`startCallBack`, `db/auto-calls.ts` - the call it returns and the person locked;
   `not_found`, `already`, `blocked`, `no_permission`, `got_back`, `bucket_off`,
@@ -758,6 +763,7 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-28 · Her next-day calls go whatever any bucket's calls switch: their room whenever she takes calls, her health asked for every bucket with a pack, the due read and `startCallBack` never reading the switch · F48
 - 2026-12-28 · A bucket's calls off stops its leads' calls and her next-day calls, never her answering a call to us · F47
 - 2026-12-27 · `dev:call-back`: Seri's next-day call to one phone now, for a walk · F29
 - 2026-12-27 · The next-day call's voicemail: the person's name, the day they called, no offer (066) · F28

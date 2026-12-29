@@ -1134,6 +1134,18 @@ async function main(): Promise<void> {
       (await startCallBack({ callId: off.callId, seriOn: false, held: [], mayRing: ANYONE })).ok,
       await refusalOf(off.callId),
     ], [false, 'bucket_off']);
+    // Its bucket's calls switch is never asked (F48): they called us, so it is no call to its leads.
+    const wasOn = (await pool.query(`SELECT calls_on FROM buckets WHERE key = 'antibiotics'`)).rows[0].calls_on as boolean;
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE key = 'antibiotics'`);
+    const switchedOff = await hungUp('+15550000736');
+    check('its bucket\'s calls off: placed all the same (F48)', (await startCallBack({ callId: switchedOff.callId, seriOn: true, held: [], mayRing: ANYONE })).ok, true);
+    await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE key = 'antibiotics'`);
+    const unpacked = await hungUp('+15550000737');
+    check('its bucket with no pack: bucket_off', [
+      (await startCallBack({ callId: unpacked.callId, seriOn: true, held: [], mayRing: ANYONE })).ok,
+      await refusalOf(unpacked.callId),
+    ], [false, 'bucket_off']);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics', calls_on = $1 WHERE key = 'antibiotics'`, [wasOn]);
     const notTest = await hungUp('+15550000735');
     check('outside production, not a test number: not_test_number', [
       (await startCallBack({ callId: notTest.callId, seriOn: true, held: [], mayRing: () => false })).ok,

@@ -150,7 +150,7 @@ import { Brain } from '../src/ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { attachRelay } from '../src/ai/relay';
 import { pgRelayStore } from '../src/ai/relay-store';
-import { readSeriCallsAnywhere, seriBucketIds } from '../src/ai/settings';
+import { readSeriCallsAnywhere, readSeriTakesAnywhere, seriBucketIds } from '../src/ai/settings';
 import { openingQuestion } from '../src/db/flows';
 import { sendOpener } from '../src/worker/opener';
 import { pool } from '../src/db/pool';
@@ -853,6 +853,7 @@ async function main(): Promise<void> {
     placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers }),
     withDialLock,
     seriOn: () => readSeriCallsAnywhere(pool, OPENAI_KEY),
+    seriTakes: () => readSeriTakesAnywhere(pool, OPENAI_KEY),
     seriReady: seriReadiness({
       buckets: () => seriBucketIds(pool, OPENAI_KEY),
       paused: (bucketId) => fallbackStreak(pool, REFUSED_PAUSE_MINUTES, bucketId),

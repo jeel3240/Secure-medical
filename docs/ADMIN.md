@@ -180,7 +180,7 @@ reads the config again.
 | Card | Its line, by state (pure: `textsState`, `callsState`) | Cannot be switched on - the toggle disabled | Its confirm |
 |---|---|---|---|
 | Texts - its meta "EZ Texting group: Antibiotics", or "No EZ Texting group yet" | "New people in Antibiotics are taken in and texted."; "Nobody new is taken in: people wait in Antibiotics."; the group missing on EZ Texting, nobody read until it is back; sending off on this server, no text either way | With no EZ Texting group: there is nobody to read | On: everyone waiting in the group is taken in and sent the first question, however long ago they were added. Off: nobody new is taken in or texted until texts are on again, and a conversation already going goes on |
-| Calls - its meta "Whether Seri calls its leads" - the one switch for them, Seri's too since B58; her outgoing calls only - calls to us are hers whatever it says (F47) | "Its leads are called, by Seri."; "None of its leads is called. Seri still answers calls to us."; without her key, "OPENAI_API_KEY is not set on the server, so Seri cannot take its calls." - or, on, "On, but OPENAI_API_KEY is not set: none of its leads is called."; the same for no knowledge pack, naming the bucket; automated calls off, nobody either way | Without her key, or with no knowledge pack: Seri cannot take its calls - the key said first | On: its leads are called again, those already waiting after every bucket's new leads (`calls_since`, `AUTO-CALLS.md`). Off: none of its leads is called until calls are on again, and a call already going finishes |
+| Calls - its meta "Whether Seri calls its leads" - the one switch for them, Seri's too since B58; her calls to its leads only - calls to us (F47) and her next-day calls (F48) are hers whatever it says | "Its leads are called, by Seri."; "None of its leads is called. Seri still answers calls to us and calls back whoever hung up on her."; without her key, "OPENAI_API_KEY is not set on the server, so Seri cannot take its calls." - or, on, "On, but OPENAI_API_KEY is not set: none of its leads is called."; the same for no knowledge pack, naming the bucket; automated calls off, nobody either way | Without her key, or with no knowledge pack: Seri cannot take its calls - the key said first | On: its leads are called again, those already waiting after every bucket's new leads (`calls_since`, `AUTO-CALLS.md`). Off: none of its leads is called until calls are on again, and a call already going finishes; Seri still answers calls to us and calls back whoever hung up on her |
 
 The toggles post to `POST /api/admin/config/buckets/:key/texts` and `.../calls`
 with `{ "on": true }` or `{ "on": false }` - anything else is 400 `invalid_body`, a
@@ -422,9 +422,11 @@ bucket's EZ Texting main group, `ezt_group_name` and `ezt_group_missing_since`. 
 | A failing check is shown in the System card, not in a box across the page | Jeel | 2026-09-28 |
 | The DNC list's page matches Admin > Leads | Jeel | 2026-09-28 |
 | The Calls switch stops Seri's outgoing calls only; calls to us are hers whatever it says, and its card and confirm say so (F47) | Jeel | 2026-12-28 |
+| Her next-day calls go whatever the Calls switch says too, and the card and confirm say so (F48) | Jeel | 2026-12-28 |
 
 ## History
 
+- 2026-12-28 · The Calls card: off says "Seri still answers calls to us and calls back whoever hung up on her", and so does its confirm - her next-day calls go whatever the switch · F48
 - 2026-12-28 · The Calls card: off says "Seri still answers calls to us", and so does its confirm - the switch stops her outgoing calls only · F47
 - 2026-12-27 · Call lines: the Next-day voicemail, read-only · F28
 - 2026-12-16 · "Not done": Export CSV is still the leads'; a call list's results are downloaded (Jeel, 2026-12-14) · C25
