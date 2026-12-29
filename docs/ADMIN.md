@@ -142,7 +142,7 @@ words, and the settings it reads.
 
 | Card | Shows |
 |---|---|
-| Call lines | The bucket's own lines, which Seri's calls say word for word outside her own words - Stop (any time on the call: key 9 and its words), the recording notice when calls are recorded, Hold, Next in line, Place in line, Busy and the Voicemail (`callLines`, `ownLines`). Its header says "Said on its calls, outside Seri's words"; the foot names the voice |
+| Call lines | The bucket's own lines, which Seri's calls say word for word outside her own words - Stop (any time on the call: key 9 and its words), the recording notice when calls are recorded, Hold, Next in line, Place in line, Busy, the Voicemail and the Next-day voicemail (F28) (`callLines`, `ownLines`). Its header says "Said on its calls, outside Seri's words"; the foot names the voice |
 | Call settings | Automated calls On or Off; the hours and time zone ("11:00 AM - 5:00 PM", America/Phoenix); the days ("Monday to Friday"); the first call ("1 hour after the first text"); how many calls go out at once ("5 for each person free"); how long a "yes" rings people (25 seconds), and a lead on hold the person who came free (20); the hold line's safety stop (10 minutes); and the call-back number the voicemail gives |
 | Messages (Texts tab) | One more row, last: **Call · link**, the text a "yes" to the link sends - counted for length and segments like every other text |
 
@@ -180,7 +180,7 @@ reads the config again.
 | Card | Its line, by state (pure: `textsState`, `callsState`) | Cannot be switched on - the toggle disabled | Its confirm |
 |---|---|---|---|
 | Texts - its meta "EZ Texting group: Antibiotics", or "No EZ Texting group yet" | "New people in Antibiotics are taken in and texted."; "Nobody new is taken in: people wait in Antibiotics."; the group missing on EZ Texting, nobody read until it is back; sending off on this server, no text either way | With no EZ Texting group: there is nobody to read | On: everyone waiting in the group is taken in and sent the first question, however long ago they were added. Off: nobody new is taken in or texted until texts are on again, and a conversation already going goes on |
-| Calls - its meta "Whether Seri calls its leads" - the one switch for them, Seri's too since B58 | "Its leads are called, by Seri."; "None of its leads is called."; without her key, "OPENAI_API_KEY is not set on the server, so Seri cannot take its calls." - or, on, "On, but OPENAI_API_KEY is not set: none of its leads is called."; the same for no knowledge pack, naming the bucket; automated calls off, nobody either way | Without her key, or with no knowledge pack: Seri cannot take its calls - the key said first | On: its leads are called again, those already waiting after every bucket's new leads (`calls_since`, `AUTO-CALLS.md`). Off: none of its leads is called until calls are on again, and a call already going finishes |
+| Calls - its meta "Whether Seri calls its leads" - the one switch for them, Seri's too since B58; her calls to its leads only - calls to us (F47) and her next-day calls (F48) are hers whatever it says | "Its leads are called, by Seri."; "None of its leads is called. Seri still answers calls to us and calls back whoever hung up on her."; without her key, "OPENAI_API_KEY is not set on the server, so Seri cannot take its calls." - or, on, "On, but OPENAI_API_KEY is not set: none of its leads is called."; the same for no knowledge pack, naming the bucket; automated calls off, nobody either way | Without her key, or with no knowledge pack: Seri cannot take its calls - the key said first | On: its leads are called again, those already waiting after every bucket's new leads (`calls_since`, `AUTO-CALLS.md`). Off: none of its leads is called until calls are on again, and a call already going finishes; Seri still answers calls to us and calls back whoever hung up on her |
 
 The toggles post to `POST /api/admin/config/buckets/:key/texts` and `.../calls`
 with `{ "on": true }` or `{ "on": false }` - anything else is 400 `invalid_body`, a
@@ -421,9 +421,14 @@ bucket's EZ Texting main group, `ezt_group_name` and `ezt_group_missing_since`. 
 | Due today counts callbacks due by the end of today, overdue included | Jeel | 2026-09-29 |
 | A failing check is shown in the System card, not in a box across the page | Jeel | 2026-09-28 |
 | The DNC list's page matches Admin > Leads | Jeel | 2026-09-28 |
+| The Calls switch stops Seri's outgoing calls only; calls to us are hers whatever it says, and its card and confirm say so (F47) | Jeel | 2026-12-28 |
+| Her next-day calls go whatever the Calls switch says too, and the card and confirm say so (F48) | Jeel | 2026-12-28 |
 
 ## History
 
+- 2026-12-28 · The Calls card: off says "Seri still answers calls to us and calls back whoever hung up on her", and so does its confirm - her next-day calls go whatever the switch · F48
+- 2026-12-28 · The Calls card: off says "Seri still answers calls to us", and so does its confirm - the switch stops her outgoing calls only · F47
+- 2026-12-27 · Call lines: the Next-day voicemail, read-only · F28
 - 2026-12-16 · "Not done": Export CSV is still the leads'; a call list's results are downloaded (Jeel, 2026-12-14) · C25
 - 2026-12-16 · DNC list: the reason "Removed from a list", a list customer's Remove · C24
 - 2026-12-15 · Overview is the leads': a list customer's call never moves Last active · C05

@@ -7,8 +7,11 @@
  */
 
 import { pool } from './pool';
+import { textGrantedSql } from './permissions';
 import { recordActivity } from './activity';
 import { detailsChanged, type LeadDetails, type LeadDetailsField } from '../core/lead-details';
+import { leadFill, type Heard } from '../core/heard-details';
+import type { PoolClient } from 'pg';
 import { questionShort } from '../core/questions';
 import { CLOSED_SQL, MISSED_CALL_SQL, MISSED_YES_SQL, newestConversation, phoneStoppedQuestionsAtSql, RECEIVED_SQL, SOURCE_SQL } from './lead-state';
 import { answerChips, scoreBreakdown, type SavedAnswer } from '../core/score-breakdown';
@@ -99,6 +102,12 @@ export interface LeadDetail {
      * card once the lead is picked up and the queue says Working.
      */
     missedYes: boolean;
+    /**
+     * A permission to be texted - a lead from EZ Texting has one, one who called
+     * us none (F03, docs/PERMISSIONS.md). The DNC list is `dnc`, apart: a lead may
+     * have the permission and be blocked.
+     */
+    mayText: boolean;
   };
 }
 
@@ -129,6 +138,7 @@ const SQL = `
     u.name AS holder_name,
     l.assigned_at,
     (d.id IS NOT NULL) AS on_dnc,
+    ${textGrantedSql('l.phone')} AS text_granted,
     ${CLOSED_SQL} AS is_closed,
     ${MISSED_CALL_SQL} AS missed_call,
     ${MISSED_YES_SQL} AS missed_yes,
@@ -264,6 +274,7 @@ export async function getLeadDetail(leadId: number): Promise<LeadDetail | null> 
       expired: r.status === 'expired',
       missedCall: r.missed_call,
       missedYes: r.missed_yes,
+      mayText: r.text_granted,
     },
   };
 }
@@ -307,4 +318,34 @@ export async function saveLeadDetails(leadId: number, agentId: number, sent: Par
   } finally {
     client.release();
   }
+}
+
+/**
+ * Fills a lead's empty field from a detail Seri heard on the call `callId` - F15,
+ * MISSED-CALLS.md, "What is saved" - in the caller's transaction, the one that kept
+ * the detail (`saveHeard`). The lead locked; what fills is `leadFill`'s - never a
+ * field that holds a value; when one does, the lead's row and `lead.details_saved`,
+ * by nobody, `by: 'seri'`, naming the call, each changed field from and to - as an
+ * agent's save is recorded. `heardFirst`: the newest first name heard on the call.
+ * The fields filled; none for no such lead.
+ */
+export async function fillLeadFromHeard(
+  q: PoolClient,
+  leadId: number,
+  callId: number,
+  heard: Heard,
+  heardFirst: string | null
+): Promise<LeadDetailsField[]> {
+  const { rows } = await q.query<{ first_name: string | null; last_name: string | null; email: string | null }>(
+    `SELECT first_name, last_name, email FROM leads WHERE id = $1 FOR UPDATE`,
+    [leadId]
+  );
+  if (!rows[0]) return [];
+  const was: LeadDetails = { firstName: rows[0].first_name, lastName: rows[0].last_name, email: rows[0].email };
+  const changed = detailsChanged(was, leadFill(was, heard, heardFirst));
+  if (Object.keys(changed).length === 0) return [];
+  const now: LeadDetails = { ...was, ...Object.fromEntries(Object.entries(changed).map(([field, c]) => [field, c.to])) };
+  await q.query(`UPDATE leads SET first_name = $2, last_name = $3, email = $4 WHERE id = $1`, [leadId, now.firstName, now.lastName, now.email]);
+  await recordActivity(q, { action: 'lead.details_saved', actorId: null, leadId, detail: { changed, by: 'seri', callId } });
+  return Object.keys(changed) as LeadDetailsField[];
 }

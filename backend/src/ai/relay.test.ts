@@ -26,6 +26,7 @@ import { TEST_PACK_KEY, testPack } from './pack-fixtures';
 import { attachRelay, type Relay } from './relay';
 import { reconnectedNote, RELAY_PATH } from './relay-messages';
 import type { AiCall, CallSettings, RelayStore, ResumeResult, StartResult, Turn } from './relay-store';
+import type { HeardDetail } from './openai';
 
 const KNOWLEDGE = pack('antibiotics');
 /** The test pack - Acme Health, up to 30% off (pack-fixtures.ts). */
@@ -39,7 +40,8 @@ const STOP = ANTIBIOTICS_LINES.optOutBody;
 
 const TOKEN = 'test-auth-token';
 const PUBLIC = 'https://calls.example.test';
-const JOHN: AiCall = { callId: 7, leadId: 3, firstName: 'john', phone: '+15550001111' };
+const party = { listCustomerId: null, direction: 'automated' as const, lastName: null, email: null, calledAt: null };
+const JOHN: AiCall = { callId: 7, leadId: 3, firstName: 'john', phone: '+15550001111', ...party };
 const SETUP = { type: 'setup', sessionId: 'VX1', callSid: 'CA1', callType: 'PSTN', customParameters: { call: '7' } };
 
 class FakeStore implements RelayStore {
@@ -57,6 +59,20 @@ class FakeStore implements RelayStore {
     if (this.startDelayMs) await new Promise((r) => setTimeout(r, this.startDelayMs));
     if (this.startFails) throw new Error('database down');
     return input.callId in this.byCall ? { ok: true, call: this.byCall[input.callId] } : this.result;
+  }
+
+  /** Details kept (F13). */
+  heard: { callId: number; detail: HeardDetail }[] = [];
+  async saveHeard(callId: number, detail: HeardDetail): Promise<void> {
+    this.heard.push({ callId, detail });
+  }
+
+  /** Comebacks asked for (F10), and what they get. */
+  comebacks: { callId: number; callSid: string }[] = [];
+  comebackResult: StartResult = { ok: true, call: JOHN };
+  async startComeback(input: { callId: number; callSid: string }): Promise<StartResult> {
+    this.comebacks.push(input);
+    return this.comebackResult;
   }
 
   /** A reconnect: the call so far, unless a test says otherwise. */
@@ -242,7 +258,57 @@ describe('a call Seri takes', () => {
     expect(store.started).toEqual([{ callId: 7, callSid: 'CA1', knowledgeKey: 'antibiotics', knowledgeVersion: KNOWLEDGE.version }]);
     expect(store.settingsFor).toEqual([7]);
     expect(store.turns).toEqual([{ callId: 7, who: 'seri', text: 'Hi, is this John?' }]);
-    expect(events('ai_relay.started')).toEqual([{ callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics' }]);
+    expect(events('ai_relay.started')).toEqual([{ callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics', mode: 'sales', back: false }]);
+  });
+
+  it('the mode the TwiML names reaches her brain (F10); none is her own call', async () => {
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake' } });
+    await until(() => brains.length === 1, 'her brain');
+    expect(brains[0].mode).toBe('intake');
+  });
+
+  it('a mode nobody knows: closed, never started (F10)', async () => {
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'chat' } });
+    await c.closed;
+    expect(store.started).toEqual([]);
+    expect(events('ai_relay.refused').at(-1)).toMatchObject({ reason: 'bad_mode' });
+  });
+
+  it('her comeback (F10): started as one, not as a new call', async () => {
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake', back: '1' } });
+    await until(() => store.comebacks.length === 1, 'the comeback');
+    expect(store.comebacks).toEqual([{ callId: 7, callSid: 'CA1' }]);
+    expect(store.started).toEqual([]);
+  });
+
+  it('a call to us (F14): the greeting Twilio said kept, and handed to her brain - the call\'s own brand in it', async () => {
+    store.result = { ok: true, call: { ...JOHN, direction: 'inbound' } };
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake' } });
+    await until(() => store.turns.length === 1, 'the greeting');
+    const greeting = "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with John?";
+    expect(store.turns).toEqual([{ callId: 7, who: 'seri', text: greeting }]);
+    expect(brains[0].greeting).toBe(greeting);
+    expect(brains[0].ours).toBe(false);
+  });
+
+  it('a call we placed (F31) - a list customer\'s 1 nobody took: never "Thanks for calling"; the brain told it is ours', async () => {
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake' } });
+    await until(() => store.turns.length === 1, 'the greeting');
+    const greeting = "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with John?";
+    expect(store.turns).toEqual([{ callId: 7, who: 'seri', text: greeting }]);
+    expect(brains[0].ours).toBe(true);
+  });
+
+  it('her comeback (F14): nobody could pick up - kept as said', async () => {
+    const c = await connected();
+    c.send({ ...SETUP, customParameters: { call: '7', mode: 'intake', back: '1' } });
+    await until(() => store.turns.length === 1, 'the greeting');
+    expect(store.turns[0].text).toBe("Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. When would be a good time for someone to call you back?");
   });
 
   it('a lead with no usable name was greeted "Hi there!"', async () => {
@@ -372,7 +438,7 @@ describe('a call Seri takes', () => {
 });
 
 describe('each call its bucket\'s pack (B40)', () => {
-  const ANNA: AiCall = { callId: 8, leadId: 4, firstName: 'anna', phone: '+15550002222' };
+  const ANNA: AiCall = { callId: 8, leadId: 4, firstName: 'anna', phone: '+15550002222', ...party };
   const ANNA_SETUP = { ...SETUP, callSid: 'CA2', customParameters: { call: '8' } };
   const replaced = (callId: number) => store.turns.filter((t) => t.callId === callId && t.who === 'system').map((t) => t.text);
 
@@ -396,8 +462,8 @@ describe('each call its bucket\'s pack (B40)', () => {
     expect(brains.find((b) => b.callId === 8)?.knowledge).toBe(ACME);
     expect(events('ai_relay.started')).toEqual(
       expect.arrayContaining([
-        { callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics' },
-        { callId: 8, leadId: 4, callSid: 'CA2', pack: TEST_PACK_KEY },
+        { callId: 7, leadId: 3, callSid: 'CA1', pack: 'antibiotics', mode: 'sales', back: false },
+        { callId: 8, leadId: 4, callSid: 'CA2', pack: TEST_PACK_KEY, mode: 'sales', back: false },
       ])
     );
 
@@ -779,6 +845,14 @@ describe('Twilio\'s verdict before an ending action (A18)', () => {
     clock.advance(500);
     await until(() => gotEnd(c0) && store.endedWith.length === 1, 'the end');
     expect(store.endedWith).toEqual([{ callId: 7, handoff: { action: 'end_call', reason: 'wrong_person' } }]);
+  });
+
+  it('a call to us (F09): no verdict is ever asked for - the end straight after her last line', async () => {
+    store.result = { ok: true, call: { ...JOHN, direction: 'inbound' } };
+    store.verdictNow = 'pending';
+    c0 = await endsOnTheGreeting();
+    await until(() => gotEnd(c0) && store.endedWith.length === 1, 'the end');
+    expect(store.verdictAsked).toBe(0);
   });
 
   it('never - no verdict in 15 seconds: the end all the same', async () => {

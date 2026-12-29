@@ -295,6 +295,13 @@ async function main(): Promise<void> {
     check('the same report again changes nothing, and records nothing', await switchOffAfterMissedRing(pool, ray, transfer), false);
     check('still one record', (await records(ray)).length, 1);
 
+    // A call to us let ring out (F06): the same, said as a call, not a transfer.
+    const zoe = await makeUser('zoe-f06@example.com');
+    await pgUserStore.update(zoe, { takingCalls: { on: true, why: 'by_hand' } });
+    check('a call to us rung out: switched off', await switchOffAfterMissedRing(pool, zoe, transfer, 'missed_ring'), true);
+    check('off, and why - missed_ring', await switchOf(zoe), [false, 'missed_ring']);
+    check('recorded, saying so', (await records(zoe)).map((r) => r.detail), [{ on: false, why: 'missed_ring', callId: transfer }]);
+
     // Sue started a call of her own while it rang.
     await pool.query(
       `INSERT INTO calls (lead_id, agent_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'CA-rang-2', 'outbound', now())`,
@@ -387,7 +394,10 @@ async function main(): Promise<void> {
     check('never the call asking itself', await someoneOnOrJustOffCall(pool, yesCall), false);
     await pool.query(`UPDATE calls SET held_at = now() WHERE id = $1`, [yesCall]);
     check('on hold, it rings nobody', await someoneOnOrJustOffCall(pool, null), false);
-    await pool.query(`UPDATE calls SET held_at = NULL, script_result = 'transfer_missed' WHERE id = $1`, [yesCall]);
+    // Nobody took it, and Seri came back on the call (F10): her comeback rings nobody.
+    await pool.query(`UPDATE calls SET held_at = NULL, ai_back_at = now() WHERE id = $1`, [yesCall]);
+    check('Seri back on the call after it: rings nobody (F10)', await someoneOnOrJustOffCall(pool, null), false);
+    await pool.query(`UPDATE calls SET script_result = 'transfer_missed' WHERE id = $1`, [yesCall]);
     check('over, nobody took it: rings nobody', await someoneOnOrJustOffCall(pool, null), false);
 
     // Seri's transfer (Phase 7), from the start of her call: still talking, then

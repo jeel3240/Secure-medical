@@ -16,23 +16,29 @@
  *
  * Re-running needs a fresh database: DROP and re-migrate.
  */
-import { check, failureCount, refusedBy as refusal, verdict } from './check';
+import { check, failureCount, refusedBy as refusal, rolledBack, verdict } from './check';
 import { newestConversationOf } from './robot-call';
 import { seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import { listCustomerPage, setListStatus } from '../src/db/list-customers';
 import { missedListCalls, MISSED_LIST_CALLS_SQL } from '../src/db/missed-list-calls';
 import { closeFromTwilio } from '../src/api/left-open';
-import { settleAutomatedCall } from '../src/db/auto-calls';
+import { keepCallResult, seriCallToUs, settleAutomatedCall, settleCallToUs, transferContext } from '../src/db/auto-calls';
+import { dialRoom } from '../src/db/auto-dial';
+import { endAiCall, recordedHandoff, saveHeard, saveTurn, startAiCall, startComeback } from '../src/ai/relay-store';
+import { seriGreeting } from '../src/ai/answer';
+import { seriCanTake } from '../src/ai/health';
+import { packKeys } from '../src/ai/knowledge';
 import { identityFor } from '../src/core/calls';
 import { listCustomersToCall } from '../src/db/list-dial';
 import { startCustomerCall, startListCall } from '../src/db/list-calls';
 import { settleOpenListTries } from '../src/db/list-dial';
 import { pool } from '../src/db/pool';
-import { callsLeftOpen, finishCall, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
+import { callsLeftOpen, finishCall, handToSeriAfterRing, incomingTakenBy, recordAnsweredBy, startCall, startIncomingCall, takeIncomingCall } from '../src/db/calls';
+import { freePeople } from '../src/db/presence';
 import { markCompleted, markFailed, saveRecording } from '../src/db/transcripts';
 import * as transcriptClient from '../src/integrations/twilio-transcripts';
 import { advanceTranscripts } from '../src/worker/transcripts';
-import { createCallback, listCallbacks } from '../src/db/callbacks';
+import { bookAiCallback, createCallback, listCallbacks } from '../src/db/callbacks';
 import { getLeadDetail } from '../src/db/lead-detail';
 import { listQueue } from '../src/db/queue';
 import { blockNumber, DNC_REASONS } from '../src/db/dnc';
@@ -337,6 +343,30 @@ async function main(): Promise<void> {
     check('and the activity log records it, once', gaveUp.rows, [{ actor_id: null, subject_user_id: maya }]);
   }
 
+  console.log('\na lead whose own agent is switched off rings everyone free (F06)');
+  {
+    const owen = await makeUser('Owen');
+    const fay = await makeUser('Fia');
+    await pool.query(`UPDATE users SET taking_calls = true, ringable_until = now() + interval '2 minutes' WHERE id = $1`, [fay]);
+    const owned = await makeLead('+15550000671', 'OwnedByOwen', owen);
+    await pool.query(`UPDATE users SET taking_calls = false WHERE id = $1`, [owen]);
+    const off = await startIncomingCall({ callSid: 'IN-F06-1', fromPhone: '+15550000671', ringFree: true });
+    check('switched off: everyone free rings - not them', off.kind === 'group' && [off.agentIds.includes(fay), off.agentIds.includes(owen)], [true, false]);
+    check(
+      'recorded, whose switch was off',
+      (await pool.query(`SELECT detail->>'ownerOff' AS owner FROM activity_log WHERE action = 'call.incoming' AND detail->>'callSid' = 'IN-F06-1'`)).rows.map((r) => Number(r.owner)),
+      [owen]
+    );
+    check('the call names nobody yet: whoever accepts takes it', (await pool.query(`SELECT agent_id FROM calls WHERE twilio_call_sid = 'IN-F06-1'`)).rows[0].agent_id, null);
+    await finishCall({ callSid: 'IN-F06-1', outcome: 'no_answer', durationSec: 0 });
+    await pool.query(`UPDATE users SET taking_calls = true WHERE id = $1`, [owen]);
+    const on = await startIncomingCall({ callSid: 'IN-F06-2', fromPhone: '+15550000671', ringFree: true });
+    check('switched on: rung alone, as before', on.kind === 'ring' && on.agentId, owen);
+    await finishCall({ callSid: 'IN-F06-2', outcome: 'no_answer', durationSec: 0 });
+    await pool.query(`UPDATE users SET taking_calls = false, ringable_until = NULL WHERE id = ANY($1)`, [[owen, fay]]);
+    await pool.query(`UPDATE leads SET assigned_to = NULL, assigned_at = NULL WHERE id = $1`, [owned]);
+  }
+
   console.log('\na lead calling our number: who rings');
   {
     const held = await makeLead('+15550000611', 'HeldBySam', sam);
@@ -400,14 +430,16 @@ async function main(): Promise<void> {
     check('answered: saved as answered, and nobody is texted', await finishCall({ callSid: 'IN-7', outcome: 'answered', durationSec: 75 }), {
       recorded: true,
       missedLeadId: null,
+      outcome: 'answered',
     });
 
     await startIncomingCall({ callSid: 'IN-8', fromPhone: '+15550000615' });
-    check('not answered: saved as missed, whatever Twilio called it, and the lead is to be texted', await finishCall({ callSid: 'IN-8', outcome: 'no_answer', durationSec: 0 }), {
+    check('not answered: saved as missed, whatever Twilio called it - and says so (F35) - and the lead is to be texted', await finishCall({ callSid: 'IN-8', outcome: 'no_answer', durationSec: 0 }), {
       recorded: true,
       missedLeadId: lead,
+      outcome: 'missed',
     });
-    check('once only', await finishCall({ callSid: 'IN-8', outcome: 'canceled', durationSec: 0 }), { recorded: false, missedLeadId: null });
+    check('once only', await finishCall({ callSid: 'IN-8', outcome: 'canceled', durationSec: 0 }), { recorded: false, missedLeadId: null, outcome: null });
     check('the row says missed', (await pool.query(`SELECT outcome FROM calls WHERE twilio_call_sid = 'IN-8'`)).rows[0].outcome, 'missed');
 
     const out = await finishCall({ callSid: 'CA-1', outcome: 'no_answer', durationSec: 0 });
@@ -589,7 +621,7 @@ async function main(): Promise<void> {
     check(
       'a script result only on an automated call',
       await refusedBy(`UPDATE calls SET script_result = 'link_sent' WHERE twilio_call_sid = 'CA-1'`, []),
-      'calls_script_result_automated'
+      'calls_script_result_automated_or_seri'
     );
     check(
       'and only one of the results the script can end in',
@@ -734,6 +766,7 @@ async function main(): Promise<void> {
     check('they talked: answered, his', await finishCall({ callSid: 'IN-T19-1', outcome: 'answered', durationSec: 42 }), {
       recorded: true,
       missedLeadId: null,
+      outcome: 'answered',
     });
     check('the call ended, his', await callOf('IN-T19-1'), [{ agent_id: ben, outcome: 'answered', ended: true }]);
     check('a call already over cannot be taken', await takeIncomingCall('IN-T19-1', ann), { ok: false, reason: 'not_found' });
@@ -750,6 +783,7 @@ async function main(): Promise<void> {
     check('nobody took it: missed, and the lead is to be texted', await finishCall({ callSid: 'IN-T19-2', outcome: 'no_answer', durationSec: 0 }), {
       recorded: true,
       missedLeadId: lead,
+      outcome: 'missed',
     });
     check('missed, nobody\'s', await callOf('IN-T19-2'), [{ agent_id: null, outcome: 'missed', ended: true }]);
     check(
@@ -760,7 +794,9 @@ async function main(): Promise<void> {
 
     const deesLead = await makeLead('+15550000903', 'HeldByDee', dee);
     const own = await startIncomingCall({ callSid: 'IN-T19-3', fromPhone: '+15550000903', ringFree: true });
-    check('a lead someone holds still rings them alone, switch or not', [own.kind, own.kind === 'ring' && own.agentId], ['ring', dee]);
+    // Dee's switch is off: not rung alone, since F06 - everyone free instead.
+    check('a lead someone holds whose switch is off rings everyone free, not them (F06)', [own.kind, own.kind === 'group' && own.agentIds.includes(dee)], ['group', false]);
+    await finishCall({ callSid: 'IN-T19-3', outcome: 'no_answer', durationSec: 0 });
     void deesLead;
 
     // Rang everyone, then Twilio asks again with nobody free any more: the
@@ -847,15 +883,17 @@ async function main(): Promise<void> {
       await refusal(() => pool.query(`INSERT INTO calls (lead_id, conversation_id, direction) VALUES ($1, ${leadConversation}, 'automated')`, [lead])),
       'allowed'
     );
+    // Allowed since F07 - Seri answers a list customer's 1 nobody took (F22) - and
+    // rolled back, so the customer has no call under way after it.
     check(
-      'a list call Seri took',
-      await refusal(() =>
-        pool.query(
+      'a list call Seri took: allowed',
+      await rolledBack(pool, (tried) =>
+        tried(
           `INSERT INTO calls (list_customer_id, direction, ai_started_at, ai_knowledge_version, ai_knowledge_key) VALUES ($1, 'automated', now(), 'v1', 'antibiotics')`,
           [other]
         )
       ),
-      'calls_list_call_not_seri'
+      'allowed'
     );
     check(
       "a key on a lead's call",
@@ -893,7 +931,7 @@ async function main(): Promise<void> {
     const callbacksBefore = (await pool.query(`SELECT count(*)::int AS n FROM callbacks`)).rows[0].n;
     check('the verdict is kept on a list call', await recordAnsweredBy({ callSid: 'LIST-1', answeredBy: 'human' }), true);
     const ended = await finishCall({ callSid: 'LIST-1', outcome: 'answered', durationSec: 30 });
-    check('finishCall ends it, with no lead to text', ended, { recorded: true, missedLeadId: null });
+    check('finishCall ends it, with no lead to text', ended, { recorded: true, missedLeadId: null, outcome: 'answered' });
     check(
       'its row ended, no lead written',
       (await pool.query(`SELECT outcome, lead_id, ended_at IS NOT NULL AS ended FROM calls WHERE id = $1`, [first])).rows[0],
@@ -1020,7 +1058,15 @@ async function main(): Promise<void> {
     );
     check('its bucket - for the line and the text - is the first, antibiotics', bucketOf.rows, [{ key: 'antibiotics', has_text: true }]);
     const queue = (await listQueue({ limit: 500 })).leads;
-    check('first in the queue, tagged Missed call', [queue[0]?.id === missedId, queue.find((l) => l.id === missedId)?.tag?.kind], [true, 'missed_call']);
+    // Every lead's missed call is first since F16, the longest waiting on top: only other promised calls ahead of
+    // it - missed calls, some held by the agent working them, so reading Working.
+    const ahead = queue.slice(0, queue.findIndex((l) => l.id === missedId));
+    const promised = (kind: string | undefined, due: boolean) => kind === 'missed_call' || kind === 'wants_call' || kind === 'working' || due;
+    check(
+      'first in the queue - only promised calls ahead of it - tagged Missed call',
+      [ahead.every((l) => promised(l.tag?.kind, l.tag?.due === true)), queue.find((l) => l.id === missedId)?.tag?.kind],
+      [true, 'missed_call']
+    );
     const retried = await startIncomingCall({ callSid: 'IN-E04-2', fromPhone: '+15559990011', ringFree: true });
     check('asked again: not texted a second time, nothing made twice', [retried.kind === 'missed' && retried.firstReport, (await madeOf('+15559990011')).arrivals?.length], [false, 1]);
 
@@ -1204,6 +1250,7 @@ async function main(): Promise<void> {
     const [first] = await card();
     check('on the card: her, her number, her list, one call', first && { ...first, calledAt: typeof first.calledAt }, {
       listCustomerId: eve, firstName: 'Eve', phone: '+15559990040', listId: list, listName: 'Card customers', calledAt: 'string', calls: 1,
+      callbackAt: null, due: false,
     });
     await missedCallBack(eve);
     check('she rings again, missed again: one row, two calls', await onCard(), [[eve, 2]]);
@@ -1260,6 +1307,50 @@ async function main(): Promise<void> {
     }
   }
 
+  console.log("\nSeri's call back on the Missed calls card (F16)");
+  {
+    const uma = await makeUser('Uma');
+    const list = await seedCallList(pool, { name: 'F16 customers', state: 'calling' });
+    const kim = await seedListCustomer(pool, list, { phone: '+15559990060', firstName: 'Kim' });
+    const lou = await seedListCustomer(pool, list, { phone: '+15559990061', firstName: 'Lou' });
+    const max = await seedListCustomer(pool, list, { phone: '+15559990062', firstName: 'Max' });
+    const ours = [kim, lou, max];
+    const card = async () =>
+      (await missedListCalls())
+        .filter((m) => ours.includes(m.listCustomerId))
+        .map((m) => ({ id: m.listCustomerId, calls: m.calls, callbackAt: m.callbackAt, due: m.due }));
+    const callToUs = async (customer: number, sid: string, minutesAgo: number, seri: boolean) =>
+      (
+        await pool.query(
+          `INSERT INTO calls (list_customer_id, twilio_call_sid, direction, outcome, duration_sec, started_at, ended_at, created_at, seri_ready_at)
+           VALUES ($1, $2, 'inbound', 'missed', 0, now() - $3::interval, now() - $3::interval, now() - $3::interval,
+                   CASE WHEN $4 THEN now() - $3::interval END)
+           RETURNING id`,
+          [customer, sid, `${minutesAgo} minutes`, seri]
+        )
+      ).rows[0].id as number;
+    const book = (customer: number, callId: number, at: Date) =>
+      bookAiCallback(pool, { leadId: null, listCustomerId: customer, callId, at, note: 'Called us; nobody was free - wants a call back.', timeZone: 'America/Phoenix' });
+
+    await callToUs(kim, 'IN-F16-KIM', 10, false);
+    const louAt = new Date(Date.now() + 2 * 3_600_000);
+    await book(lou, await callToUs(lou, 'IN-F16-LOU', 5, true), louAt);
+    check("Lou with the time she gave Seri, not yet due; Kim, whom Seri could not take, with none - the newest call first", await card(), [
+      { id: lou, calls: 1, callbackAt: louAt.toISOString(), due: false },
+      { id: kim, calls: 1, callbackAt: null, due: false },
+    ]);
+
+    // A call back alone - booked on the robot's call, a 1 nobody took (F22): no call back of theirs missed.
+    const maxAt = new Date(Date.now() - 60_000);
+    await book(max, await seedListCall(pool, max, { callSid: 'LC-F16-MAX', outcome: 'answered', answeredBy: 'human', keyPressed: '1', startedAt: { ago: '30 minutes' } }), maxAt);
+    check('a time come: first, due - on the card with only a call back', (await card())[0], { id: max, calls: 0, callbackAt: maxAt.toISOString(), due: true });
+
+    await setListStatus(lou, 'sms', uma);
+    check('Lou got back to - her status set: her call back done, off the card', (await card()).map((r) => r.id), [max, kim]);
+    await blockNumber(pool, '+15559990062', DNC_REASONS.smsStop);
+    check("Max's number on the DNC list: off - nobody may call it", (await card()).map((r) => r.id), [kim]);
+  }
+
   console.log('\na call to us whose end never came - the caller hung up before anyone took it - ended as missed (E12)');
   {
     const tam = await makeUser('Tam');
@@ -1281,6 +1372,7 @@ async function main(): Promise<void> {
         finishCall,
         settleAutomatedCall,
         sendMissedCallText: async (leadId) => texted.push(leadId),
+        settleCallToUs: async (callId) => settleCallToUs(callId, await recordedHandoff(pool, callId)),
       });
 
     // Jo rings back with Tam free; Twilio never reports an end - Jo hung up during the notice, nothing rang.
@@ -1310,7 +1402,9 @@ async function main(): Promise<void> {
     await backdate('IN-E12-2', 3);
     const newLead = (await pool.query(`SELECT id FROM leads WHERE phone = '+15559990052'`)).rows[0].id;
     await sweep([{ to: `client:${identityFor(tam, '')}`, status: 'canceled', durationSec: 0 }])('IN-E12-2', (await callOf('IN-E12-2')).id, { agentId: null });
-    check('a new caller who hung up while it rang: missed, and texted the bucket\'s missed-call text', [(await callOf('IN-E12-2')).outcome, texted], ['missed', [newLead]]);
+    // Handed to the missed-call text, which sends one who called us nothing (F02) -
+    // proved where the text is sent (`lead-texts-live-check`); stood in for here.
+    check('a new caller who hung up while it rang: missed, and handed to the missed-call text', [(await callOf('IN-E12-2')).outcome, texted], ['missed', [newLead]]);
     check('in the queue, tagged Missed call', (await listQueue({})).leads.find((l) => l.id === newLead)?.tag?.kind, 'missed_call');
 
     // A lead whose call rang their own agent - the agent named from the start.
@@ -1333,6 +1427,444 @@ async function main(): Promise<void> {
     await sweep([{ to: `client:${identityFor(tam, '')}`, status: 'completed', durationSec: 50 }])('IN-E12-4', (await callOf('IN-E12-4')).id, { agentId: tam });
     check('taken by Tam, its end lost: answered, 50 seconds', [(await callOf('IN-E12-4')).outcome, (await callOf('IN-E12-4')).duration_sec], ['answered', 50]);
     check('and Jo off the card - Tam took her call', (await missedListCalls()).some((m) => m.listCustomerId === jo), false);
+  }
+
+  console.log('\na call to us Seri could take: how it ends (F18)');
+  {
+    const lou = await makeUser('Lou');
+    const loneFree = () =>
+      pool.query(`UPDATE users SET taking_calls = (id = $1), ringable_until = CASE WHEN id = $1 THEN now() + interval '2 minutes' END`, [lou]);
+    const callOf = async (sid: string) =>
+      (
+        await pool.query(
+          `SELECT id, outcome, script_result, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1`,
+          [sid]
+        )
+      ).rows[0];
+    const openCallbacks = async (party: { leadId?: number; listCustomerId?: number }) =>
+      (
+        await pool.query(
+          `SELECT reason, agent_id, booked_by_call_id FROM callbacks
+           WHERE done_at IS NULL AND (lead_id = $1 OR list_customer_id = $2) ORDER BY id`,
+          [party.leadId ?? null, party.listCustomerId ?? null]
+        )
+      ).rows;
+    /** A call to us nobody has taken, Seri able to: written directly - nothing hands her one before F19. */
+    const callToUs = async (party: { leadId?: number; listCustomerId?: number }, sid: string, seriOn = true) => {
+      const id = Number(
+        (
+          await pool.query(
+            `INSERT INTO calls (lead_id, list_customer_id, direction, twilio_call_sid, seri_ready_at, started_at)
+             VALUES ($1, $2, 'inbound', $3, now(), now()) RETURNING id`,
+            [party.leadId ?? null, party.listCustomerId ?? null, sid]
+          )
+        ).rows[0].id
+      );
+      if (seriOn) await startAiCall(pool, { callId: id, callSid: sid, knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
+      return id;
+    };
+    const at = new Date(Date.now() + 2 * 24 * 3600_000);
+    const callback = { at, note: 'Called us; nobody was free - wants a call back.', timeZone: 'America/Phoenix' };
+
+    // A ring to their own agent that Seri could take (F19 marks it), run out: no text, no missed-call callback.
+    const kit = await makeLead('+15559990180', 'Kit', lou);
+    await loneFree();
+    check('Kit rings, Lou rung', (await startIncomingCall({ callSid: 'IN-F18-1', fromPhone: '+15559990180', ringFree: true })).kind, 'ring');
+    await pool.query(`UPDATE calls SET seri_ready_at = now() WHERE twilio_call_sid = 'IN-F18-1'`);
+    const kitEnd = await finishCall({ callSid: 'IN-F18-1', outcome: 'no_answer', durationSec: 0 });
+    check('ended missed - and nobody to text: she could take it', [kitEnd, (await callOf('IN-F18-1')).outcome], [{ recorded: true, missedLeadId: null, outcome: 'missed' }, 'missed']);
+    check('no missed-call callback for Lou beside it', await openCallbacks({ leadId: kit }), []);
+    check(
+      'still recorded as a missed call',
+      (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'call.missed' AND lead_id = $1`, [kit])).rows[0].n,
+      1
+    );
+
+    // Her result for a lead: the callback hers, to their holder, with the result.
+    const kitCall = await callToUs({ leadId: kit }, 'IN-F18-2');
+    const kept = await keepCallResult({ callId: kitCall, result: 'callback_booked', blockNumber: false, callback });
+    check('her result kept on a call to us, the callback booked', [kept.saved, kept.leadId, kept.callbackId !== null], [true, kit, true]);
+    check('Seri\'s callback, to the lead\'s holder, naming the call', await openCallbacks({ leadId: kit }), [{ reason: 'ai_booked', agent_id: lou, booked_by_call_id: kitCall }]);
+    await finishCall({ callSid: 'IN-F18-2', outcome: 'no_answer', durationSec: 0 });
+    check('the call: missed, with her result', await callOf('IN-F18-2'), { id: kitCall, outcome: 'missed', script_result: 'callback_booked', ended: true });
+    check('kept once - Twilio asking again', (await keepCallResult({ callId: kitCall, result: 'hung_up', blockNumber: false, callback })).saved, false);
+
+    // A list customer's: their callback, nobody's; their stop carried out.
+    const list = await seedCallList(pool, { name: 'Seri customers', state: 'calling' });
+    const ivy = await seedListCustomer(pool, list, { phone: '+15559990181', firstName: 'Ivy' });
+    const ivyCall = await callToUs({ listCustomerId: ivy }, 'IN-F18-3');
+    check('a list customer\'s result kept', (await keepCallResult({ callId: ivyCall, result: 'callback_booked', blockNumber: false, callback })).saved, true);
+    check('their callback, nobody\'s, naming the call', await openCallbacks({ listCustomerId: ivy }), [{ reason: 'ai_booked', agent_id: null, booked_by_call_id: ivyCall }]);
+    check('on the Missed calls card with her time', (await missedListCalls()).find((m) => m.listCustomerId === ivy)?.callbackAt, at.toISOString());
+
+    const ned = await seedListCustomer(pool, list, { phone: '+15559990182', firstName: 'Ned' });
+    const nedCall = await callToUs({ listCustomerId: ned }, 'IN-F18-4');
+    await keepCallResult({ callId: nedCall, result: 'opted_out', blockNumber: true });
+    check(
+      'a list customer\'s stop: the number blocked, their list\'s calls stopped, recorded',
+      [
+        (await pool.query(`SELECT reason FROM dnc_list WHERE phone = '+15559990182' AND released_at IS NULL`)).rows,
+        (await pool.query(`SELECT result FROM list_customers WHERE id = $1`, [ned])).rows[0].result,
+        (await pool.query(`SELECT detail->>'why' AS why FROM activity_log WHERE action = 'list_customer.stopped' AND list_customer_id = $1`, [ned])).rows,
+        (await callOf('IN-F18-4')).script_result,
+      ],
+      [[{ reason: 'call_opt_out' }], 'stopped_dnc', [{ why: 'dnc' }], 'opted_out']
+    );
+
+    // What keeps nothing here: a list customer's own call, and a call to us a person took.
+    const own = await seedListCustomer(pool, list, { phone: '+15559990186', firstName: 'Oz' });
+    const ownCall = await seedListCall(pool, own, { callSid: 'CA-F18-OWN' });
+    check('a list customer\'s own automated call: its results are listCallResult\'s', (await keepCallResult({ callId: ownCall, result: 'hung_up', blockNumber: false })).saved, false);
+    const taken = await callToUs({ leadId: kit }, 'IN-F18-5', false);
+    await pool.query(`UPDATE calls SET agent_id = $2, outcome = 'answered', ended_at = now() WHERE id = $1`, [taken, lou]);
+    check('a call to us a person took: nothing kept', [(await keepCallResult({ callId: taken, result: 'hung_up', blockNumber: false })).saved, (await callOf('IN-F18-5')).script_result], [false, null]);
+
+    // Its end lost: the sweep ends it missed, no text, and keeps her result from the relay's record.
+    const texted: number[] = [];
+    const sweep = closeFromTwilio({
+      callEnd: async () => ({ status: 'completed', durationSec: 70 }),
+      incomingRings: async () => [],
+      identityOf: (id) => identityFor(id, ''),
+      finishCall,
+      settleAutomatedCall,
+      sendMissedCallText: async (leadId) => texted.push(leadId),
+      settleCallToUs: async (callId) => settleCallToUs(callId, await recordedHandoff(pool, callId)),
+    });
+    const ada = await makeLead('+15559990183', 'Ada', null);
+    const adaCall = await callToUs({ leadId: ada }, 'IN-F18-6');
+    const adaBooked = { action: 'book_callback', at: at.toISOString(), timeZone: 'America/Phoenix', reason: 'Called us; nobody was free - wants a call back.' };
+    await saveTurn(pool, { callId: adaCall, who: 'action', text: JSON.stringify(adaBooked) });
+    check('closed from Twilio\'s record', await sweep('IN-F18-6', adaCall, { agentId: null }), true);
+    check('missed, her callback kept from the record - at her time - and no text', [
+      await callOf('IN-F18-6'),
+      (await pool.query(`SELECT scheduled_at, reason FROM callbacks WHERE booked_by_call_id = $1`, [adaCall])).rows,
+      texted,
+    ], [
+      { id: adaCall, outcome: 'missed', script_result: 'callback_booked', ended: true },
+      [{ scheduled_at: at, reason: 'ai_booked' }],
+      [],
+    ]);
+    const bo = await makeLead('+15559990184', 'Bo', null);
+    const boCall = await callToUs({ leadId: bo }, 'IN-F18-7');
+    await sweep('IN-F18-7', boCall, { agentId: null });
+    check('nothing in the record: hung_up', (await callOf('IN-F18-7')).script_result, 'hung_up');
+    check('a call to us Seri could not take, closed the same way: nothing kept', await settleCallToUs(
+      (await callOf('IN-E12-1')).id,
+      null
+    ), { saved: false, callbackId: null });
+
+    // While she talks, her call takes a place in the dialler's room.
+    const before = (await dialRoom({ seriOn: true })).underway;
+    const cyd = await makeLead('+15559990185', 'Cyd', null);
+    const cydCall = await callToUs({ leadId: cyd }, 'IN-F18-8');
+    check('her call to us counted under way', (await dialRoom({ seriOn: true })).underway, before + 1);
+    await pool.query(`UPDATE calls SET agent_id = $2 WHERE id = $1`, [cydCall, lou]);
+    check('not once a person has it', (await dialRoom({ seriOn: true })).underway, before);
+    const waiting = await callToUs({ leadId: cyd }, 'IN-F18-9', false);
+    check('nor a call to us she has not answered', [(await dialRoom({ seriOn: true })).underway, waiting > 0], [before, true]);
+  }
+
+  console.log('\nnobody free: a call to us to Seri, when she can take it (F19)');
+  {
+    await pool.query(`UPDATE users SET ringable_until = NULL`);
+    const antibiotics = Number((await pool.query(`SELECT id FROM buckets ORDER BY id LIMIT 1`)).rows[0].id);
+    const asked: number[] = [];
+    const able = (yes: boolean) => async (_q: unknown, bucketId: number) => {
+      asked.push(bucketId);
+      return yes;
+    };
+    const rowOf = async (sid: string) =>
+      (
+        await pool.query(
+          `SELECT lead_id, list_customer_id, agent_id, outcome, ended_at IS NOT NULL AS ended, seri_ready_at IS NOT NULL AS seri
+           FROM calls WHERE twilio_call_sid = $1`,
+          [sid]
+        )
+      ).rows[0];
+
+    const fay = await makeLead('+15559990190', 'Fay', null);
+    asked.length = 0;
+    const fayIn = await startIncomingCall({ callSid: 'IN-F19-1', fromPhone: '+15559990190', ringFree: true, seriCanTake: able(true) });
+    check('a lead, nobody free, Seri able: hers', fayIn.kind === 'seri' && { leadId: fayIn.leadId, listCustomerId: fayIn.listCustomerId }, { leadId: fay, listCustomerId: null });
+    check('asked for the lead\'s bucket - its newest conversation\'s', asked, [antibiotics]);
+    check('the call left open, nobody\'s, marked hers', await rowOf('IN-F19-1'), { lead_id: fay, list_customer_id: null, agent_id: null, outcome: null, ended: false, seri: true });
+    check(
+      'recorded as a call in, to Seri - not missed',
+      (await pool.query(`SELECT action, detail->>'to' AS to FROM activity_log WHERE detail->>'callSid' = 'IN-F19-1'`)).rows,
+      [{ action: 'call.incoming', to: 'seri' }]
+    );
+    const again = await startIncomingCall({ callSid: 'IN-F19-1', fromPhone: '+15559990190', ringFree: true, seriCanTake: able(false) });
+    check('Twilio asking again, nobody free still: hers again, the same row - not asked again', [again.kind, again.kind === 'seri' && again.callId === (fayIn as { callId: number }).callId], ['seri', true]);
+
+    const gus = await makeLead('+15559990191', 'Gus', null);
+    const gusIn = await startIncomingCall({ callSid: 'IN-F19-2', fromPhone: '+15559990191', ringFree: true, seriCanTake: able(false) });
+    check('Seri unable: missed at once, as before - and the lead to text', [gusIn, (await rowOf('IN-F19-2')).outcome], [{ kind: 'missed', leadId: gus, firstReport: true }, 'missed']);
+
+    asked.length = 0;
+    const newIn = await startIncomingCall({ callSid: 'IN-F19-3', fromPhone: '+15559990192', ringFree: true, seriCanTake: able(true) });
+    const newLead = (await pool.query(`SELECT id FROM leads WHERE phone = '+15559990192'`)).rows[0].id;
+    check('someone we do not know: made a lead, then hers - asked for the first bucket', [newIn.kind === 'seri' && newIn.leadId, asked], [newLead, [antibiotics]]);
+
+    const list = await seedCallList(pool, { name: 'Seri answers', state: 'calling' });
+    const hal = await seedListCustomer(pool, list, { phone: '+15559990193', firstName: 'Hal' });
+    asked.length = 0;
+    const halIn = await startIncomingCall({ callSid: 'IN-F19-4', fromPhone: '+15559990193', ringFree: true, seriCanTake: able(true) });
+    check('a list customer calling back: hers, never a lead - asked for their list\'s bucket', [
+      halIn.kind === 'seri' && { leadId: halIn.leadId, listCustomerId: halIn.listCustomerId },
+      asked,
+      (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+15559990193'`)).rows[0].n,
+    ], [{ leadId: null, listCustomerId: hal }, [antibiotics], 0]);
+    check('their call left open, marked hers', await rowOf('IN-F19-4'), { lead_id: null, list_customer_id: hal, agent_id: null, outcome: null, ended: false, seri: true });
+    const halAgain = await startIncomingCall({ callSid: 'IN-F19-4', fromPhone: '+15559990193', ringFree: true, seriCanTake: able(false) });
+    check('Twilio asking again: hers again', halAgain.kind, 'seri');
+    const ida = await seedListCustomer(pool, list, { phone: '+15559990194', firstName: 'Ida' });
+    check('Seri unable: missed at once, as before', await startIncomingCall({ callSid: 'IN-F19-5', fromPhone: '+15559990194', ringFree: true, seriCanTake: able(false) }), {
+      kind: 'list_missed',
+      listCustomerId: ida,
+    });
+
+    // A lead with no conversation has no bucket: not hers to take.
+    const old = (await seedLead(pool, { phone: '+15559990195', firstName: 'Old', conversation: null })).leadId;
+    asked.length = 0;
+    const oldIn = await startIncomingCall({ callSid: 'IN-F19-6', fromPhone: '+15559990195', ringFree: true, seriCanTake: able(true) });
+    check('a lead with no bucket: missed at once, Seri never asked', [oldIn, asked], [{ kind: 'missed', leadId: old, firstReport: true }, []]);
+
+    // The bucket's Calls switch off (F47): it stops her outgoing calls only - a call to us is still hers, by the
+    // real check, for a lead and a list customer alike. Before, one bucket switched off silenced her for every caller.
+    {
+      const real = seriCanTake({ enabled: true, apiKey: 'sk-test', packs: packKeys, probe: () => ({ ok: true }), pauseMinutes: 15 });
+      const wasOn = (await pool.query(`SELECT calls_on FROM buckets WHERE id = $1`, [antibiotics])).rows[0].calls_on;
+      await pool.query(`UPDATE buckets SET calls_on = false WHERE id = $1`, [antibiotics]);
+      await makeLead('+15559990197', 'Kit', null);
+      const kitIn = await startIncomingCall({ callSid: 'IN-F47-1', fromPhone: '+15559990197', ringFree: true, seriCanTake: real });
+      check('antibiotics\' calls off, nobody free: a lead\'s call to us still hers (F47)', [kitIn.kind, (await rowOf('IN-F47-1')).seri], ['seri', true]);
+      await seedListCustomer(pool, list, { phone: '+15559990198', firstName: 'Lu' });
+      const luIn = await startIncomingCall({ callSid: 'IN-F47-2', fromPhone: '+15559990198', ringFree: true, seriCanTake: real });
+      check('and a list customer calling back still hers (F47)', [luIn.kind, (await rowOf('IN-F47-2')).seri], ['seri', true]);
+      await pool.query(`UPDATE buckets SET calls_on = $2 WHERE id = $1`, [antibiotics, wasOn]);
+    }
+
+    // Someone free: rung, as before - Seri is for nobody to ring.
+    const pia = await makeUser('Pia');
+    await pool.query(`UPDATE users SET taking_calls = true, ringable_until = now() + interval '2 minutes' WHERE id = $1`, [pia]);
+    asked.length = 0;
+    const jan = await makeLead('+15559990196', 'Jan', null);
+    const janIn = await startIncomingCall({ callSid: 'IN-F19-7', fromPhone: '+15559990196', ringFree: true, seriCanTake: able(true) });
+    check('someone free: everyone free rung - and marked hers, for if the ring runs out (F20)', [janIn.kind, asked, (await rowOf('IN-F19-7')).seri], ['group', [antibiotics], true]);
+    const fayLater = await startIncomingCall({ callSid: 'IN-F19-1', fromPhone: '+15559990190', ringFree: true, seriCanTake: able(true) });
+    check('Twilio asking again about hers, someone free now: rung - a person first', [fayLater.kind, jan > 0], ['group', true]);
+    await pool.query(`UPDATE users SET ringable_until = NULL WHERE id = $1`, [pia]);
+  }
+
+  console.log('\nrung, and nobody picked up: Seri answers (F20)');
+  {
+    const ola = await makeUser('Ola');
+    const onlyOla = () =>
+      pool.query(`UPDATE users SET taking_calls = (id = $1), ringable_until = CASE WHEN id = $1 THEN now() + interval '2 minutes' END`, [ola]);
+    const yes = async () => true;
+    const no = async () => false;
+    const rowOf = async (sid: string) =>
+      (
+        await pool.query(
+          `SELECT agent_id, outcome, ended_at IS NOT NULL AS ended, seri_ready_at IS NOT NULL AS seri FROM calls WHERE twilio_call_sid = $1`,
+          [sid]
+        )
+      ).rows[0];
+    const missedCallbacks = async (leadId: number) =>
+      (await pool.query(`SELECT count(*)::int AS n FROM callbacks WHERE lead_id = $1 AND reason = 'missed_call'`, [leadId])).rows[0].n;
+
+    // A ring to their own agent, marked hers as it came in.
+    const kai = await makeLead('+15559990200', 'Kai', ola);
+    await onlyOla();
+    check('Kai rings: Ola rung alone, the call marked hers', [
+      (await startIncomingCall({ callSid: 'IN-F20-1', fromPhone: '+15559990200', ringFree: true, seriCanTake: yes })).kind,
+      await rowOf('IN-F20-1'),
+    ], ['ring', { agent_id: ola, outcome: null, ended: false, seri: true }]);
+    check('Ola is on it: not free', (await freePeople(pool)).includes(ola), false);
+    // Ola's leg reports a ring not taken: left open - the end is /incoming/after's.
+    const leg = await finishCall({ callSid: 'IN-F20-1', outcome: 'no_answer', durationSec: 0, keepOpenForSeri: true });
+    check('her leg\'s report leaves it open', [leg.recorded, (await rowOf('IN-F20-1')).ended], [false, false]);
+    const handed = await handToSeriAfterRing('IN-F20-1', yes);
+    check('the ring run out: hers - whom it rang returned', handed && handed.rang, ola);
+    check('Ola let go of it - free again', [(await rowOf('IN-F20-1')).agent_id, (await freePeople(pool)).includes(ola)], [null, true]);
+    check(
+      'recorded: handed to Seri, naming whom it rang',
+      (await pool.query(`SELECT detail->>'rang' AS rang, subject_user_id FROM activity_log WHERE action = 'call.to_seri' AND lead_id = $1`, [kai])).rows,
+      [{ rang: String(ola), subject_user_id: ola }]
+    );
+    check('Twilio asking again: the same hand-over - recorded once, not asked again', [
+      await handToSeriAfterRing('IN-F20-1', no),
+      (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'call.to_seri' AND lead_id = $1`, [kai])).rows[0].n,
+    ], [handed, 1]);
+    await startAiCall(pool, { callId: handed!.callId, callSid: 'IN-F20-1', knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
+    await finishCall({ callSid: 'IN-F20-1', outcome: 'no_answer', durationSec: 0 });
+    check('her part over: missed, no missed-call callback for Ola', [(await rowOf('IN-F20-1')).outcome, await missedCallbacks(kai)], ['missed', 0]);
+
+    // Seri unable when it runs out: today's end - the text and Ola's callback.
+    const lia = await makeLead('+15559990201', 'Lia', ola);
+    await onlyOla();
+    await startIncomingCall({ callSid: 'IN-F20-2', fromPhone: '+15559990201', ringFree: true, seriCanTake: yes });
+    check('she cannot take it now: not handed, Ola still on it', [await handToSeriAfterRing('IN-F20-2', no), (await rowOf('IN-F20-2')).agent_id], [null, ola]);
+    const liaEnd = await finishCall({ callSid: 'IN-F20-2', outcome: 'no_answer', durationSec: 0, seriPassed: true });
+    check('today\'s end: missed, the lead to text, Ola\'s callback', [liaEnd.missedLeadId, await missedCallbacks(lia)], [lia, 1]);
+
+    // The caller hung up while it rang: missed, no text, no callback - the next-day call instead.
+    const mo = await makeLead('+15559990202', 'Mo', ola);
+    await onlyOla();
+    await startIncomingCall({ callSid: 'IN-F20-3', fromPhone: '+15559990202', ringFree: true, seriCanTake: yes });
+    const moEnd = await finishCall({ callSid: 'IN-F20-3', outcome: 'canceled', durationSec: 0 });
+    check('the caller gone: missed, nobody to text, no callback', [moEnd.missedLeadId, (await rowOf('IN-F20-3')).outcome, await missedCallbacks(mo)], [null, 'missed', 0]);
+
+    // Answered: the agent's leg ends it as ever.
+    const nia = await makeLead('+15559990203', 'Nia', ola);
+    await onlyOla();
+    await startIncomingCall({ callSid: 'IN-F20-4', fromPhone: '+15559990203', ringFree: true, seriCanTake: yes });
+    await finishCall({ callSid: 'IN-F20-4', outcome: 'answered', durationSec: 40, keepOpenForSeri: true });
+    check('Ola took it: answered, ended - kept open only for a ring not taken', [(await rowOf('IN-F20-4')).outcome, nia > 0], ['answered', true]);
+
+    // Never marked: not hers.
+    const ona = await makeLead('+15559990204', 'Ona', ola);
+    await onlyOla();
+    await startIncomingCall({ callSid: 'IN-F20-5', fromPhone: '+15559990204', ringFree: true, seriCanTake: no });
+    check('a ring never marked hers: never handed to her', [await handToSeriAfterRing('IN-F20-5', yes), ona > 0], [null, true]);
+    await finishCall({ callSid: 'IN-F20-5', outcome: 'no_answer', durationSec: 0 });
+    await pool.query(`UPDATE users SET ringable_until = NULL WHERE id = $1`, [ola]);
+  }
+
+  console.log('\nan agent comes free: Seri puts a caller to us through (F21)');
+  {
+    const wren = await makeUser('Wren');
+    const sid = (n: number) => `IN-F21-${n}`;
+    /** A call to us nobody could take, Seri on it, her part ended with the transfer. */
+    const transferring = async (party: { leadId?: number; listCustomerId?: number }, callSid: string) => {
+      const id = Number(
+        (
+          await pool.query(
+            `INSERT INTO calls (lead_id, list_customer_id, direction, twilio_call_sid, seri_ready_at, started_at)
+             VALUES ($1, $2, 'inbound', $3, now(), now()) RETURNING id`,
+            [party.leadId ?? null, party.listCustomerId ?? null, callSid]
+          )
+        ).rows[0].id
+      );
+      await startAiCall(pool, { callId: id, callSid, knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
+      await endAiCall(pool, id, { action: 'transfer_to_agent' });
+      return id;
+    };
+    const rowOf = async (callSid: string) =>
+      (await pool.query(`SELECT agent_id, outcome, script_result, ai_back_at IS NOT NULL AS back FROM calls WHERE twilio_call_sid = $1`, [callSid])).rows[0];
+
+    const tia = await makeLead('+15559990210', 'Tia', null);
+    const tiaCall = await transferring({ leadId: tia }, sid(1));
+    check('who the transfer is for, on a call to us: the lead, held by nobody', await transferContext(tiaCall), {
+      kind: 'lead',
+      lead: { id: tia, name: 'Tia', phone: '+15559990210' },
+      heldBy: null,
+    });
+    check('a call to us hers, not come back yet', await seriCallToUs(tiaCall, sid(1)), { back: false });
+    check('Wren accepts through the claim: taken, the lead hers', await takeIncomingCall(sid(1), wren), { ok: true, leadId: tia, tookOverFrom: null });
+    check('the call hers - so she is on a call', [(await rowOf(sid(1))).agent_id, (await freePeople(pool)).includes(wren)], [wren, false]);
+    check('her result: transferred', (await keepCallResult({ callId: tiaCall, result: 'transferred', blockNumber: false })).saved, true);
+    await finishCall({ callSid: sid(1), outcome: 'answered', durationSec: 95 });
+    check('the ring over: answered, transferred, Wren on it', await rowOf(sid(1)), { agent_id: wren, outcome: 'answered', script_result: 'transferred', back: false });
+
+    // Nobody took it: she comes back on the call, once - and books the time.
+    const uma = await makeLead('+15559990211', 'Uma', null);
+    const umaCall = await transferring({ leadId: uma }, sid(2));
+    const came = await startComeback(pool, { callId: umaCall, callSid: sid(2) });
+    check('nobody took it: her comeback starts', came.ok, true);
+    check('come back once: the next ring run out is the goodbye', await seriCallToUs(umaCall, sid(2)), { back: true });
+    check('a third session refused', (await startComeback(pool, { callId: umaCall, callSid: sid(2) })).ok, false);
+    const later = new Date(Date.now() + 2 * 24 * 3600_000);
+    await endAiCall(pool, umaCall, { action: 'book_callback', at: later.toISOString(), timeZone: 'America/Phoenix', reason: 'Called us; nobody was free - wants a call back.' });
+    await keepCallResult({ callId: umaCall, result: 'callback_booked', blockNumber: false, callback: { at: later, note: 'Called us; nobody was free - wants a call back.', timeZone: 'America/Phoenix' } });
+    await finishCall({ callSid: sid(2), outcome: 'no_answer', durationSec: 0 });
+    check('her time booked on the comeback: missed, callback_booked, nobody\'s callback', [
+      await rowOf(sid(2)),
+      (await pool.query(`SELECT reason, agent_id FROM callbacks WHERE booked_by_call_id = $1`, [umaCall])).rows,
+    ], [{ agent_id: null, outcome: 'missed', script_result: 'callback_booked', back: true }, [{ reason: 'ai_booked', agent_id: null }]]);
+
+    // A list customer's call to us: theirs, taken by the rep - never a lead.
+    const list = await seedCallList(pool, { name: 'Put through', state: 'calling' });
+    const vic = await seedListCustomer(pool, list, { phone: '+15559990212', firstName: 'Vic' });
+    const vicCall = await transferring({ listCustomerId: vic }, sid(3));
+    check('who it is for: the list customer', (await transferContext(vicCall))?.kind, 'list');
+    check('Wren accepts: theirs, taken', await takeIncomingCall(sid(3), wren), { ok: true, listCustomerId: vic, tookOverFrom: null });
+    await pool.query(`UPDATE calls SET outcome = 'answered', ended_at = now() WHERE id = $1`, [vicCall]);
+  }
+
+  console.log('\na hidden number: Seri asks for one (F24)');
+  {
+    await pool.query(`UPDATE users SET ringable_until = NULL`);
+    const yes = async () => true;
+    const no = async () => false;
+    const rowOf = async (sid: string) =>
+      (await pool.query(`SELECT lead_id, list_customer_id, seri_ready_at IS NOT NULL AS seri, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1`, [sid])).rows[0];
+    const heard = (value: string, confirmed: boolean) => ({ field: 'callback_number' as const, value, confirmed });
+
+    const hidden = await startIncomingCall({ callSid: 'IN-F24-1', fromPhone: 'anonymous', ringFree: true, seriCanTake: yes });
+    check('a hidden number, Seri able: hers - the call written naming nobody', [hidden.kind, await rowOf('IN-F24-1')], [
+      'seri',
+      { lead_id: null, list_customer_id: null, seri: true, ended: false },
+    ]);
+    const hiddenId = (hidden as { callId: number }).callId;
+    check('Twilio asking again: hers still', (await startIncomingCall({ callSid: 'IN-F24-1', fromPhone: 'anonymous', ringFree: true, seriCanTake: no })).kind, 'seri');
+    // Her greeting is read with the bucket's calls on - this check's bucket has them off.
+    await pool.query(`UPDATE buckets SET calls_on = true WHERE id = (SELECT min(id) FROM buckets)`);
+    check('her greeting asks for the number', (await seriGreeting(pool, hiddenId, 'sk-test', { mode: 'intake' }))?.endsWith("What's the best number to reach you?"), true);
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE id = (SELECT min(id) FROM buckets)`);
+    check('she takes the call naming nobody', (await startAiCall(pool, { callId: hiddenId, callSid: 'IN-F24-1', knowledgeKey: 'antibiotics', knowledgeVersion: 'v' })).ok, true);
+    await saveHeard(pool, hiddenId, heard('+15559990230', false));
+    check('a number heard, not yet confirmed: nobody named', (await rowOf('IN-F24-1')).lead_id, null);
+    await saveHeard(pool, hiddenId, heard('+15559990230', true));
+    const made = (await pool.query(`SELECT id FROM leads WHERE phone = '+15559990230'`)).rows[0]?.id;
+    check('read back and confirmed: a lead made with it, the call naming them', [made > 0, (await rowOf('IN-F24-1')).lead_id === made], [true, true]);
+    check('made as a new caller is: called in, its arrival granting a call - never a text', [
+      (await pool.query(`SELECT status FROM conversations WHERE lead_id = $1`, [made])).rows,
+      (await pool.query(`SELECT source FROM bucket_arrivals WHERE lead_id = $1`, [made])).rows,
+      (await pool.query(`SELECT kind, source FROM contact_permissions WHERE phone = '+15559990230' ORDER BY kind`)).rows,
+    ], [[{ status: 'called_in' }], [{ source: 'called_in' }], [{ kind: 'call', source: 'called_us' }]]);
+    check('recorded: the caller named, the lead new', (
+      await pool.query(`SELECT lead_id, detail->>'phone' AS phone, detail->>'newLead' AS new FROM activity_log WHERE action = 'call.caller_named' AND detail->>'callId' = $1`, [String(hiddenId)])
+    ).rows, [{ lead_id: made, phone: '+15559990230', new: 'true' }]);
+    await saveHeard(pool, hiddenId, { field: 'first_name', value: 'Hana', confirmed: false });
+    check('what she hears after it fills their record', (await pool.query(`SELECT first_name FROM leads WHERE id = $1`, [made])).rows[0].first_name, 'Hana');
+
+    // An existing lead's number: theirs.
+    const held = await makeLead('+15559990231', 'Held', null);
+    const second = await startIncomingCall({ callSid: 'IN-F24-2', fromPhone: 'anonymous', ringFree: true, seriCanTake: yes });
+    await saveHeard(pool, (second as { callId: number }).callId, heard('(555) 999-0231', true));
+    check('a lead\'s number, however it was said: the call names them - no lead made', [
+      (await rowOf('IN-F24-2')).lead_id,
+      (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+15559990231'`)).rows[0].n,
+    ], [held, 1]);
+
+    // A list customer's number: theirs, never a lead.
+    const list = await seedCallList(pool, { name: 'Hidden', state: 'calling' });
+    const cust = await seedListCustomer(pool, list, { phone: '+15559990232', firstName: 'Cy' });
+    const third = await startIncomingCall({ callSid: 'IN-F24-3', fromPhone: 'anonymous', ringFree: true, seriCanTake: yes });
+    await saveHeard(pool, (third as { callId: number }).callId, heard('+15559990232', true));
+    check('a list customer\'s number: the call names them - never a lead', [
+      (await rowOf('IN-F24-3')).list_customer_id,
+      (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = '+15559990232'`)).rows[0].n,
+    ], [cust, 0]);
+
+    // A number we cannot call back: in what she heard alone.
+    const fourth = await startIncomingCall({ callSid: 'IN-F24-4', fromPhone: 'anonymous', ringFree: true, seriCanTake: yes });
+    await saveHeard(pool, (fourth as { callId: number }).callId, heard('+442071234567', true));
+    check('a non-US number: heard only - the call names nobody', [
+      (await rowOf('IN-F24-4')).lead_id,
+      (await pool.query(`SELECT value FROM call_details_heard WHERE call_id = $1`, [(fourth as { callId: number }).callId])).rows,
+    ], [null, [{ value: '+442071234567' }]]);
+
+    check('Seri unable: nothing written, kept in the log - as before', [
+      await startIncomingCall({ callSid: 'IN-F24-5', fromPhone: 'anonymous', ringFree: true, seriCanTake: no }),
+      await rowOf('IN-F24-5'),
+    ], [{ kind: 'unknown' }, undefined]);
+    check(
+      'the table refuses a call naming nobody unless it is a call to us Seri could take',
+      await refusal(() => pool.query(`INSERT INTO calls (direction, twilio_call_sid, started_at) VALUES ('inbound', 'IN-F24-BAD', now())`)),
+      'calls_one_party'
+    );
   }
 
   console.log(verdict());

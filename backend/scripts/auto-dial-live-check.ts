@@ -25,7 +25,8 @@ import { check, failureCount, verdict } from './check';
 import { newestConversationId, callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedLead, seedListCallBeside } from './seed';
 import { callsToPlace, DEFAULT_CALL_HOURS } from '../src/core/auto-dial';
-import { failAutomatedCall, startAutomatedCall, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
+import { failAutomatedCall, startAutomatedCall, startCallBack, holdCall, linkAutomatedCall } from '../src/db/auto-calls';
+import { callBacksDue } from '../src/db/call-backs-due';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
 import {
   autoCallsSince,
@@ -197,12 +198,15 @@ async function main(): Promise<void> {
     );
     const called = await lead({ sent });
     await startRobotCall(called);
+    // With no arrival - none since 045 - no permission to be called (F04).
+    const { leadId: ungranted } = await seedLead(pool, { phone: `+1555000${String(1000 + ++phones)}`, firstName: 'Pat', received: ARRIVED, conversation: { start: 'open' }, arrival: false });
+    await pool.query(`UPDATE conversations SET question_sent_at = $2 WHERE lead_id = $1`, [ungranted, sent]);
     const finished = await lead({ sent, status: 'completed' });
     const expired = await lead({ sent, status: 'expired' });
     const stopped = await lead({ sent, status: 'suppressed' });
 
     const picked = await due();
-    const excluded = { notYet, neverTexted, texted, rang, held, noted, closed, blocked, called, finished, expired, stopped };
+    const excluded = { notYet, neverTexted, texted, rang, held, noted, closed, blocked, called, ungranted, finished, expired, stopped };
     for (const [why, id] of Object.entries(excluded)) {
       check(`not picked: ${why}`, picked.includes(id), false);
     }
@@ -735,6 +739,94 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE buckets SET calls_on = true WHERE id = ANY($1)`, [on]);
     await pool.query(`UPDATE settings SET value = 'false' WHERE key = 'call_lists_on'`);
     await pgUserStore.update(maya, { takingCalls: { on: false, why: 'by_hand' } });
+  }
+
+  console.log("\nSeri's next-day calls in a look (F26)");
+  {
+    // A fresh room: every call ended, one person free.
+    await pool.query(`UPDATE calls SET outcome = COALESCE(outcome, 'no_answer'), ended_at = COALESCE(ended_at, now())`);
+    await pool.query(`UPDATE users SET ringable_until = NULL`);
+    const ola = await person('ola-f26@example.com', true);
+    const backPhone = '+15550009701';
+    const newPhone = '+15550009702';
+    const back = await lead({ sent: new Date(NOW.getTime() - minutes(60 * 24 * 9)), phone: backPhone });
+    // They rang us eight days before NOW, hung up on Seri.
+    const missed = Number(
+      (
+        await pool.query(
+          `INSERT INTO calls (lead_id, direction, outcome, script_result, seri_ready_at, created_at, started_at, ended_at)
+           VALUES ($1, 'inbound', 'missed', 'hung_up', $2, $2, $2, $2) RETURNING id`,
+          [back, new Date(NOW.getTime() - minutes(60 * 24 * 8))]
+        )
+      ).rows[0].id
+    );
+    await lead({ sent: new Date(NOW.getTime() - minutes(120)), phone: newPhone });
+    const idOf = async (phone: string): Promise<number> => (await pool.query(`SELECT id FROM leads WHERE phone = $1`, [phone])).rows[0].id;
+    const placed: string[] = [];
+    const look: DialDeps = {
+      closeUnplacedCalls: async () => 0,
+      autoCallsSince: async () => SINCE,
+      readCallHours: async () => DEFAULT_CALL_HOURS,
+      dialRoom,
+      leadsToCall: (opts) => leadsToCall({ ...opts, only: [newPhone] }),
+      stillDue: (opts) => stillDue({ ...opts, only: [newPhone] }),
+      seriOn: async () => true,
+      // A pack and her key: her next-day calls go whatever any calls switch (F48).
+      seriTakes: async () => true,
+      placeAutoCall: async ({ leadId, conversationId, seriOn }) => {
+        const started = await startAutomatedCall({ leadId, conversationId, mayRing: () => true, seriOn });
+        if (started.ok) placed.push(`lead:${leadId}`);
+        return started.ok ? { kind: 'placed', callId: started.callId } : { kind: 'refused', reason: started.reason };
+      },
+      withDialLock,
+      callBacksDue: (limit, now, held) => callBacksDue(limit, now, { only: [backPhone], held }),
+      // Twilio not asked: the row is what counts here.
+      placeCallBack: async ({ callId, seriOn, held }) => {
+        const started = await startCallBack({ callId, seriOn, held, mayRing: () => true });
+        if (started.ok) placed.push(`back:${callId}`);
+        return { kind: started.ok ? 'placed' : 'refused' };
+      },
+    };
+    const first = await dialDueLeads(look, NOW);
+    check('her next-day call placed first, then the new lead\'s first call', placed, [`back:${missed}`, `lead:${await idOf(newPhone)}`]);
+    check('the look counts it', [first.callBacksDue, first.callBacksPlaced], [1, 1]);
+    check(
+      'the row: automated, to them, naming the call it returns',
+      (await pool.query(`SELECT lead_id, direction FROM calls WHERE call_back_of = $1`, [missed])).rows,
+      [{ lead_id: back, direction: 'automated' }]
+    );
+    check('placed: no longer due', (await callBacksDue(10, NOW, { only: [backPhone] })).length, 0);
+
+    // Nobody free: nothing placed - still due the next time someone is.
+    const again = await lead({ sent: new Date(NOW.getTime() - minutes(60 * 24 * 9)), phone: '+15550009703' });
+    const missedAgain = Number(
+      (
+        await pool.query(
+          `INSERT INTO calls (lead_id, direction, outcome, script_result, seri_ready_at, created_at, started_at, ended_at)
+           VALUES ($1, 'inbound', 'missed', 'hung_up', $2, $2, $2, $2) RETURNING id`,
+          [again, new Date(NOW.getTime() - minutes(60 * 24 * 8))]
+        )
+      ).rows[0].id
+    );
+    await pool.query(`UPDATE calls SET outcome = COALESCE(outcome, 'answered'), ended_at = COALESCE(ended_at, now())`);
+    await pool.query(`UPDATE users SET ringable_until = NULL WHERE id = $1`, [ola]);
+    const nobody = await dialDueLeads({ ...look, callBacksDue: (limit, now, held) => callBacksDue(limit, now, { only: ['+15550009703'], held }) }, NOW);
+    check('nobody free: no room, nothing placed', [nobody.room, nobody.callBacksPlaced], [0, 0]);
+    check('still due', (await callBacksDue(10, NOW, { only: ['+15550009703'] })).map((d) => d.callId), [missedAgain]);
+    const early = await dialDueLeads(look, new Date('2026-10-26T12:00:00Z'));
+    check('outside the calling hours: nothing', [early.inside, early.callBacksDue], [false, 0]);
+
+    // Every bucket's calls off (F48): none of their leads is called, and her next-day call goes all the same -
+    // they called us, and someone free is what it needs. The real room, the real list of who is due.
+    await pool.query(`UPDATE users SET ringable_until = now() + interval '2 minutes' WHERE id = $1`, [ola]);
+    const wasOn = (await pool.query(`SELECT id, calls_on FROM buckets`)).rows as { id: number; calls_on: boolean }[];
+    await pool.query(`UPDATE buckets SET calls_on = false`);
+    placed.length = 0;
+    const off = await dialDueLeads({ ...look, seriOn: async () => false, callBacksDue: (limit, now, held) => callBacksDue(limit, now, { only: ['+15550009703'], held }) }, NOW);
+    check('every bucket\'s calls off: why - and no room for its leads (F48)', [off.stopped, off.room, off.placed], ['calls_off', 0, 0]);
+    check('but her next-day call placed, in the room someone free makes (F48)', placed, [`back:${missedAgain}`]);
+    check('and the look counts it', [off.callBacksDue, off.callBacksPlaced], [1, 1]);
+    for (const b of wasOn) await pool.query(`UPDATE buckets SET calls_on = $2 WHERE id = $1`, [b.id, b.calls_on]);
   }
 
   console.log(verdict());

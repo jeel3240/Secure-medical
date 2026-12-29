@@ -509,7 +509,8 @@ export function callsState(calls: AdminConfig['calls'], name: string, autoCalls:
     };
   }
   if (!autoCalls) return { label, note: 'Automated calls are off: nobody is called either way.', canSwitchOn: true };
-  if (!calls.on) return { label, note: 'None of its leads is called.', canSwitchOn: true };
+  // Off stops her calls to its leads only: calls to us (F47) and her next-day calls (F48) are hers whatever the switch.
+  if (!calls.on) return { label, note: 'None of its leads is called. Seri still answers calls to us and calls back whoever hung up on her.', canSwitchOn: true };
   return { label, note: 'Its leads are called, by Seri.', canSwitchOn: true };
 }
 
@@ -657,7 +658,7 @@ function CallsCard({
       ask={calls.on ? 'Switch calls off?' : 'Switch calls on?'}
       consequence={
         calls.on
-          ? `None of the ${name} leads is called until calls are on again. A call already going finishes.`
+          ? `None of the ${name} leads is called until calls are on again. A call already going finishes. Seri still answers calls to us and calls back whoever hung up on her.`
           : `${name} leads are called again - those already waiting after every bucket's new leads.`
       }
       onSwitch={(on) => setBucketCalls(bucket.key, on)}

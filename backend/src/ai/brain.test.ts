@@ -7,15 +7,15 @@ import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import * as logModule from '../lib/log';
 import type { Handoff } from './actions';
 import { Brain, PREFETCH_SETTLE_MS, RECORD_NOTE, recordFromTurns, saidWithSpecialistLine } from './brain';
-import { startState, type Move } from './policy';
+import { startIntake, startState, type CallState, type Move } from './policy';
 import { Conversation } from './conversation';
 import { SPECIALIST_LINE } from './safety';
 import type { Turn } from './relay-store';
 import { FakeClock } from './fake-clock';
-import type { WhoIsThere } from './instructions';
+import { intakeGreeting, type WhoIsThere } from './instructions';
 import { pack, type Knowledge } from './knowledge';
 import { testPack } from './pack-fixtures';
-import type { SpeakModel, UnderstandModel } from './openai';
+import type { HeardDetail, SpeakModel, UnderstandModel } from './openai';
 
 /** Thursday 2026-11-12, noon in Arizona. */
 const NOW = new Date('2026-11-12T19:00:00Z');
@@ -337,6 +337,83 @@ describe('review fixes, 2026-11-22', () => {
   });
 });
 
+describe('after an action the call refused (F37, call 1752)', () => {
+  const NOT_AGREED_NOTE = 'Not booked: they have not agreed this time with you.';
+  // A call to us: every detail taken, the time said back and agreed - and the booking refused by the call's check.
+  const agreed = (): CallState => {
+    const s = startIntake({ firstName: 'Ben', email: 'ben@example.com' });
+    s.intake!.name = 'done';
+    s.intake!.timeAgreed = true;
+    s.callback.proposed = '2026-11-13T21:00:00.000Z';
+    s.open = null;
+    return s;
+  };
+  const refusedHistory = [
+    { role: 'assistant', content: 'Thanks for calling eDrugstore, this is Seri.' },
+    { role: 'user', content: '[Who is there: nobody] Yes.' },
+    { role: 'assistant', content: 'Thanks, Ben. Goodbye!', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'book_callback', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: 'c1', content: NOT_AGREED_NOTE },
+  ];
+  const intakeBrain = (state: CallState) => {
+    const brain = new Brain(
+      { callId: 9, knowledge, lead: { firstName: 'Ben', phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259', mode: 'intake', greeting: 'Thanks for calling eDrugstore, this is Seri.' },
+      { understand, speak }
+    );
+    (brain as unknown as { state: CallState }).state = state;
+    return brain;
+  };
+  async function replyTo(brain: Brain, history: unknown[]): Promise<{ type: string; text?: string }[]> {
+    const events: { type: string; text?: string }[] = [];
+    for await (const e of brain.reply(history as Parameters<Brain['reply']>[0], new AbortController().signal)) events.push(e as { type: string; text?: string });
+    return events;
+  }
+
+  it('a refused booking with nothing else to say: never silence - the time said back to confirm, agreed afresh', async () => {
+    const brain = intakeBrain(agreed());
+    speak.replies.push("[curious] So that's tomorrow at 2 PM your time?");
+    const events = await replyTo(brain, refusedHistory);
+    expect(events.some((e) => e.type === 'quiet')).toBe(false);
+    expect(events.filter((e) => e.type === 'text').map((e) => e.text).join('')).toContain("So that's tomorrow at 2 PM your time?");
+    expect(speak.briefs.at(-1)).toContain('exactly these words for the time: "tomorrow at 2 PM your time"');
+    expect(events.some((e) => e.type === 'tool')).toBe(false);
+    expect(logged.find((l) => l.event === 'ai_brain.turn')?.fields).toMatchObject({ understood: 'refused', moves: 'confirm_time', action: null });
+  });
+
+  it('the lead\'s words after a refusal are a turn of their own, understood - not the refusal again', async () => {
+    const brain = intakeBrain(agreed());
+    const read = (brain as unknown as { readHistory: (m: unknown[]) => { refused: string | null; said: string } }).readHistory.bind(brain);
+    expect(read(refusedHistory).refused).toBe('book_callback');
+    expect(read([...refusedHistory, { role: 'user', content: '[Who is there: nobody] Yes.' }])).toMatchObject({ refused: null, said: 'Yes.' });
+  });
+});
+
+describe('at most one question, the last thing she says (F42, call 1754)', () => {
+  it('words after her question are never said or kept - a yes or no answers the one question she asked', async () => {
+    await says('Yes.');
+    understand.answers.push(acts(['asks:shipping']));
+    speak.replies.push('[friendly] It ships in a few days. [curious] Would you like the link? Do you have any other questions for me?');
+    // The approved shipping answer is said by code first; her own words follow it.
+    const said = await says('How long does shipping take?');
+    expect(said.endsWith('It ships in a few days. Would you like the link?')).toBe(true);
+    expect(said).not.toContain('other questions');
+    expect(logged.some((l) => l.event === 'ai_brain.after_question')).toBe(true);
+  });
+
+  it('cut inside a piece of her words, too - and nothing noted when only her question was written', async () => {
+    await says('Yes.');
+    understand.answers.push(acts(['asks:shipping']));
+    speak.replies.push('[curious] Would you like the link?Anything else?');
+    const first = await says('How long does shipping take?');
+    expect(first.endsWith('Would you like the link?')).toBe(true);
+    expect(first).not.toContain('Anything else');
+    logged.length = 0;
+    understand.answers.push(acts(['asks:shipping']));
+    speak.replies.push('[curious] Shall I text it to you?');
+    expect((await says('And the price?')).endsWith('Shall I text it to you?')).toBe(true);
+    expect(logged.some((l) => l.event === 'ai_brain.after_question')).toBe(false);
+  });
+});
+
 describe('what the lead heard', () => {
   it('an offer cut off when the lead talked over her was never made - it may be made again', async () => {
     await says('Yes.');
@@ -530,4 +607,119 @@ describe('what is kept of each reply (A31)', () => {
     expect(saidWithSpecialistLine([answer, { move: 'anything_else' }, ending], 'free')).toEqual([answer, { move: 'specialist', again: false }, { move: 'offer', kind: 'connect' }]);
     expect(saidWithSpecialistLine([answer], 'nobody')).toEqual([answer, { move: 'specialist', again: false }, { move: 'busy' }, { move: 'ask_time', day: null }]);
   });
+});
+
+describe('a call to us: what she hears kept as it is said (F13, F14)', () => {
+  const greeting = intakeGreeting('eDrugstore', { firstName: null });
+  let details: HeardDetail[];
+  let call: Conversation;
+  beforeEach(() => {
+    details = [];
+    // Hers because nobody was free; someone coming free is F21's offer, below.
+    who = 'nobody';
+    const intake = new Brain(
+      { callId: 8, knowledge, lead: { firstName: null, phone: '+14805551234' }, now: () => NOW, hours: DEFAULT_CALL_HOURS, callbackNumber: '+14804708259', mode: 'intake', greeting },
+      { understand, speak }
+    );
+    call = new Conversation(
+      { callId: 8, greeting, hours: DEFAULT_CALL_HOURS, stopLine: ANTIBIOTICS_LINES.optOutBody, optOutWords: ANTIBIOTICS_LINES.optOutWords, offerPercentage: knowledge.campaign.offerPercentage },
+      {
+        model: intake,
+        whoIsThere: async () => who,
+        keep: (turn) => kept.push(turn),
+        ended: (handoff) => ended.push(handoff),
+        send: (message) => sent.push(JSON.parse(message)),
+        heard: (detail) => details.push(detail),
+        now: () => NOW,
+        timers: new FakeClock(),
+      }
+    );
+    call.start();
+  });
+
+  async function tells(words: string): Promise<string> {
+    const before = hers().length;
+    call.heard(words);
+    await until(() => hers().length > before || call.isOver, 'her reply');
+    await new Promise((r) => setTimeout(r, 5));
+    return hers()[before] ?? '';
+  }
+
+  it('a name given: kept before her reply, then the email asked - understand and speak told it is a call to us', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: 'Cole' }, email: null, number: null }));
+    speak.replies.push("[friendly] Thanks, Ben. [curious] What's the best email to reach you?");
+    expect(await tells('Ben Cole.')).toBe("Thanks, Ben. What's the best email to reach you?");
+    expect(details).toEqual([
+      { field: 'first_name', value: 'Ben', confirmed: false },
+      { field: 'last_name', value: 'Cole', confirmed: false },
+    ]);
+    expect(understand.systems[0]).toContain('## On this call');
+    expect(String(speak.messages[0][0].content)).toContain('the caller - the lead, below - made to eDrugstore');
+    expect(speak.briefs[0]).toContain('Ask for the best email to reach them - the question is the last thing you say.');
+  });
+
+  it('an email spelled: kept as heard, read back; a yes keeps it confirmed, with no OpenAI', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
+    await tells('Ben.');
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'ben at example dot com', number: null }));
+    const briefs = speak.briefs.length;
+    // Read back by code (F32): exactly the email kept - speak never asked to word it.
+    expect(await tells('Ben at example dot com.')).toBe('Let me read that back: b e n at example dot com. Is that right?');
+    expect(speak.briefs.length).toBe(briefs);
+    const asked = understand.asked.length;
+    speak.replies.push("[friendly] Got it. [curious] When's a good time for us to call you back?");
+    await tells('Yes.');
+    expect(understand.asked.length).toBe(asked);
+    expect(details.filter((d) => d.field === 'email')).toEqual([
+      { field: 'email', value: 'ben@example.com', confirmed: false },
+      { field: 'email', value: 'ben@example.com', confirmed: true },
+    ]);
+  });
+
+  it('a part corrected after the read-back (F32): the whole email as corrected, read back again by code - a yes confirms that one', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
+    await tells('Ben.');
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'ben at gmail dot month', number: null }));
+    expect(await tells('Ben at gmail dot month.')).toBe('Let me read that back: b e n at gmail dot month. Is that right?');
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'ben@gmail.com', number: null }));
+    expect(await tells('Dot com.')).toBe('Let me read that back: b e n at gmail dot com. Is that right?');
+    speak.replies.push("[friendly] Got it. [curious] When's a good time for us to call you back?");
+    await tells('Yes.');
+    expect(details.filter((d) => d.field === 'email')).toEqual([
+      { field: 'email', value: 'ben@gmail.month', confirmed: false },
+      { field: 'email', value: 'ben@gmail.com', confirmed: false },
+      { field: 'email', value: 'ben@gmail.com', confirmed: true },
+    ]);
+  });
+
+  it('part of an email while they give it: nothing said - the rest, said next, read with it as one (F46, call 1764)', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
+    speak.replies.push("[friendly] Thanks, Ben. [curious] What's the best email to reach you?");
+    await tells('Ben.');
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'b e n c o l e', number: null }));
+    const before = hers().length;
+    const asked = understand.asked.length;
+    call.heard("It's b e n c o l e.");
+    await until(() => understand.asked.length > asked, 'the part understood');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(hers().length).toBe(before);
+    expect(details.filter((d) => d.field === 'email')).toEqual([]);
+    understand.answers.push(JSON.stringify({ acts: ['gives_email'], reason: null, time: null, name: null, email: 'bencole11@gmail.com', number: null }));
+    expect(await tells('one one at gmail dot com.')).toBe('Let me read that back: b e n c o l e 1 1 at gmail dot com. Is that right?');
+    // Both parts reached the understand step as one turn.
+    expect(understand.asked.at(-1)).toContain("It's b e n c o l e.");
+    expect(understand.asked.at(-1)).toContain('one one at gmail dot com.');
+  });
+
+  it('a name taken on the call counts as said once she has said it - not in every reply (F43, call 1755)', async () => {
+    understand.answers.push(JSON.stringify({ acts: ['gives_name'], reason: null, time: null, name: { first: 'Ben', last: null }, email: null, number: null }));
+    speak.replies.push("[friendly] Thanks, Ben. [curious] What's the best email to reach you?");
+    await tells('Ben.');
+    expect(speak.briefs.at(-1)).not.toContain('You have already said their name');
+    understand.answers.push(JSON.stringify({ acts: ['declines'], reason: null, time: null, name: null, email: null, number: null }));
+    speak.replies.push("[curious] When's a good time for us to call you back?");
+    await tells("I'd rather not.");
+    expect(speak.briefs.at(-1)).toContain("You have already said their name on this call: don't say it again.");
+  });
+
 });

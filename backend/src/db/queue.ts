@@ -11,9 +11,11 @@
 import { queueTag, type QueueTag } from '../core/queue-tags';
 import { NOT_FOR_AGENTS, type ConversationStatus } from '../core/state-machine';
 import {
+  CALLED_US_CALLBACK_SQL,
+  calledUsCallback,
   CLOSED_SQL,
+  MISSED_CALL_AT_SQL,
   MISSED_CALL_SQL,
-  MISSED_CALLED_IN_AT_SQL,
   MISSED_YES_AT_SQL,
   MISSED_YES_SQL,
   newestConversation,
@@ -180,7 +182,13 @@ function queueOrder(t: string): string {
  * **And someone their own call made a lead, until closed** - E03, E08,
  * `PAY-PER-CALL.md`. Their conversation is `called_in`: never asked anything, so
  * no score; they asked for us by dialling. Missed, they are first, with the
- * promised calls (`MISSED_CALLED_IN_AT_SQL`).
+ * promised calls - as every lead whose call nobody took is (`MISSED_CALL_AT_SQL`,
+ * F16).
+ *
+ * **And a call back Seri booked on a call to us, while it is open** - F16
+ * (`CALLED_US_CALLBACK_SQL`). They rang, nobody took it, and they gave her a time:
+ * "Wants a call · Tue 10 AM" until then, first at it. No score for the same reason
+ * as a new caller's.
  *
  * **And a person held for a second bucket, until someone picks them up** - B28,
  * decision 1 (`TWO_BUCKETS_SQL`). They arrived in a new bucket while active in
@@ -201,6 +209,7 @@ const INCLUDED = `
     OR ${MISSED_CALL_SQL}
     OR ${MISSED_YES_SQL}
     OR ${PROMISED_CALLBACK_DUE_SQL}
+    OR ${CALLED_US_CALLBACK_SQL}
     OR ${TWO_BUCKETS_SQL}
     -- Someone their own call made a lead (E03, E08): asked for us by calling,
     -- with no score to earn - in until closed.
@@ -299,7 +308,7 @@ interface QueueDbRow {
   missed_call: boolean;
   /** When the robot's call that ended in a missed "yes" was made; null for none. */
   missed_yes_at: Date | null;
-  /** The earliest promised call: a missed "yes", a call back Seri booked that is due, or a missed new caller (E03). */
+  /** The earliest promised call: a missed "yes", a call back Seri booked that is due, or a missed call nobody got back to (F16). */
   promised_at: Date | null;
   callback_agent_id: number | null;
   callback_agent_name: string | null;
@@ -310,6 +319,9 @@ interface QueueDbRow {
   due_callback_agent_name: string | null;
   /** Held for a second bucket, nobody has picked them up since (B28). */
   two_buckets: boolean;
+  /** Seri's call back from a call to us, the earliest open (F16): when, and whether its time has come. */
+  wants_call_at: Date | null;
+  wants_call_due: boolean | null;
 }
 
 /**
@@ -383,8 +395,8 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
               u.id AS agent_id, u.name AS agent_name, l.has_unread_inbound,
               ${MISSED_YES_AT_SQL} AS missed_yes_at,
               -- LEAST skips a null: whichever promised call came first - a missed
-              -- new caller's too (E03).
-              LEAST(${MISSED_YES_AT_SQL}, ${PROMISED_CALLBACK_DUE_AT_SQL}, ${MISSED_CALLED_IN_AT_SQL}) AS promised_at
+              -- call nobody got back to too, every lead's (F16).
+              LEAST(${MISSED_YES_AT_SQL}, ${PROMISED_CALLBACK_DUE_AT_SQL}, ${MISSED_CALL_AT_SQL}) AS promised_at
        ${BASE}
        ${inQueue}
      ),
@@ -410,7 +422,8 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
               ncb.agent_id AS callback_agent_id, ncb.agent_name AS callback_agent_name,
               ncb.scheduled_at AS callback_at,
               dcb.scheduled_at AS due_callback_at, dcb.agent_id AS due_callback_agent_id,
-              dcb.agent_name AS due_callback_agent_name
+              dcb.agent_name AS due_callback_agent_name,
+              wcb.scheduled_at AS wants_call_at, wcb.scheduled_at <= now() AS wants_call_due
        -- Named l, as the lead is everywhere else: the missed-call rule reads l.id.
        FROM (
          SELECT q.* FROM q
@@ -435,6 +448,13 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
          ORDER BY dc.scheduled_at, dc.id
          LIMIT 1
        ) dcb ON true
+       -- Seri's from a call to us (F16): the time they gave - "Wants a call · Tue 10 AM".
+       LEFT JOIN LATERAL (
+         SELECT wc.scheduled_at FROM callbacks wc
+         WHERE wc.lead_id = l.id AND ${calledUsCallback('wc')}
+         ORDER BY wc.scheduled_at, wc.id
+         LIMIT 1
+       ) wcb ON true
      ) page ON true
      ORDER BY ${queueOrder('page')}`,
     values
@@ -494,6 +514,7 @@ export async function listQueue(query: QueueQuery = {}): Promise<QueuePage> {
         missedYes: r.missed_yes_at !== null,
         wantsContact: r.end_outcome === 'wants_contact',
         twoBuckets: r.two_buckets,
+        wantsCall: r.wants_call_at ? { at: r.wants_call_at.toISOString(), due: r.wants_call_due === true } : null,
         dueCallback: r.due_callback_at
           ? { agentId: r.due_callback_agent_id, agentName: r.due_callback_agent_name, at: r.due_callback_at.toISOString() }
           : null,

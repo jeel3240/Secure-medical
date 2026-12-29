@@ -24,6 +24,7 @@ import {
 } from '../core/call-lists';
 import { DEFAULT_LIST_LINES, LINE_NAMES, type LineName, type ListLines } from '../core/list-lines';
 import type { ListResult } from '../core/list-tries';
+import { SOURCE_GRANTS } from '../core/permissions';
 import { activityInsertSql, recordActivity } from './activity';
 import { readCallHours, readCallListsOn } from './call-script';
 import { pool } from './pool';
@@ -203,6 +204,16 @@ export async function createList(opts: {
         ]
       );
     }
+    // Each customer with a phone may be called (F01): the upload is where the
+    // permission comes from, granted with it.
+    await client.query(
+      `INSERT INTO contact_permissions (phone, kind, source, list_customer_id)
+       SELECT c.phone, k.kind, 'list_upload', c.id
+       FROM list_customers c CROSS JOIN unnest($2::text[]) AS k(kind)
+       WHERE c.list_id = $1 AND c.phone IS NOT NULL
+       ORDER BY c.id`,
+      [listId, SOURCE_GRANTS.list_upload]
+    );
     // Statistics that count the rows just written, so the checks below are planned for them.
     await client.query('ANALYZE list_customers');
     for (const [reason, ids] of SET_ASIDE_SQL) {
@@ -592,7 +603,7 @@ export async function listResults(
               ${date('lastcall.at')} AS last_call, ${date('sent.at')} AS form_sent, ${date('filled.at')} AS form_filled,
               lc.status, CASE lc.status_from WHEN 'form' THEN 'Form' ELSE su.name END AS status_by, ${date('lc.status_at')} AS status_at,
               nd.phone AS d_phone, nd.email AS d_email, nd.street, nd.apt, nd.city, nd.state, nd.zip,
-              CASE nd.source WHEN 'form' THEN 'Form' ELSE du.name END AS details_by, ${date('nd.created_at')} AS details_at,
+              CASE nd.source WHEN 'form' THEN 'Form' WHEN 'seri' THEN 'Seri' ELSE du.name END AS details_by, ${date('nd.created_at')} AS details_at,
               CASE WHEN lc.email_checked = COALESCE(ne.email, lc.email) THEN eu.name END AS checked_by,
               CASE WHEN lc.email_checked = COALESCE(ne.email, lc.email) THEN ${date('lc.email_checked_at')} END AS checked_at,
               d.phone IS NOT NULL AS on_dnc
@@ -602,8 +613,8 @@ export async function listResults(
        LEFT JOIN dnc_list d ON d.phone = lc.phone AND d.released_at IS NULL
        LEFT JOIN LATERAL (
          SELECT max(COALESCE(c.started_at, c.created_at)) AS at FROM calls c
-         -- The robot's calls: a customer calling back (E09) is not one of the list's calls.
-         WHERE c.list_customer_id = lc.id AND c.direction = 'automated' AND c.script_result IS DISTINCT FROM 'not_placed'
+         -- The robot's calls: a customer calling back (E09) is not one of the list's calls, nor Seri's next-day call (F26).
+         WHERE c.list_customer_id = lc.id AND c.direction = 'automated' AND c.call_back_of IS NULL AND c.script_result IS DISTINCT FROM 'not_placed'
        ) lastcall ON true
        LEFT JOIN LATERAL (
          SELECT min(t.created_at) AS at FROM list_texts t WHERE t.list_customer_id = lc.id AND t.state IN ('sending', 'sent')

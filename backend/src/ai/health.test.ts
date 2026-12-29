@@ -6,7 +6,8 @@
  */
 import http from 'http';
 import type { AddressInfo } from 'net';
-import { cachedProbe, openAiProbe, seriReadiness, type Probe } from './health';
+import { backgroundProbe, cachedProbe, openAiProbe, seriCanTake, seriReadiness, type Probe } from './health';
+import type { Db } from '../db/flows';
 
 /** A stand-in for OpenAI: every request gets `status` and `body`. Returns what it was asked. */
 async function withOpenAi<T>(status: number, body: unknown, run: (asked: unknown[]) => Promise<T>): Promise<T> {
@@ -178,5 +179,78 @@ describe('Seri\'s readiness, for the robot - per bucket (B41)', () => {
       ],
       err: 'OpenAI timed out',
     });
+  });
+});
+
+describe('a probe never waited on - for the api (F11)', () => {
+  it('answers at once: up before any answer has come, then the last answer; asked again in the background once stale', async () => {
+    let clock = 0;
+    let answer: Probe = { ok: false, err: 'OpenAI 500' };
+    let asked = 0;
+    let release: () => void = () => undefined;
+    const probe = () => {
+      asked++;
+      return new Promise<Probe>((resolve) => {
+        release = () => resolve(answer);
+      });
+    };
+    const look = backgroundProbe(probe, { ttlMs: 60_000, now: () => clock });
+    expect(look()).toEqual({ ok: true });
+    expect(asked).toBe(1);
+    expect(look()).toEqual({ ok: true });
+    expect(asked).toBe(1);
+    release();
+    await new Promise((r) => setImmediate(r));
+    expect(look()).toEqual({ ok: false, err: 'OpenAI 500' });
+    expect(asked).toBe(1);
+    clock = 60_000;
+    answer = { ok: true };
+    expect(look()).toEqual({ ok: false, err: 'OpenAI 500' });
+    expect(asked).toBe(2);
+    release();
+    await new Promise((r) => setImmediate(r));
+    expect(look()).toEqual({ ok: true });
+  });
+
+  it('a probe that throws is down', async () => {
+    const look = backgroundProbe(() => Promise.reject(new Error('socket')), { now: () => 0 });
+    look();
+    await new Promise((r) => setImmediate(r));
+    expect(look()).toEqual({ ok: false, err: 'OpenAI failed' });
+  });
+});
+
+describe('whether Seri can take a call to us (F11)', () => {
+  /** A database with one bucket as given, and a fallback streak of `fallbacks` in it. */
+  const db = (bucket: { calls_on: boolean; knowledge_key: string | null } | null, fallbacks = 0): Db => ({
+    query: async (sql: string) =>
+      sql.includes('FROM buckets WHERE id')
+        ? { rows: bucket ? [bucket] : [], rowCount: bucket ? 1 : 0 }
+        : { rows: [{ n: 3, fallbacks, recent: true }], rowCount: 1 },
+  });
+  const can = (over: Partial<Parameters<typeof seriCanTake>[0]> = {}) =>
+    seriCanTake({ enabled: true, apiKey: 'sk-test', packs: () => ['antibiotics'], probe: () => ({ ok: true }), pauseMinutes: 15, ...over });
+  const ready = { calls_on: true, knowledge_key: 'antibiotics' };
+
+  it('everything ready: yes', async () => {
+    expect(await can()(db(ready), 1)).toBe(true);
+  });
+
+  it('the bucket\'s Calls switch off: still yes - it stops her outgoing calls only (F47)', async () => {
+    const asked: string[] = [];
+    const reading = db({ ...ready, calls_on: false });
+    const spy: Db = { query: async (sql: string, params?: unknown[]) => (asked.push(sql), reading.query(sql, params as never)) } as Db;
+    expect(await can()(spy, 1)).toBe(true);
+    expect(asked.some((sql) => sql.includes('calls_on'))).toBe(false);
+  });
+
+  it('each reason she cannot', async () => {
+    expect(await can({ enabled: false })(db(ready), 1)).toBe(false);
+    expect(await can({ apiKey: '' })(db(ready), 1)).toBe(false);
+    expect(await can()(db({ ...ready, knowledge_key: null }), 1)).toBe(false);
+    expect(await can({ packs: () => ['other'] })(db(ready), 1)).toBe(false);
+    expect(await can()(db(ready, 3), 1)).toBe(false);
+    expect(await can({ probe: () => ({ ok: false, err: 'down' }) })(db(ready), 1)).toBe(false);
+    expect(await can()(db(null), 1)).toBe(false);
   });
 });

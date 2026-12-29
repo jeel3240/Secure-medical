@@ -34,6 +34,16 @@ export const NO_SCRIPT_GOODBYE = "Sorry, we're having trouble on this line. Some
 /** The note on the call back booked then, for the agent who takes it - why it is there. */
 export const DROPPED_CALLBACK_NOTE = "Seri's call dropped - call them back.";
 
+/**
+ * On a call to us (F21): her transfer rang out a second time, her comeback used -
+ * said in the default voice, as the call to us's other lines are, and the call ends;
+ * a person calls them back, due now. No promise of a time.
+ */
+export const NOBODY_TOOK_GOODBYE = "Sorry, nobody could pick up just now. Someone from our team will call you back. Have a great day!";
+
+/** The note on that call back, for the agent who takes it. */
+export const TRANSFER_MISSED_NOTE = 'Asked Seri for a person; nobody took the call - call them back.';
+
 /** How the session ended, as Twilio says it. Anything else reads as `failed`. */
 export type SessionStatus = 'ended' | 'failed' | 'completed';
 

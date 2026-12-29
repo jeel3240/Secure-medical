@@ -1,6 +1,7 @@
 import twilio from 'twilio';
 import type { TwilioSettings } from '../twilio-settings';
 import { NO_SCRIPT_GOODBYE } from '../ai/after';
+import { HINTS } from '../ai/relay-messages';
 import { ANTIBIOTICS_LINES as LINES } from '../core/call-script-fixtures';
 import {
   AUTO_ANSWER_PATH,
@@ -334,7 +335,8 @@ describe('the call connected to Seri, in Twilio\'s words (A13)', () => {
         ' ttsProvider="ElevenLabs" voice="9BWtsMINqrJLrRacOk9x-v4-0.4_0.8"' +
         ' transcriptionProvider="Deepgram" speechModel="flux"' +
         ' interruptible="speech" interruptSensitivity="low" ignoreBackchannel="true"' +
-        ' elevenlabsTextNormalization="on" dtmfDetection="true" events="speaker-events" applicationReconnect="true" partialPrompts="true" eotThreshold="0.6">' +
+        ' elevenlabsTextNormalization="on" dtmfDetection="true" events="speaker-events" applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"' +
+        ` echoPromptFiltering="true" hints="${HINTS.join(',')}">` +
         '<Parameter name="call" value="42"/></ConversationRelay></Connect></Response>'
     );
   });
@@ -343,6 +345,16 @@ describe('the call connected to Seri, in Twilio\'s words (A13)', () => {
     const xml = seriTwiml(SETTINGS, { callId: 7, greeting: 'Hi there!' });
     expect(/<ConversationRelay url="([^"]*)"/.exec(xml)![1]).toBe('wss://calls.example.com/api/ai/relay');
     expect(xml).toContain('<Parameter name="call" value="7"/>');
+  });
+
+  it('why the call is hers, her comeback, and where her part ends (F10)', () => {
+    const own = seriTwiml(SETTINGS, { callId: 7, greeting: 'Hi there!' });
+    expect(own).not.toContain('name="mode"');
+    expect(own).not.toContain('name="back"');
+    const intake = seriTwiml(SETTINGS, { callId: 7, greeting: 'Hi there!', mode: 'intake', back: true, actionPath: '/api/webhooks/twilio/incoming/seri-after' });
+    expect(intake).toContain('<Parameter name="mode" value="intake"/>');
+    expect(intake).toContain('<Parameter name="back" value="1"/>');
+    expect(intake).toContain('action="https://calls.example.com/api/webhooks/twilio/incoming/seri-after?call=7"');
   });
 
   it('a name with a character XML would break on is escaped, not cut', () => {

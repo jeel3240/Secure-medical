@@ -177,6 +177,20 @@ async function main(): Promise<void> {
     check('none for a lead in no bucket', await missedCallSpeech({ leadId: (await makeLead('+15550000609', 'Nia')) }), null);
   }
 
+  console.log('\nonly a lead who may be texted is texted (F02)');
+  {
+    // One from EZ Texting, one who called us (`called_in`, E04): both in antibiotics, both with its words.
+    const { leadId: ezra } = await seedLead(pool, { phone: '+15550000611', firstName: 'Ezra', source: 'WebInterface', conversation: { start: 'open' } });
+    const { leadId: cara } = await seedLead(pool, { phone: '+15550000612', firstName: 'Cara', source: 'called_in', conversation: { start: 'open' } });
+    sent = [];
+    check('an SMS lead: the missed-call text sent', await sendMissedCallText(ezra), true);
+    check('one who called us: none', await sendMissedCallText(cara), false);
+    check('only the SMS lead reached EZ Texting', sent.map((s) => s.to), [['15550000611']]);
+    check('and no message row for the one who called us', await thread(cara), []);
+    const refused = await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE lead_id = $1 AND action LIKE 'sms.%'`, [cara]);
+    check('looked at first: nothing tried, so nothing refused to record', refused.rows[0].n, 0);
+  }
+
   console.log(verdict());
   await pool.end();
   process.exit(failureCount() === 0 ? 0 : 1);

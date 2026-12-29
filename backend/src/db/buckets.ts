@@ -63,6 +63,14 @@ export function conversationCallsOnSql(conversation: string): string {
 export const SERI_CALLS_BUCKET_SQL = `(b.calls_on AND b.knowledge_key IS NOT NULL)`;
 
 /**
+ * Whether Seri can take a call for the bucket `b` (so aliased) at all: a knowledge
+ * pack (B36, B40) - never its calls switch, which stops her calls to its leads only
+ * (F47, F48): a call to us, and her next-day call to whoever hung up on her, are
+ * hers whatever it says. Her key, and whether OpenAI answers, are the caller's to add.
+ */
+export const SERI_TAKES_BUCKET_SQL = `(b.knowledge_key IS NOT NULL)`;
+
+/**
  * Whether the bucket of the conversation `conversation` (an SQL expression for
  * its id) names a knowledge pack (B36) - Seri takes its calls only with one: she
  * would know nothing of its brand or offer. False for no such conversation.
@@ -73,23 +81,40 @@ export function conversationPackedSql(conversation: string): string {
 }
 
 /**
- * Whether the bucket of the call `call` (an SQL expression for its id) - its
- * conversation's (B15) - has its calls on now: the one switch for them, Seri's
- * too since B58. False when the call has no conversation.
+ * The bucket of the call `call` (an SQL expression for its id): a lead's automated
+ * call's conversation's (B15); a list customer's call's, their list's (C13); a call
+ * to us from a lead, the lead's newest conversation's (F09) - a new caller's
+ * `called_in` one among them. Null for an agent's own call: it is about the person,
+ * not a bucket.
+ */
+export function callBucketIdSql(call: string): string {
+  // A call to us naming nobody yet - a hidden number (F24): the first bucket's, as a new caller's.
+  return `(SELECT COALESCE(bf.bucket_id, bl.bucket_id, CASE WHEN bc.direction = 'inbound' THEN COALESCE(${leadBucketIdSql('bc.lead_id')},
+             CASE WHEN bc.lead_id IS NULL AND bc.list_customer_id IS NULL THEN (SELECT fb.id FROM buckets fb ORDER BY fb.id LIMIT 1) END) END)
+           FROM calls bc
+           LEFT JOIN conversations bv ON bv.id = bc.conversation_id
+           LEFT JOIN flows bf ON bf.id = bv.flow_id
+           LEFT JOIN list_customers blc ON blc.id = bc.list_customer_id
+           LEFT JOIN call_lists bl ON bl.id = blc.list_id
+           WHERE bc.id = ${call})`;
+}
+
+/**
+ * Whether the bucket of the call `call` (an SQL expression for its id) -
+ * `callBucketIdSql` - has its calls on now: the one switch for them, Seri's too
+ * since B58. False when the call has no bucket.
  */
 export function callCallsOnSql(call: string): string {
-  return `COALESCE((SELECT sb.calls_on FROM calls sc JOIN conversations sv ON sv.id = sc.conversation_id
-                    JOIN flows sf ON sf.id = sv.flow_id JOIN buckets sb ON sb.id = sf.bucket_id WHERE sc.id = ${call}), false)`;
+  return `COALESCE((SELECT sb.calls_on FROM buckets sb WHERE sb.id = ${callBucketIdSql(call)}), false)`;
 }
 
 /**
  * The knowledge pack of the bucket of the call `call` (an SQL expression for its
- * id) - its conversation's (B15) - by key (B36): the pack Seri takes the call
- * with (B40). Null when the bucket has none, or the call no conversation.
+ * id) - `callBucketIdSql` - by key (B36): the pack Seri takes the call with (B40).
+ * Null when the bucket has none, or the call no bucket.
  */
 export function callPackKeySql(call: string): string {
-  return `(SELECT kb.knowledge_key FROM calls kc JOIN conversations kv ON kv.id = kc.conversation_id
-           JOIN flows kf ON kf.id = kv.flow_id JOIN buckets kb ON kb.id = kf.bucket_id WHERE kc.id = ${call})`;
+  return `(SELECT kb.knowledge_key FROM buckets kb WHERE kb.id = ${callBucketIdSql(call)})`;
 }
 
 /** A bucket's id by its key - `antibiotics`. Null when there is no such bucket. */

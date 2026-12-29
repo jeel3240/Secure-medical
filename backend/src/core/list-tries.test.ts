@@ -37,12 +37,21 @@ describe('afterTry', () => {
   const tomorrow = new Date('2026-12-15T18:00:00Z');
   const base: TryIn = { tries: 0, notPlaced: 0, max: 5, result: null, scriptResult: 'unanswered', keyPressed: null, textFailed: false, triedAt, hours: phoenix };
 
-  it.each(['unanswered', 'voicemail_left', 'hung_up', 'no_response', 'transfer_missed', 'link_sent', 'callback_booked', 'not_interested', 'opted_out'])(
+  it.each(['unanswered', 'voicemail_left', 'hung_up', 'no_response', 'transfer_missed', 'link_sent', 'not_interested', 'opted_out'])(
     '%s: a try, due again the next calling day',
     (scriptResult) => {
       expect(afterTry({ ...base, scriptResult })).toEqual({ tries: 1, notPlaced: 0, nextTryAt: tomorrow, result: null });
     }
   );
+
+  it('their 1 went to Seri and she booked their time (F22): reached, the tries end - a person calls them then', () => {
+    expect(afterTry({ ...base, tries: 1, scriptResult: 'callback_booked', keyPressed: '1' })).toEqual({ tries: 2, notPlaced: 0, nextTryAt: null, result: 'reached' });
+  });
+
+  it('they hung up on Seri (F22): a try, as today - due again', () => {
+    const out = afterTry({ ...base, tries: 1, scriptResult: 'hung_up', keyPressed: '1' });
+    expect([out.tries, out.result, out.nextTryAt !== null]).toEqual([2, null, true]);
+  });
 
   it('transferred - a rep took it: reached, the tries end', () => {
     expect(afterTry({ ...base, tries: 2, scriptResult: 'transferred', keyPressed: '1' })).toEqual({ tries: 3, notPlaced: 0, nextTryAt: null, result: 'reached' });

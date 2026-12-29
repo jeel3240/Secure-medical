@@ -31,6 +31,7 @@ jest.mock('axios', () => ({
 
 import {
   BlockedNumberError,
+  NoTextPermissionError,
   createGroup,
   EztRateLimitError,
   GROUP_NAME_MAX,
@@ -86,10 +87,22 @@ describe('sendMessage', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('checks the list before calling the API, not after', async () => {
+  it('refuses a number with no permission to be texted, and sends nothing (F02)', async () => {
+    poolQuery.mockImplementation(async (sql: string) =>
+      sql.includes('contact_permissions') ? { rows: [{ phone: '+15550000003' }], rowCount: 1 } : { rows: [], rowCount: 0 }
+    );
+
+    const err = await sendMessage(['+15550000003'], 'hello').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NoTextPermissionError);
+    expect((err as Error).message).toBe('Refusing to send: the number has no permission to be texted');
+    expect((err as NoTextPermissionError).phones).toEqual(['+15550000003']);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('checks the DNC list, then the permission, before calling the API', async () => {
     const order: string[] = [];
-    poolQuery.mockImplementation(async () => {
-      order.push('dnc');
+    poolQuery.mockImplementation(async (sql: string) => {
+      order.push(sql.includes('contact_permissions') ? 'permission' : 'dnc');
       return { rows: [], rowCount: 0 };
     });
     post.mockImplementation(async () => {
@@ -99,7 +112,7 @@ describe('sendMessage', () => {
 
     await sendMessage(['+16025550147'], 'hello');
 
-    expect(order).toEqual(['dnc', 'post']);
+    expect(order).toEqual(['dnc', 'permission', 'post']);
   });
 
   it('normalises a bare number before comparing, so it cannot slip through', async () => {

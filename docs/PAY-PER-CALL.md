@@ -7,8 +7,8 @@ number. Nothing in a call says where the caller saw the number, so the app answe
 every caller the same way, by who they are: a lead rings as it always has; someone
 we do not know is made a lead as the call comes in - never texted the questions -
 and every agent who is free rings at once, the first to accept taking the call and
-the lead. Nobody answering, they hear the bucket's line, get its missed-call text,
-and wait first in the queue. The code: `backend/src/db/calls.ts`
+the lead. Nobody answering, they hear the bucket's line and wait first in the queue
+- never texted: they gave no permission to be (`PERMISSIONS.md`). The code: `backend/src/db/calls.ts`
 (`startIncomingCall`), `backend/src/core/new-caller.ts`, the queue and Admin >
 Leads' SQL, and on the screen `frontend/src/layout/IncomingCall.tsx` and
 `frontend/src/pages/workspace/LeadHeader.tsx`.
@@ -26,7 +26,7 @@ someone rings (480) 470-8259
    ├─ a lead ──────────────────► as before: their agent, or everyone free
    │                             (INCOMING-CALLS.md, "Who rings")
    ├─ a call-list customer ────► everyone free, as theirs: "List · calling back"
-   ├─ a hidden number ─────────► the goodbye: nobody could call them back
+   ├─ a hidden number ─────────► Seri asks for a number (F24); she cannot - the goodbye
    └─ someone we do not know ──► made a lead, then everyone free (below)
 ```
 
@@ -38,7 +38,17 @@ someone rings (480) 470-8259
   page, in a Missed calls card, until someone gets back to them (E10); Call on their
   page calls them back (E11).
 - A **hidden number** reaches us as Twilio's stand-in - `+266696687`, `anonymous`.
-  Only a US or Canadian number is made a lead (`callerCanBeLead`).
+  Only a US or Canadian number is made a lead (`callerCanBeLead`). **Seri asks for
+  one** (F24, `MISSED-CALLS.md`): when she can take a call for the first bucket, the
+  call is written naming nobody (064 widened `calls_one_party` for it) and goes to
+  her - "What's the best number to reach you?" - and she reads it back digit by
+  digit. A US number they confirm names the call's caller (`nameHiddenCaller`,
+  `db/calls.ts`, from `saveHeard`): a lead with that number; else a list customer's;
+  else a lead made with it as a caller we do not know is - `called_in`, its arrival
+  granting a call, never a text - with `call.caller_named`. What she hears after it
+  fills their record, and her callback is theirs. Any other number stays in what
+  she heard, and the call names nobody. She cannot take it: the goodbye, as
+  before, and the activity log keeps the call.
 
 ### Someone we do not know
 
@@ -49,10 +59,12 @@ Twilio ── POST /incoming ──► not a lead, not in a list, a number we ca
    ├─ someone free ──► everyone free rings, at most ten, 20 seconds: "New caller"
    │        ├─ one accepts ──► theirs: the call and the lead; the lead's page opens
    │        └─ nobody accepts, or the caller hangs up ──► missed
-   └─ nobody free ──► missed at once
+   └─ nobody free ──► Seri, when she can take it (F19): their name, an email,
+            │          a time - the queue, "Wants a call · Tue 10 AM"
+            └─ she cannot ──► missed at once
 
-missed: the bucket's line ("... will call you back shortly"), its missed-call
-text, and the queue - first, as a promised call
+missed: the bucket's line ("... will call you back shortly") and the queue -
+first, as a promised call; no text
 ```
 
 - **The bucket** is the first - antibiotics, the only one there is. With several,
@@ -65,12 +77,12 @@ text, and the queue - first, as a promised call
   (`INCOMING-CALLS.md`, "A ring that goes to several people"); "free" is
   `AUTO-CALL-TRANSFER.md`, "Who is free". Free needs the "Taking calls" switch,
   which shows only with automated calls on - on in production. With them off, the
-  call is missed at once, the lead still made, texted and queued.
+  call is missed at once, the lead still made and queued.
 - Twilio asking again about the same call keeps the first decision: the lead and
   the call exist by then, and are not made twice. Two calls from one new number at
   once make one lead.
-- A blocked number that rings is made a lead and rings, since they called us, but
-  is never texted (`INCOMING-CALLS.md`, "A missed call").
+- A blocked number that rings is made a lead and rings, since they called us. Like
+  every new caller, never texted.
 - Wrong numbers and spam are made leads too: nothing tells them apart.
 
 ### The lead it makes
@@ -86,6 +98,7 @@ text, and the queue - first, as a promised call
 - **Its arrival:** in that bucket, `source = 'called_in'`, started, with that
   conversation, and moved at once - it never came from an EZ Texting group, so the
   poller has nothing to move and a later arrival from the group is not taken for it.
+  It gives the phone permission to be called, never to be texted (`PERMISSIONS.md`).
 - **The queue:** in, with no score, until closed - they asked for us by calling. A
   missed call while the newest conversation is `called_in` ranks as a promised
   call, first, from the time of the missed call: the line promised a call back, and
@@ -113,22 +126,29 @@ each field was and became, in one transaction (`AUDIT.md`, "How to add an entry"
 The poller never overwrites them: it saves a person once, by phone. It works on
 every lead, not only those a call made.
 
+**Seri fills the empty ones too** (F15): on a call to us nobody took, a name she
+hears and an email they confirm fill a lead's empty fields, each recorded as
+`lead.details_saved` by Seri - never a field that holds a value (`AI-AGENT.md`, "A
+detail she keeps").
+
 ## Rules
 
 1. **Only someone we do not know is made a lead by a call**: never a lead again,
    never a call-list customer, never a hidden number.
-2. **A lead made by a call is never texted the questions.** Only its missed-call
-   text, or what an agent sends.
+2. **A lead made by a call is never texted** - not the questions, not the
+   missed-call text, not an agent's text: it has no permission to be
+   (`PERMISSIONS.md`). A later arrival from EZ Texting gives it one.
 3. **One transaction** makes the lead, its conversation, its arrival and the
    call's record: a call never leaves half a lead.
 4. **The first to accept takes the call and the lead**, once.
-5. **A missed new caller is first in the queue** until someone gets back to them.
+5. **A missed new caller is first in the queue** until someone gets back to them - as
+   every lead whose call nobody took is, since F16 (`QUEUE.md`, "The order").
 
 ## Data
 
 It writes `leads` (phone; later name and email), `conversations` (status
-`called_in`), `bucket_arrivals` (`source = 'called_in'`, `moved_at` set), `calls`,
-`messages` (the missed-call text) and `activity_log` (`call.incoming` with
+`called_in`), `bucket_arrivals` (`source = 'called_in'`, `moved_at` set), `calls`
+and `activity_log` (`call.incoming` with
 `newLead`, or `call.missed` with it when nobody was free; `lead.details_saved`). It reads `list_customers` by
 phone, and writes a call-list customer's call back as a `calls` row naming them
 (053). Columns: `SCHEMA.md`.
@@ -159,7 +179,7 @@ the same for one number.
 
 | What | Where |
 |---|---|
-| Someone we do not know made a lead, rung, taken, missed, texted, queued; a hidden number and a call-list customer not | `backend/scripts/calls-live-check.ts`, `npm run e2e` (E04, E08) |
+| Someone we do not know made a lead, rung, taken, missed, queued - never texted; a hidden number and a call-list customer not | `backend/scripts/calls-live-check.ts`, `npm run e2e` (E04, E08) |
 | A call-list customer calling back: rung as theirs, taken, missed, never a lead, a text or a try | `backend/scripts/calls-live-check.ts`, `backend/scripts/list-call-backs-upgrade-check.ts`, `npm run e2e` (E09) |
 | A call to us that ended before anyone took it - the caller hung up during the notice - missed, a lead texted, a list customer on the card; those saved answered put right | `backend/scripts/calls-live-check.ts`, `backend/scripts/missed-calls-saved-answered-upgrade-check.ts`, `api/left-open.test.ts`, `core/calls.test.ts` (E12) |
 | A call back nobody took on the Missed calls card, and each way off it; read on 055's index; the speed check | `backend/scripts/calls-live-check.ts`, `api/__tests__/queue.test.ts`, `QueuePage.test.tsx`, `npm run speed`, `npm run e2e` (E10) |
@@ -172,7 +192,8 @@ the same for one number.
 - **Hold music when everyone is busy.** A caller nobody can take now is a missed
   call; the robot's hold line (`AUTO-CALL-TRANSFER.md`, "The hold line") could be
   reused.
-- **Seri answering when no agent is free.**
+- **Seri answering when a ring runs out** - Phase 11 (`MISSED-CALLS.md`); she
+  answers a caller nobody is free for since F19.
 - **Telling a pay-per-call caller from anyone else** - one number cannot; a number of
   its own could, and is not used.
 - **A count on the dashboard** - calls in, answered, missed, how long. Admin > Leads'
@@ -188,13 +209,20 @@ the same for one number.
 | One number: the main one. No setting; anyone ringing it who is not a lead and not a call-list customer is made a lead, as a simple customer | Jeel | 2026-12-22 |
 | A call-list customer calling back wants to talk: everyone free rings, the card naming their list; they stay a list customer (E09) | Jeel | 2026-12-22 |
 | Never texted the questions: they are on the phone with us | Jeel | 2026-12-22 |
-| Missed: the bucket's line and missed-call text, and the queue as a missed call, first | Jeel | 2026-12-22 |
+| Missed: the bucket's line and the queue as a missed call, first; the missed-call text dropped 2026-12-26 - they may not be texted (`PERMISSIONS.md`) | Jeel | 2026-12-22 |
 | An agent can type a lead's name and email on its page, each change kept | Jeel | 2026-12-22 |
 | A call-list customer's call back nobody took shows on the Queue page, in a Missed calls card for everyone, until someone gets back to them (E10) | Jeel | 2026-12-24 |
 | A rep can call a list customer from their page - recorded, checked against the DNC list, never a try (E11) | Jeel | 2026-12-24 |
 
 ## History
 
+- 2026-12-27 · A hidden number: Seri asks for one; a US number confirmed names the call's caller, a lead made if need be (064) · F24
+- 2026-12-27 · A caller we do not know, nobody free: Seri takes their details, when she can · F19
+- 2026-12-26 · Rule 5: every lead whose call nobody took is first, not only a new caller · F16
+- 2026-12-26 · Name and email: Seri fills a lead's empty fields too, recorded by Seri · F15
+- 2026-12-26 · A lead made by a call is never texted - not even the missed-call text or an agent's: rule 2 was "Only its missed-call text, or what an agent sends" (Jeel, 2026-12-22); the decision "Missed: the bucket's line and missed-call text, and the queue as a missed call, first" now without the text - the client's decision · F02
+- 2026-12-26 · The arrival grants a call only · F01
+- 2026-12-26 · Not done: Seri answering when nobody is free points to Phase 11 · Phase 11 planned
 - 2026-12-24 · On `main` (PR #43): E12 in the Status line · release
 - 2026-12-24 · E12: a call to us that ended before anyone took it is missed, not answered; 056 puts right those saved answered · seen on production, a list customer's call back saved answered and never on the card · E12
 - 2026-12-24 · On `main` (PR #41): E10 and E11 in the Status line · release

@@ -2,11 +2,15 @@ export const ROLES = ['superadmin', 'agent'] as const;
 export type Role = (typeof ROLES)[number];
 
 /**
- * Why the "Taking calls" switch is as it is now - T10, and `missed_transfer`
- * since T15c: the server turned it off after the person let a transfer ring
- * out (AUTO-CALL-TRANSFER.md, "Who is free").
+ * Why the "Taking calls" switch is as it is now - T10; `missed_transfer` since
+ * T15c: the server turned it off after the person let a transfer ring out
+ * (AUTO-CALL-TRANSFER.md, "Letting a transfer ring out turns it off"); and
+ * `missed_ring` since F06: after they let a call to us ring out.
  */
-export const TAKING_CALLS_WHY = ['by_hand', 'sign_in', 'sign_out', 'missed_transfer'] as const;
+export const TAKING_CALLS_WHY = ['by_hand', 'sign_in', 'sign_out', 'missed_transfer', 'missed_ring'] as const;
+
+/** The reasons the server switches someone off itself, never through the switch. */
+export type MissedRingWhy = 'missed_transfer' | 'missed_ring';
 export type TakingCallsWhy = (typeof TAKING_CALLS_WHY)[number];
 
 export interface UserRow {

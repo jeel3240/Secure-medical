@@ -9,7 +9,7 @@
 
 import twilio from 'twilio';
 import type VoiceResponse from 'twilio/lib/twiml/VoiceResponse';
-import { CALL_PARAMETER, RELAY_SETTINGS, relayUrl } from '../ai/relay-messages';
+import { BACK_PARAMETER, CALL_PARAMETER, MODE_PARAMETER, RELAY_SETTINGS, relayUrl, type SeriMode } from '../ai/relay-messages';
 import { greetingWithTone } from '../ai/tone';
 import { voicemailLine, type CallLines, type EndAction } from '../core/call-script';
 import { identityFor, INCOMING_RING_SECONDS, RECORDING_NOTICE } from '../core/calls';
@@ -54,6 +54,10 @@ export const INCOMING_PATH = '/api/webhooks/twilio/incoming';
 export const INCOMING_AFTER_PATH = '/api/webhooks/twilio/incoming/after';
 /** A person accepted a lead's call that rang everyone free (T19): on their leg, before they are connected. */
 export const INCOMING_CLAIM_PATH = '/api/webhooks/twilio/incoming/claim';
+/** Seri's part of a call to us is over (F18): her `<Connect>`'s action, naming the call's row. */
+export const INCOMING_SERI_AFTER_PATH = '/api/webhooks/twilio/incoming/seri-after';
+/** The ring her transfer on a call to us made is over (F21): taken, or back to her. Names the call's row. */
+export const INCOMING_SERI_BACK_PATH = '/api/webhooks/twilio/incoming/seri-back';
 
 /**
  * The browser's permission to place calls through our TwiML App, as one agent,
@@ -187,7 +191,9 @@ export function ringEveryoneTwiml(
   agentIds: readonly number[],
   lead: { id: number; name: string; phone: string },
   /** The lead's call - our row for it, and what its recording is reported against. */
-  callSid: string
+  callSid: string,
+  /** Where the ring's end goes: `/incoming/after?ring=group`, or her transfer's (`/incoming/seri-back`, F21). */
+  after = `${INCOMING_AFTER_PATH}?ring=group`
 ): string {
   const response = new twilio.twiml.VoiceResponse();
   // A recorded call: the lead hears the notice first, then everyone rings.
@@ -195,7 +201,7 @@ export function ringEveryoneTwiml(
   const dial = response.dial({
     timeout: INCOMING_RING_SECONDS,
     answerOnBridge: true,
-    action: `${settings.publicUrl}${INCOMING_AFTER_PATH}?ring=group`,
+    action: `${settings.publicUrl}${after}`,
     method: 'POST',
     ...recordingAttributes(settings, callSid),
   });
@@ -223,14 +229,16 @@ export function ringListCallBackTwiml(
   customer: { id: number; firstName: string | null; listName: string },
   callId: number,
   /** Their call - our row for it, and what its recording is reported against. */
-  callSid: string
+  callSid: string,
+  /** Where the ring's end goes: `/incoming/after?ring=group`, or her transfer's (`/incoming/seri-back`, F21). */
+  after = `${INCOMING_AFTER_PATH}?ring=group`
 ): string {
   const response = new twilio.twiml.VoiceResponse();
   if (settings.transcriptionServiceSid) response.say(RECORDING_NOTICE);
   const dial = response.dial({
     timeout: INCOMING_RING_SECONDS,
     answerOnBridge: true,
-    action: `${settings.publicUrl}${INCOMING_AFTER_PATH}?ring=group`,
+    action: `${settings.publicUrl}${after}`,
     method: 'POST',
     ...recordingAttributes(settings, callSid),
   });
@@ -401,10 +409,22 @@ export function endTwiml(lines: Pick<CallLines, 'voice'>, action: EndAction): st
  * number. When her part ends - her action, a failure, or the lead hanging up -
  * Twilio asks `/auto/ai-after` (A14) with the session's status.
  */
-export function seriTwiml(settings: TwilioSettings, opts: { callId: number; greeting: string }): string {
+export function seriTwiml(
+  settings: TwilioSettings,
+  opts: {
+    callId: number;
+    greeting: string;
+    /** Why the call is hers (F10): her own call when not given - no `<Parameter>` written for it. */
+    mode?: SeriMode;
+    /** Her comeback on the call after a transfer nobody took (F10). */
+    back?: boolean;
+    /** Where her part's end goes; `/auto/ai-after` when not given - a call to us has its own (F18). */
+    actionPath?: string;
+  }
+): string {
   const response = new twilio.twiml.VoiceResponse();
   const connect = response.connect({
-    action: autoCallUrl(settings, AUTO_AI_AFTER_PATH, opts.callId),
+    action: autoCallUrl(settings, opts.actionPath ?? AUTO_AI_AFTER_PATH, opts.callId),
     method: 'POST',
   });
   // Written as A02's test calls wrote them; the library's typings spell a few
@@ -415,6 +435,8 @@ export function seriTwiml(settings: TwilioSettings, opts: { callId: number; gree
     ...RELAY_SETTINGS,
   } as VoiceResponse.ConversationRelayAttributes);
   relay.parameter({ name: CALL_PARAMETER, value: String(opts.callId) });
+  if (opts.mode && opts.mode !== 'sales') relay.parameter({ name: MODE_PARAMETER, value: opts.mode });
+  if (opts.back) relay.parameter({ name: BACK_PARAMETER, value: '1' });
   return response.toString();
 }
 

@@ -12,6 +12,7 @@ transcriptionProvider="Deepgram" speechModel="flux"
 interruptible="speech" interruptSensitivity="low" ignoreBackchannel="true"
 elevenlabsTextNormalization="on" dtmfDetection="true" events="speaker-events"
 applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
+echoPromptFiltering="true" hints="January,February,...,Sunday,tomorrow,noon,AM,PM,dot com,...,iCloud"
 ```
 
 | Attribute | Value | What it does | Chosen on |
@@ -29,8 +30,10 @@ applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
 | `applicationReconnect` | `true` | Twilio reconnects if our WebSocket drops - an api restart. When `false`, the default, the call ends `failed`. Twilio's XML check logs a warning (12200) that the attribute is not allowed on `<ConversationRelay>`; it is in Twilio's ConversationRelay reference all the same, and the calls are unaffected | A13, A21's call 91 |
 | `partialPrompts` | `true` | The lead's words while they are still speaking, `last` false: understanding starts on them, and is kept when the final words match | A33 |
 | `eotThreshold` | `0.6` | How sure Flux must be that the lead has finished before Twilio sends their words - 0.5 to 0.9, Twilio's default 0.8. Lower sends them sooner, but may take a pause mid-sentence for the end; a pause of about a second said on purpose mid-question still came as one turn | A33, call 119 |
+| `echoPromptFiltering` | `true` | Twilio drops words from the caller's transcript that match what she just said - her own voice picked up by the caller's microphone, a phone on speaker - so it neither cuts her off nor comes to us as their words. Matched by the voice's word timings; Deepgram still hears all the audio. Twilio's default `false`: on F29's walk her greeting was cut off at "Thanks for calling eDrugstore" by "Thanks for calling." - her own voice, the caller on speaker - on six calls (1753, 1757-1761) | F45 |
+| `hints` | the days, months, hours and an email's parts (`HINTS`) | Words a caller is likely to say, which Flux takes as key terms and favours where the audio is unclear: the months and weekdays, "tomorrow", "noon", "AM", "PM", "dot com", "dot net", "dot org", Gmail, Yahoo, Hotmail, Outlook, iCloud. No campaign's words - the same on every bucket's call (B38). On the walk "January tenth at eleven" came as "Ten year return at eleven", "ten" as "Payne" (calls 1754, 1762) | F45 |
 
-**The greeting** is not in `RELAY_SETTINGS`: `seriTwiml` sets `welcomeGreeting` for each call, below. Like every other line it can be talked over (Twilio's default, `welcomeGreetingInterruptible="any"`).
+**The greeting** is not in `RELAY_SETTINGS`: `seriTwiml` sets `welcomeGreeting` for each call, below - on a call to us her own (F14). Like every other line it can be talked over (Twilio's default, `welcomeGreetingInterruptible="any"`) - by the caller, not by her own voice heard back (`echoPromptFiltering`, F45).
 
 **Not used:** Smart Turn Detection (`turnDetection="true"`) does not apply with Flux, which keeps its own end of turn; only `nova-3` can use it, and `nova-3` without it cut sentences in half.
 
@@ -51,10 +54,12 @@ applicationReconnect="true" partialPrompts="true" eotThreshold="0.6"
 
 | Part | What it is |
 |---|---|
-| `action` | `/auto/ai-after` (`AUTO_AI_AFTER_PATH`) with our `calls` row - where Twilio posts when the session ends |
+| `action` | `/auto/ai-after` (`AUTO_AI_AFTER_PATH`) with our `calls` row - where Twilio posts when the session ends; a call to us names its own (`actionPath`, F18) |
 | `url` | `PUBLIC_URL` as `wss://`, then `RELAY_PATH`, `/api/ai/relay` (`relayUrl`). Under `/api`, so Caddy's `/api/*` rule passes the WebSocket as it is. It carries no query: Twilio signs the address as written |
-| `welcomeGreeting` | "Hi, is this Dana?" with the lead's first name made fit to say (`cleanFirstName`), "Hi there!" without one (`welcomeGreeting`, `backend/src/ai/instructions.ts`), with her friendly tone (`greetingWithTone`). Twilio says it the moment the relay is connected, with no wait on OpenAI |
+| `welcomeGreeting` | "Hi, is this Dana?" with the lead's first name made fit to say (`cleanFirstName`), "Hi there!" without one (`welcomeGreeting`, `backend/src/ai/instructions.ts`), with her friendly tone (`greetingWithTone`). On a call to us (`mode` `intake`, F14) her own - "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now..." with the brand of the call's pack, then the first question; after a transfer nobody took (`back`), "Sorry, nobody could pick up just now..." (`intakeGreeting`). On her next-day call (`mode` `call_back`, F27), word for word: "Hi Ana, this is Seri from eDrugstore. We see you called us yesterday. Can I connect you to an agent?" - the day they called by `dayWords` in their zone (from the call it returns, `calls.call_back_of`), "Hi," with no name, never a time (`callBackGreeting`). Which, by the mode: `greetingFor`, through `seriGreeting` (`backend/src/ai/answer.ts`); the relay builds the same one from the same mode and name as her first turn and hands it to her brain. Twilio says it the moment the relay is connected, with no wait on OpenAI |
 | `<Parameter name="call">` | Our row (`CALL_PARAMETER`); it arrives in `setup` under `customParameters` |
+| `<Parameter name="mode">` | Why the call is hers (F10, `SERI_MODES`): `intake` - a call nobody took - or `call_back` - the next-day call. Not written for her own call: none means `sales`, so a call placed before F10 that reconnects goes on as it began. A mode nobody knows is refused at setup (`bad_mode`) |
+| `<Parameter name="back" value="1">` | Her comeback on the call after a transfer nobody took (F10): setup starts it as one (`startComeback`) - its own start and end (`ai_back_at`, `ai_back_ended_with`), its own turns on a reconnect - never her first part again. Her own call's (F23) and a call to us's (F21) alike: two sessions on one call, the brain told it is a comeback (`back`), so a name held is not checked again |
 
 ## Who may connect
 
@@ -73,7 +78,7 @@ The WebSocket request carries `X-Twilio-Signature`, signed for the `wss://` addr
 
 | Message | As it arrives | Read as (`parseRelayMessage`) | The relay |
 |---|---|---|---|
-| `setup` | `sessionId`, `callSid`, `parentCallSid`, `from`, `to`, `forwardedFrom`, `callerName`, `direction`, `callType` (`PSTN`), `callStatus` (`IN_PROGRESS`), `accountSid`, and `customParameters` - each `<Parameter>` by name. After a drop, also `connectionType: "reconnect"` and `reconnectAttempt` | `setup` - `callSid`, `callId`, `reconnect`, `attempt` | Starts her on the call, or picks it back up |
+| `setup` | `sessionId`, `callSid`, `parentCallSid`, `from`, `to`, `forwardedFrom`, `callerName`, `direction`, `callType` (`PSTN`), `callStatus` (`IN_PROGRESS`), `accountSid`, and `customParameters` - each `<Parameter>` by name. After a drop, also `connectionType: "reconnect"` and `reconnectAttempt` | `setup` - `callSid`, `callId`, `reconnect`, `attempt` | Starts her on the call, or picks it back up (`startAiCall`, `resumeAiCall`): her own automated call - a lead's or a list customer's - or a call to us handed to her, `seri_ready_at` set (F09); never an agent's own (`not_automated`). She is told whom she is talking to - the lead or list customer, with the first name, last name, email and phone we hold |
 | `prompt` | `{ "type": "prompt", "voicePrompt": "How can you help me?", "lang": "en-US", "last": true }` - `lang` is `en` with `flux`; `last: false` is a partial, sent with `partialPrompts` | `prompt` - `text`, `last` | Final words: a turn, hers to answer. Partial: a head start for understanding, nothing else |
 | `info` | `{ "type": "info", "name": "agentSpeaking", "value": "on" }` - `clientSpeaking` the same way, `off` when it stops | `speaking` - `who`, `on` | The silence count; not kept |
 | `interrupt` | `{ "type": "interrupt", "utteranceUntilInterrupt": "...what she had said...", "durationUntilInterruptMs": 8636 }` | `interrupt` - `heard`, `durationMs` | Her reply stops; only what was heard counts as said |
@@ -94,9 +99,14 @@ Three things the messages do not say:
 | `text` | `{ "type": "text", "token": "...", "last": false }` (`textMessage`) | Her reply a sentence at a time, then an empty `last: true` to close it; a line said on its own is one message, `last: true` |
 | `end` | `{ "type": "end", "handoffData": "<her action as JSON>" }` (`endMessage`) | Her part is over. Twilio says the whole line first: a 13-second line with `end` sent straight after it was heard to the last word; Twilio ends the session about a second after `agentSpeaking` off |
 
+A detail she keeps mid-call (F13) is the brain's `detail` event: the relay writes it
+(`saveHeard`), never its value in a log line, and nothing is sent to Twilio for it.
+
 ## How a session ends
 
-Twilio requests the `<Connect>` action URL, `/auto/ai-after`, with `SessionStatus`:
+Twilio requests the `<Connect>` action URL - `/auto/ai-after` on her own calls,
+`/incoming/seri-after` on a call to us (F18, `seriTwiml`'s `actionPath`) - with
+`SessionStatus`:
 
 | `SessionStatus` | When | Also sent |
 |---|---|---|
@@ -109,6 +119,16 @@ Twilio requests the `<Connect>` action URL, `/auto/ai-after`, with `SessionStatu
 | 64105 | Our WebSocket dropped mid-call - then the action URL |
 | 64112 | "Error converting tokens to speech" - ElevenLabs's `v3_conversational` model, which would not play at all |
 | 12200 | The XML warning about `applicationReconnect`, on every call |
+
+**On a call to us** (`/incoming/seri-after`, F18) the same three end her part, and
+the call ends there too - nothing else reports a call to us's end: her result kept
+(`keepCallResult`: her callback, a stop, `hung_up` when she ended with nothing),
+then the call saved `missed` - no person took it - with no missed-call text and no
+missed-call callback (`finishCall`). `failed` - or a transfer, until F21 puts one
+through - is a goodbye ("Sorry, we're having trouble on this line. Someone from our
+team will call you back.") and a callback due now, booked first. A request for a row
+that is not a call to us she could take, on that CallSid, ends the call quietly
+(`call.unknown_seri_call`).
 
 **The reconnect, Twilio's side** ([its best practices](https://www.twilio.com/docs/voice/conversationrelay/best-practices#handling-connection-drops)): our line closing with 1001, 1006, 1011, 1012 or 1013, or no answer to its pings for 45 seconds, starts a reconnect - up to 3 tries, 0.5 then 1 second apart, 3 seconds each, and at most 5 reconnects a call. Meanwhile Twilio keeps the call, holds up to 500 events (10 seconds) of what the lead says, and replays them after the new `setup`. A 4xx answer other than 408 or 429 stops it; any other close code of ours ends the call. All tries failing ends the call `failed`. Our side - picking the call back up - is `AI-AGENT.md`, "When the line drops".
 
@@ -175,6 +195,17 @@ People leave about 0.2 seconds between turns, and more than about 0.8 seconds st
 
 ## History
 
+- 2026-12-28 · `echoPromptFiltering` on, and `hints` - the days, months, hours and an email's parts: her own voice from a caller's speaker cut her greeting on six walk calls, and a date came garbled · F45
+- 2026-12-27 · Her next-day call's greeting, word for word, the same in the TwiML and her first turn (`calledAt` on the call) · F27
+- 2026-12-27 · A call naming nobody - a hidden number - starts her session with no phone, the number asked first (F24) · F24
+- 2026-12-27 · Her comeback on her own call (F23); the brain told it is one · F23
+- 2026-12-27 · Her comeback on a call to us after a transfer nobody took - `back`, `intake` (F21) · F21
+- 2026-12-27 · A call to us reaches her relay - `intake`, nobody to ring (F19) · F19
+- 2026-12-27 · How a session on a call to us ends: `/incoming/seri-after` · F18
+- 2026-12-26 · The greeting by the call's mode - a call to us's own, her comeback's - the same in the TwiML and her first turn · F14
+- 2026-12-26 · A detail kept mid-call: written by the relay, nothing sent to Twilio · F13
+- 2026-12-26 · The TwiML's `mode` and `back` parameters and the action path; two sessions on one call - her first part and her comeback · F10
+- 2026-12-26 · Setup starts her on a call to us handed to her and on a list customer's call, with whom she is talking to · F09
 - 2026-12-02 · `/auto/answer` sends her TwiML for every call it can, not "in place of the script's first question"; a call with no pack gets the goodbye, not the script · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · Close 1011 also when the call has no knowledge pack (`ai_relay.no_pack`) - read with its lines, its bucket's · B40
 - 2026-11-30 · Closed with `ai_relay.no_lines` when the call has no lines; a bucket with no script is no reason to close any more · B53

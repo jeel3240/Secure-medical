@@ -11,6 +11,7 @@
 
 import { recordActivity } from './activity';
 import { finishMissedCallCallbacks } from './callbacks';
+import { textGrantedSql } from './permissions';
 import { pool } from './pool';
 import { SEGMENT_LIMIT } from '../core/messages';
 import { errText, log } from '../lib/log';
@@ -31,6 +32,7 @@ export type SendAgentSmsResult =
   | { ok: true; message: AgentMessage }
   | { ok: false; reason: 'lead_not_found' }
   | { ok: false; reason: 'blocked'; phone: string }
+  | { ok: false; reason: 'no_text_permission' }
   | { ok: false; reason: 'send_failed'; detail: string };
 
 /** Longer than one segment costs a second one on every send. The screen counts down to this. */
@@ -64,10 +66,17 @@ export async function sendAgentSms(
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ezt = require('../integrations/ezt-client') as typeof import('../integrations/ezt-client');
 
-  const lead = await pool.query('SELECT id, phone FROM leads WHERE id = $1', [leadId]);
+  const lead = await pool.query(`SELECT l.id, l.phone, ${textGrantedSql('l.phone')} AS text_granted FROM leads l WHERE l.id = $1`, [leadId]);
   if (!lead.rowCount) return { ok: false, reason: 'lead_not_found' };
 
   const phone: string = lead.rows[0].phone;
+  // A lead who may not be texted - one who called us (F03, docs/PERMISSIONS.md):
+  // refused before EZ Texting is asked, the try recorded, saying why. A blocked
+  // number is left to `sendMessage`, which refuses it as before.
+  if (!lead.rows[0].text_granted) {
+    await recordActivity(pool, { action: 'sms.blocked', actorId: agentId, leadId, detail: { because: 'no_text_permission' } });
+    return { ok: false, reason: 'no_text_permission' };
+  }
 
   let eztMessageId: string | null = null;
   try {
@@ -79,6 +88,12 @@ export async function sendAgentSms(
       // record that an agent tried to text a blocked number - docs/AUDIT.md.
       await recordActivity(pool, { action: 'sms.blocked', actorId: agentId, leadId });
       return { ok: false, reason: 'blocked', phone };
+    }
+    if (err instanceof ezt.NoTextPermissionError) {
+      // A lead who may not be texted - one who called us (F02, docs/PERMISSIONS.md):
+      // the same record, saying why.
+      await recordActivity(pool, { action: 'sms.blocked', actorId: agentId, leadId, detail: { because: 'no_text_permission' } });
+      return { ok: false, reason: 'no_text_permission' };
     }
     const detail =
       (err as { response?: { data?: unknown } })?.response?.data ??

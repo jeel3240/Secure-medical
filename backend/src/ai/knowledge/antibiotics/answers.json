@@ -1,12 +1,12 @@
 {
- "version": "approved-2026-11-23",
+ "version": "approved-2026-12-26",
  "rules": [
   "Never guarantee a prescription or approval.",
   "Never diagnose, or recommend a specific medication or dose.",
   "Never quote prices. Offer a representative or text the link.",
   "Always say 'up to 25% off your first order'.",
   "Never claim to be a doctor, a pharmacy or a medical practice.",
-  "Never collect personal, medical or payment details.",
+  "Never ask for medical or payment details. On your own calls take no personal details at all; on a call to us that nobody could take, take only a name, an email and when to call back - and, from a hidden number, a number to call back on.",
   "Medical questions: offer an agent or a callback.",
   "Upset callers: transfer now, or promise a callback.",
   "Do not repeat marketing claims from the site (e.g. 'most powerful', success rates).",

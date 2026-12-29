@@ -5,8 +5,8 @@
 import productsFile from './knowledge/antibiotics/products.json';
 import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { pack } from './knowledge';
-import { startState, markOpening, type Move } from './policy';
-import { answerLine, codeLines, moveBrief, needsSpeak, openingByCode, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
+import { startIntake, startState, markOpening, type Move } from './policy';
+import { answerLine, codeLines, emailAsSpelled, hasWords, moveBrief, throughQuestion, whereItStands, needsSpeak, numberAsSaid, numberAsSpelled, openingByCode, readBackLine, replyBrief, speakMessages, speakSystem, spokenMoves, timesNamed } from './speak';
 import { checkSentence } from './safety';
 import { SentenceSplitter } from './sentences';
 import { TONES, spokenWords, strayBrackets } from './tone';
@@ -31,6 +31,54 @@ describe('her persona', () => {
     expect(system).not.toContain('Prices depend on the medication');
     expect(system).not.toContain('transfer_to_agent');
     expect(system).not.toContain('Would you like me to connect you with someone now to place your order?');
+  });
+});
+
+describe('her persona on a call to us (F14)', () => {
+  it('the caller rang us, everyone busy, she takes only what is missing; her own call\'s persona as before', () => {
+    const intake = speakSystem({ ...setup, mode: 'intake' });
+    expect(intake).toContain('on a live phone call the caller - the lead, below - made to eDrugstore');
+    expect(intake).toContain('only what is missing');
+    expect(intake).not.toContain('partner sites');
+    expect(speakSystem(setup)).toContain('partner sites');
+  });
+
+  it('her briefs: the offer never raised, each question her last words, a number read back as the caller says theirs', () => {
+    const k = pack('antibiotics');
+    const intake = startIntake({ firstName: null, email: null });
+    const brief = replyBrief(k.campaign, [{ move: 'ask_email' }], intake, 'nobody', null);
+    expect(brief).toContain("Don't bring up the offer: they called us");
+    expect(brief).not.toContain('already heard the offer');
+    expect(brief).toContain('the question is the last thing you say');
+    expect(replyBrief(k.campaign, [{ move: 'ask_email' }], startState(), 'nobody', null)).toContain('already heard the offer');
+    expect([numberAsSaid('+14805550123'), numberAsSaid('+442071234567')]).toEqual(['480 555 0123', '+442071234567']);
+  });
+
+  it('a read-back is the code\'s (F32): exactly what is held, after her words, the one question - never a step of speak\'s', () => {
+    const k = pack('antibiotics');
+    expect(emailAsSpelled('jeel.k_11+x@gmail.com')).toBe('j e e l dot k underscore 1 1 plus x at gmail dot com');
+    expect(emailAsSpelled('ben-cole@mail.example.co.uk')).toBe('b e n dash c o l e at mail dot example dot co dot uk');
+    expect([numberAsSpelled('+14805550123'), numberAsSpelled('+442071234567')]).toEqual(['4 8 0, 5 5 5, 0 1 2 3', '4 4 2 0 7 1 2 3 4 5 6 7']);
+    expect(readBackLine([{ move: 'save', detail: { field: 'email', value: 'ben@example.com', confirmed: false } }, { move: 'read_back_email', email: 'ben@example.com' }])).toBe(
+      'Let me read that back: b e n at example dot com. Is that right?'
+    );
+    expect(readBackLine([{ move: 'read_back_number', number: '+14805550123' }])).toBe('Let me read that back: 4 8 0, 5 5 5, 0 1 2 3. Is that right?');
+    expect(readBackLine([{ move: 'ask_email' }])).toBeNull();
+    // Alone, nothing for speak; with a statement before it, speak words that - no question, no email of its own.
+    const read: Move = { move: 'read_back_email', email: 'ben@example.com' };
+    expect([needsSpeak([read]), spokenMoves([read])]).toEqual([false, []]);
+    const brief = replyBrief(k.campaign, [{ move: 'busy' }, read], startIntake({ firstName: null, email: null }), 'nobody', null);
+    expect(brief).not.toContain('ben@example.com');
+    expect(brief).toContain('No question, and no email or number of your own: a read-back of what they gave follows your words');
+    expect(brief).not.toContain('At most one question');
+    expect(moveBrief(k.campaign, { move: 'ask_email' }, 'nobody', null)).toContain("Don't read back or guess an email.");
+  });
+
+  it('a call we placed (F31): the offer still never raised - they asked for a person on our call, not "they called us"', () => {
+    const k = pack('antibiotics');
+    const brief = replyBrief(k.campaign, [{ move: 'ask_email' }], startIntake({ firstName: null, email: null }, false, true), 'nobody', null);
+    expect(brief).toContain("Don't bring up the offer: they asked for a person on our call");
+    expect(brief).not.toContain('they called us');
   });
 });
 
@@ -227,5 +275,98 @@ describe('her introduction, saved (2026-11-18)', () => {
     for (const sentence of sentences) expect(checkSentence(sentence, campaign.offerPercentage).reason).toBeFalsy();
     expect(sentences.filter((x) => x.includes('?'))).toEqual([sentences[sentences.length - 1]]);
     expect(spokenWords(OPENING_LINE)).toMatch(/^This is Seri from eDrugstore, calling about our offer of up to 25% off your first order\./);
+  });
+});
+
+describe('where a call to us stands, in her brief (whereItStands, F38, call 1752)', () => {
+  // Wednesday noon in Arizona; a call back tomorrow at 12 PM.
+  const clock = { now: new Date('2026-11-11T19:00:00Z'), zone: 'America/Phoenix', zoneKnown: true };
+  const TOMORROW_NOON = '2026-11-12T19:00:00.000Z';
+  const hidden = () => startIntake({ firstName: null, email: null, numberNeeded: true });
+
+  it('the goal, and each thing the team needs - taken or open - with the time in words', () => {
+    const s = hidden();
+    s.intake!.number = 'reading_back';
+    s.callback.proposed = TOMORROW_NOON;
+    s.intake!.timeAgreed = true;
+    expect(whereItStands(s, clock)).toEqual([
+      'Where this call stands - for you to know, not to read out:',
+      '- The goal: someone from our team calls them back at a time they agree, so you take down only what the team still needs, and agree that time.',
+      '- Their number: read back to them, and they have not yet said it is right.',
+      '- Their name: not given yet.',
+      '- Their email: not given yet.',
+      '- The call back: tomorrow at 12 PM your time - agreed.',
+      "Say nothing is confirmed, taken down or booked unless it is, here - and don't read this out.",
+    ]);
+  });
+
+  it('a name we hold not yet checked, an email held, no number needed, a time said back not agreed, a day with no hour', () => {
+    const s = startIntake({ firstName: 'Ben', email: 'ben@example.com' });
+    s.callback.proposed = TOMORROW_NOON;
+    const lines = whereItStands(s, clock);
+    expect(lines).toContain('- Their name: we hold Ben - not checked with them yet.');
+    expect(lines).toContain('- Their email: nothing more needed - never ask for it.');
+    expect(lines.some((l) => l.startsWith('- Their number'))).toBe(false);
+    expect(lines).toContain('- The call back: tomorrow at 12 PM your time - said back, not agreed yet.');
+    const day = startIntake({ firstName: null, email: null });
+    day.callback.day = 'tomorrow';
+    expect(whereItStands(day, clock)).toContain('- The call back: tomorrow, no hour yet.');
+    expect(whereItStands(startIntake({ firstName: null, email: null }), clock)).toContain('- The call back: no time agreed yet.');
+  });
+
+  it('nothing off a call to us', () => {
+    expect(whereItStands(startState(), clock)).toEqual([]);
+  });
+
+  it('a name taken is named - a word misheard later is not a new name (F42, call 1754: "Payne")', () => {
+    const s = startIntake({ firstName: 'Ben', email: null });
+    s.intake!.name = 'done';
+    expect(whereItStands(s, clock)).toContain('- Their name: Ben - taken, nothing more needed.');
+    s.intake!.heldName = null;
+    expect(whereItStands(s, clock)).toContain('- Their name: taken, nothing more needed.');
+  });
+
+  it('her brief holds it after her steps; booked, the goodbye is told the day and time in words - not "the time they agreed"', () => {
+    const s = startIntake({ firstName: 'Ben', email: 'ben@example.com' });
+    s.intake!.name = 'done';
+    s.intake!.timeAgreed = true;
+    s.callback.proposed = TOMORROW_NOON;
+    const book: Move = { move: 'end', handoff: { action: 'book_callback', at: TOMORROW_NOON, timeZone: 'America/Phoenix', reason: 'Called us; nobody was free - wants a call back.' } };
+    const brief = replyBrief(campaign, [book], s, 'nobody', null, 0, clock);
+    expect(brief.indexOf('Where this call stands')).toBeGreaterThan(brief.indexOf('Your reply now'));
+    expect(brief).toContain('The call back is booked for tomorrow at 12 PM your time. Say so - that day and time, in those words - and say goodbye. No question.');
+    expect(brief).not.toContain('the time they agreed');
+    expect(moveBrief(campaign, book, 'nobody', null)).toBe('Say the call back is booked for the time they agreed, and say goodbye - no question.');
+  });
+});
+
+describe('part of a number heard (F39)', () => {
+  it('the whole number asked for again - no number of her own', () => {
+    expect(moveBrief(campaign, { move: 'ask_number', partial: true }, 'nobody', null)).toBe(
+      "You didn't get the whole number - only part of it. Ask them to say the whole number again, all of it, with no number of your own."
+    );
+    expect(moveBrief(campaign, { move: 'ask_number' }, 'nobody', null)).toBe('Ask for the best number to call them back on.');
+  });
+});
+
+describe('part of an email heard as one was read back (F46, call 1764)', () => {
+  it('the whole asked for again - never one read back or guessed', () => {
+    const brief = moveBrief(knowledge.campaign, { move: 'ask_email', partial: true }, 'nobody', null);
+    expect(brief).toContain('only part of it. Ask them to say the whole email again, all of it');
+    expect(brief).toContain("Don't read back or guess an email.");
+  });
+});
+
+describe('her words through her first question (F42, call 1754)', () => {
+  it('nothing after the question; a piece with none is kept whole', () => {
+    expect(throughQuestion("So that's tomorrow at 10 AM Arizona time? Do you have any other questions?")).toBe("So that's tomorrow at 10 AM Arizona time?");
+    expect(throughQuestion('time?')).toBe('time?');
+    expect(throughQuestion('[friendly] Thanks, Ben. ')).toBe('[friendly] Thanks, Ben. ');
+  });
+
+  it('words, not only spaces, a closing quote or a tone', () => {
+    expect(hasWords(' Do ')).toBe(true);
+    expect(hasWords('" ')).toBe(false);
+    expect(hasWords(' [friendly] ')).toBe(false);
   });
 });

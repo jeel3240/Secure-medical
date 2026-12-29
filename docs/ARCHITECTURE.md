@@ -6,7 +6,8 @@ rings our number (`PAY-PER-CALL.md`); it scores the answers and puts the leads w
 need a person in a priority queue, HOT, WARM or LOW. About ten call-center agents
 call those leads from the browser through Twilio. Leads who never reply get an
 automated call - Seri, the AI agent - which puts a "yes" through to a person who
-is free. A superadmin sees everything, and the
+is free. She also answers a call nobody takes, books the caller's time, and calls
+back the next calling day whoever hung up before giving one (`MISSED-CALLS.md`). A superadmin sees everything, and the
 configuration read-only. The traffic is small and steady: 50-100 leads a day. No
 HIPAA. The code is one Node 20 TypeScript codebase in `backend/`, run as two
 processes, a React app in `frontend/`, and the compose files and `caddy/` at the
@@ -77,10 +78,11 @@ What leaves the server, and from where:
 |---|---|---|
 | worker | EZ Texting | Every 30 seconds lists the groups, then each bucket's main group whole; moves each person taken in to the bucket's in-app group, making that group the first time; sends each new lead's first question, and retries one that failed (`POLLER.md`) |
 | api | EZ Texting | Every other text: the next question after a reply, an agent's text, the missed-call text, the link a lead said yes to (`STATE-MACHINE.md`, "Sending"), a list customer's form link after a 2 (`CALL-LISTS.md`) |
-| worker | Twilio | Places the robot's calls (`AUTO-CALLS.md`); fetches recordings' transcripts (`TWILIO.md`) |
+| worker | Twilio | Places the robot's calls - Seri's, to leads who never replied and her next-day calls (`AUTO-CALLS.md`); fetches recordings' transcripts (`TWILIO.md`) |
 | api | Twilio | Moves a live call - to the hold line, to a person who came free, to the voicemail message; asks how a call ended; checks where the number points. A browser's call token is signed here, with no request to Twilio |
 | api | OpenAI | Seri's understand and speak steps, only on a call she takes (`AI-BRAIN.md`) |
 | worker | OpenAI | A one-word check, at most once a minute, before placing calls with Seri on (`AI-AGENT.md`) |
+| api | OpenAI | The same check, never waited on: asked in the background when a call nobody takes needs it and the last answer is over a minute old (`AI-AGENT.md`, F11) |
 | browser | Twilio | A call's audio, straight between the browser and Twilio - never through our server |
 
 **A lead's path through the parts:**
@@ -95,12 +97,15 @@ What leaves the server, and from where:
    Twilio, and Twilio tells the api about the call by webhook (`TWILIO.md`). A lead
    who rings our number rings an agent's browser the same way
    (`INCOMING-CALLS.md`); someone we do not know is made a lead as the call comes
-   in, never texted, and rings everyone free (`PAY-PER-CALL.md`).
+   in, never texted, and rings everyone free (`PAY-PER-CALL.md`). Nobody takes it, and
+   Seri answers through the same WebSocket as step 4 and books their time
+   (`MISSED-CALLS.md`).
 4. A lead who never replied is called by the worker, an hour after the first text,
    inside the calling hours (`AUTO-CALLS.md`). Twilio asks the api what to say,
    through the `/api/webhooks/twilio/auto/*` webhooks, and opens Seri's WebSocket
    (`AI-AGENT.md`) - every call is hers. A "yes" rings a person who is free
-   (`AUTO-CALL-TRANSFER.md`).
+   (`AUTO-CALL-TRANSFER.md`). Whoever hung up on her before giving a time gets her
+   call the next calling day (`AUTO-CALLS.md`, "The next-day call").
 
 Every status the lead passes through, drawn, is `LEAD-FLOW.md`.
 
@@ -184,6 +189,7 @@ opposite:
 
 ## History
 
+- 2026-12-29 · Seri answering a call nobody takes and her next-day call; the api's OpenAI check for it · Phase 11
 - 2026-12-22 · Leads made by a call, beside the EZ Texting ones · docs audit, Phase 10
 - 2026-12-17 · `cli/` without `ai-agent` (B58); the worker reads each bucket's main group and moves people; the form text after a 2; the call lists' rules in `core/` · audit
 - 2026-12-03 · The worker's loop looks at the buckets' EZ Texting groups first · B21

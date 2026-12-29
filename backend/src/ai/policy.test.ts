@@ -7,12 +7,16 @@ import { DEFAULT_CALL_HOURS } from '../core/auto-dial';
 import { pack, type Knowledge } from './knowledge';
 import type { WhoIsThere } from './instructions';
 import {
+  afterRefusal,
   asks,
   decide,
+  isWholeNumber,
   markOpening,
   markSaid,
   REAL_PERSON,
   resolveTime,
+  startCallBack,
+  startIntake,
   startState,
   UNCOVERED,
   wrapUpDue,
@@ -20,6 +24,8 @@ import {
   type CallState,
   type Move,
   type PolicyContext,
+  dateAhead,
+  withNumberHolds,
 } from './policy';
 
 const knowledge = pack('antibiotics');
@@ -626,6 +632,29 @@ describe('resolveTime - a time said on the lead\'s clock', () => {
     expect(resolveTime(said, zone, WEDNESDAY_NOON)?.toISOString()).toBe(iso);
   });
 
+  it('a date before today is the next to come (F33): "January tenth" said in December is next January\'s', () => {
+    const lateDecember = new Date('2026-12-27T19:00:00Z');
+    expect(resolveTime({ day: '2026-01-10', hour: 10, minute: null, ampm: 'am' }, zone, lateDecember)?.toISOString()).toBe('2027-01-10T17:00:00.000Z');
+    expect(dateAhead('2026-01-10', '2026-12-27')).toBe('2027-01-10');
+    // Last year's, as a model might write it: this year's when still ahead.
+    expect(dateAhead('2025-12-30', '2026-12-27')).toBe('2026-12-30');
+    expect(dateAhead('2026-12-27', '2026-12-27')).toBe('2026-12-27');
+    expect(dateAhead('2027-03-01', '2026-12-27')).toBe('2027-03-01');
+  });
+
+  it('a day alone before today (F33): the next one to come is the day checked - not "no time left" on last year\'s', () => {
+    const lateDecember = new Date('2026-12-27T19:00:00Z');
+    const dayAlone = (day: string) =>
+      turn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }, true), [{ act: 'wants_callback', time: { day, hour: null, minute: null, ampm: null } }], {
+        ...context('nobody'),
+        now: lateDecember,
+      }).moves.find((m) => m.move === 'ask_time');
+    // January 5th: a Tuesday next year - its time asked, no refusal.
+    expect(dayAlone('2026-01-05')).toEqual({ move: 'ask_time', day: '2026-01-05' });
+    // January 2nd: last year a Friday, next year a Saturday - refused as a closed day, so next year's was the one checked.
+    expect(dayAlone('2026-01-02')).toEqual({ move: 'ask_time', day: '2027-01-04', instead: { asked: 'Saturday', why: 'closed_day' } });
+  });
+
   it('nothing it can read: null', () => {
     expect(resolveTime({ day: 'someday', hour: 2, minute: null, ampm: null }, zone, WEDNESDAY_NOON)).toBeNull();
     expect(resolveTime({ day: 'tomorrow', hour: null, minute: null, ampm: null }, zone, WEDNESDAY_NOON)).toBeNull();
@@ -700,5 +729,328 @@ describe('a no to the product itself is the pack\'s own objection (B39)', () => 
 
   it('antibiotics\' objection is nothing to it', () => {
     expect(names(turn(opened(ctx), [{ act: 'objection', id: 'dont_need_antibiotics' }], ctx).moves)).not.toContain('offer:products');
+  });
+});
+
+describe('her next-day call (F27)', () => {
+  /** What she does, ends named by their action. */
+  const did = (moves: Move[]) => moves.map((m) => (m.move === 'end' ? `end:${m.handoff.action}` : m.move === 'offer' ? `offer:${m.kind}` : m.move));
+  const tomorrowAt2: Act = { act: 'wants_callback', time: { day: 'tomorrow', hour: 2, minute: null, ampm: 'pm' } };
+
+  it('starts with her question open: shall she connect them - they are theirs, interested', () => {
+    const s = startCallBack();
+    expect([s.mode, s.open, s.identity, s.interest, s.offers.connect.made]).toEqual(['call_back', 'offer_connect', true, 'yes', 1]);
+  });
+
+  it('a yes, someone free: the transfer', () => {
+    expect(did(turn(startCallBack(), [yes], context('free')).moves)).toEqual(['end:transfer_to_agent']);
+  });
+
+  it('a yes, someone only coming: the transfer too - her own call\'s hold line waits for them', () => {
+    expect(did(turn(startCallBack(), [yes], context('coming')).moves)).toEqual(['end:transfer_to_agent']);
+  });
+
+  it('a yes, nobody at all: everyone busy, and a time asked', () => {
+    expect(did(turn(startCallBack(), [yes], context('nobody')).moves)).toEqual(['busy', 'ask_time']);
+  });
+
+  it('a no: a call back offered - a time; then booked, its reason the call back', () => {
+    const offered = turn(startCallBack(), [no], context('free'));
+    expect(did(offered.moves)).toEqual(['offer:callback']);
+    const timed = turn(offered.state, [tomorrowAt2], context('free'));
+    expect(did(timed.moves)).toEqual(['confirm_time']);
+    const booked = turn(timed.state, [yes], context('free'));
+    expect(did(booked.moves)).toEqual(['end:book_callback']);
+    expect(booked.moves[0]).toMatchObject({ handoff: { reason: 'Called us; we called back - wants a call back.' } });
+  });
+
+  it('a stop: the number blocked', () => {
+    expect(did(turn(startCallBack(), [{ act: 'stop' }], context('free')).moves)).toEqual(['end:opt_out']);
+  });
+});
+
+describe('a call to us - the intake (F12)', () => {
+  // A call to us is hers because nobody is free: nobody, unless a test says otherwise.
+  const intakeTurn = (state: CallState, acts: Act[], ctx = context('nobody')) => turn(state, acts, ctx);
+  /** What she says, with each detail she keeps named `save:<field>`. */
+  const said = (moves: Move[]) =>
+    moves.map((m) => {
+      if (m.move === 'save') return `save:${m.detail.field}${m.detail.confirmed ? ':confirmed' : ''}`;
+      if (m.move === 'end') return `end:${m.handoff.action}${'reason' in m.handoff && m.handoff.action !== 'book_callback' ? `:${m.handoff.reason}` : ''}`;
+      if (m.move === 'return_to') return `return_to:${m.open}`;
+      return m.move;
+    });
+  const tomorrowAt2: Act = { act: 'wants_callback', time: { day: 'tomorrow', hour: 2, minute: null, ampm: 'pm' } };
+
+  it('a lead we hold a name and an email for: the name checked, then only the time', () => {
+    const start = startIntake({ firstName: 'Ana', email: 'ana@example.com' });
+    expect(start.open).toBe('intake_name_check');
+    const checked = intakeTurn(start, [{ act: 'confirm_identity' }]);
+    expect(said(checked.moves)).toEqual(['ask_time']);
+    const timed = intakeTurn(checked.state, [tomorrowAt2]);
+    expect(said(timed.moves)).toEqual(['confirm_time']);
+    const booked = intakeTurn(timed.state, [yes]);
+    expect(said(booked.moves)).toEqual(['end:book_callback']);
+    expect(booked.moves[0]).toMatchObject({ handoff: { reason: 'Called us; nobody was free - wants a call back.' } });
+  });
+
+  it('a call we placed (F31) - a list customer\'s 1, her own call\'s yes nobody took: the reason says they asked for a person on our call', () => {
+    const start = startIntake({ firstName: 'Ana', email: 'ana@example.com' }, false, true);
+    expect([start.open, start.intake?.ours]).toEqual(['intake_name_check', true]);
+    const checked = intakeTurn(start, [{ act: 'confirm_identity' }]);
+    const timed = intakeTurn(checked.state, [tomorrowAt2]);
+    const booked = intakeTurn(timed.state, [yes]);
+    expect(booked.moves[0]).toMatchObject({ handoff: { action: 'book_callback', reason: 'Asked for a person on our call; nobody was free - wants a call back.' } });
+    // A call to us keeps its own; and the record of one started before F31 has no `ours`: a call to us's words.
+    expect(startIntake({ firstName: 'Ana', email: null }).intake?.ours).toBeUndefined();
+  });
+
+  it('a new caller: the name, the email read back and kept, then the time', () => {
+    const start = startIntake({ firstName: null, email: null });
+    expect(start.open).toBe('intake_name');
+    const named = intakeTurn(start, [{ act: 'gives_name', first: 'Ben', last: 'Cole' }]);
+    expect(said(named.moves)).toEqual(['save:first_name', 'save:last_name', 'ask_email']);
+    // Held from now, so her brief names whom she is speaking with (F42, call 1754).
+    expect(named.state.intake?.heldName).toBe('Ben');
+    const emailed = intakeTurn(named.state, [{ act: 'gives_email', email: 'ben@example.com' }]);
+    expect(said(emailed.moves)).toEqual(['save:email', 'read_back_email']);
+    expect(emailed.moves.find((m) => m.move === 'read_back_email')).toMatchObject({ email: 'ben@example.com' });
+    const confirmed = intakeTurn(emailed.state, [yes]);
+    expect(said(confirmed.moves)).toEqual(['save:email:confirmed', 'ask_time']);
+    const timed = intakeTurn(confirmed.state, [tomorrowAt2]);
+    const booked = intakeTurn(timed.state, [yes]);
+    expect(said(booked.moves)).toEqual(['end:book_callback']);
+  });
+
+  it('an email read back and denied: asked again', () => {
+    const named = intakeTurn(startIntake({ firstName: null, email: null }), [{ act: 'gives_name', first: 'Ben', last: null }]).state;
+    const emailed = intakeTurn(named, [{ act: 'gives_email', email: 'ben@exmaple.com' }]).state;
+    expect(said(intakeTurn(emailed, [no]).moves)).toEqual(['ask_email']);
+  });
+
+  it('"I\'d rather not" give an email: on to the time', () => {
+    const named = intakeTurn(startIntake({ firstName: null, email: null }), [{ act: 'gives_name', first: 'Ben', last: null }]).state;
+    expect(said(intakeTurn(named, [no]).moves)).toEqual(['ask_time']);
+  });
+
+  it('"no, this isn\'t Ana": their name asked, never the call ended', () => {
+    const start = startIntake({ firstName: 'Ana', email: 'ana@example.com' });
+    expect(said(intakeTurn(start, [{ act: 'wrong_person' }]).moves)).toEqual(['ask_name']);
+    expect(said(intakeTurn(start, [no]).moves)).toEqual(['ask_name']);
+  });
+
+  it('a time outside the agents\' hours: the nearest that can be booked, said back', () => {
+    const checked = intakeTurn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }), [yes]).state;
+    const late = intakeTurn(checked, [{ act: 'wants_callback', time: { day: 'tomorrow', hour: 9, minute: null, ampm: 'pm' } }]);
+    const back = late.moves.find((m) => m.move === 'confirm_time');
+    expect(back && back.move === 'confirm_time' && back.instead).not.toBeNull();
+  });
+
+  it('the time agreed early: the details still taken, then the call back booked', () => {
+    const start = startIntake({ firstName: null, email: null });
+    const timed = intakeTurn(start, [tomorrowAt2]);
+    expect(said(timed.moves)).toEqual(['confirm_time']);
+    const agreed = intakeTurn(timed.state, [yes]);
+    expect(said(agreed.moves)).toEqual(['ask_name']);
+    const named = intakeTurn(agreed.state, [{ act: 'gives_name', first: 'Cy', last: null }]);
+    expect(said(named.moves)).toEqual(['save:first_name', 'ask_email']);
+    const noEmail = intakeTurn(named.state, [no]);
+    expect(said(noEmail.moves)).toEqual(['end:book_callback']);
+  });
+
+  it('a question about the offer is answered, then her question again', () => {
+    const start = startIntake({ firstName: 'Ana', email: 'ana@example.com' });
+    const asked = intakeTurn(start, [asking('offer')]);
+    expect(said(asked.moves)).toEqual(['answer', 'check_name']);
+  });
+
+  it('asking for a person with nobody free: told so once, and on', () => {
+    const checked = intakeTurn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }), [yes], context('nobody')).state;
+    const first = intakeTurn(checked, [{ act: 'wants_person' }], context('nobody'));
+    expect(said(first.moves)).toEqual(['busy', 'ask_time']);
+    expect(said(intakeTurn(first.state, [{ act: 'wants_person' }], context('nobody')).moves)).toEqual(['ask_time']);
+  });
+
+  it('a stop: the number blocked, as on her own calls', () => {
+    expect(said(intakeTurn(startIntake({ firstName: 'Ana', email: null }), [{ act: 'stop' }]).moves)).toEqual(['end:opt_out']);
+  });
+
+  it('a hidden number: the number asked first, read back, kept', () => {
+    const start = startIntake({ firstName: null, email: null, numberNeeded: true });
+    expect(start.open).toBe('intake_number');
+    const given = intakeTurn(start, [{ act: 'gives_number', number: '+15555550123' }]);
+    expect(said(given.moves)).toEqual(['save:callback_number', 'read_back_number']);
+    expect(said(intakeTurn(given.state, [no]).moves)).toEqual(['ask_number']);
+    expect(said(intakeTurn(given.state, [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+  });
+
+  it('part of a number - over her read-back or first - is never kept: the whole number asked again (F39, call 1752)', () => {
+    const start = startIntake({ firstName: null, email: null, numberNeeded: true });
+    const given = intakeTurn(start, [{ act: 'gives_number', number: '+16025553262' }]);
+    const part = intakeTurn(given.state, [{ act: 'gives_number', number: '3572' }]);
+    expect(part.moves).toEqual([{ move: 'ask_number', partial: true }]);
+    expect(part.state.intake).toMatchObject({ number: 'reading_back', numberHeard: '+16025553262' });
+    const again = intakeTurn(part.state, [{ act: 'gives_number', number: '+16025553572' }]);
+    expect(said(again.moves)).toEqual(['save:callback_number', 'read_back_number']);
+    expect(said(intakeTurn(again.state, [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+    expect(intakeTurn(start, [{ act: 'gives_number', number: '0123' }]).moves).toEqual([{ move: 'ask_number', partial: true }]);
+  });
+
+  it('a whole number: a US one, +1 and ten digits - fewer, more, or another country\'s is not (isWholeNumber, F39, F41)', () => {
+    expect(isWholeNumber('+16025553572')).toBe(true);
+    expect(['3572', '602555262', '6025553572', '+1602555357', '60255535726262', '447700900123', ''].map(isWholeNumber)).toEqual(Array(7).fill(false));
+  });
+
+  it('a hidden number that is someone we hold (F34): once confirmed, their name checked and an email we hold not asked', () => {
+    const given = intakeTurn(startIntake({ firstName: null, email: null, numberNeeded: true }), [{ act: 'gives_number', number: '+15555550123' }]);
+    const known = withNumberHolds(given.state, { firstName: 'Ana', email: true });
+    const confirmed = intakeTurn(known, [yes]);
+    expect(said(confirmed.moves)).toEqual(['save:callback_number:confirmed', 'check_name']);
+    expect(confirmed.moves.at(-1)).toEqual({ move: 'check_name', name: 'Ana' });
+    // Ana: on to the time - her email not asked.
+    expect(said(intakeTurn(confirmed.state, [{ act: 'confirm_identity' }]).moves)).toEqual(['ask_time']);
+    // Someone we hold with no name and no email: asked both, as before.
+    expect(said(intakeTurn(withNumberHolds(given.state, { firstName: null, email: false }), [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+    // Nobody we hold, or a no to the number read back: as before.
+    expect(said(intakeTurn(withNumberHolds(given.state, null), [yes]).moves)).toEqual(['save:callback_number:confirmed', 'ask_name']);
+    expect(said(intakeTurn(known, [no]).moves)).toEqual(['ask_number']);
+  });
+
+  it('someone else on a number we hold (F44, call 1756): the email we hold is not theirs - asked for', () => {
+    const given = intakeTurn(startIntake({ firstName: null, email: null, numberNeeded: true }), [{ act: 'gives_number', number: '+15555550142' }]);
+    const checking = intakeTurn(withNumberHolds(given.state, { firstName: 'Ana', email: true }), [yes]).state;
+    // "No. It's Ben." - his name kept, his email asked: the one we hold is Ana's.
+    const ben = intakeTurn(checking, [no, { act: 'gives_name', first: 'Ben', last: null }]);
+    expect(said(ben.moves)).toEqual(['save:first_name', 'ask_email']);
+    expect(ben.state.intake).toMatchObject({ name: 'done', heldName: 'Ben', email: 'to_ask' });
+    // A different name alone, the same.
+    expect(said(intakeTurn(checking, [{ act: 'gives_name', first: 'Ben', last: null }]).moves)).toEqual(['save:first_name', 'ask_email']);
+    // "No, that's not me": their name asked, then their email.
+    const notMe = intakeTurn(checking, [{ act: 'wrong_person' }]);
+    expect(said(notMe.moves)).toEqual(['ask_name']);
+    expect(said(intakeTurn(notMe.state, [{ act: 'gives_name', first: 'Ben', last: null }]).moves)).toEqual(['save:first_name', 'ask_email']);
+    // Ana herself - "Yes, it's ana" - her email still not asked.
+    expect(said(intakeTurn(checking, [yes, { act: 'gives_name', first: 'ana', last: null }]).moves)).toEqual(['save:first_name', 'ask_time']);
+    // From a number we hold, not hidden: the same.
+    expect(said(intakeTurn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }), [no, { act: 'gives_name', first: 'Ben', last: null }]).moves)).toEqual(['save:first_name', 'ask_email']);
+  });
+
+  it('only a whole email (F46, call 1764): part of one while they give it - nothing said, their next words read with it', () => {
+    const asking = intakeTurn(startIntake({ firstName: null, email: null }), [{ act: 'gives_name', first: 'Ben', last: null }]).state;
+    expect(asking.intake?.email).toBe('to_ask');
+    // "It's b e n c o l e." - the part before the @: no move at all, so she says nothing and the state stays.
+    const part = intakeTurn(asking, [{ act: 'gives_email', email: 'bencole' }]);
+    expect(part.moves).toEqual([]);
+    // The whole one: read back as before.
+    expect(said(intakeTurn(asking, [{ act: 'gives_email', email: 'bencole11@gmail.com' }]).moves)).toEqual(['save:email', 'read_back_email']);
+    // Part of one as she reads one back: the whole asked for again, nothing kept.
+    const reading = intakeTurn(asking, [{ act: 'gives_email', email: 'bencole@gmail.com' }]).state;
+    const fragment = intakeTurn(reading, [{ act: 'gives_email', email: 'gmail' }]);
+    expect(said(fragment.moves)).toEqual(['ask_email']);
+    expect(fragment.moves.at(-1)).toEqual({ move: 'ask_email', partial: true });
+    expect(fragment.state.intake).toMatchObject({ email: 'to_ask', emailHeard: null });
+  });
+
+  it('three lines she cannot make out: a goodbye', () => {
+    let s = startIntake({ firstName: 'Ana', email: null });
+    const unclear: Act = { act: 'unclear' };
+    expect(said(intakeTurn(s, [unclear]).moves)).toEqual(['ask_repeat']);
+    s = intakeTurn(s, [unclear]).state;
+    s = intakeTurn(s, [unclear]).state;
+    expect(said(intakeTurn(s, [unclear]).moves)).toEqual(['end:end_call:other']);
+  });
+
+  describe('someone free while she takes the details (F21)', () => {
+    const named = () => intakeTurn(startIntake({ firstName: null, email: null }), [{ act: 'gives_name', first: 'Ben', last: null }], context('free'));
+
+    it('someone free: a person offered, in place of her next question - once', () => {
+      const offered = named();
+      expect(said(offered.moves)).toEqual(['save:first_name', 'offer']);
+      expect(offered.moves.at(-1)).toMatchObject({ move: 'offer', kind: 'connect' });
+      const declined = intakeTurn(offered.state, [no], context('free'));
+      expect(said(declined.moves)).toEqual(['ask_email']);
+      const emailed = intakeTurn(declined.state, [{ act: 'gives_email', email: 'ben@example.com' }], context('free'));
+      expect(said(intakeTurn(emailed.state, [yes], context('free')).moves)).toEqual(['save:email:confirmed', 'ask_time']);
+    });
+
+    it('someone only coming: no offer - a call to us has no hold line', () => {
+      expect(said(intakeTurn(startIntake({ firstName: null, email: null }), [{ act: 'gives_name', first: 'Ben', last: null }], context('coming')).moves)).toEqual([
+        'save:first_name',
+        'ask_email',
+      ]);
+    });
+
+    it('a yes: the transfer', () => {
+      expect(said(intakeTurn(named().state, [yes], context('free')).moves)).toEqual(['end:transfer_to_agent']);
+    });
+
+    it('asking for a person with someone free: the transfer, offered or not', () => {
+      const checked = intakeTurn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }), [yes]).state;
+      expect(said(intakeTurn(checked, [{ act: 'wants_person' }], context('free')).moves)).toEqual(['end:transfer_to_agent']);
+    });
+
+    it('a yes, but nobody free by then: told so, and on with the details', () => {
+      expect(said(intakeTurn(named().state, [yes], context('nobody')).moves)).toEqual(['busy', 'ask_email']);
+    });
+
+    it('nothing left but the booking: booked, nothing offered', () => {
+      const timed = intakeTurn(startIntake({ firstName: 'Ana', email: 'ana@example.com' }), [yes]).state;
+      const asked = intakeTurn(timed, [tomorrowAt2]).state;
+      expect(said(intakeTurn(asked, [yes], context('free')).moves)).toEqual(['end:book_callback']);
+    });
+  });
+
+  it('her comeback with a name held (F23): not checked again - the time open, an email still missing asked after it', () => {
+    const back = startIntake({ firstName: 'Ana', email: null }, true);
+    expect([back.open, back.intake?.name]).toEqual(['time', 'done']);
+    const timed = intakeTurn(back, [tomorrowAt2]);
+    const agreed = intakeTurn(timed.state, [yes]);
+    expect(said(agreed.moves)).toEqual(['ask_email']);
+    expect(startIntake({ firstName: null, email: null }, true).open).toBe('intake_name');
+  });
+
+  it('her own calls are not intakes: the record starts as before', () => {
+    expect(startState().mode).toBeUndefined();
+    expect(startState().intake).toBeUndefined();
+  });
+});
+
+describe('her reply after the call refused the action chosen (afterRefusal, F37)', () => {
+  const agreed = (): CallState => {
+    const s = startIntake({ firstName: 'Ben', email: 'ben@example.com' });
+    s.intake!.name = 'done';
+    s.intake!.timeAgreed = true;
+    s.callback.proposed = '2026-11-12T21:00:00.000Z';
+    return s;
+  };
+
+  it('a refused booking: the time said back to confirm, agreed afresh - its yes books it, a no asks again', () => {
+    const { state, moves } = afterRefusal(agreed(), 'book_callback', context('nobody'));
+    expect(moves).toEqual([
+      { move: 'confirm_time', at: '2026-11-12T21:00:00.000Z', zone: 'America/Phoenix', spoken: 'tomorrow at 2 PM your time', instead: null, asked: null },
+    ]);
+    expect(state.intake?.timeAgreed).toBe(false);
+    const heard = markSaid(state, moves);
+    expect(decide(heard, [{ act: 'agrees' }], context('nobody')).moves).toEqual([
+      expect.objectContaining({ move: 'end', handoff: expect.objectContaining({ action: 'book_callback', at: '2026-11-12T21:00:00.000Z' }) }),
+    ]);
+    expect(decide(heard, [{ act: 'declines' }], context('nobody')).moves).toEqual([{ move: 'ask_time', day: null }]);
+  });
+
+  it('a refused booking with no time said back: the time asked', () => {
+    const s = agreed();
+    s.callback.proposed = null;
+    expect(afterRefusal(s, 'book_callback', context('nobody')).moves).toEqual([{ move: 'ask_time', day: null }]);
+  });
+
+  it('a refused transfer: everyone busy - once - and the time asked', () => {
+    expect(afterRefusal(startState(), 'transfer_to_agent', context('nobody')).moves).toEqual([{ move: 'busy' }, { move: 'ask_time', day: null }]);
+    const said = { ...startState(), busySaid: true };
+    expect(afterRefusal(said, 'transfer_to_agent', context('nobody')).moves).toEqual([{ move: 'ask_time', day: null }]);
+  });
+
+  it('anything else: her open question again, or that she is here', () => {
+    expect(afterRefusal({ ...startState(), open: 'time' }, 'end_call', context()).moves).toEqual([{ move: 'return_to', open: 'time' }]);
+    expect(afterRefusal({ ...startState(), open: null }, 'unknown', context()).moves).toEqual([{ move: 'still_here' }]);
   });
 });

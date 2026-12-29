@@ -258,7 +258,7 @@ export const MISSED_CALL_SQL = `(
  * up in - instead of once per lead. The queue asks it of every lead, every
  * five seconds: `QUEUE.md`, "How fast it is".
  */
-function nobodyGotBackSince(call: string): string {
+export function nobodyGotBackSince(call: string): string {
   return `NOT EXISTS (
         SELECT 1 FROM calls rc
         WHERE rc.lead_id = ${call}.lead_id AND rc.id > ${call}.id
@@ -279,6 +279,27 @@ function nobodyGotBackSince(call: string): string {
         SELECT 1 FROM dispositions od
         WHERE od.lead_id = ${call}.lead_id AND od.created_at > ${call}.created_at
       )`;
+}
+
+/**
+ * Nobody has got back to the list customer of the call `call` since it (SQL, `lc`
+ * their row): no later call of theirs a rep placed, none a rep took or is on, and
+ * their status not set since - the Missed calls card's rule (below), and Seri's
+ * next-day call's (F25, `db/call-backs-due.ts`).
+ */
+export function listNobodyGotBackSince(call: string): string {
+  return `NOT EXISTS (
+        SELECT 1 FROM calls rc
+        WHERE rc.list_customer_id = ${call}.list_customer_id AND rc.id > ${call}.id
+          AND (
+            rc.direction = 'outbound'
+            OR (
+              rc.agent_id IS NOT NULL
+              AND (rc.outcome = 'answered' OR (rc.outcome IS NULL AND rc.started_at > now() - interval '${CALL_UNDER_WAY_HOURS} hours'))
+            )
+          )
+      )
+      AND (lc.status_at IS NULL OR lc.status_at < ${call}.created_at)`;
 }
 
 /**
@@ -317,24 +338,46 @@ export const MISSED_YES_AT_SQL = `(
 )`;
 
 /**
- * A new caller nobody answered - E03, `PAY-PER-CALL.md`, "The lead it
- * makes". Someone their own call made a lead heard the bucket's line -
- * "... will call you back shortly" - and a ring to everyone free books nobody's
- * callback, so nothing else would put them first. When their newest conversation
- * is still `called_in`, the first missed call nobody has got back to since
- * (`nobodyGotBackSince`, as a missed call and a missed "yes") ranks with the
- * promised calls, from when they rang. Null otherwise.
- *
- * Needs `c`, the lead's newest conversation, as the queue's `BASE` gives it.
+ * A call back Seri booked on a call to us nobody took - F16, `MISSED-CALLS.md`, "On
+ * the screen": open, her kind (`ai_booked`), booked on an inbound call. `wc` names
+ * `callbacks`, for the lead `l`. The person gave us a time: the queue lets them in
+ * on it alone (`CALLED_US_CALLBACK_SQL`) and tags them "Wants a call · Tue 10 AM"
+ * (`core/queue-tags.ts`).
  */
-export const MISSED_CALLED_IN_AT_SQL = `(
-  CASE WHEN c.status = 'called_in' THEN (
-    SELECT mc.created_at FROM calls mc
-    WHERE mc.lead_id = l.id AND mc.direction = 'inbound' AND mc.outcome = 'missed'
-      AND ${nobodyGotBackSince('mc')}
-    ORDER BY mc.id
-    LIMIT 1
-  ) END
+export function calledUsCallback(wc: string): string {
+  return `${wc}.done_at IS NULL AND ${wc}.reason = 'ai_booked'
+      AND EXISTS (SELECT 1 FROM calls wk WHERE wk.id = ${wc}.booked_by_call_id AND wk.direction = 'inbound')`;
+}
+
+export const CALLED_US_CALLBACK_SQL = `(EXISTS (SELECT 1 FROM callbacks wc WHERE wc.lead_id = l.id AND ${calledUsCallback('wc')}))`;
+
+/**
+ * When a missed call put the lead first - F16, `MISSED-CALLS.md`, "On the screen":
+ * the first call to us nobody took and nobody has got back to since
+ * (`nobodyGotBackSince`, as a missed call and a missed "yes"), for every lead - an
+ * SMS lead as much as someone their own call made one (E03 put only those first).
+ * The person rang and heard "we will call you back" - or nothing, hanging up - and
+ * wants to talk now. Null otherwise.
+ *
+ * **Not while Seri's call back for it is open** - one she booked on that call or a
+ * later call to us (`calledUsCallback`): they gave a time, and are first at it, when
+ * `PROMISED_CALLBACK_DUE_AT_SQL` ranks them by it. A later missed call she did not
+ * answer puts them first again, from then.
+ *
+ * Written against the call's lead, never `l` beyond `mc.lead_id = l.id`, as
+ * `nobodyGotBackSince` is: the queue asks it of every lead in it.
+ */
+export const MISSED_CALL_AT_SQL = `(
+  SELECT mc.created_at FROM calls mc
+  WHERE mc.lead_id = l.id AND mc.direction = 'inbound' AND mc.outcome = 'missed'
+    AND ${nobodyGotBackSince('mc')}
+    AND NOT EXISTS (
+      SELECT 1 FROM callbacks wc
+      WHERE wc.lead_id = mc.lead_id AND ${calledUsCallback('wc')}
+        AND wc.booked_by_call_id >= mc.id
+    )
+  ORDER BY mc.id
+  LIMIT 1
 )`;
 
 /**

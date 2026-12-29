@@ -195,6 +195,20 @@ async function main(): Promise<void> {
     check('and no take-over is recorded', await tookOverAt(conversationId), null);
   }
 
+  console.log('\na lead who may not be texted - one who called us (F02)');
+  {
+    const { leadId } = await seedLead(pool, { phone: '+15550000608', firstName: 'Cara', source: 'called_in', conversation: { start: 'open' } });
+    sent = [];
+
+    const res = await sendAgentSms(leadId, maya, 'Hello');
+
+    check('is refused', res.ok === false && res.reason, 'no_text_permission');
+    check('nothing is sent', sent.length, 0);
+    const tried = await pool.query(`SELECT actor_id, detail FROM activity_log WHERE lead_id = $1 AND action = 'sms.blocked'`, [leadId]);
+    check('the try is recorded as sms.blocked, by her, saying why', tried.rows.map((r) => [r.actor_id, r.detail]), [[maya, { because: 'no_text_permission' }]]);
+    check('nothing is stored', (await getTimeline(leadId))?.some((e) => e.kind === 'agent_sms'), false);
+  }
+
   console.log('\na failed send');
   {
     const { leadId, conversationId } = await makeLeadMidFlow('+15550000605');

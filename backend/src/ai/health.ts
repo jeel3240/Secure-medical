@@ -4,8 +4,9 @@
  *
  * Each lead gets one robot call, so a call that reaches a broken Seri spends
  * it on a goodbye at best. Before a look that would place calls, for
- * each bucket whose calls go to her - its calls on, a knowledge pack, her key
- * (`seriBucketIds`, settings.ts; one switch since B58):
+ * each bucket the robot may place a call of hers for - a knowledge pack and her
+ * key, whatever its calls switch, as her next-day calls go either way (F48;
+ * `seriBucketIds`, settings.ts):
  *
  * - **Its last three calls of hers did not all fall back** (`fallbackStreak`).
  *   Three in a row, the latest started within the pause - 15 minutes, as the
@@ -27,6 +28,8 @@ import OpenAI from 'openai';
 import type { Db } from '../db/flows';
 import { SERI_MODEL, UNDERSTAND_EFFORT, UNDERSTAND_MODEL } from './model';
 import { plainError } from './openai';
+import { callBucketIdSql } from '../db/buckets';
+import { onWithKey } from './settings';
 
 /**
  * A bucket whose calls are held back for Seri: OpenAI did not answer, or
@@ -108,8 +111,8 @@ export function cachedProbe(probe: () => Promise<Probe>, opts: { ttlMs?: number;
 /**
  * Whether the last `FALLBACK_STREAK` calls of hers in the bucket `bucketId` whose
  * part has ended all ended with the fallback, the latest started within
- * `pauseMinutes` (B41: a bucket's own - a call's bucket is its conversation's,
- * B15). A call the lead hung up on before she ended it has no `ai_ended_with`,
+ * `pauseMinutes` (B41: a bucket's own - a call's bucket is `callBucketIdSql`'s,
+ * F09, so her calls to us and to list customers count too). A call the lead hung up on before she ended it has no `ai_ended_with`,
  * and neither breaks nor adds to the streak.
  */
 export async function fallbackStreak(q: Db, pauseMinutes: number, bucketId: number): Promise<boolean> {
@@ -118,11 +121,10 @@ export async function fallbackStreak(q: Db, pauseMinutes: number, bucketId: numb
             count(*) FILTER (WHERE ai_ended_with = 'fallback')::int AS fallbacks,
             COALESCE(max(ai_started_at) > now() - make_interval(mins => $2), false) AS recent
      FROM (
-       -- Through the conversation: leads' calls only - a list call is never hers (C05).
+       -- Every call of hers in the bucket: a lead's, a list customer's, a call to us
+       -- (F09) - each by its own bucket (callBucketIdSql).
        SELECT c.ai_ended_with, c.ai_started_at FROM calls c
-       JOIN conversations v ON v.id = c.conversation_id
-       JOIN flows f ON f.id = v.flow_id
-       WHERE c.ai_ended_with IS NOT NULL AND f.bucket_id = $3
+       WHERE c.ai_ended_with IS NOT NULL AND ${callBucketIdSql('c.id')} = $3
        ORDER BY c.ai_started_at DESC, c.id DESC
        LIMIT $1
      ) last`,
@@ -133,13 +135,68 @@ export async function fallbackStreak(q: Db, pauseMinutes: number, bucketId: numb
 }
 
 /**
+ * A probe never waited on - F11, for the api: a call to us cannot sit through
+ * OpenAI's five seconds. Each look answers at once with the last answer - up when
+ * none has come yet, since a failing call says goodbye and books a callback - and,
+ * when that answer is older than `ttlMs`, asks again in the background. One
+ * request at a time. A probe that throws is down.
+ */
+export function backgroundProbe(probe: () => Promise<Probe>, opts: { ttlMs?: number; now?: () => number } = {}): () => Probe {
+  const ttl = opts.ttlMs ?? PROBE_CACHE_MS;
+  const now = opts.now ?? Date.now;
+  let last: { at: number; result: Probe } | null = null;
+  let asking = false;
+  return () => {
+    if (!asking && (last === null || now() - last.at >= ttl)) {
+      asking = true;
+      void probe()
+        .catch((): Probe => ({ ok: false, err: 'OpenAI failed' }))
+        .then((result) => {
+          last = { at: now(), result };
+          asking = false;
+        });
+    }
+    return last?.result ?? { ok: true };
+  };
+}
+
+/**
+ * Whether Seri can take a call that came to her with nobody to take it, for the
+ * bucket `bucketId` now - F11, asked by the api inside the transaction that decides
+ * the call, once its bucket is known: a call to us, a ring run out (F20), a list
+ * customer's 1 nobody took (F22), her own transfer nobody took (F23). Automated
+ * calls on (`enabled`), a pack this build holds, her key (`onWithKey`), her fallback
+ * streak not holding the bucket back, and OpenAI up by the last answer of a probe
+ * never waited on (`backgroundProbe`). Never the bucket's Calls switch (F47): it
+ * stops her outgoing calls only - one bucket switched off once silenced her for
+ * every caller, list customers too.
+ */
+export function seriCanTake(deps: {
+  enabled: boolean;
+  apiKey: string;
+  packs: () => readonly string[];
+  probe: () => Probe;
+  pauseMinutes: number;
+}): (q: Db, bucketId: number) => Promise<boolean> {
+  return async (q, bucketId) => {
+    if (!deps.enabled) return false;
+    const { rows } = await q.query(`SELECT knowledge_key FROM buckets WHERE id = $1`, [bucketId]);
+    const bucket = rows[0] as { knowledge_key: string | null } | undefined;
+    if (!bucket || !onWithKey(true, deps.apiKey)) return false;
+    if (bucket.knowledge_key === null || !deps.packs().includes(bucket.knowledge_key)) return false;
+    if (await fallbackStreak(q, deps.pauseMinutes, bucketId)) return false;
+    return deps.probe().ok;
+  };
+}
+
+/**
  * Seri's readiness for the robot, per bucket, in order: the buckets whose calls
  * go to her - none, and nothing else is asked; each one paused after three
  * fallbacks - OpenAI not asked for it meanwhile; then OpenAI, once, for the rest:
  * down, and every one of them is held back.
  */
 export function seriReadiness(deps: {
-  /** The buckets whose robot calls go to her now (`seriBucketIds`). */
+  /** The buckets the robot may place a call of hers for now (`seriBucketIds`). */
   buckets: () => Promise<number[]>;
   paused: (bucketId: number) => Promise<boolean>;
   probe: () => Promise<Probe>;

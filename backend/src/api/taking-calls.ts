@@ -17,14 +17,14 @@ import type { TakingCallsWhy } from './users/types';
 
 /**
  * Records that `userId` switched it to `on`. Call it only when it changed.
- * `missed_transfer` is the server's own doing, recorded with the switch-off
- * itself (`db/presence.ts`, T15c) - not through here.
+ * `missed_transfer` and `missed_ring` are the server's own doing, recorded with
+ * the switch-off itself (`db/presence.ts`, T15c, F06) - not through here.
  */
 export async function recordTakingCalls(
   deps: Pick<AppDeps, 'activity'>,
   userId: number,
   on: boolean,
-  why: Exclude<TakingCallsWhy, 'missed_transfer'>
+  why: Exclude<TakingCallsWhy, 'missed_transfer' | 'missed_ring'>
 ): Promise<void> {
   await deps.activity.record({ action: 'calls.availability_changed', actorId: userId, detail: { on, why } });
 }

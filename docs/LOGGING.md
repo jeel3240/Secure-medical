@@ -52,7 +52,7 @@ database, never here.
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
-| `api.started` | info | The api is listening: `port`, `calling` (`on`, `off` or `incomplete`), `autoCalls` (`on` or `off`), `knowledge` - each of Seri's knowledge packs and its version, `antibiotics approved-2026-11-23` (B40) | `api/index.ts` |
+| `api.started` | info | The api is listening: `port`, `calling` (`on`, `off` or `incomplete`), `autoCalls` (`on` or `off`), `knowledge` - each of Seri's knowledge packs and its version, `antibiotics approved-2026-12-26` (B40) | `api/index.ts` |
 | `api.refused_start` | error | The api will not start: `reason` - `weak_jwt_secret`, `no_webhook_token` or `twilio_incomplete` (with `missing`, the settings not set) in production (`api/startup-checks.ts`); or, in any environment, `ai_knowledge_invalid`, one line per problem in a knowledge pack of Seri's with the `pack` and the `problem`, its file and field (`ai/knowledge.ts`); or `ai_pack_unknown`, a bucket naming a pack not compiled in, with the `bucketId` and the `pack` (B36) | `api/index.ts` |
 | `api.packs_unchecked` | warn | The database did not answer as the api started, so the buckets' knowledge packs were not checked against the ones compiled in; it starts all the same: `err` (B36) | `api/index.ts` |
 | `api.stopping` | info | Docker's SIGTERM, or SIGINT: `signal`, and `seriCalls` - the calls with Seri whose line is handed back to Twilio to reconnect (`AI-AGENT.md`, "When the line drops") | `api/index.ts` |
@@ -96,7 +96,10 @@ a reply and the next question; the text after a missed call logs
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
 | `sms.sent` | info | A text went out: `eztMessageId`, with `key` or `flow`; `retry` on a retried first question | `worker/poller.ts`, `worker/retry-openers.ts`, `api/reply-flow.ts`, `db/lead-texts.ts` |
-| `sms.failed` | error, warn | A text did not go out: `blocked` when refused for a blocked number, `err`; `agentSms: true` for an agent's own. **At `warn` for the missed-call text and the call's link**, a real refusal by EZ Texting included - an alarm on `level=error` alone does not catch them | `worker/poller.ts`, `worker/retry-openers.ts`, `api/reply-flow.ts`, `db/agent-sms.ts`, `db/lead-texts.ts` |
+| `sms.failed` | error, warn | A text did not go out: `blocked` when refused for a blocked number or one with no permission to be texted, `err`; `agentSms: true` for an agent's own. **At `warn` for the missed-call text and the call's link**, a real refusal by EZ Texting included - an alarm on `level=error` alone does not catch them | `worker/poller.ts`, `worker/retry-openers.ts`, `api/reply-flow.ts`, `db/agent-sms.ts`, `db/lead-texts.ts` |
+| `sms.no_permission` | info | The missed-call text or the call's link not sent: the lead may not be texted - one who called us (`PERMISSIONS.md`). `leadId`, `key`. Nothing tried, no message kept | `db/lead-texts.ts` |
+| `permission.caught_up` | warn | The worker wrote grants an event should have written and did not (F30, `PERMISSIONS.md`, "Caught up"): `arrivals`, `listCustomers`, `pressed2` - how many events of each. Expected once after Phase 11's deploy; after that, a writer forgot its grant | `worker/index.ts` |
+| `permission.catch_up_failed` | error | Catching up the grants threw: `err`. The rest of the cycle goes on; the next cycle tries again | `worker/index.ts` |
 | `sms.unconfirmed` | warn | A send to EZ Texting timed out: it may or may not have gone. Not retried, and the only line for it - no `sms.failed` beside it, nor `opener.gave_up` on the last try | `db/outbound.ts` |
 | `sms.no_template` | error | No words to send - no active flow question, or no missed-call or link text: `key` | `worker/poller.ts`, `db/lead-texts.ts` |
 | `sms.name_dropped` | info | A first name too long for one segment, sent as "there" instead | `worker/opener.ts` |
@@ -123,19 +126,39 @@ a reply and the next question; the text after a missed call logs
 | `call.started` | info | An agent's call was placed: `agentId`, `leadId` - or `listCustomerId`, a list customer's from their page (E11) - `callSid` | `api/twilio-webhooks.ts` |
 | `call.refused` | warn | An agent's call was not placed: `reason`, with `leadId` or `listCustomerId` (`TWILIO.md`) | `api/twilio-webhooks.ts` |
 | `call.failed_to_start` | error | The database failed as a call started: `leadId` or `listCustomerId` | `api/twilio-webhooks.ts` |
-| `call.finished` | info | A call's end was saved: `outcome`, `durationSec`, `recorded`, `missed` | `api/twilio-webhooks.ts` |
+| `call.finished` | info | A call's end was saved: `outcome` - what was saved, `missed` for a call to us no person took, `voicemail` for a machine; null when nothing was (a repeat report) - `reported`, what Twilio said (F35), `durationSec`, `recorded`, `missed` - a missed-call text to send | `api/twilio-webhooks.ts` |
 | `call.answered_by` | info | Twilio's verdict on who picked up: `answeredBy`, `recorded` | `api/twilio-webhooks.ts` |
 | `call.recorded` | info | A recording is ready: `recordingSid`, `durationSec`, `saved` | `api/twilio-webhooks.ts` |
-| `call.incoming` | info | A lead rang us: `leadId` and the `agentId` rung; or `ring: 'group'` and `rung`, how many, when everyone free rang for a lead nobody owns; or `missed: true` and `known` when nobody could be rung. A call-list customer calling back: `listCustomerId`, with `ring` and `rung`, or `missed` | `api/twilio-webhooks.ts` |
+| `call.incoming` | info | A lead rang us: `leadId` and the `agentId` rung; or `ring: 'group'` and `rung`, how many, when everyone free rang for a lead nobody owns; or `missed: true` and `known` when nobody could be rung; or `to: 'seri'` with the `callId` when nobody could be rung and Seri took it (F19). A call-list customer calling back: `listCustomerId`, with `ring` and `rung`, or `missed` | `api/twilio-webhooks.ts` |
 | `call.incoming_failed` | error | The database failed on an incoming call | `api/twilio-webhooks.ts` |
 | `call.missed_not_recorded` | error | A missed call's end could not be saved | `api/twilio-webhooks.ts` |
+| `call.ring_missed` | info | An agent let a call to us ring out: `callId`, `agentId`, `switchedOff` - whether their switch went off (F06) | `api/twilio-webhooks.ts` |
+| `call.rings_unread` | warn | Twilio could not say how each ring of a call to us ended, so nobody was switched off: `callId` (F06) | `api/twilio-webhooks.ts` |
+| `call.switch_off_failed` | error | Switching off an agent who let a call to us ring out threw: `callSid`, `err` (F06) | `api/twilio-webhooks.ts` |
+| `call.missed_text_failed` | error | The missed-call text, sent after Twilio had the line, threw: `leadId`, `err` (F05) | `api/twilio-webhooks.ts` |
 | `call.missed_line_failed` | error | The missed-call line could not be read, so the caller heard the neutral one: `leadId`, `callSid` (B33) | `api/twilio-webhooks.ts` |
+| `call.to_seri` | info | A ring run out, the caller there, handed to Seri: `callId`, `rang` - the agent it rang alone, null for everyone free (F20) | `api/twilio-webhooks.ts` |
+| `call.seri_hand_over_failed` | error | Handing a rung-out call to Seri threw: the line and today's end. `callSid`, `err` (F20) | `api/twilio-webhooks.ts` |
+| `call.seri_unavailable` | warn | A call to us handed to Seri, nobody to ring, but her greeting not to be had - its pack or her key gone a moment before, never the Calls switch (F47): the goodbye, and a callback due now. `callId` (F19) | `api/twilio-webhooks.ts` |
+| `call.seri_answer_failed` | error | Handing a call to us to Seri threw: the goodbye all the same. `callId`, `err` (F19) | `api/twilio-webhooks.ts` |
+| `auto_call.seri_back` | info | Her own call's yes nobody took: she comes back on the line - `callId` (F23) | `api/twilio-webhooks.ts` |
+| `auto_call.seri_back_failed` | error | Bringing her back threw: today's busy line. `callId`, `err` (F23) | `api/twilio-webhooks.ts` |
+| `auto_call.list_to_seri` | info | A list customer's 1 nobody took handed to Seri: `callId`, `via` - `press_1`, `ring`, `hold` (F22) | `api/twilio-webhooks.ts` |
+| `auto_call.list_to_seri_failed` | error | Handing it to her threw: today's busy line. `callId`, `err` (F22) | `api/twilio-webhooks.ts` |
+| `call.seri_transfer` | info | Her yes on a call to us rung: `callId`, `rung` - how many - and `holderFirst`, the lead's own agent alone (F21) | `api/twilio-webhooks.ts` |
+| `call.seri_transferred` | info | Her transfer on a call to us taken and over: `callId` (F21) | `api/twilio-webhooks.ts` |
+| `call.seri_back` | info | Nobody took her transfer: she comes back on the call - `callId` (F21) | `api/twilio-webhooks.ts` |
+| `call.seri_back_failed` | error | Her comeback, or the transfer's end, threw: the goodbye, or the call ends quietly. `callId`, `err` (F21) | `api/twilio-webhooks.ts` |
+| `call.seri_after` | info | The end of Seri's part of a call to us (F18): `callId`, Twilio's `status` (`ended`, `failed`, `completed`), the `action` carried out (null: she ended with none), `hungUp`, Twilio's `errorCode` on a failure, `why` for a fallback | `api/twilio-webhooks.ts` |
+| `call.seri_callback_booked` | info | Her callback on a call to us was booked: `callId`, `callbackId`; `because: 'seri_failed'` for the one due now when she failed (F18), `'transfer_missed'` when her transfer rang out twice (F21) | `api/twilio-webhooks.ts` |
+| `call.unknown_seri_call` | warn | `/incoming/seri-after` named a row that is not a call to us she could take, on that CallSid: the call ends quietly. `path`, `callId` (F18) | `api/twilio-webhooks.ts` |
+| `call.seri_after_failed` | error | `/incoming/seri-after` threw - the call ends quietly: `callId`, `err` (F18) | `api/twilio-webhooks.ts` |
 | `call.ring_not_taken` | warn | A ring to everyone free that Twilio said `completed` but nobody took - its only accept refused: a missed call. `dialStatus` | `api/twilio-webhooks.ts` |
 | `call.taken` | info | Someone accepted a call that rang everyone free: `agentId`, `leadId`, `tookOverFrom` when the lead was someone else's - or `listCustomerId` for a call-list customer's call back (E09) | `api/twilio-webhooks.ts` |
 | `call.take_refused` | warn | A second accept, or an account deactivated: `reason` - `taken`, `inactive`, `not_found` | `api/twilio-webhooks.ts` |
 | `call.unknown_take` | warn | An accept naming no lead's call, or another server's browser: `parentSid`, and `toBrowser` - whether Twilio's `To` was a browser name at all, never its value, which can be a phone number | `api/twilio-webhooks.ts` |
 | `call.take_failed` | error | The database failed as someone accepted; they are connected anyway | `api/twilio-webhooks.ts` |
-| `call.end_not_recorded` | error | A ring taken whose end could not be saved | `api/twilio-webhooks.ts` |
+| `call.end_not_recorded` | error | A ring taken whose end could not be saved - or a call to us Seri could take, at `/incoming/seri-after` (F18) | `api/twilio-webhooks.ts` |
 | `call.closed_late` | warn | A call whose end never came, ended from Twilio's record 15 minutes or more after it started - a call to us 2, ended by who took it (E12) (`TWILIO.md`, "Calls whose end never came"): `callId` | `api/left-open.ts` |
 | `call.close_late_failed` | error | One that could not be ended so: `callId`, `err` | `api/left-open.ts` |
 | `call.left_open_watch_failed` | error | The whole look for such calls failed | `api/left-open.ts` |
@@ -150,6 +173,8 @@ The robot's calls and voicemail are `AUTO-CALLS.md`'s; Seri's part `AI-AGENT.md`
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
 | `auto_call.placed` | info | Twilio took the call: `leadId` - or `listCustomerId` for a list customer's (C12) - `callId`, `callSid` | `worker/place-auto-call.ts` |
+| `auto_call.call_back_placed` | info | Seri's next-day call taken by Twilio: `callBackOf` - the call it returns - `callId`, `callSid` (F26) | `worker/place-auto-call.ts` |
+| `auto_call.call_back_refused` | warn | Seri's next-day call not placed: `callBackOf`, `reason` (`startCallBack`, F26) | `worker/place-auto-call.ts` |
 | `auto_call.refused` | warn | Not placed: `reason`, with `leadId` or `listCustomerId`. A list call's reasons are `startListCall`'s (`AUTO-CALLS.md`, "How a call is placed") | `worker/place-auto-call.ts` |
 | `auto_call.failed` | error | Twilio refused the lead's number - their call, used: `twilioStatus`, `twilioCode` | `worker/place-auto-call.ts` |
 | `auto_call.not_placed` | error | Twilio refused for any other reason - our account, a limit - and the lead's call was not used (`AUTO-CALLS.md`, "When Twilio refuses"): `twilioStatus`, `twilioCode` | `worker/place-auto-call.ts` |
@@ -164,7 +189,7 @@ The robot's calls and voicemail are `AUTO-CALLS.md`'s; Seri's part `AI-AGENT.md`
 | `auto_call.no_lines` | error | A webhook found no lines for its call - only a row that is not the robot's call has none (B50, B53); the call ends quietly | `api/twilio-webhooks.ts` |
 | `auto_call.dialling_again` | info | Placing calls again: `after`, what had stopped it. With a `bucketId`, that bucket of Seri's held back no more - `after` `openai_down` or `ai_fallbacks` (B41); the others' calls had gone on | `worker/index.ts` |
 | `auto_call.answered` | info | The call was answered: `callSid`, and `to: 'seri'` - connected to Seri - or `to: 'list'`, a list customer's call given its message and ask (C15) | `api/twilio-webhooks.ts` |
-| `auto_call.seri_unavailable` | warn | The call was answered but Seri cannot take it - its bucket's calls switched off since it was placed, her key gone, the bucket's pack unknown: `callSid`. The goodbye follows, with a call back due now (`auto_call.callback_booked`, `because: 'seri_unavailable'`; `AI-AGENT.md` section 2) | `api/twilio-webhooks.ts` |
+| `auto_call.seri_unavailable` | warn | The call was answered but Seri cannot take it - on her own call, its bucket's calls switched off since it was placed (never on her next-day call, F48), her key gone, the bucket's pack unknown: `callSid`. The goodbye follows, with a call back due now (`auto_call.callback_booked`, `because: 'seri_unavailable'`; `AI-AGENT.md` section 2) | `api/twilio-webhooks.ts` |
 | `auto_call.unknown_call` | warn | A webhook naming no row of ours, or another call's - or, accepting a transfer, no browser of ours: `path`, `callId` | `api/twilio-webhooks.ts` |
 | `auto_call.answer_failed` | error | `/auto/answer` failed; the call ends quietly | `api/twilio-webhooks.ts` |
 | `auto_call.transfer` | info | People rung for a "yes": `rung`, how many, and `holderFirst` - the lead's own agent, alone | `api/twilio-webhooks.ts` |
@@ -203,7 +228,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 
 | Event | Level | When, and its fields | File |
 |---|---|---|---|
-| `ai_agent.no_key` | warn | Once per process: a bucket's calls switch - hers since B58 - says on but `OPENAI_API_KEY` is not set, so nobody is called. Never the key | `ai/settings.ts` |
+| `ai_agent.no_key` | warn | Once per process: Seri asked for - a bucket's calls switch on, a bucket with a pack for her next-day calls (F48), a call to us nobody takes (F47) - but `OPENAI_API_KEY` is not set, so she takes no call. Never the key | `ai/settings.ts` |
 | `bucket.switched` | info | A bucket's texts or calls switch changed from Admin > Configuration (B32): `bucketId`, `which` (`texts` or `calls`), `to` (true or false), `changed`, `via: 'website'`, `userId`. `npm run bucket` prints instead; both are in the activity log | `api/admin/config.ts` |
 | `ai_agent.openai_down` | error | A bucket whose calls go to Seri held back: OpenAI did not answer the one-word check - `bucketId` (B41: one line for each of her buckets, OpenAI being the same for all), `err`, its status and code only (`OpenAI 401 invalid_api_key`, `OpenAI timed out`). Every bucket called is hers since B54, so nothing is placed meanwhile. Once when it starts | `worker/index.ts` |
 | `ai_agent.fallbacks_paused` | error | A bucket held back: its last three calls of hers all fell back - `bucketId` (B41), `minutes`, the pause (15). The other buckets' calls go on. Once when it starts. She is asked about only when there is room to place calls, so a look with nobody free leaves either hold standing - no `auto_call.dialling_again` until she has been asked again (`holdChanges`, `worker/auto-calls.ts`) | `worker/index.ts` |
@@ -217,6 +242,7 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `ai_relay.socket_error` | warn | Her part ends with the fallback (`socket_error`) | `ai/relay.ts` |
 | `ai_relay.no_lines` | error | No lines for the call at `setup` - only a row that is not the robot's call; the session closed before she started. `ai_relay.no_script` until B53, when she needed a script | `ai/relay.ts` |
 | `ai_relay.no_pack` | error | No knowledge pack for the call: `pack` - the key its bucket names, null for none, or, picked back up, the one it started with - not in this build. The session closed (1011) before she took the call - or, picked back up, before she went on. A fault: a bucket with no pack is never sent to her - `seriGreeting` gives the goodbye, `auto_call.seri_unavailable` - and the api refuses to start on a bucket naming a pack it lacks (B40) | `ai/relay.ts` |
+| `ai_relay.detail_not_saved` | error | A detail she heard could not be written: `field` - never its value. The call goes on (F13) | `ai/relay.ts` |
 | `ai_relay.end_not_saved` | error | Her action could not be recorded on the call: `action`. The call ends as she chose all the same | `ai/relay.ts` |
 | `ai_relay.who_failed` | error | Who is there could not be read; taken as nobody | `ai/relay.ts`, `ai/conversation.ts` |
 | `ai_relay.resumed` | info | Twilio reconnected and the call was picked back up: `leadId`, `attempt` (Twilio's count, or null), `turns` (kept so far), and `answering` - the lead had said something she then answered at once - or `ended`, the action she had already chosen, carried out | `ai/relay.ts` |
@@ -232,6 +258,8 @@ understands, decides and speaks (`AI-AGENT.md`). Never a word said: those are in
 | `ai_relay.verdict_wait` | info | An action that ends the call waited for Twilio's verdict on who answered: `action`, `waitedMs`, `verdict` - `in`, `taken` (the voicemail message took the call, nothing ended) or `none` after 15 seconds. Not logged when the verdict was already in | `ai/conversation.ts` |
 | `ai_relay.heard_anyway` | info | Twilio said nothing was heard when the lead talked over her, but her first sentence had gone out `sinceMs` before (2 seconds or more), so that sentence is taken as heard rather than all of her reply as unsaid - also when her reply had all gone out before Twilio said so | `ai/conversation.ts` |
 | `ai_brain.turn` | info | One per reply: `understood` (`fast` - a bare yes or no read without OpenAI; `openai` - the understand step; `early` - started while the lead was still speaking, and used; `refused` - after an action the call's check refused), `understandMs` (the wait on understanding once the lead had finished - 0 when not asked, often near 0 when `early`), `partials` (the lead's words still being said that came this turn), `lastPartialMs` (how long before the final words the last of them came, or null), `headStartMs` (how long understanding had run when the final words came - null unless `early`), `acts` (how many), `moves` (the policy's moves, by kind: `answer,offer`), `action` (or null) | `ai/brain.ts` |
+| `ai_brain.after_question` | info | Speak wrote words after her question in a reply that is not an ending, and they were not said (F42): `callId`. Her brief asks for one question, last; now and then is the model - every reply, look at her brief | `ai/brain.ts` |
+| `ai_brain.number_unread` | warn | Whose a hidden caller's number is could not be read as she read it back (F34): `callId`, `err`. She goes on as for a number nobody holds - their name and email asked | `ai/brain.ts` |
 | `ai_brain.unreadable` | warn | The understand step's answer could not be read: taken as a line not made out, and she asks them to say it again | `ai/brain.ts` |
 | `ai_policy.guard` | warn | The call's own check (`toHandoff`) refused an action the policy chose - a policy fault: the safe move is said instead, never the action | `ai/brain.ts` |
 
@@ -356,6 +384,23 @@ less - not this guard removed.
 
 ## History
 
+- 2026-12-29 · `call.seri_unavailable`, `auto_call.seri_unavailable` and `ai_agent.no_key` read against F47 and F48 · docs read against the code
+- 2026-12-28 · `ai_brain.after_question` · F42
+- 2026-12-27 · `call.finished`'s `outcome` is what was saved, Twilio's beside it as `reported` · F35
+- 2026-12-27 · `ai_brain.number_unread` · F34
+- 2026-12-27 · `permission.caught_up`, `permission.catch_up_failed` · F30
+- 2026-12-27 · `auto_call.call_back_placed`, `auto_call.call_back_refused`; `auto_call.answered` with `mode: 'call_back'`; the look's `callBacksDue` and `callBacksPlaced` · F26
+- 2026-12-27 · `call.incoming` with `to: 'seri'` for a hidden number too · F24
+- 2026-12-27 · `auto_call.seri_back`, `auto_call.seri_back_failed` · F23
+- 2026-12-27 · `auto_call.list_to_seri`, `auto_call.list_to_seri_failed`; `auto_call.seri_unavailable` on a list call too · F22
+- 2026-12-27 · `call.seri_transfer`, `call.seri_transferred`, `call.seri_back`, `call.seri_back_failed` · F21
+- 2026-12-27 · `call.to_seri`, `call.seri_hand_over_failed` · F20
+- 2026-12-27 · `call.incoming` with `to: 'seri'`; `call.seri_unavailable`, `call.seri_answer_failed` · F19
+- 2026-12-27 · `call.seri_after`, `call.seri_callback_booked`, `call.unknown_seri_call`, `call.seri_after_failed` · F18
+- 2026-12-26 · `ai_relay.detail_not_saved` · F13
+- 2026-12-26 · `call.ring_missed`, `call.rings_unread`, `call.switch_off_failed` · F06
+- 2026-12-26 · `call.missed_text_failed` · F05
+- 2026-12-26 · `sms.no_permission`; `sms.failed`'s `blocked` covers a number with no permission to be texted · F02
 - 2026-12-24 · `call.closed_late` for a call to us after 2 minutes; `twilio.request_failed`'s `incoming_rings` · E12
 - 2026-12-24 · `call.started`, `call.refused` and `call.failed_to_start` name a list customer a rep calls, `listCustomerId` · E11
 - 2026-12-22 · `call.incoming` and `call.taken` name a call-list customer calling back, `listCustomerId` · E09

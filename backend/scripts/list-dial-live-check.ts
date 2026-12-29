@@ -105,6 +105,9 @@ async function main(): Promise<void> {
     await pool.query(`UPDATE dnc_list SET released_at = now(), released_reason = 'sms_start' WHERE phone = $1`, [blockedPhone]);
     check('the block lifted: due', await dueOf([blocked]), [blocked]);
 
+    const ungranted = await customer({ phone: phone(), grant: false });
+    check('no permission to be called (F04): not due', await dueOf([ungranted]), []);
+
     const leadPhone = phone();
     const aLead = await customer({ phone: leadPhone });
     await seedLead(pool, { phone: leadPhone, firstName: 'Lead', conversation: { start: 'open' } });

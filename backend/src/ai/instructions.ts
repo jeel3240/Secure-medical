@@ -15,10 +15,13 @@
 
 import { formatClock, WEEKDAYS, type CallHours, type Weekday } from '../core/auto-dial';
 import { atLocalTime, FALLBACK_ZONE_SAID, leadTimeZone, spokenClock } from './callback-time';
+import type { SeriMode } from './relay-messages';
 
 /** What the call's own details are worked out from. */
 export interface CallDetails {
   lead: { firstName: string | null; phone: string };
+  /** The greeting Twilio said - her own call's when absent (`welcomeGreeting`); a call to us has its own (F14). */
+  greeting?: string;
   now: Date;
   /** The agents' hours - `readCallHours`. Call backs are booked inside them. */
   hours: CallHours;
@@ -74,11 +77,62 @@ export function welcomeGreeting(firstName: string | null): string {
   return name ? `Hi, is this ${name}?` : 'Hi there!';
 }
 
+/**
+ * Her greeting on a call to us nobody took (F14), said by Twilio the moment she
+ * answers: who she is, that everyone is busy and she will take a few details - or,
+ * back on the line after a transfer nobody took, or on a call we placed whose yes
+ * nobody took (`ours`, F31: a list customer's 1 - they did not call us), that nobody
+ * could pick up - then the intake's first question: a hidden number's number, else
+ * the name we hold checked, else the name asked.
+ */
+export function intakeGreeting(brand: string, held: { firstName: string | null; numberNeeded?: boolean; ours?: boolean }, back = false): string {
+  const name = cleanFirstName(held.firstName);
+  const opening = back || held.ours
+    ? "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back."
+    : `Thanks for calling ${brand}, this is Seri. Everyone's busy right now, so I'll take a few details for a call back.`;
+  // Back on the line (F23): the name we hold was checked before the transfer - she goes on to the time.
+  const ask = held.numberNeeded
+    ? "What's the best number to reach you?"
+    : name
+      ? back
+        ? 'When would be a good time for someone to call you back?'
+        : `Am I speaking with ${name}?`
+      : 'May I have your name?';
+  return `${opening} ${ask}`;
+}
+
+/**
+ * Her first line on the next-day call (F27, docs/MISSED-CALLS.md, "The next-day
+ * call"), word for word, made by the code: "Hi Ana, this is Seri from eDrugstore. We
+ * see you called us yesterday. Can I connect you to an agent?" - `day` from
+ * `dayWords` ("yesterday", "on Friday"), never a time; no name we can say, "Hi,".
+ */
+export function callBackGreeting(brand: string, firstName: string | null, day: string): string {
+  const name = cleanFirstName(firstName);
+  return `${name ? `Hi ${name}` : 'Hi'}, this is Seri from ${brand}. We see you called us ${day}. Can I connect you to an agent?`;
+}
+
+/**
+ * The greeting for a call by why it is hers (F14): her own call's, a call to us's, or
+ * the next-day call's (F27) - which needs the day they called (`calledDay`); without
+ * it, her own call's.
+ */
+export function greetingFor(
+  mode: SeriMode,
+  brand: string,
+  held: { firstName: string | null; numberNeeded?: boolean; calledDay?: string | null; ours?: boolean },
+  back = false
+): string {
+  if (mode === 'intake') return intakeGreeting(brand, held, back);
+  if (mode === 'call_back' && held.calledDay) return callBackGreeting(brand, held.firstName, held.calledDay);
+  return welcomeGreeting(held.firstName);
+}
+
 // ---------------------------------------------------------------------------
 // The call's own details
 
 /** The call's own details: the greeting, the name, the time, the lead's zone, the hours - also the speak step's (A29). */
-export function callPart({ lead, now, hours }: CallDetails): string {
+export function callPart({ lead, now, hours, greeting }: CallDetails): string {
   const name = cleanFirstName(lead.firstName);
   const { zone, known } = leadTimeZone(lead.phone);
   const today = dateIn(now, hours.timeZone);
@@ -91,7 +145,7 @@ export function callPart({ lead, now, hours }: CallDetails): string {
 
   return [
     CALL_HEADING,
-    `- The greeting you have already said: "${welcomeGreeting(lead.firstName)}"`,
+    `- The greeting you have already said: "${greeting ?? welcomeGreeting(lead.firstName)}"`,
     name
       ? `- The lead's first name: ${name}. Use it once or twice in the call, not in every sentence.`
       : '- We don\'t have the lead\'s name. Don\'t guess one.',

@@ -15,7 +15,9 @@ import {
   handoffData,
   lastLine,
   lineToAdd,
+  MAX_DETAIL_LENGTH,
   NOT_AGREED,
+  toDetail,
   toHandoff,
   waitsForAnswer,
   type ActionContext,
@@ -319,5 +321,21 @@ describe('the line the relay adds after hers (A09)', () => {
       const line = lastLine(handoff, ctx)!;
       for (const sentence of line.split(/(?<=[.?!])\s+/)) expect(checkSentence(sentence, OFFER).reason).toBeNull();
     }
+  });
+});
+
+describe('a detail kept mid-call (F13)', () => {
+  it('each field she may take, trimmed, confirmed or not', () => {
+    expect(toDetail({ field: 'first_name', value: ' Ben ', confirmed: false })).toEqual({ field: 'first_name', value: 'Ben', confirmed: false });
+    expect(toDetail({ field: 'last_name', value: 'Cole', confirmed: false })).toEqual({ field: 'last_name', value: 'Cole', confirmed: false });
+    expect(toDetail({ field: 'email', value: 'ben@example.com', confirmed: true })).toEqual({ field: 'email', value: 'ben@example.com', confirmed: true });
+    expect(toDetail({ field: 'callback_number', value: '+15555550123', confirmed: true })).toMatchObject({ field: 'callback_number' });
+  });
+
+  it('never another field - nothing medical, nothing to pay with - and never empty or too long', () => {
+    expect(toDetail({ field: 'card_number', value: '4111', confirmed: false })).toBeNull();
+    expect(toDetail({ field: 'date_of_birth', value: '1990', confirmed: false })).toBeNull();
+    expect(toDetail({ field: 'email', value: '   ', confirmed: false })).toBeNull();
+    expect(toDetail({ field: 'email', value: 'x'.repeat(MAX_DETAIL_LENGTH + 1), confirmed: false })).toBeNull();
   });
 });

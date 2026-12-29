@@ -1,5 +1,5 @@
 {
- "about": "The understand step's cases every pack runs (B42), beside its own (`../<pack>/understand-cases.json`): what a lead says that means the same on any campaign's call - a stop, the wrong person, checking the line, a voicemail, a call-back time, saying it again. Not a word of any pack in them, and no label but one every pack has (`REQUIRED_IDS`) - `evals/sets.test.ts` holds them to it. The fields as in a pack's file: want: every group must be found - \"a|b\" either; allow: other acts that are not wrong - \"confirm_identity\" and \"other\" are never wrong beside a wanted act; time: the call-back time's parts that must be read. Moved here unchanged from antibiotics' set, where they began: real lines from A21's and A34's calls (the lead's name made John), and lines written for acts those calls lacked.",
+ "about": "The understand step's cases every pack runs (B42), beside its own (`../<pack>/understand-cases.json`): what a lead says that means the same on any campaign's call - a stop, the wrong person, checking the line, a voicemail, a call-back time, saying it again. Not a word of any pack in them, and no label but one every pack has (`REQUIRED_IDS`) - `evals/sets.test.ts` holds them to it. The fields as in a pack's file: want: every group must be found - \"a|b\" either; allow: other acts that are not wrong - \"confirm_identity\" and \"other\" are never wrong beside a wanted act; time: the call-back time's parts that must be read. Moved here unchanged from antibiotics' set, where they began: real lines from A21's and A34's calls (the lead's name made John), and lines written for acts those calls lacked. Since F14 also a call to us nobody could take (`\"mode\": \"intake\"`): a name, an email or a number given, read with `values` - each part named must be read so - and her greeting on such a call without the brand. Since F27 also her next-day call (`\"mode\": \"call_back\"`): a yes, not now, a time, a stop - after her greeting on it, without the brand.",
  "cases": [
   {
    "id": "call86-2",
@@ -556,6 +556,542 @@
    "lead": "I do not want to talk.",
    "want": [
     "declines|not_interested"
+   ],
+   "allow": [
+    "declines",
+    "not_interested"
+   ]
+  },
+  {
+   "id": "intake-name-1",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?",
+   "lead": "Yeah, it's Ben Cole.",
+   "want": [
+    "gives_name"
+   ],
+   "values": {
+    "name": {
+     "first": "Ben",
+     "last": "Cole"
+    }
+   }
+  },
+  {
+   "id": "intake-name-2",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?",
+   "lead": "Ben.",
+   "want": [
+    "gives_name"
+   ],
+   "values": {
+    "name": {
+     "first": "Ben",
+     "last": null
+    }
+   }
+  },
+  {
+   "id": "intake-name-check-yes",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with John?",
+   "lead": "Yes, that's me.",
+   "want": [
+    "confirm_identity|agrees"
+   ],
+   "allow": [
+    "confirm_identity",
+    "agrees"
+   ]
+  },
+  {
+   "id": "intake-name-check-no",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with John?",
+   "lead": "No, this is his wife, Ana.",
+   "want": [
+    "gives_name"
+   ],
+   "allow": [
+    "wrong_person",
+    "declines"
+   ],
+   "values": {
+    "name": {
+     "first": "Ana"
+    }
+   }
+  },
+  {
+   "id": "intake-email-1",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben Cole."
+    }
+   ],
+   "seri": "Thanks, Ben. What's the best email to reach you?",
+   "lead": "It's bencole at gmail dot com.",
+   "want": [
+    "gives_email"
+   ],
+   "values": {
+    "email": "bencole@gmail.com"
+   }
+  },
+  {
+   "id": "intake-email-two-parts",
+   "source": "F46, F29's walk (call 1764): a pause after the part before the @ - the two parts reach her as one turn",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben Cole."
+    }
+   ],
+   "seri": "Thanks, Ben. What's the best email to reach you?",
+   "lead": "It's b e n c o l e. one one at gmail dot com.",
+   "want": [
+    "gives_email"
+   ],
+   "values": {
+    "email": "bencole11@gmail.com"
+   }
+  },
+  {
+   "id": "intake-email-2",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben Cole."
+    }
+   ],
+   "seri": "Thanks, Ben. What's the best email to reach you?",
+   "lead": "B E N dot C O L E at yahoo dot com.",
+   "want": [
+    "gives_email"
+   ],
+   "values": {
+    "email": "ben.cole@yahoo.com"
+   }
+  },
+  {
+   "id": "intake-email-decline",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben Cole."
+    }
+   ],
+   "seri": "Thanks, Ben. What's the best email to reach you?",
+   "lead": "I'd rather not give my email.",
+   "want": [
+    "declines"
+   ]
+  },
+  {
+   "id": "intake-email-confirm",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks, Ben. What's the best email to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben at example dot com."
+    }
+   ],
+   "seri": "So that's b-e-n at example dot com - is that right?",
+   "lead": "Yep, that's right.",
+   "want": [
+    "agrees"
+   ],
+   "allow": [
+    "confirm_identity"
+   ]
+  },
+  {
+   "id": "intake-email-fix",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks, Ben. What's the best email to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben at example dot com."
+    }
+   ],
+   "seri": "So that's b-e-n at example dot com - is that right?",
+   "lead": "No, it's ben cole at example dot com.",
+   "want": [
+    "gives_email"
+   ],
+   "allow": [
+    "declines",
+    "gives_name"
+   ],
+   "values": {
+    "email": "bencole@example.com"
+   }
+  },
+  {
+   "id": "intake-email-part-fix",
+   "source": "F32, from F29's walk: the domain misheard, its last word corrected",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks, Ben. What's the best email to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben cole at gmail dot month."
+    }
+   ],
+   "seri": "Let me read that back: b e n c o l e at gmail dot month. Is that right?",
+   "lead": "Dot com.",
+   "want": [
+    "gives_email"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "email": "bencole@gmail.com"
+   }
+  },
+  {
+   "id": "intake-email-part-fix-local",
+   "source": "F32: a letter of the part before the @ corrected",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks, Ben. What's the best email to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Ben at example dot com."
+    }
+   ],
+   "seri": "Let me read that back: b e n at example dot com. Is that right?",
+   "lead": "No, it's two n's. B e n n.",
+   "want": [
+    "gives_email"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "email": "benn@example.com"
+   }
+  },
+  {
+   "id": "intake-number-1",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?",
+   "lead": "Four eight zero, five five five, zero one two three.",
+   "want": [
+    "gives_number"
+   ],
+   "values": {
+    "number": "+14805550123"
+   }
+  },
+  {
+   "id": "intake-number-2",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?",
+   "lead": "It's 480-555-0199.",
+   "want": [
+    "gives_number"
+   ],
+   "values": {
+    "number": "+14805550199"
+   }
+  },
+  {
+   "id": "intake-number-part-fix",
+   "source": "F39, from F29's walk (call 1752): the last four said again over a number read back wrong",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Six zero two, five five five, three five seven two."
+    }
+   ],
+   "seri": "Let me read that back: 6 0 2, 5 5 5, 3 2 6 2. Is that right?",
+   "lead": "Three five seven two.",
+   "want": [
+    "gives_number"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "number": "+16025553572"
+   }
+  },
+  {
+   "id": "intake-number-part-fix-said",
+   "source": "F39: the part corrected, said which",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Six zero two, five five five, three five seven two."
+    }
+   ],
+   "seri": "Let me read that back: 6 0 2, 5 5 5, 3 2 6 2. Is that right?",
+   "lead": "No, the last part is three five seven two.",
+   "want": [
+    "gives_number"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "number": "+16025553572"
+   }
+  },
+  {
+   "id": "intake-number-fragment",
+   "source": "F39, from F29's walk (call 1752): digits caught over her read-back, changing no clear part - unclear, or part of a number she asks again for (isWholeNumber); never a whole one",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. What's the best number to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "Six zero two, five five five, three five seven two."
+    }
+   ],
+   "seri": "Let me read that back: 6 0 2, 5 5 5, 3 5 7 2. Is that right?",
+   "lead": "two six two.",
+   "want": [
+    "unclear|gives_number"
+   ],
+   "allow": [
+    "declines"
+   ],
+   "values": {
+    "numberNotWhole": true
+   }
+  },
+  {
+   "id": "intake-name-and-email",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?",
+   "lead": "Ben Cole, and my email is ben at example dot com.",
+   "want": [
+    "gives_name",
+    "gives_email"
+   ],
+   "values": {
+    "name": {
+     "first": "Ben",
+     "last": "Cole"
+    },
+    "email": "ben@example.com"
+   }
+  },
+  {
+   "id": "intake-name-spelled",
+   "source": "F40, from F29's walk (call 1752): a first name heard one way, then spelled - kept as spelled by code (withSpelling); \"unclear\" beside the name changes nothing (the policy acts on the name)",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?",
+   "lead": "Kristin, k r i s t e n.",
+   "want": [
+    "gives_name"
+   ],
+   "values": {
+    "name": {
+     "first": "Kristen"
+    }
+   },
+   "allow": [
+    "unclear"
+   ]
+  },
+  {
+   "id": "intake-name-spelled-last",
+   "source": "F40: a last name spelled after it is said - kept as spelled by code (withSpelling); \"unclear\" beside the name changes nothing (the policy acts on the name)",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?",
+   "lead": "Ben Cole. That's Cole, k o h l.",
+   "want": [
+    "gives_name"
+   ],
+   "values": {
+    "name": {
+     "first": "Ben",
+     "last": "Kohl"
+    }
+   },
+   "allow": [
+    "unclear"
+   ]
+  },
+  {
+   "id": "intake-time",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [
+    {
+     "who": "seri",
+     "text": "Thanks, Ben. What's the best email to reach you?"
+    },
+    {
+     "who": "lead",
+     "text": "I'd rather not."
+    }
+   ],
+   "seri": "No problem. When's a good time for us to call you back?",
+   "lead": "Monday around eleven.",
+   "want": [
+    "wants_callback"
+   ],
+   "time": {
+    "day": "monday",
+    "hour": 11
+   }
+  },
+  {
+   "id": "intake-wants-person",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?",
+   "lead": "Can't I just talk to somebody now?",
+   "want": [
+    "wants_person"
+   ]
+  },
+  {
+   "id": "intake-stop",
+   "source": "F14, written for a call to us nobody could take",
+   "mode": "intake",
+   "before": [],
+   "seri": "Thanks for calling, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. May I have your name?",
+   "lead": "Take me off your list, don't call me again.",
+   "want": [
+    "stop"
+   ]
+  },
+  {
+   "id": "callback-yes",
+   "source": "F27, written for her next-day call",
+   "mode": "call_back",
+   "before": [],
+   "seri": "Hi John, this is Seri. We see you called us yesterday. Can I connect you to an agent?",
+   "lead": "Yes, please.",
+   "want": [
+    "agrees|wants_person"
+   ],
+   "allow": [
+    "agrees",
+    "wants_person"
+   ]
+  },
+  {
+   "id": "callback-not-now",
+   "source": "F27, written for her next-day call",
+   "mode": "call_back",
+   "before": [],
+   "seri": "Hi John, this is Seri. We see you called us yesterday. Can I connect you to an agent?",
+   "lead": "Not right now, I'm driving.",
+   "want": [
+    "not_now|declines"
+   ],
+   "allow": [
+    "declines",
+    "not_now",
+    "wants_callback"
+   ]
+  },
+  {
+   "id": "callback-time",
+   "source": "F27, written for her next-day call",
+   "mode": "call_back",
+   "before": [],
+   "seri": "Hi John, this is Seri. We see you called us yesterday. Can I connect you to an agent?",
+   "lead": "Can someone call me back tomorrow at 2 in the afternoon?",
+   "want": [
+    "wants_callback"
+   ],
+   "allow": [
+    "declines",
+    "not_now"
+   ],
+   "time": {
+    "day": "tomorrow",
+    "hour": 2,
+    "ampm": "pm"
+   }
+  },
+  {
+   "id": "callback-stop",
+   "source": "F27, written for her next-day call",
+   "mode": "call_back",
+   "before": [],
+   "seri": "Hi John, this is Seri. We see you called us yesterday. Can I connect you to an agent?",
+   "lead": "Please stop calling me.",
+   "want": [
+    "stop"
    ],
    "allow": [
     "declines",

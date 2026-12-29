@@ -22,6 +22,7 @@
     "e2e": "ts-node --transpile-only scripts/end-to-end.ts",
     "dev:ask-again": "ts-node --transpile-only scripts/dev-ask-again.ts",
     "dev:auto-call": "ts-node --transpile-only scripts/dev-auto-call.ts",
+    "dev:call-back": "ts-node --transpile-only scripts/dev-call-back.ts",
     "dev:ezt-groups": "ts-node --transpile-only scripts/dev-ezt-groups.ts",
     "dev:form-text-probe": "ts-node --transpile-only scripts/dev-form-text-probe.ts",
     "speed": "ts-node --transpile-only scripts/speed-check.ts",

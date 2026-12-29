@@ -23,7 +23,7 @@ import { claimLead, releaseLead } from '../src/db/claims';
 import { addNote } from '../src/db/notes';
 import { getTimeline } from '../src/db/timeline';
 import { failAutomatedCall, linkAutomatedCall, startAutomatedCall, takeTransfer } from '../src/db/auto-calls';
-import { endAiCall, saveTurn, startAiCall } from '../src/ai/relay-store';
+import { endAiCall, saveHeard, saveTurn, startAiCall, startComeback } from '../src/ai/relay-store';
 import { replyAs } from './live-flow';
 
 
@@ -368,6 +368,81 @@ async function main(): Promise<void> {
 
     const script = (await getTimeline((await pool.query(`SELECT lead_id FROM calls WHERE twilio_call_sid = 'CA-T21-1'`)).rows[0].lead_id))!.find((e) => e.kind === 'call')!;
     check('a robot call she never took: none', 'seri' in script.detail, false);
+  }
+
+  console.log('\na call to us Seri was on: her part, her comeback, what she heard (F17)');
+  {
+    // Written directly, as nothing hands her a call to us before F19.
+    const ana = (await seedLead(pool, { phone: '+15550000341', firstName: 'Ana', conversation: null })).leadId;
+    const callId = Number(
+      (await pool.query(`INSERT INTO calls (lead_id, direction, twilio_call_sid, seri_ready_at) VALUES ($1, 'inbound', 'CA-F17-1', now()) RETURNING id`, [ana])).rows[0].id
+    );
+    await startAiCall(pool, { callId, callSid: 'CA-F17-1', knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
+    const say = async (turns: { who: 'lead' | 'seri' | 'action' | 'system'; text: string }[]) => {
+      for (const turn of turns) await saveTurn(pool, { callId, ...turn });
+    };
+    await say([
+      { who: 'seri', text: 'Thanks for calling. Who am I speaking with?' },
+      { who: 'lead', text: 'Ana Cole.' },
+      { who: 'seri', text: 'Thanks, Ana. Let me put you through.' },
+      { who: 'action', text: JSON.stringify({ action: 'transfer_to_agent' }) },
+    ]);
+    await saveHeard(pool, callId, { field: 'first_name', value: 'Ana', confirmed: false });
+    await saveHeard(pool, callId, { field: 'last_name', value: 'Cole', confirmed: false });
+    await endAiCall(pool, callId, { action: 'transfer_to_agent' });
+    // Nobody took it: she comes back on the same call (F10).
+    await startComeback(pool, { callId, callSid: 'CA-F17-1' });
+    const callback = { action: 'book_callback', at: '2026-12-29T17:00:00.000Z', timeZone: 'America/Phoenix', reason: 'Wants to order' };
+    await say([
+      { who: 'seri', text: 'Sorry, nobody is free just now. What is your email?' },
+      { who: 'lead', text: 'ana at example dot com' },
+      { who: 'system', text: 'Filler said.' },
+      { who: 'seri', text: 'That is a-n-a at example dot com?' },
+      { who: 'lead', text: 'Yes. Tuesday at 10 is best.' },
+      { who: 'action', text: JSON.stringify(callback) },
+    ]);
+    await saveHeard(pool, callId, { field: 'email', value: 'ana@exmple.com', confirmed: false });
+    await saveHeard(pool, callId, { field: 'email', value: 'ana@example.com', confirmed: true });
+    await endAiCall(pool, callId, callback as never);
+
+    const seriOn = async () => (await getTimeline(ana))!.find((e) => e.kind === 'call')!.detail.seri;
+    check('her first part, how it ended, her comeback after the transfer, and what she heard - the newest of each', await seriOn(), {
+      turns: [
+        { who: 'seri', text: 'Thanks for calling. Who am I speaking with?' },
+        { who: 'lead', text: 'Ana Cole.' },
+        { who: 'seri', text: 'Thanks, Ana. Let me put you through.' },
+      ],
+      ended: { action: 'transfer_to_agent' },
+      back: {
+        turns: [
+          { who: 'seri', text: 'Sorry, nobody is free just now. What is your email?' },
+          { who: 'lead', text: 'ana at example dot com' },
+          { who: 'seri', text: 'That is a-n-a at example dot com?' },
+          { who: 'lead', text: 'Yes. Tuesday at 10 is best.' },
+        ],
+        ended: callback,
+      },
+      heard: [
+        // The name we hold: kept as heard, nothing to fill.
+        { field: 'first_name', value: 'Ana', confirmed: false, saved: false },
+        { field: 'last_name', value: 'Cole', confirmed: false, saved: true },
+        { field: 'email', value: 'ana@example.com', confirmed: true, saved: true },
+      ],
+    });
+
+    await saveHeard(pool, callId, { field: 'email', value: 'ana.cole@example.com', confirmed: true });
+    check(
+      'an email said again after one filled the field: the newest shown, not saved - the record keeps the first',
+      [
+        ((await seriOn()) as { heard: unknown[] }).heard[2],
+        (await pool.query(`SELECT email FROM leads WHERE id = $1`, [ana])).rows[0].email,
+      ],
+      [{ field: 'email', value: 'ana.cole@example.com', confirmed: true, saved: false }, 'ana@example.com']
+    );
+
+    const caller = await seedLead(pool, { phone: '+15550000342', conversation: null });
+    await pool.query(`INSERT INTO calls (lead_id, direction, outcome, twilio_call_sid) VALUES ($1, 'inbound', 'missed', 'CA-F17-2')`, [caller.leadId]);
+    check('a call to us she was not on: none', 'seri' in (await getTimeline(caller.leadId))!.find((e) => e.kind === 'call')!.detail, false);
   }
 
   console.log('\na lead with no history');

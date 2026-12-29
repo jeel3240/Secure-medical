@@ -11,6 +11,7 @@
  */
 import { Pool, type PoolClient } from 'pg';
 import { recordArrival, type ArrivalResult } from '../src/db/arrivals';
+import { grantPermission } from '../src/db/permissions';
 import { bucketByKey } from '../src/db/buckets';
 import { startConversation } from '../src/db/flows';
 
@@ -326,7 +327,7 @@ export function seedArrival(db: Pool | PoolClient, leadId: number, arrival: Seed
 /**
  * A bucket's row as SQL, for a check that writes it inside a transaction of its
  * own (`rolledBack`): its missed-call text and line (B33) and its call lines -
- * stop line, voicemail, link text (B50), hold and busy lines (B53) -
+ * stop line, voicemail, link text (B50), hold and busy lines (B53), next-day voicemail (F28) -
  * antibiotics', each starting with the bucket's name and a colon, as `seedBucket`
  * gives them, so a check can tell whose words are said; its stop words and voice
  * antibiotics' as they are. `key` and `name` are
@@ -336,10 +337,11 @@ export function seedArrival(db: Pool | PoolClient, leadId: number, arrival: Seed
 export function bucketInsertSql(key: string, name: string): string {
   const said = (column: string) => `'${name}: ' || ${column}`;
   return `INSERT INTO buckets (key, name, missed_call_text, missed_call_speech, opt_out_words, opt_out_body, voicemail_body, link_text,
-                               voice, hold_body, hold_next_body, hold_place_body, busy_body)
+                               voice, hold_body, hold_next_body, hold_place_body, busy_body, call_back_voicemail_body)
           SELECT '${key}', '${name}', ${said('missed_call_text')}, ${said('missed_call_speech')},
                  opt_out_words, ${said('opt_out_body')}, ${said('voicemail_body')}, ${said('link_text')},
-                 voice, ${said('hold_body')}, ${said('hold_next_body')}, ${said('hold_place_body')}, ${said('busy_body')}
+                 voice, ${said('hold_body')}, ${said('hold_next_body')}, ${said('hold_place_body')}, ${said('busy_body')},
+                 ${said('call_back_voicemail_body')}
           FROM buckets WHERE key = 'antibiotics'`;
 }
 
@@ -462,13 +464,15 @@ export interface SeedListCustomer {
   tries?: number;
   notPlaced?: number;
   result?: 'reached' | 'form_sent' | 'form_filled' | 'not_reached' | 'stopped_dnc' | 'stopped_lead';
+  /** `false`: no permission to be called, which the upload would have given (F01) - for a check of the refusal (F04). */
+  grant?: false;
 }
 
 /** Makes one customer in a list - a row of its file. Returns its id. */
 export function seedListCustomer(db: Pool | PoolClient, listId: number, customer: SeedListCustomer): Promise<number> {
   return inTransaction(db, async (q) => {
     const setAside = customer.setAside ?? (customer.phone === null ? 'bad_number' : null);
-    return (
+    const id: number = (
       await q.query(
         `INSERT INTO list_customers (list_id, row_number, customer_id, first_name, email, phone_given, phone, product,
                                      set_aside, tries, not_placed, result)
@@ -491,6 +495,9 @@ export function seedListCustomer(db: Pool | PoolClient, listId: number, customer
         ]
       )
     ).rows[0].id;
+    // As the upload grants it (F01): a customer with a phone may be called.
+    if (customer.phone !== null && customer.grant !== false) await grantPermission(q, customer.phone, 'list_upload', { listCustomerId: id });
+    return id;
   });
 }
 
@@ -524,7 +531,7 @@ export function seedListCall(db: Pool | PoolClient, listCustomerId: number, call
       call.agentId ?? null, call.answeredBy ?? null, call.keyPressed ?? null];
     const started = at(call.startedAt ?? 'now', values);
     const held = call.heldAt ? at(call.heldAt, values) : 'NULL';
-    return (
+    const id: number = (
       await q.query(
         `INSERT INTO calls (list_customer_id, direction, twilio_call_sid, outcome, script_result, agent_id, answered_by,
                             key_pressed, pressed_at, started_at, ended_at, duration_sec, held_at)
@@ -535,6 +542,12 @@ export function seedListCall(db: Pool | PoolClient, listCustomerId: number, call
         values
       )
     ).rows[0].id;
+    // As a 2 grants it (F01, `listCallResult`): the customer may be texted.
+    if (call.keyPressed === '2') {
+      const phone: string | null = (await q.query(`SELECT phone FROM list_customers WHERE id = $1`, [listCustomerId])).rows[0]?.phone ?? null;
+      if (phone !== null) await grantPermission(q, phone, 'pressed_2', { callId: id });
+    }
+    return id;
   });
 }
 

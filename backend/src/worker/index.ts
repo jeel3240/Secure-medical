@@ -1,5 +1,5 @@
 import { cachedProbe, fallbackStreak, openAiProbe, seriReadiness, type SeriHold } from '../ai/health';
-import { readSeriCallsAnywhere, seriBucketIds } from '../ai/settings';
+import { readSeriCallsAnywhere, readSeriTakesAnywhere, seriBucketIds } from '../ai/settings';
 import { config } from '../config';
 import { readAutoCalls, readAutoCallTestNumbers } from '../auto-calls-settings';
 import {
@@ -21,7 +21,9 @@ import { DEFAULT_POLL_INTERVAL_SECONDS, pollIntervalSeconds } from '../db/sql';
 import { dialDueLeads, holdChanges, stopChange, worthLogging, type DialDeps, type DialLook } from './auto-calls';
 import { expireStaleConversations } from './expiry';
 import { groupsLogLines } from './groups';
-import { placeAutoCall, placeListCall } from './place-auto-call';
+import { placeAutoCall, placeCallBack, placeListCall } from './place-auto-call';
+import { callBacksDue } from '../db/call-backs-due';
+import { grantMissing } from '../db/permissions';
 import { pollOnce } from './poller';
 import { errText, log } from '../lib/log';
 import { retryFailedOpeners } from './retry-openers';
@@ -58,6 +60,8 @@ function autoDialler(): DialDeps | null {
     readCallHours: () => readCallHours(pool),
     dialRoom,
     seriOn: () => readSeriCallsAnywhere(pool, config.openai.apiKey),
+    // Her next-day calls: a pack and her key, whatever any calls switch (F48).
+    seriTakes: () => readSeriTakesAnywhere(pool, config.openai.apiKey),
     leadsToCall: (opts) => leadsToCall({ ...opts, only }),
     stillDue: (opts) => stillDue({ ...opts, only }),
     placeAutoCall: (call) => placeAutoCall({ ...call, settings, numbers }),
@@ -73,6 +77,9 @@ function autoDialler(): DialDeps | null {
     tidyLists,
     listCustomersToCall: (limit) => listCustomersToCall(limit, only),
     placeList: (customer) => placeListCall({ listCustomerId: customer.listCustomerId, settings, numbers }),
+    // Seri's next-day calls (F25, F26): first in each look, the same test numbers outside production.
+    callBacksDue: (limit, now, held) => callBacksDue(limit, now, { only, held }),
+    placeCallBack: (due) => placeCallBack({ ...due, settings, numbers }),
   };
 }
 
@@ -132,9 +139,9 @@ function noteStuck(look: DialLook): void {
 const WORKER_LOCK = 'worker_cycle';
 
 /**
- * One cycle: the buckets' groups, the poll, the expiry sweep, the opener retry,
- * transcripts and the robot's calls - each apart, so one failing never stops the
- * rest.
+ * One cycle: the buckets' groups, the grants older code left out (F30), the poll,
+ * the expiry sweep, the opener retry, transcripts and the robot's calls - each
+ * apart, so one failing never stops the rest.
  */
 async function cycle(): Promise<void> {
   // The buckets' EZ Texting groups, first, so the poll reads them as they are
@@ -145,6 +152,16 @@ async function cycle(): Promise<void> {
     for (const line of groupsLogLines(look)) log[line.level](line.event, line.fields);
   } catch (err) {
     log.error('bucket.groups_check_failed', { err: errText(err) });
+  }
+
+  // The grants an event should have written and did not (F30, `grantMissing`) -
+  // what the old code took in during a deploy - before anything here texts or
+  // calls by them.
+  try {
+    const caught = await grantMissing(pool);
+    if (caught.arrivals + caught.listCustomers + caught.pressed2 > 0) log.warn('permission.caught_up', { ...caught });
+  } catch (err) {
+    log.error('permission.catch_up_failed', { err: errText(err) });
   }
 
   try {

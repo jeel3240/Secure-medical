@@ -16,7 +16,7 @@ const SINCE = new Date('2026-10-20T00:00:00Z');
 const call = (leadId: number): DueCall => ({ leadId, conversationId: leadId + 500 });
 const calls = (...leadIds: number[]) => leadIds.map(call);
 
-function deps(over: Partial<DialDeps> = {}) {
+function lookDeps(over: Partial<DialDeps> = {}) {
   const order: string[] = [];
   const leadsToCall = jest.fn(async (opts: { limit: number }) => calls(101, 102, 103).slice(0, opts.limit));
   const placeAutoCall = jest.fn(async (due: DueCall & { seriOn: boolean }): Promise<PlaceAutoCallResult> => ({ kind: 'placed', callId: due.leadId + 1000 }));
@@ -43,6 +43,8 @@ function deps(over: Partial<DialDeps> = {}) {
   };
   return { deps: d, order, leadsToCall, placeAutoCall };
 }
+
+const deps = lookDeps;
 
 describe('one look', () => {
   it('closes calls that never reached Twilio, notes when calls were switched on, then dials - in that order', async () => {
@@ -75,6 +77,115 @@ describe('one look', () => {
       { leadId: 101, conversationId: 1001, seriOn: false },
       { leadId: 102, conversationId: 1002, seriOn: false },
     ]);
+  });
+
+  describe("Seri's next-day calls (F26)", () => {
+    const backs = (...callIds: number[]) => callIds.map((callId) => ({ callId }));
+    /** The look's dependencies with Seri taking calls - a pack, her key (`seriTakes`, F48). */
+    const deps = (over: Partial<DialDeps> = {}) => lookDeps({ seriTakes: async () => true, ...over });
+
+    it('first, before any lead\'s first call, in the same room - the leads get what is left', async () => {
+      const placed: string[] = [];
+      const callBacksDue = jest.fn(async (limit: number) => backs(71).slice(0, limit));
+      const placeCallBack = jest.fn(async (due: { callId: number }) => {
+        placed.push(`back:${due.callId}`);
+        return { kind: 'placed' as const };
+      });
+      const { deps: d, leadsToCall } = deps({
+        callBacksDue,
+        placeCallBack,
+        placeAutoCall: async (due) => {
+          placed.push(`lead:${due.leadId}`);
+          return { kind: 'placed', callId: due.leadId + 1000 };
+        },
+      });
+      const look = await dialDueLeads(d, NOON);
+      expect(callBacksDue).toHaveBeenCalledWith(2, NOON, []);
+      expect(placeCallBack).toHaveBeenCalledWith({ callId: 71, seriOn: true, held: [] });
+      expect(leadsToCall).toHaveBeenCalledWith(expect.objectContaining({ limit: 1 }));
+      expect(placed).toEqual(['back:71', 'lead:101']);
+      expect(look).toMatchObject({ callBacksDue: 1, callBacksPlaced: 1, placed: 1 });
+    });
+
+    it('the room all theirs: no lead is looked up', async () => {
+      const { deps: d, leadsToCall } = deps({
+        callBacksDue: async (limit) => backs(71, 72, 73).slice(0, limit),
+        placeCallBack: async () => ({ kind: 'placed' }),
+      });
+      const look = await dialDueLeads(d, NOON);
+      expect([look.callBacksPlaced, look.due]).toEqual([2, 0]);
+      expect(leadsToCall).not.toHaveBeenCalled();
+    });
+
+    it('nobody free - no room: not even asked for; still due next time', async () => {
+      const callBacksDue = jest.fn(async () => backs(71));
+      const { deps: d } = deps({
+        callBacksDue,
+        placeCallBack: async () => ({ kind: 'placed' }),
+        dialRoom: async () => ({ free: 0, perPerson: 2, underway: 0, onHold: false, silent: 0, callsOn: true, callable: true, refused: false, listsCalling: false, listRefused: false }),
+      });
+      await dialDueLeads(d, NOON);
+      expect(callBacksDue).not.toHaveBeenCalled();
+    });
+
+    it('outside the calling hours: nothing', async () => {
+      const callBacksDue = jest.fn(async () => backs(71));
+      const { deps: d } = deps({ callBacksDue, placeCallBack: async () => ({ kind: 'placed' }) });
+      await dialDueLeads(d, EARLY);
+      expect(callBacksDue).not.toHaveBeenCalled();
+    });
+
+    it('one Twilio would not place for our reasons: nothing more this look', async () => {
+      const { deps: d, leadsToCall } = deps({
+        callBacksDue: async () => backs(71, 72),
+        placeCallBack: async () => ({ kind: 'notPlaced' }),
+      });
+      const look = await dialDueLeads(d, NOON);
+      expect(look.callBacksPlaced).toBe(0);
+      expect(leadsToCall).not.toHaveBeenCalled();
+    });
+
+    // F48: they called us, so the call is no call to a bucket's leads - it follows someone free, never a calls switch.
+    const allCallsOff = async () => ({ free: 1, perPerson: 2, underway: 0, onHold: false, silent: 0, callsOn: false, callable: false, refused: false, listsCalling: false, listRefused: false });
+
+    it("every bucket's calls off - none of their leads called: hers still placed, in the room anyone free makes (F48)", async () => {
+      const callBacksDue = jest.fn(async (limit: number) => backs(71).slice(0, limit));
+      const placeCallBack = jest.fn(async () => ({ kind: 'placed' as const }));
+      const { deps: d, leadsToCall } = deps({ dialRoom: allCallsOff, callBacksDue, placeCallBack });
+      const look = await dialDueLeads(d, NOON);
+      expect(callBacksDue).toHaveBeenCalledWith(2, NOON, []);
+      expect(placeCallBack).toHaveBeenCalledWith({ callId: 71, seriOn: true, held: [] });
+      expect(leadsToCall).not.toHaveBeenCalled();
+      expect(look).toMatchObject({ stopped: 'calls_off', room: 0, callBacksPlaced: 1, placed: 0 });
+    });
+
+    it('calls off everywhere, nobody free: none - an agent to put them through to is what it needs (F48)', async () => {
+      const callBacksDue = jest.fn(async () => backs(71));
+      const { deps: d } = deps({
+        dialRoom: async () => ({ ...(await allCallsOff()), free: 0 }),
+        callBacksDue,
+        placeCallBack: async () => ({ kind: 'placed' }),
+      });
+      await dialDueLeads(d, NOON);
+      expect(callBacksDue).not.toHaveBeenCalled();
+    });
+
+    it('she takes calls nowhere - no key, or no bucket with a pack: none asked for, calls on or off (F48)', async () => {
+      const callBacksDue = jest.fn(async () => backs(71));
+      const { deps: d } = deps({ seriTakes: async () => false, callBacksDue, placeCallBack: async () => ({ kind: 'placed' }) });
+      await dialDueLeads(d, NOON);
+      expect(callBacksDue).not.toHaveBeenCalled();
+    });
+
+    it('calls off everywhere: her health still asked first, and a bucket held back has none of its next-day calls (F48, B41)', async () => {
+      const callBacksDue = jest.fn(async () => backs(71));
+      const seriReady = jest.fn(async () => ({ held: [{ bucketId: 1, why: 'openai_down' as const }], err: 'OpenAI 503' }));
+      const { deps: d } = deps({ dialRoom: allCallsOff, seriReady, callBacksDue, placeCallBack: async () => ({ kind: 'placed' }) });
+      const look = await dialDueLeads(d, NOON);
+      expect(seriReady).toHaveBeenCalledTimes(1);
+      expect(callBacksDue).toHaveBeenCalledWith(2, NOON, [1]);
+      expect(look).toMatchObject({ seriAsked: true, aiError: 'OpenAI 503' });
+    });
   });
 
   it('no room - nobody free, or a lead on hold: no lead is even looked up', async () => {
@@ -164,8 +275,11 @@ describe('one look', () => {
       listDue: 0,
       listPlaced: 0,
       listStuck: 0,
+      callBacksDue: 0,
+      callBacksPlaced: 0,
     };
     expect(worthLogging(quiet)).toBe(false);
+    expect(worthLogging({ ...quiet, callBacksDue: 1 })).toBe(true);
     expect(worthLogging({ ...quiet, due: 1, placed: 1 })).toBe(true);
     expect(worthLogging({ ...quiet, closed: 1 })).toBe(true);
     expect(worthLogging({ ...quiet, locked: true })).toBe(true);

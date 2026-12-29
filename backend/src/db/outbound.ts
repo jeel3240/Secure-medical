@@ -44,7 +44,16 @@ import { errText, log } from '../lib/log';
  * replaced, as the tests do.
  */
 export function isBlocked(err: unknown): boolean {
-  return err instanceof Error && err.name === 'BlockedNumberError';
+  return err instanceof Error && (err.name === 'BlockedNumberError' || isUnpermitted(err));
+}
+
+/**
+ * Whether a send was refused because the number has no permission to be texted
+ * (F02) - a kind of blocked: nothing was attempted, and nothing should be tried
+ * again. By name, as `isBlocked`.
+ */
+export function isUnpermitted(err: unknown): boolean {
+  return err instanceof Error && err.name === 'NoTextPermissionError';
 }
 
 /**
@@ -84,14 +93,17 @@ export async function sendAndRecord(
     try {
       // Refused for a blocked number: no message row is kept - nothing was attempted - so the activity log is the only
       // record that we tried, as for an agent's own text (`sms.blocked`, no actor: the system; review M41, 2026-11-22).
-      await q.query(
-        blocked
-          ? `WITH removed AS (DELETE FROM messages WHERE id = $1 RETURNING lead_id)
-             ${activityInsertSql}
-             SELECT NULL, 'sms.blocked', lead_id, NULL, '{}'::jsonb FROM removed`
-          : `UPDATE messages SET delivery_status = 'failed' WHERE id = $1`,
-        [rowId]
-      );
+      if (blocked) {
+        // A number with no permission to be texted (F02) says so; a DNC block, as before, nothing.
+        await q.query(
+          `WITH removed AS (DELETE FROM messages WHERE id = $1 RETURNING lead_id)
+           ${activityInsertSql}
+           SELECT NULL, 'sms.blocked', lead_id, NULL, $2::jsonb FROM removed`,
+          [rowId, JSON.stringify(isUnpermitted(err) ? { because: 'no_text_permission' } : {})]
+        );
+      } else {
+        await q.query(`UPDATE messages SET delivery_status = 'failed' WHERE id = $1`, [rowId]);
+      }
     } catch (writeErr) {
       log.error('sms.record_failed', { leadId: opts.leadId, err: errText(writeErr) });
     }

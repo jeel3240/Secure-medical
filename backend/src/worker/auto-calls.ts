@@ -70,6 +70,13 @@ export interface DialDeps {
    */
   seriOn?: () => Promise<boolean>;
   /**
+   * Seri takes calls for some bucket - a pack - with her key, whatever any calls
+   * switch (`readSeriTakesAnywhere`, F48); no OpenAI asked. Her next-day calls need
+   * only this and someone free: they called us, so it is no call to a bucket's
+   * leads. Absent: off - no next-day call is placed.
+   */
+  seriTakes?: () => Promise<boolean>;
+  /**
    * Which buckets whose calls go to Seri are held back - OpenAI down, or the
    * bucket's calls of hers falling back (A17, per bucket since B41). Absent: she
    * is never asked about - no bucket is held back.
@@ -81,6 +88,10 @@ export interface DialDeps {
   listCustomersToCall?: (limit: number) => Promise<{ due: DueListCustomer[]; stuck: number }>;
   /** A list customer's call placed, asked again under their lock first (C12). Absent: no list call is placed. */
   placeList?: (customer: DueListCustomer) => Promise<ListPlaceResult>;
+  /** Seri's next-day calls due now, up to `limit`, oldest first, none in a bucket `held` back (F25), whatever its calls switch (F48). Absent: none is placed. */
+  callBacksDue?: (limit: number, now: Date, held: readonly number[]) => Promise<{ callId: number }[]>;
+  /** One placed, asked again under the person's lock first (F26); `seriOn` here is `seriTakes` (F48). */
+  placeCallBack?: (due: { callId: number; seriOn: boolean; held: readonly number[] }) => Promise<{ kind: PlaceAutoCallResult['kind'] }>;
 }
 
 /** What a look did - logged when anything happened. */
@@ -132,6 +143,10 @@ export interface DialLook {
   listPlaced: number;
   /** List calls open past the left-open sweep's wait, each holding its customer (C10). */
   listStuck: number;
+  /** Seri's next-day calls due this look (F26), up to the room. */
+  callBacksDue: number;
+  /** Of them, placed - before any lead's first call. */
+  callBacksPlaced: number;
 }
 
 export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<DialLook> {
@@ -159,6 +174,8 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
     listDue: 0,
     listPlaced: 0,
     listStuck: 0,
+    callBacksDue: 0,
+    callBacksPlaced: 0,
   };
   look.closed = await deps.closeUnplacedCalls();
   // The lists tidied every look, whatever the hour or the room (C11): a list must
@@ -180,6 +197,8 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
   const dialled = await deps.withDialLock(async () => {
     // Whether Seri takes calls anywhere - some bucket's calls on with a pack, her key - read once a look (B53, B58).
     const seriOn = deps.seriOn ? await deps.seriOn() : false;
+    // Whether she takes calls for any bucket, its calls switch aside - a pack, her key: her next-day calls' question (F48).
+    const seriTakes = deps.seriTakes ? await deps.seriTakes() : false;
     const room = await deps.dialRoom({ seriOn });
     look.silent = room.silent;
     look.stopped = room.onHold
@@ -196,9 +215,12 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
     // The robot's room, whoever's calls (C11); Seri's leads take it only when she can call.
     const total = callsToPlace(room);
     look.room = room.callable ? total : 0;
+    // Her next-day calls take it whenever she takes calls at all, whatever any calls switch (F48): they called us,
+    // and the call is to put them through to an agent - someone free, which `total` already asks.
+    const backRoom = seriTakes && deps.callBacksDue && deps.placeCallBack ? total : 0;
     if (total === 0) return;
     let ended = false;
-    if (look.room > 0) {
+    if (look.room > 0 || backRoom > 0) {
       // Asked only with room to place her calls: OpenAI is not checked to place none.
       if (deps.seriReady) {
         const seri = await deps.seriReady();
@@ -208,7 +230,22 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
       }
       // The buckets held back for her are left out; every other bucket's calls go on (B41).
       const held = look.held.map((h) => h.bucketId);
-      const leads = await deps.leadsToCall({ now, since, waitMinutes: hours.waitMinutes, limit: look.room, seriOn, held });
+      // Her next-day calls first (F26), before new leads' first calls, in the same room - which,
+      // with nobody free, is none: a day with nobody leaves them due.
+      if (backRoom > 0 && deps.callBacksDue && deps.placeCallBack) {
+        const backs = await deps.callBacksDue(backRoom, now, held);
+        look.callBacksDue = backs.length;
+        for (const due of backs) {
+          const result = await deps.placeCallBack({ callId: due.callId, seriOn: seriTakes, held });
+          if (result.kind === 'placed') look.callBacksPlaced += 1;
+          if (result.kind === 'notPlaced' || result.kind === 'unconfirmed') {
+            ended = true;
+            break;
+          }
+        }
+      }
+      const leadRoom = look.room - look.callBacksPlaced;
+      const leads = ended || leadRoom <= 0 ? [] : await deps.leadsToCall({ now, since, waitMinutes: hours.waitMinutes, limit: leadRoom, seriOn, held });
       look.due = leads.length;
       for (const { leadId } of leads) {
         // Placed for the conversation it is due for now, should that have changed.
@@ -229,7 +266,7 @@ export async function dialDueLeads(deps: DialDeps, now = new Date()): Promise<Di
     // The list customers, with the room the leads left (C11). Not after a call
     // not placed or unconfirmed - the next would go the same way.
     if (ended || !deps.listCustomersToCall || !deps.placeList || !room.listsCalling || room.listRefused) return;
-    look.listRoom = Math.min(listRoom(total, look.placed), room.perPerson);
+    look.listRoom = Math.min(listRoom(total, look.placed + look.callBacksPlaced), room.perPerson);
     if (look.listRoom === 0) return;
     const { due: customers, stuck } = await deps.listCustomersToCall(look.listRoom);
     look.listDue = customers.length;
@@ -281,6 +318,7 @@ export function worthLogging(look: DialLook): boolean {
   return (
     look.closed > 0 ||
     look.due > 0 ||
+    look.callBacksDue > 0 ||
     look.locked ||
     look.listSettled > 0 ||
     look.listStopped > 0 ||

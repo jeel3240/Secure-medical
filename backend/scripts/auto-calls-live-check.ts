@@ -30,7 +30,9 @@ import { check, failureCount, verdict } from './check';
 import { newestConversationId, newestConversationOf, callsOnFor, startRobotCall } from './robot-call';
 import { seedArrival, seedBucket, seedCallList, seedLead, seedListCall, seedListCustomer, type ConversationSpec } from './seed';
 import { keyTurn } from '../src/ai/relay-messages';
-import { pgRelayStore, saveTurn } from '../src/ai/relay-store';
+import { endAiCall, pgRelayStore, saveTurn, startAiCall, startComeback } from '../src/ai/relay-store';
+import { listQueue } from '../src/db/queue';
+import { blockNumber, DNC_REASONS } from '../src/db/dnc';
 import { bucketByKey, switchCalls } from '../src/db/buckets';
 import { loadCallLines } from '../src/db/call-script';
 import {
@@ -43,7 +45,9 @@ import {
   linkAutomatedCall,
   listCallResult,
   missTransfer,
+  seriComesBack,
   settleAutomatedCall,
+  startCallBack,
   startAutomatedCall,
   takeTransfer,
   transferTakenBy,
@@ -162,6 +166,12 @@ async function main(): Promise<void> {
     });
     check('no row for it', await automatedCalls(blocked), 0);
 
+    // With no arrival - which no lead holds since 045 - a lead has no permission to be called (F04).
+    const ungranted = (await seedLead(pool, { phone: '+15550000598', firstName: 'Pat', conversation: { start: 'open' }, arrival: false })).leadId;
+    check('no permission to be called', await startRobotCall(ungranted), { ok: false, reason: 'no_permission' });
+    check('recorded, why', (await lastRecord(ungranted)).detail, { reason: 'no_permission', direction: 'automated' });
+    check('no row for it', await automatedCalls(ungranted), 0);
+
     const released = await makeLead('+15550000503');
     await pool.query(
       `INSERT INTO dnc_list (phone, reason, released_at, released_reason) VALUES ('+15550000503', 'sms_stop', now(), 'sms_start')`
@@ -244,7 +254,7 @@ async function main(): Promise<void> {
   console.log('\nhow it ended - saved as every call\'s end is');
   {
     const ended = await finishCall({ callSid: 'CA-AUTO-1', outcome: 'answered', durationSec: 31 });
-    check('recorded, and never a missed call', ended, { recorded: true, missedLeadId: null });
+    check('recorded, and never a missed call', ended, { recorded: true, missedLeadId: null, outcome: 'answered' });
     const row = await callRow(callId);
     check('answered, 31 seconds, ended', [row.outcome, row.duration, row.ended], ['answered', 31, true]);
     const record = await lastRecord(pat);
@@ -846,8 +856,12 @@ async function main(): Promise<void> {
       [`Skin care: ${ab.optOutBody}`, `Skin care: ${ab.voicemailBody}`, `Skin care: ${ab.linkText}`, ab.optOutWords.length]);
     // Antibiotics' call: its bucket's lines - the only copy since B13 dropped the old script's.
     check('antibiotics\' call: its bucket\'s lines', (await lines(antibioticsCall.callId))?.[0], ab.optOutBody);
-    const theirs = (await pool.query(`INSERT INTO calls (lead_id, conversation_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'CA-B50-IN', 'inbound', now()) RETURNING id`, [bare, bareConversation])).rows[0].id;
-    check('no lines for a call that is not the robot\'s, nor for none', [await loadCallLines(pool, theirs), await loadCallLines(pool, 999999)], [null, null]);
+    // A call to us from the lead: its bucket's lines, for Seri answering it (F09).
+    const theirs = (await pool.query(`INSERT INTO calls (lead_id, twilio_call_sid, direction, started_at) VALUES ($1, 'CA-B50-IN', 'inbound', now()) RETURNING id`, [bare])).rows[0].id;
+    check('a call to us: its bucket\'s lines - the lead\'s newest conversation\'s (F09)', (await loadCallLines(pool, theirs))?.optOutBody, `Skin care: ${ab.optOutBody}`);
+    const agent = (await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('lines-agent@example.com', 'x', 'Lines', 'agent') RETURNING id`)).rows[0].id;
+    const own = (await pool.query(`INSERT INTO calls (lead_id, agent_id, twilio_call_sid, direction, started_at) VALUES ($1, $2, 'CA-B50-OUT', 'outbound', now()) RETURNING id`, [bare, agent])).rows[0].id;
+    check('no lines for an agent\'s own call, nor for none', [await loadCallLines(pool, own), await loadCallLines(pool, 999999)], [null, null]);
   }
 
   console.log('\na bucket\'s calls switched off - refused under the lead\'s lock (B34)');
@@ -1025,6 +1039,119 @@ async function main(): Promise<void> {
     ).rows[0].n,
     0
   );
+
+  console.log("\nSeri's own yes nobody took: she comes back (F23)");
+  {
+    const yes = async () => true;
+    /** Seri's call, the lead said yes: her part ended with the transfer, Twilio's call linked. */
+    const saidYes = async (phone: string, sid: string) => {
+      const lead = await makeLead(phone);
+      const started = await startRobotCall(lead);
+      if (!started.ok) throw new Error(`refused: ${started.reason}`);
+      await linkAutomatedCall(started.callId, sid);
+      await startAiCall(pool, { callId: started.callId, callSid: sid, knowledgeKey: 'antibiotics', knowledgeVersion: 'v' });
+      await endAiCall(pool, started.callId, { action: 'transfer_to_agent' });
+      return { lead, callId: started.callId };
+    };
+    const rowOf = async (callId: number) =>
+      (await pool.query(`SELECT script_result, ai_back_ended_with, seri_ready_at IS NOT NULL AS seri FROM calls WHERE id = $1`, [callId])).rows[0];
+
+    const booked = await saidYes('+15550000720', 'CA-F23-1');
+    check('nobody took it: she comes back - Twilio asking again, the same answer', [await seriComesBack(booked.callId, yes), await seriComesBack(booked.callId, async () => false)], [true, true]);
+    check('marked hers, recorded once', [
+      (await rowOf(booked.callId)).seri,
+      (await pool.query(`SELECT detail->>'via' AS via FROM activity_log WHERE action = 'call.to_seri' AND lead_id = $1`, [booked.lead])).rows,
+    ], [true, [{ via: 'transfer' }]]);
+    check('her comeback starts on the call', (await startComeback(pool, { callId: booked.callId, callSid: 'CA-F23-1' })).ok, true);
+    const later = new Date(Date.now() + 2 * 24 * 3600_000);
+    await endAiCall(pool, booked.callId, { action: 'book_callback', at: later.toISOString(), timeZone: 'America/Phoenix', reason: 'Asked for a call back.' });
+    const kept = await keepCallResult({ callId: booked.callId, result: 'callback_booked', blockNumber: false, callback: { at: later, note: 'Asked for a call back.', timeZone: 'America/Phoenix' } });
+    await finishCall({ callSid: 'CA-F23-1', outcome: 'answered', durationSec: 150 });
+    await settleAutomatedCall(booked.callId);
+    check('a time booked: callback_booked, her comeback\'s end kept apart, her callback', [
+      await rowOf(booked.callId),
+      kept.callbackId !== null,
+      (await pool.query(`SELECT reason FROM callbacks WHERE booked_by_call_id = $1`, [booked.callId])).rows,
+    ], [{ script_result: 'callback_booked', ai_back_ended_with: 'book_callback', seri: true }, true, [{ reason: 'ai_booked' }]]);
+
+    const gone = await saidYes('+15550000721', 'CA-F23-2');
+    await seriComesBack(gone.callId, yes);
+    await startComeback(pool, { callId: gone.callId, callSid: 'CA-F23-2' });
+    await finishCall({ callSid: 'CA-F23-2', outcome: 'answered', durationSec: 60 });
+    await settleAutomatedCall(gone.callId);
+    check('hung up on her comeback, nothing booked: transfer_missed - they said yes and reached nobody', (await rowOf(gone.callId)).script_result, 'transfer_missed');
+    check('first in the queue for it: a missed yes', (await listQueue({})).leads.find((l) => l.id === gone.lead)?.tag?.kind, 'wants_call');
+
+    const unable = await saidYes('+15550000722', 'CA-F23-3');
+    check('she cannot take it: not back, the busy line\'s to say', [await seriComesBack(unable.callId, async () => false), (await rowOf(unable.callId)).seri], [false, false]);
+  }
+
+  console.log("\nSeri's next-day call: the lock (F26)");
+  {
+    const ANYONE = () => true;
+    /** A lead who rang us and hung up on her, a week ago. */
+    const hungUp = async (phone: string) => {
+      const lead = await makeLead(phone);
+      const callId = Number(
+        (
+          await pool.query(
+            `INSERT INTO calls (lead_id, direction, outcome, script_result, seri_ready_at, created_at, started_at, ended_at)
+             VALUES ($1, 'inbound', 'missed', 'hung_up', now() - interval '8 days', now() - interval '8 days', now() - interval '8 days', now() - interval '8 days') RETURNING id`,
+            [lead]
+          )
+        ).rows[0].id
+      );
+      return { lead, callId };
+    };
+    const refusalOf = async (callId: number) =>
+      (await pool.query(`SELECT detail->>'reason' AS reason FROM activity_log WHERE action = 'call.refused' AND detail->>'callBackOf' = $1 ORDER BY id DESC LIMIT 1`, [String(callId)])).rows[0]?.reason;
+
+    const ok = await hungUp('+15550000730');
+    const started = await startCallBack({ callId: ok.callId, seriOn: true, held: [], mayRing: ANYONE });
+    check('placed: the row to them, naming the call it returns, recorded', [
+      started.ok,
+      (await pool.query(`SELECT lead_id, direction, conversation_id IS NOT NULL AS has_conversation FROM calls WHERE call_back_of = $1`, [ok.callId])).rows,
+      (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'call.started' AND detail->>'callBackOf' = $1`, [String(ok.callId)])).rows[0].n,
+    ], [true, [{ lead_id: ok.lead, direction: 'automated', has_conversation: true }], 1]);
+    check('a second for the same missed call: refused - already', [(await startCallBack({ callId: ok.callId, seriOn: true, held: [], mayRing: ANYONE })).ok, await refusalOf(ok.callId)], [false, 'already']);
+    check('beside the robot\'s own call for the conversation: never in its way', (await pool.query(`SELECT count(*)::int AS n FROM calls WHERE lead_id = $1 AND direction = 'automated'`, [ok.lead])).rows[0].n, 1);
+
+    check('no such call: not_found', (await startCallBack({ callId: 999999, seriOn: true, held: [], mayRing: ANYONE })).ok === false && (await refusalOf(999999)), 'not_found');
+    const dnc = await hungUp('+15550000731');
+    await blockNumber(pool, '+15550000731', DNC_REASONS.smsStop);
+    check('on the DNC list: blocked', [(await startCallBack({ callId: dnc.callId, seriOn: true, held: [], mayRing: ANYONE })).ok, await refusalOf(dnc.callId)], [false, 'blocked']);
+    const noGrant = (await seedLead(pool, { phone: '+15550000732', firstName: 'Pat', conversation: { start: 'open' }, arrival: false })).leadId;
+    const noGrantCall = Number(
+      (await pool.query(`INSERT INTO calls (lead_id, direction, outcome, script_result, seri_ready_at, started_at, ended_at) VALUES ($1, 'inbound', 'missed', 'hung_up', now(), now(), now()) RETURNING id`, [noGrant])).rows[0].id
+    );
+    check('no call permission: no_permission', [(await startCallBack({ callId: noGrantCall, seriOn: true, held: [], mayRing: ANYONE })).ok, await refusalOf(noGrantCall)], [false, 'no_permission']);
+    const back = await hungUp('+15550000733');
+    const agent = Number((await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('f26@example.com', 'x', 'F', 'agent') RETURNING id`)).rows[0].id);
+    await pool.query(`INSERT INTO calls (lead_id, agent_id, direction, outcome, started_at, ended_at) VALUES ($1, $2, 'outbound', 'answered', now(), now())`, [back.lead, agent]);
+    check('someone got back to them since: got_back', [(await startCallBack({ callId: back.callId, seriOn: true, held: [], mayRing: ANYONE })).ok, await refusalOf(back.callId)], [false, 'got_back']);
+    const off = await hungUp('+15550000734');
+    check('Seri off, or its bucket held back: bucket_off', [
+      (await startCallBack({ callId: off.callId, seriOn: false, held: [], mayRing: ANYONE })).ok,
+      await refusalOf(off.callId),
+    ], [false, 'bucket_off']);
+    // Its bucket's calls switch is never asked (F48): they called us, so it is no call to its leads.
+    const wasOn = (await pool.query(`SELECT calls_on FROM buckets WHERE key = 'antibiotics'`)).rows[0].calls_on as boolean;
+    await pool.query(`UPDATE buckets SET calls_on = false WHERE key = 'antibiotics'`);
+    const switchedOff = await hungUp('+15550000736');
+    check('its bucket\'s calls off: placed all the same (F48)', (await startCallBack({ callId: switchedOff.callId, seriOn: true, held: [], mayRing: ANYONE })).ok, true);
+    await pool.query(`UPDATE buckets SET knowledge_key = NULL WHERE key = 'antibiotics'`);
+    const unpacked = await hungUp('+15550000737');
+    check('its bucket with no pack: bucket_off', [
+      (await startCallBack({ callId: unpacked.callId, seriOn: true, held: [], mayRing: ANYONE })).ok,
+      await refusalOf(unpacked.callId),
+    ], [false, 'bucket_off']);
+    await pool.query(`UPDATE buckets SET knowledge_key = 'antibiotics', calls_on = $1 WHERE key = 'antibiotics'`, [wasOn]);
+    const notTest = await hungUp('+15550000735');
+    check('outside production, not a test number: not_test_number', [
+      (await startCallBack({ callId: notTest.callId, seriOn: true, held: [], mayRing: () => false })).ok,
+      await refusalOf(notTest.callId),
+    ], [false, 'not_test_number']);
+  }
 
   console.log(verdict());
   await pool.end();

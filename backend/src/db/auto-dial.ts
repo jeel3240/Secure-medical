@@ -12,6 +12,7 @@ import { SERI_CALLS_BUCKET_SQL } from './buckets';
 import { readCallListsOn, readCallsPerPerson, readHoldMaxSeconds } from './call-script';
 import { isNewestConversationSql, sinceConversationSql, workedSinceSql } from './lead-state';
 import { withTryLock } from './locks';
+import { mayCallSql } from './permissions';
 import { pool } from './pool';
 import { FREE_SQL } from './presence';
 
@@ -160,12 +161,15 @@ export async function dialRoom(opts: { seriOn: boolean } = { seriOn: false }): P
   }>(
     // Under way, on hold and silent count every automated call, list calls included
     // (C05): a list call takes a place in the room and holds it as a lead's does, or
-    // the robot would place more than its calls per person free. Refused counts
+    // the robot would place more than its calls per person free. Under way counts a
+    // call to us Seri is on too, while no person has taken it (F18): its "yes" -
+    // an agent come free - needs a person as her own calls' do. Refused counts
     // leads' calls only: old numbers are refused more often than new leads', and a
     // list call Twilio refuses must not pause Seri - it pauses list calls (C11).
     `SELECT (SELECT count(*)::int FROM users u WHERE ${FREE_SQL}) AS free,
             (SELECT count(*)::int FROM calls c
-             WHERE c.direction = 'automated' AND c.outcome IS NULL AND c.agent_id IS NULL
+             WHERE (c.direction = 'automated' OR (c.direction = 'inbound' AND c.ai_started_at IS NOT NULL))
+               AND c.outcome IS NULL AND c.agent_id IS NULL
                AND c.started_at > now() - interval '${UNDER_WAY_MINUTES} minutes') AS underway,
             EXISTS (SELECT 1 FROM calls c WHERE ${ON_HOLD_SQL} AND c.held_at > now() - make_interval(secs => $1)) AS on_hold,
             (SELECT count(*)::int FROM calls c
@@ -278,7 +282,7 @@ export async function leadsToCall(opts: {
        AND NOT EXISTS (SELECT 1 FROM messages m WHERE ${sinceConversationSql('m', 'c')} AND m.direction = 'inbound')
        AND NOT EXISTS (SELECT 1 FROM calls ic WHERE ${sinceConversationSql('ic', 'c')} AND ic.direction = 'inbound')
        AND NOT ${automatedCallUsedSql('c.id')}
-       AND NOT EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = l.phone AND d.released_at IS NULL)
+       AND ${mayCallSql('l.phone')}
        AND ($4::text[] IS NULL OR l.phone = ANY($4::text[]))
      ORDER BY c.created_at > GREATEST($2::timestamptz, ${BUCKET_CALLS_SINCE_SQL}) DESC,
               (SELECT count(*) FROM calls nc WHERE nc.conversation_id = c.id AND nc.direction = 'automated'

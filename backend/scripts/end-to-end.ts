@@ -63,7 +63,7 @@
  * passes whenever it is run.
  */
 import { check, checkCount, eventually, failureCount } from './check';
-import { seedBucket, seedCallList, seedLead, seedListCustomer } from './seed';
+import { seedBucket, seedCallList, seedLead, seedListCall, seedListCustomer } from './seed';
 import axios from 'axios';
 import RequestClient from 'twilio/lib/base/RequestClient';
 import { FakeEzt } from './fake-ezt';
@@ -143,14 +143,14 @@ import request from 'supertest';
 import twilio from 'twilio';
 import WebSocket from 'ws';
 import { DROPPED_CALLBACK_NOTE, NO_SCRIPT_GOODBYE } from '../src/ai/after';
-import { cachedProbe, fallbackStreak, openAiProbe, seriReadiness } from '../src/ai/health';
-import { loadPacks, PACKS, type PackFiles } from '../src/ai/knowledge';
+import { cachedProbe, fallbackStreak, openAiProbe, seriCanTake, seriReadiness } from '../src/ai/health';
+import { loadPacks, packKeys, PACKS, type PackFiles } from '../src/ai/knowledge';
 import { pollOnce, type BucketPoll } from '../src/worker/poller';
 import { Brain } from '../src/ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../src/ai/openai';
 import { attachRelay } from '../src/ai/relay';
 import { pgRelayStore } from '../src/ai/relay-store';
-import { readSeriCallsAnywhere, seriBucketIds } from '../src/ai/settings';
+import { readSeriCallsAnywhere, readSeriTakesAnywhere, seriBucketIds } from '../src/ai/settings';
 import { openingQuestion } from '../src/db/flows';
 import { sendOpener } from '../src/worker/opener';
 import { pool } from '../src/db/pool';
@@ -186,10 +186,13 @@ import {
   withDialLock,
 } from '../src/db/auto-dial';
 import { dialDueLeads, type DialDeps } from '../src/worker/auto-calls';
-import { placeAutoCall, placeListCall } from '../src/worker/place-auto-call';
+import { placeAutoCall, placeCallBack, placeListCall } from '../src/worker/place-auto-call';
+import { callBacksDue } from '../src/db/call-backs-due';
+import { nextDayCallFrom } from '../src/core/call-back-day';
 import { listCustomersToCall, tidyLists } from '../src/db/list-dial';
 import type { AutoCallNumbers } from '../src/auto-calls-settings';
 import type { TwilioSettings } from '../src/twilio-settings';
+import { permissionsOf } from '../src/db/permissions';
 
 
 /**
@@ -253,7 +256,17 @@ const TEST_INTRO = 'This is Seri from Example Clinic, calling about our offer of
  * The one-word check the dialler makes (A17) - neither - is answered up, or down
  * while `openAiDown`. Nothing here decides: the brain's policy does, as on a call.
  */
-type Understood = 'fail' | { acts: string[]; reason?: string | null; time?: { day: string | null; hour: number | null; minute: number | null; ampm: 'am' | 'pm' | null } | null };
+type Understood =
+  | 'fail'
+  | {
+      acts: string[];
+      reason?: string | null;
+      time?: { day: string | null; hour: number | null; minute: number | null; ampm: 'am' | 'pm' | null } | null;
+      /** On a call to us (F14): the intake's values. */
+      name?: { first: string | null; last: string | null } | null;
+      email?: string | null;
+      number?: string | null;
+    };
 type Spoken = 'fail' | string | ((brief: string) => string);
 const understood: Understood[] = [];
 const spoken: Spoken[] = [];
@@ -290,7 +303,16 @@ function fakeOpenAi(): http.Server {
       if (kind === 'understand') {
         const next = understood.shift() ?? { acts: ['other'] };
         if (next === 'fail') return json(500, error);
-        return answer(JSON.stringify({ acts: next.acts, reason: next.reason ?? null, time: next.time ?? null }));
+        return answer(
+          JSON.stringify({
+            acts: next.acts,
+            reason: next.reason ?? null,
+            time: next.time ?? null,
+            name: next.name ?? null,
+            email: next.email ?? null,
+            number: next.number ?? null,
+          })
+        );
       }
       const next = spoken.shift() ?? 'Sure.';
       if (next === 'fail') return json(500, error);
@@ -326,6 +348,8 @@ class Relay {
   static async open(port: number, twiml: string, callSid: string, reconnect?: number): Promise<Relay> {
     const url = attribute(twiml, 'ConversationRelay', 'url');
     const call = attribute(twiml, 'Parameter', 'value');
+    // Every <Parameter> the TwiML gives the relay, as Twilio hands them over - the call, and why it is hers (F10).
+    const customParameters = Object.fromEntries([...twiml.matchAll(/<Parameter name="([^"]+)" value="([^"]*)"\/>/g)].map((m) => [m[1], m[2]]));
     const ws = new WebSocket(url.replace(TWILIO.publicUrl.replace('https:', 'wss:'), `ws://127.0.0.1:${port}`), {
       headers: { 'X-Twilio-Signature': twilio.getExpectedTwilioSignature(TWILIO.authToken, url, {}) },
     });
@@ -336,7 +360,7 @@ class Relay {
       sessionId: `VX${call}`,
       callSid,
       callType: 'PSTN',
-      customParameters: { call },
+      customParameters,
       ...(reconnect ? { connectionType: 'reconnect', reconnectAttempt: reconnect } : { connectionType: 'initial' }),
     });
     return relay;
@@ -395,9 +419,22 @@ function api() {
     autoCalls: true,
     // Seri needs a key; her switch decides whether she takes calls (A13).
     openAiKey: OPENAI_KEY,
+    // And a call to us nobody can take (F19): her readiness, OpenAI's by the stand-in's state.
+    seriCanTake: seriCanTake({
+      enabled: true,
+      apiKey: OPENAI_KEY,
+      packs: packKeys,
+      probe: () => (openAiDown ? { ok: false, err: 'OpenAI down' } : { ok: true }),
+      pauseMinutes: REFUSED_PAUSE_MINUTES,
+    }),
     activity: { record: (entry) => recordActivity(pool, entry) },
   });
   return cachedApp;
+}
+
+/** A phone's grants, as `source:kind`, each once, sorted (F01) - a number on two rows of a list has a grant for each. */
+async function grantsOf(phone: string): Promise<string[]> {
+  return [...new Set((await permissionsOf(pool, phone)).map((g) => `${g.source}:${g.kind}`))].sort();
 }
 
 function step(title: string): void {
@@ -507,6 +544,12 @@ const STRANGER = '+15557000201';
 const STRANGER_TWO = '+15557000202';
 const LIST_BLOCKED = '+15557000107';
 const LIST_ELSEWHERE = '+15557000108';
+const ZED = '+15557000109';
+const UMA = '+15557000203';
+/** The number a hidden caller gives Seri (F24), and a caller put through when an agent comes free (F21). */
+const HIDDEN_GIVES = '+15557000204';
+const VIC = '+15557000205';
+const KIM = '+15557000206';
 
 /** The test bucket's EZ Texting group (B43): its own, as each bucket has (BUCKETS.md). */
 const TEST_GROUP = { id: 'e2e-test-group', name: 'E2E test leads' };
@@ -546,6 +589,14 @@ async function silentLead(phone: string, first: string, textedMinutesAgo: number
   return id;
 }
 
+/**
+ * A queue row that ranks as a promised call, with the earlier promises first: a
+ * call back due, a missed "yes" or a time given to Seri (Wants a call), or a
+ * missed call - every lead's since F16 - read Working while an agent holds it.
+ */
+const promisedCall = (r: { tag: { kind: string; due?: true } | null }) =>
+  (r.tag?.kind === 'callback' && r.tag.due === true) || r.tag?.kind === 'wants_call' || r.tag?.kind === 'missed_call' || r.tag?.kind === 'working';
+
 async function main(): Promise<void> {
   await refuseIfNotEmpty();
 
@@ -581,6 +632,7 @@ async function main(): Promise<void> {
   check('the first question goes out', [opener.sent, sent.length], [true, 1]);
 
   check('the lead is stored', leadId > 0, true);
+  check('from EZ Texting: it may be called and texted (F01)', await grantsOf(PHONE), ['ezt_arrival:call', 'ezt_arrival:text']);
   check('nothing is scored yet', (await getLeadDetail(leadId))?.conversation?.score, 0);
   check('and it is not in the queue', (await listQueue({})).leads.length, 0);
 
@@ -801,6 +853,7 @@ async function main(): Promise<void> {
     placeAutoCall: (call) => placeAutoCall({ ...call, settings: TWILIO, numbers }),
     withDialLock,
     seriOn: () => readSeriCallsAnywhere(pool, OPENAI_KEY),
+    seriTakes: () => readSeriTakesAnywhere(pool, OPENAI_KEY),
     seriReady: seriReadiness({
       buckets: () => seriBucketIds(pool, OPENAI_KEY),
       paused: (bucketId) => fallbackStreak(pool, REFUSED_PAUSE_MINUTES, bucketId),
@@ -934,14 +987,26 @@ async function main(): Promise<void> {
 
   // Maya lets it ring out; nobody is on a call, so nobody is coming.
   const rangOut = await twilioAsks(attribute(rileyYes.twiml, 'Dial', 'action'), { ...rileyParams, DialCallStatus: 'no-answer' });
-  check('Riley hears the busy line', rangOut.twiml.includes('An agent will call you back shortly'), true);
-  check('the call: a yes nobody took', await seriRecord(riley), { script_result: 'transfer_missed', ai_ended_with: 'transfer_to_agent' });
+  check('nobody took it: Seri comes back on the line - not the busy line (F23)', [
+    rangOut.twiml.includes('<ConversationRelay'),
+    attribute(rangOut.twiml, 'ConversationRelay', 'welcomeGreeting').includes('Sorry, nobody could pick up just now'),
+    rangOut.twiml.includes('<Parameter name="back" value="1"/>'),
+    rangOut.twiml.includes('An agent will call you back shortly'),
+  ], [true, true, true, false]);
+  // Riley hangs up before she says a word: her session's end, with nothing of hers to carry out.
+  await twilioAsks(attribute(rangOut.twiml, 'Connect', 'action'), {
+    CallSid: rileyCall.sid,
+    CallStatus: 'completed',
+    SessionId: `VX${rileyCall.id}b`,
+    SessionStatus: 'completed',
+  });
   const switchedOff = await eventually(
     async () => (await pool.query(`SELECT taking_calls, taking_calls_why FROM users WHERE id = $1`, [maya])).rows[0],
     (row) => row.taking_calls === false
   );
   check('letting it ring out switched Maya off', [switchedOff.taking_calls, switchedOff.taking_calls_why], [false, 'missed_transfer']);
   await ri.over(40);
+  check('the call: a yes nobody took - Riley gone before she came back', await seriRecord(riley), { script_result: 'transfer_missed', ai_ended_with: 'transfer_to_agent' });
 
   const firstInQueue = (await listQueue({})).leads[0];
   check('Riley is first in the queue, before every scored lead: Wants a call', [firstInQueue?.id, firstInQueue?.tag], [riley, { kind: 'wants_call' }]);
@@ -1188,9 +1253,9 @@ async function main(): Promise<void> {
   check('a call back, due now, nobody\'s, with its note', halBooking, [{ agent_id: null, note: DROPPED_CALLBACK_NOTE, due: true }]);
   const queueAfterHal = (await listQueue({})).leads;
   const halAt = queueAfterHal.findIndex((r) => r.id === hal);
-  check('first in the queue - behind only call backs due before it - a call back nobody has, due', [
+  check('first in the queue - behind only promised calls before it - a call back nobody has, due', [
     halAt >= 0,
-    queueAfterHal.slice(0, halAt).every((r) => r.tag?.kind === 'callback' && r.tag.due === true),
+    queueAfterHal.slice(0, halAt).every(promisedCall),
     queueAfterHal[halAt]?.tag?.kind,
     queueAfterHal[halAt]?.tag?.due,
     queueAfterHal[halAt]?.tag?.agentName,
@@ -1467,25 +1532,60 @@ async function main(): Promise<void> {
   ).rows[0].n, 1);
   const queueAfterMax = (await listQueue({})).leads;
   const maxAt = queueAfterMax.findIndex((r) => r.id === max);
-  check('first in the queue - behind only call backs due before it - a call back nobody has, due', [
+  check('first in the queue - behind only promised calls before it - a call back nobody has, due', [
     maxAt >= 0,
-    queueAfterMax.slice(0, maxAt).every((r) => r.tag?.kind === 'callback' && r.tag.due === true),
+    queueAfterMax.slice(0, maxAt).every(promisedCall),
     queueAfterMax[maxAt]?.tag?.kind,
     queueAfterMax[maxAt]?.tag?.due,
     queueAfterMax[maxAt]?.tag?.agentName,
   ], [true, true, 'callback', true, undefined]);
 
   // --------------------------------------------------- 26. missed (B33)
-  step('26. Sol calls back, and nobody answers: the test bucket\'s missed-call line and text');
+  step('26. Sol calls back, rung, nobody answers - Seri unable just then: the test bucket\'s missed-call line and text');
   await browser.post('/api/calls/ringable').send({ available: true });
   const solRings = `CA${'d'.repeat(32)}`;
   const incoming = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: solRings, From: SOL, To: TWILIO.callerId, CallStatus: 'ringing' });
-  check('Sol\'s call rings everyone free - Maya', incoming.twiml.includes(`<Identity>agent-${maya}</Identity>`), true);
+  check('Sol\'s call rings everyone free - Maya - marked hers, the test bucket\'s calls on (F20)', [
+    incoming.twiml.includes(`<Identity>agent-${maya}</Identity>`),
+    (await pool.query(`SELECT seri_ready_at IS NOT NULL AS seri FROM calls WHERE twilio_call_sid = $1`, [solRings])).rows[0].seri,
+  ], [true, true]);
   const textsBeforeMissed = sent.length;
+  // OpenAI down as the ring runs out: she cannot take it after all.
+  openAiDown = true;
   const missed = await twilioAsks(attribute(incoming.twiml, 'Dial', 'action'), { CallSid: solRings, DialCallStatus: 'no-answer' });
-  check('nobody takes it: Sol hears the test bucket\'s missed-call line', [missed.status, missed.twiml.includes('E2E test: ')], [200, true]);
+  openAiDown = false;
+  check('nobody takes it, Seri unable: Sol hears the test bucket\'s missed-call line', [missed.status, missed.twiml.includes('E2E test: ')], [200, true]);
   const missedText = await eventually(async () => sent.slice(textsBeforeMissed), (after) => after.length > 0);
-  check('and is texted the test bucket\'s missed-call text, once', missedText.map((t) => [t.to, t.body.startsWith('E2E test: ')]), [[SOL.slice(1), true]]);
+  check('and is texted the test bucket\'s missed-call text, once - today\'s end', missedText.map((t) => [t.to, t.body.startsWith('E2E test: ')]), [[SOL.slice(1), true]]);
+
+  step('26b. Sol calls again, rung, nobody answers: Seri answers - and he hangs up on her: no text (F20)');
+  const solAgain = `CA${'d'.repeat(31)}e`;
+  const again = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: solAgain, From: SOL, To: TWILIO.callerId, CallStatus: 'ringing' });
+  const textsBeforeSeri = sent.length;
+  const toSeri = await twilioAsks(attribute(again.twiml, 'Dial', 'action'), { CallSid: solAgain, DialCallStatus: 'no-answer', CallStatus: 'in-progress' });
+  check('the ring run out, Sol still there: to Seri, taking his details - no line', [
+    toSeri.twiml.includes('<ConversationRelay'),
+    attribute(toSeri.twiml, 'ConversationRelay', 'welcomeGreeting').includes('this is Seri. Everyone\'s busy right now'),
+    attribute(toSeri.twiml, 'Connect', 'action').includes('/api/webhooks/twilio/incoming/seri-after?call='),
+    toSeri.twiml.includes('<Say'),
+  ], [true, true, true, false]);
+  const solCall = (await pool.query(`SELECT id, agent_id, ended_at IS NOT NULL AS ended FROM calls WHERE twilio_call_sid = $1`, [solAgain])).rows[0];
+  check('handed to her, recorded - still going, nobody\'s', [
+    solCall.ended,
+    solCall.agent_id,
+    (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'call.to_seri' AND detail->>'callId' = $1`, [String(solCall.id)])).rows[0].n,
+  ], [false, null, 1]);
+  const solGone = await twilioAsks(attribute(toSeri.twiml, 'Connect', 'action'), {
+    CallSid: solAgain,
+    CallStatus: 'completed',
+    SessionId: `VX${solCall.id}`,
+    SessionStatus: 'completed',
+  });
+  check('he hangs up on her: missed, hung up - and no text: she answered, nothing was missed', [
+    solGone.twiml.includes('<Hangup/>'),
+    (await pool.query(`SELECT outcome, script_result FROM calls WHERE id = $1`, [solCall.id])).rows[0],
+    sent.length,
+  ], [true, { outcome: 'missed', script_result: 'hung_up' }, textsBeforeSeri]);
 
   // ----------------------------------------------- 27. Seri fails (B51, B34)
   step('27. OpenAI fails on Lou\'s call in the test bucket: a goodbye, and Lou first in the queue');
@@ -1519,9 +1619,9 @@ async function main(): Promise<void> {
   ]);
   const queueNow = (await listQueue({})).leads;
   const louAt = queueNow.findIndex((r) => r.id === lou);
-  check('first in the queue - behind only call backs due before it - a call back nobody has, due', [
+  check('first in the queue - behind only promised calls before it - a call back nobody has, due', [
     louAt >= 0,
-    queueNow.slice(0, louAt).every((r) => r.tag?.kind === 'callback' && r.tag.due === true),
+    queueNow.slice(0, louAt).every(promisedCall),
     queueNow[louAt]?.tag?.kind,
     queueNow[louAt]?.tag?.due,
     queueNow[louAt]?.tag?.agentName,
@@ -1575,6 +1675,7 @@ async function main(): Promise<void> {
     uploaded.body.toCall,
     uploaded.body.setAside,
   ], [201, 'draft', 11, 6, { dnc: 1, bad_number: 1, duplicate: 1, already_lead: 1, other_list: 1 }]);
+  check('each customer with a phone may be called - the upload grants it (F01)', [await grantsOf(ANA), await grantsOf(BEN)], [['list_upload:call'], ['list_upload:call']]);
   check('she starts it', [(await browser.post(`/api/call-lists/${listId}/start`)).body.state], ['calling']);
   const customerOf = async (phone: string): Promise<number> =>
     (await pool.query(`SELECT id FROM list_customers WHERE list_id = $1 AND phone = $2 ORDER BY row_number LIMIT 1`, [listId, phone])).rows[0].id;
@@ -1685,6 +1786,7 @@ async function main(): Promise<void> {
     'link_sent',
     'form_sent',
   ]);
+  check('his 2 grants a text (F01)', await grantsOf(BEN), ['list_upload:call', 'pressed_2:text']);
   const benText = await eventually(
     async () => sent.slice(textsBeforeBen),
     (texts) => texts.length > 0
@@ -1823,9 +1925,6 @@ async function main(): Promise<void> {
   ], [0, 1]);
   await pool.query(`UPDATE settings SET value = '1' WHERE key = 'auto_call_calls_per_person'`);
 
-  restarted.server.close();
-  openAi.close();
-
   // ------------------------------------------ 29. closed, then back (B22)
   step('29. Closed in antibiotics, then added to the test bucket: Sold starts its questions, Wrong number nothing');
   const closedAs = async (phone: string, first: string, reason: 'sold' | 'wrong_number'): Promise<number> => {
@@ -1857,7 +1956,7 @@ async function main(): Promise<void> {
   check('Quinn has one conversation, antibiotics\'', (await pool.query(`SELECT count(*)::int AS n FROM conversations WHERE lead_id = $1`, [quinn])).rows[0].n, 1);
 
   // ------------------------------------- 29b. someone we do not know (E04, E08)
-  step('29b. A stranger rings our number: made a lead in the first bucket, Maya rung, she takes it; a second, nobody free, texted and first');
+  step('29b. A stranger rings our number: made a lead in the first bucket, Maya rung, she takes it; a second, nobody free, to Seri - who takes his details and books his time; never texted');
   await browser.post('/api/calls/ringable').send({ available: true });
   const textsBeforeStranger = sent.length;
   const strangerRings = `CA${'e'.repeat(32)}`;
@@ -1869,6 +1968,7 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT source, result, moved_at IS NOT NULL AS moved FROM bucket_arrivals WHERE lead_id = $1`, [stranger])).rows,
     sent.length,
   ], [[{ status: 'called_in', key: 'antibiotics' }], [{ source: 'called_in', result: 'started', moved: true }], textsBeforeStranger]);
+  check('they called us: they may be called, not texted (F01)', await grantsOf(STRANGER), ['called_us:call']);
   const strangerTaken = await twilioAsks(attribute(strangerIn.twiml, 'Client', 'url'), {
     CallSid: `CA${'f'.repeat(32)}`,
     ParentCallSid: strangerRings,
@@ -1882,17 +1982,70 @@ async function main(): Promise<void> {
   await browser.post('/api/calls/ringable').send({ available: false });
   const secondRings = `CA${'9'.repeat(31)}e`;
   const secondIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: secondRings, From: STRANGER_TWO, To: TWILIO.callerId, CallStatus: 'ringing' });
-  check('a second, nobody free: antibiotics\' missed-call line at once', [secondIn.twiml.includes('<Dial'), secondIn.twiml.includes('Thank you for calling eDrugstore')], [false, true]);
-  const secondText = await eventually(async () => sent.slice(textsBeforeStranger), (after) => after.length > 0);
-  check('and texted antibiotics\' missed-call text, once', secondText.map((t) => [t.to, t.body.includes('missed your call')]), [[STRANGER_TWO.slice(1), true]]);
+  check('a second, nobody free, antibiotics\' calls on: straight to Seri, taking his details - no ring, no line (F19)', [
+    secondIn.twiml.includes('<Dial'),
+    secondIn.twiml.includes('<Say'),
+    attribute(secondIn.twiml, 'ConversationRelay', 'welcomeGreeting').includes("Thanks for calling eDrugstore, this is Seri. Everyone's busy right now"),
+    attribute(secondIn.twiml, 'ConversationRelay', 'welcomeGreeting').endsWith('May I have your name?'),
+    attribute(secondIn.twiml, 'Connect', 'action').includes('/api/webhooks/twilio/incoming/seri-after?call='),
+    secondIn.twiml.includes('<Parameter name="mode" value="intake"/>'),
+  ], [false, false, true, true, true, true]);
   const second = await leadOf(STRANGER_TWO);
-  const queueAfterSecond = (await listQueue({})).leads;
-  const secondAt = queueAfterSecond.findIndex((r) => r.id === second);
-  check('in the queue, Missed call, with the promised calls - nobody but them before it', [
-    secondAt >= 0,
-    queueAfterSecond[secondAt]?.tag?.kind,
-    queueAfterSecond.slice(0, secondAt).every((r) => r.tag?.kind === 'callback' || r.tag?.kind === 'wants_call'),
-  ], [true, 'missed_call', true]);
+  const secondCall = (await pool.query(`SELECT id, outcome, seri_ready_at IS NOT NULL AS seri FROM calls WHERE twilio_call_sid = $1`, [secondRings])).rows[0];
+  check('made a lead, the call left open and marked hers', [second > 0, secondCall.outcome, secondCall.seri], [true, null, true]);
+
+  const rx = await Relay.open(seriPort, secondIn.twiml, secondRings);
+  understood.push({ acts: ['gives_name'], name: { first: 'Rex', last: 'Hale' } });
+  spoken.push("Thanks, Rex. What's the best email for you?");
+  await rx.says("It's Rex Hale.");
+  understood.push({ acts: ['gives_email'], email: 'rex@example.com' });
+  // Read back by code (F32) - exactly what is kept; OpenAI's speak is not asked.
+  await rx.says('rex at example dot com');
+  check('his email read back by code, exactly as kept (F32)', rx.said().endsWith('Let me read that back: r e x at example dot com. Is that right? '), true);
+  spoken.push('And when is a good time for someone to call you back?');
+  await rx.says('Yes.');
+  understood.push({ acts: ['wants_callback'], time: { day: 'tomorrow', hour: 3, minute: null, ampm: 'pm' } });
+  spoken.push(sayTimeBack);
+  await rx.says('Tomorrow at 3.');
+  check('she asked his name, his email - read back - and the time, said back', [
+    asked('understand').at(-1)?.messages.some((m) => String(m.content).includes('Nobody on the team was free')),
+    rx.said().endsWith("So that's tomorrow at 3 PM Arizona time? "),
+    rx.received.some((m) => m.type === 'end'),
+  ], [true, true, false]);
+  spoken.push('Perfect, someone will call you tomorrow at 3 PM Arizona time. Have a great day!');
+  await rx.says('Yes.');
+  const rexHandoff = await rx.ended();
+  check('agreed: her action books the time', JSON.parse(rexHandoff).action, 'book_callback');
+  rx.close();
+  const rexAfter = await twilioAsks(attribute(secondIn.twiml, 'Connect', 'action'), {
+    CallSid: secondRings,
+    CallStatus: 'in-progress',
+    SessionId: `VX${secondCall.id}`,
+    SessionStatus: 'ended',
+    HandoffData: rexHandoff,
+  });
+  check('her part over: the call ends - nothing said for her', [rexAfter.twiml.includes('<Hangup/>'), rexAfter.twiml.includes('<Say')], [true, false]);
+  check('saved missed - no person took it - with her result (F18)', (
+    await pool.query(`SELECT outcome, script_result, ai_ended_with FROM calls WHERE id = $1`, [secondCall.id])
+  ).rows[0], { outcome: 'missed', script_result: 'callback_booked', ai_ended_with: 'book_callback' });
+  check('his time booked, Seri\'s, nobody\'s - naming the call', (
+    await pool.query(`SELECT reason, agent_id, booked_by_call_id FROM callbacks WHERE lead_id = $1 AND done_at IS NULL`, [second])
+  ).rows, [{ reason: 'ai_booked', agent_id: null, booked_by_call_id: secondCall.id }]);
+  check('what she heard filled his empty fields - the email once he confirmed it (F15)', (
+    await pool.query(`SELECT first_name, last_name, email FROM leads WHERE id = $1`, [second])
+  ).rows[0], { first_name: 'Rex', last_name: 'Hale', email: 'rex@example.com' });
+  const rexSeri = ((await getTimeline(second)) ?? []).find((e) => e.kind === 'call')?.detail.seri as { ended: { action: string }; heard: unknown[] } | undefined;
+  check('on his timeline: her part, and what she heard (F17)', [rexSeri?.ended.action, rexSeri?.heard], ['book_callback', [
+    { field: 'first_name', value: 'Rex', confirmed: false, saved: true },
+    { field: 'last_name', value: 'Hale', confirmed: false, saved: true },
+    { field: 'email', value: 'rex@example.com', confirmed: true, saved: true },
+  ]]);
+  check('never texted: he called us, and may not be texted (F02) - nothing sent, no message kept', [
+    sent.length,
+    (await pool.query(`SELECT count(*)::int AS n FROM messages WHERE lead_id = $1`, [second])).rows[0].n,
+  ], [textsBeforeStranger, 0]);
+  const rexRow = (await listQueue({})).leads.find((r) => r.id === second);
+  check('in the queue: Wants a call, at his time - not due yet (F16)', [rexRow?.tag?.kind, rexRow?.tag?.due], ['wants_call', undefined]);
   await browser.post('/api/calls/ringable').send({ available: true });
 
   // ------------------------------------- 29c. a list customer calls back (E09)
@@ -1919,7 +2072,7 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT count(*)::int AS n FROM leads WHERE phone = $1`, [CAL])).rows[0].n,
   ], [200, [{ list_customer_id: calId, lead_id: null, agent_id: maya, outcome: 'answered', try_settled_at: null }], 0]);
 
-  step("29d. Cal rings again, nobody free: on the queue's Missed calls card; Maya calls him back from his page - off it, never a try");
+  step("29d. Cal rings again, nobody free: to Seri, and he hangs up on her - on the queue's Missed calls card; Maya calls him back from his page - off it, never a try");
   const calTriesBefore = (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [calId])).rows[0];
   const onCard = async () =>
     ((await browser.get('/api/leads')).body.missedListCalls as { listCustomerId: number; listName: string; calls: number }[])
@@ -1927,8 +2080,24 @@ async function main(): Promise<void> {
       .map((m) => ({ listCustomerId: m.listCustomerId, listName: m.listName, calls: m.calls }));
   check('taken a moment ago: not on the card', await onCard(), []);
   await browser.post('/api/calls/ringable').send({ available: false });
-  const calAgain = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: `CA${'3'.repeat(31)}d`, From: CAL, To: TWILIO.callerId, CallStatus: 'ringing' });
-  check('nobody free: the neutral line, no promise', [calAgain.twiml.includes('<Dial'), calAgain.twiml.includes('Our team member is not available right now')], [false, true]);
+  const calAgainSid = `CA${'3'.repeat(31)}d`;
+  const calAgain = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: calAgainSid, From: CAL, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('nobody free, his list\'s bucket\'s calls on: to Seri, as his - no line (F19)', [
+    calAgain.twiml.includes('<Dial'),
+    calAgain.twiml.includes('<ConversationRelay'),
+    calAgain.twiml.includes('Our team member is not available right now'),
+  ], [false, true, false]);
+  // He hangs up before saying a word: Twilio ends her session, and asks her action URL.
+  const calHungUp = await twilioAsks(attribute(calAgain.twiml, 'Connect', 'action'), {
+    CallSid: calAgainSid,
+    CallStatus: 'completed',
+    SessionId: 'VX-CAL',
+    SessionStatus: 'completed',
+  });
+  check('ended: missed, hung up - his call, no lead made (F18)', [
+    calHungUp.twiml.includes('<Hangup/>'),
+    (await pool.query(`SELECT list_customer_id, lead_id, outcome, script_result FROM calls WHERE twilio_call_sid = $1`, [calAgainSid])).rows,
+  ], [true, [{ list_customer_id: calId, lead_id: null, outcome: 'missed', script_result: 'hung_up' }]]);
   const calList = (await pool.query(`SELECT l.name FROM list_customers lc JOIN call_lists l ON l.id = lc.list_id WHERE lc.id = $1`, [calId])).rows[0].name;
   check('on the card, for everyone: him, his list, one call', await onCard(), [{ listCustomerId: calId, listName: calList, calls: 1 }]);
   await browser.post('/api/calls/ringable').send({ available: true });
@@ -1945,6 +2114,322 @@ async function main(): Promise<void> {
     (await pool.query(`SELECT tries, result FROM list_customers WHERE id = $1`, [calId])).rows[0],
   ], [[{ list_customer_id: calId, lead_id: null, agent_id: maya, direction: 'outbound', outcome: 'answered', try_settled_at: null }], calTriesBefore]);
   check('Maya got back to him: off the card', await onCard(), []);
+
+  step("29e. Zed, on a call list, presses 1 with nobody free: Seri answers and books his time - on the Missed calls card with it; the robot's tries end (F22)");
+  await browser.post('/api/calls/ringable').send({ available: false });
+  // Minutes pass: nobody is just off a call, so nobody is coming - the 1 has nobody at all.
+  await pool.query(`UPDATE calls SET ended_at = now() - interval '10 minutes' WHERE ended_at > now() - interval '10 minutes'`);
+  const zedList = await seedCallList(pool, { name: 'Seri list', state: 'calling', createdBy: maya });
+  const zed = await seedListCustomer(pool, zedList, { phone: ZED, firstName: 'Zed', email: 'zed@example.com' });
+  const zedSid = `CA${'8'.repeat(31)}f`;
+  const zedCall = await seedListCall(pool, zed, { callSid: zedSid, answeredBy: 'human' });
+  const zedOne = await twilioAsks(`/api/webhooks/twilio/auto/list-key?call=${zedCall}&ask=1`, { CallSid: zedSid, Digits: '1' });
+  check('he presses 1, nobody free: to Seri, checking it is him - not the busy line, never "Thanks for calling" on our call (F31)', [
+    zedOne.twiml.includes('<ConversationRelay'),
+    // As Twilio is sent it - a voice tag before it, its apostrophes XML-escaped - so matched by the parts with neither.
+    attribute(zedOne.twiml, 'ConversationRelay', 'welcomeGreeting').includes('Sorry, nobody could pick up just now') &&
+      !attribute(zedOne.twiml, 'ConversationRelay', 'welcomeGreeting').includes('Thanks for calling') &&
+      attribute(zedOne.twiml, 'ConversationRelay', 'welcomeGreeting').endsWith('Am I speaking with Zed?'),
+    attribute(zedOne.twiml, 'Connect', 'action').endsWith(`/api/webhooks/twilio/auto/ai-after?call=${zedCall}`),
+    zedOne.twiml.includes('All our agents are busy'),
+  ], [true, true, true, false]);
+  const zx = await Relay.open(seriPort, zedOne.twiml, zedSid);
+  spoken.push('And when is a good time for someone to call you back?');
+  await zx.says('Yes.');
+  understood.push({ acts: ['wants_callback'], time: { day: 'tomorrow', hour: 3, minute: null, ampm: 'pm' } });
+  spoken.push(sayTimeBack);
+  await zx.says('Tomorrow at 3.');
+  spoken.push('Perfect, someone will call you tomorrow at 3 PM Arizona time. Have a great day!');
+  await zx.says('Yes.');
+  const zedHandoff = await zx.ended();
+  zx.close();
+  const zedAfter = await twilioAsks(attribute(zedOne.twiml, 'Connect', 'action'), {
+    CallSid: zedSid,
+    CallStatus: 'in-progress',
+    SessionId: `VX${zedCall}`,
+    SessionStatus: 'ended',
+    HandoffData: zedHandoff,
+  });
+  check('his time booked: her action, and the call ends', [JSON.parse(zedHandoff).action, zedAfter.twiml.includes('<Hangup/>')], ['book_callback', true]);
+  check('its reason: he asked for a person on our call - he did not call us (F31)', JSON.parse(zedHandoff).reason, 'Asked for a person on our call; nobody was free - wants a call back.');
+  check('kept on the robot\'s call, his callback theirs - nobody\'s', [
+    (await pool.query(`SELECT script_result FROM calls WHERE id = $1`, [zedCall])).rows[0].script_result,
+    (await pool.query(`SELECT reason, agent_id, list_customer_id FROM callbacks WHERE booked_by_call_id = $1`, [zedCall])).rows,
+  ], ['callback_booked', [{ reason: 'ai_booked', agent_id: null, list_customer_id: zed }]]);
+  const zedCard = ((await browser.get('/api/leads')).body.missedListCalls as { listCustomerId: number; callbackAt: string | null }[]).find((m) => m.listCustomerId === zed);
+  check('on the Missed calls card, with his time', zedCard?.callbackAt !== null && zedCard?.callbackAt !== undefined, true);
+  await twilioAsks(`/api/webhooks/twilio/auto/status?call=${zedCall}`, { CallSid: zedSid, CallStatus: 'completed', CallDuration: '90' });
+  check('the robot\'s tries end: reached, never called again', (
+    await pool.query(`SELECT tries, result, next_try_at FROM list_customers WHERE id = $1`, [zed])
+  ).rows[0], { tries: 1, result: 'reached', next_try_at: null });
+  await browser.post('/api/calls/ringable').send({ available: true });
+
+  step('29f. Uma rings, nobody free, and hangs up on Seri: the next calling day, her call goes out to Uma (F25, F26)');
+  await browser.post('/api/calls/ringable').send({ available: false });
+  const textsBeforeUma = sent.length;
+  const umaSid = `CA${'7'.repeat(31)}f`;
+  const umaIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: umaSid, From: UMA, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('nobody free: to Seri', umaIn.twiml.includes('<ConversationRelay'), true);
+  await twilioAsks(attribute(umaIn.twiml, 'Connect', 'action'), { CallSid: umaSid, CallStatus: 'completed', SessionId: 'VX-UMA', SessionStatus: 'completed' });
+  const umaMissed = (await pool.query(`SELECT id, outcome, script_result FROM calls WHERE twilio_call_sid = $1`, [umaSid])).rows[0];
+  check('she hung up before a word: missed, hung_up - no text', [umaMissed.outcome, umaMissed.script_result, sent.length], ['missed', 'hung_up', textsBeforeUma]);
+  check('not due today', (await callBacksDue(10, new Date(), { only: [UMA] })).length, 0);
+
+  // The next calling day, at about the time she called - the clock stood in; Maya taking calls.
+  await browser.post('/api/calls/taking-calls').send({ on: true });
+  await browser.post('/api/calls/ringable').send({ available: true });
+  const umaDay = new Date(nextDayCallFrom(new Date(), await readCallHours(pool)).getTime() + 60_000);
+  const askedBeforeBack = twilioAsked.length;
+  const backLook = await dialDueLeads(
+    {
+      ...dialler,
+      leadsToCall: async () => [],
+      stillDue: async () => null,
+      callBacksDue: (limit, now, held) => callBacksDue(limit, now, { only: [UMA], held }),
+      placeCallBack: (due) => placeCallBack({ ...due, settings: TWILIO, numbers: { only: new Set([UMA]), invalid: 0 } }),
+    },
+    umaDay
+  );
+  check('a look the next calling day: her next-day call placed', [backLook.callBacksDue, backLook.callBacksPlaced], [1, 1]);
+  const backCall = (await pool.query(`SELECT id, direction, twilio_call_sid AS sid FROM calls WHERE call_back_of = $1`, [umaMissed.id])).rows[0];
+  const toUma = twilioAsked.slice(askedBeforeBack).find((r) => r.data.To === UMA);
+  check('Twilio asked to ring Uma, from our number, answered at Seri\'s own route, voicemail detection beside it', [
+    toUma?.data.From,
+    toUma?.data.Url,
+    toUma?.data.MachineDetection,
+  ], [TWILIO.callerId, `${TWILIO.publicUrl}/api/webhooks/twilio/auto/answer?call=${backCall.id}`, 'DetectMessageEnd']);
+  const backAnswered = await twilioAsks(`/api/webhooks/twilio/auto/answer?call=${backCall.id}`, { CallSid: backCall.sid, CallStatus: 'in-progress' });
+  check('she takes it as her next-day call - her first line made by the code: the day, never a time (F27)', [
+    backAnswered.twiml.includes('<Parameter name="mode" value="call_back"/>'),
+    /^(\[[a-z, ]+\] )?Hi, this is Seri from eDrugstore\. We see you called us (yesterday|on [A-Z][a-z]+day)\. Can I connect you to an agent\?$/.test(
+      attribute(backAnswered.twiml, 'ConversationRelay', 'welcomeGreeting')
+    ),
+  ], [true, true]);
+  await twilioAsks(`/api/webhooks/twilio/auto/status?call=${backCall.id}`, { CallSid: backCall.sid, CallStatus: 'completed', CallDuration: '30' });
+  check('one try: over, and never due again', [
+    (await pool.query(`SELECT outcome, script_result FROM calls WHERE id = $1`, [backCall.id])).rows[0],
+    (await callBacksDue(10, umaDay, { only: [UMA] })).length,
+  ], [{ outcome: 'answered', script_result: 'hung_up' }, 0]);
+
+  // ------------------------------------------- 29g. the next-day voicemail (F28)
+  step("29g. Uma rings again, nobody free, and hangs up on Seri: the next calling day her next-day call reaches a machine - the next-day voicemail, with the day (F28)");
+  await browser.post('/api/calls/ringable').send({ available: false });
+  const umaAgainSid = `CA${'7'.repeat(30)}fe`;
+  const umaAgainIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: umaAgainSid, From: UMA, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('nobody free: to Seri again', umaAgainIn.twiml.includes('<ConversationRelay'), true);
+  await twilioAsks(attribute(umaAgainIn.twiml, 'Connect', 'action'), { CallSid: umaAgainSid, CallStatus: 'completed', SessionId: 'VX-UMA2', SessionStatus: 'completed' });
+  const umaAgain = (await pool.query(`SELECT id FROM calls WHERE twilio_call_sid = $1`, [umaAgainSid])).rows[0];
+  await browser.post('/api/calls/ringable').send({ available: true });
+  const umaNextDay = new Date(nextDayCallFrom(new Date(), await readCallHours(pool)).getTime() + 60_000);
+  const askedBeforeMachine = twilioAsked.length;
+  const machineLook = await dialDueLeads(
+    {
+      ...dialler,
+      leadsToCall: async () => [],
+      stillDue: async () => null,
+      callBacksDue: (limit, now, held) => callBacksDue(limit, now, { only: [UMA], held }),
+      placeCallBack: (due) => placeCallBack({ ...due, settings: TWILIO, numbers: { only: new Set([UMA]), invalid: 0 } }),
+    },
+    umaNextDay
+  );
+  check('her new missed call: a next-day call of its own, placed', [machineLook.callBacksDue, machineLook.callBacksPlaced], [1, 1]);
+  const machineCall = (await pool.query(`SELECT id, twilio_call_sid AS sid FROM calls WHERE call_back_of = $1`, [umaAgain.id])).rows[0];
+  await twilioAsks(`/api/webhooks/twilio/auto/answer?call=${machineCall.id}`, { CallSid: machineCall.sid, CallStatus: 'in-progress' });
+  await twilioAsks(`/api/webhooks/twilio/auto/amd?call=${machineCall.id}`, { CallSid: machineCall.sid, AnsweredBy: 'machine_end_beep' });
+  const umaVoicemail = await eventually(
+    async () => twilioAsked.slice(askedBeforeMachine).find((r) => r.method === 'POST' && r.uri.endsWith(`/Calls/${machineCall.sid}.json`)),
+    (found) => found !== undefined
+  );
+  await twilioAsks(`/api/webhooks/twilio/auto/status?call=${machineCall.id}`, { CallSid: machineCall.sid, CallStatus: 'completed', CallDuration: '25' });
+  check('a machine: the next-day voicemail - no name held, so none said - with the day and our number, never a time; one try', [
+    /<Say[^>]*>Hi, this is Seri from eDrugstore\. We saw you called us (yesterday|on [A-Z][a-z]+day) and wanted to get back to you\. Please call us back at [^<]+\. Thank you, and have a great day!<\/Say>/.test(
+      String(umaVoicemail?.data.Twiml ?? '')
+    ),
+    (await pool.query(`SELECT script_result FROM calls WHERE id = $1`, [machineCall.id])).rows[0].script_result,
+    (await callBacksDue(10, umaNextDay, { only: [UMA] })).length,
+  ], [true, 'voicemail_left', 0]);
+
+  // --------------------------------------------------- 29h. a hidden number (F24)
+  step('29h. A hidden number rings, nobody free: Seri asks for the best number - part of one asked again (F39) - and reads it back - a lead made with it - then the name and the time (F24)');
+  await browser.post('/api/calls/ringable').send({ available: false });
+  const textsBeforeHidden = sent.length;
+  const hiddenSid = `CA${'6'.repeat(31)}f`;
+  const hiddenIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: hiddenSid, From: 'anonymous', To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('nobody we know and no number to call back: to Seri, who asks for one first - no ring', [
+    hiddenIn.twiml.includes('<Dial'),
+    attribute(hiddenIn.twiml, 'ConversationRelay', 'welcomeGreeting').endsWith("What's the best number to reach you?"),
+  ], [false, true]);
+  const hiddenCall = (await pool.query(`SELECT id, lead_id, list_customer_id FROM calls WHERE twilio_call_sid = $1`, [hiddenSid])).rows[0];
+  check('the call names nobody yet', [hiddenCall.lead_id, hiddenCall.list_customer_id], [null, null]);
+  const callNames = async () => (await pool.query(`SELECT lead_id FROM calls WHERE id = $1`, [hiddenCall.id])).rows[0].lead_id as number | null;
+  const hx = await Relay.open(seriPort, hiddenIn.twiml, hiddenSid);
+  understood.push({ acts: ['gives_number'], number: '0204' });
+  spoken.push('Sorry, I only caught part of that. Could you say the whole number again?');
+  await hx.says('Oh two oh four.');
+  check('part of a number: never kept or read back - the whole number asked again (F39)', [
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes("You didn't get the whole number"),
+    hx.said().includes('Let me read that back'),
+    (await pool.query(`SELECT count(*)::int AS n FROM call_details_heard WHERE call_id = $1`, [hiddenCall.id])).rows[0].n,
+  ], [true, false, 0]);
+  understood.push({ acts: ['gives_number'], number: '5557000204' });
+  await hx.says('Five five five, seven hundred, oh two oh four.');
+  check('the number read back by code, digit by digit (F32)', hx.said().endsWith('Let me read that back: 5 5 5, 7 0 0, 0 2 0 4. Is that right? '), true);
+  check('heard, not yet read back and confirmed: still nobody', await callNames(), null);
+  spoken.push('Thanks. May I have your name?');
+  await hx.says('Yes.');
+  const hiddenLead = await eventually(callNames, (id) => id !== null);
+  check('confirmed: a lead made with it, called in, and the call names it (F24)', [
+    (await pool.query(`SELECT phone FROM leads WHERE id = $1`, [hiddenLead])).rows[0].phone,
+    await grantsOf(HIDDEN_GIVES),
+    (await pool.query(`SELECT count(*)::int AS n FROM activity_log WHERE action = 'call.caller_named' AND lead_id = $1`, [hiddenLead])).rows[0].n,
+  ], [HIDDEN_GIVES, ['called_us:call'], 1]);
+  understood.push({ acts: ['gives_name'], name: { first: 'Hana', last: null } });
+  spoken.push("Thanks, Hana. What's the best email for you?");
+  await hx.says("It's Hana.");
+  understood.push({ acts: ['declines'] });
+  spoken.push('No problem. When is a good time for someone to call you back?');
+  await hx.says("I'd rather not give an email.");
+  understood.push({ acts: ['wants_callback'], time: { day: 'tomorrow', hour: 10, minute: null, ampm: 'am' } });
+  spoken.push(sayTimeBack);
+  await hx.says('Tomorrow at 10.');
+  spoken.push('Perfect, someone will call you tomorrow at 10 AM Arizona time. Have a great day!');
+  await hx.says('Yes.');
+  const hanaHandoff = await hx.ended();
+  hx.close();
+  check('her name taken, no email pressed for, the time agreed: booked', JSON.parse(hanaHandoff).action, 'book_callback');
+  const hanaAfter = await twilioAsks(attribute(hiddenIn.twiml, 'Connect', 'action'), {
+    CallSid: hiddenSid,
+    CallStatus: 'in-progress',
+    SessionId: `VX${hiddenCall.id}`,
+    SessionStatus: 'ended',
+    HandoffData: hanaHandoff,
+  });
+  check('her part over: the call ends', hanaAfter.twiml.includes('<Hangup/>'), true);
+  check('her time booked on the lead made from the number, her name filled - never texted', [
+    (await pool.query(`SELECT reason, booked_by_call_id FROM callbacks WHERE lead_id = $1 AND done_at IS NULL`, [hiddenLead])).rows,
+    (await pool.query(`SELECT first_name, email FROM leads WHERE id = $1`, [hiddenLead])).rows[0],
+    sent.length,
+  ], [[{ reason: 'ai_booked', booked_by_call_id: hiddenCall.id }], { first_name: 'Hana', email: null }, textsBeforeHidden]);
+
+  // ------------------------------------------ 29i. an agent comes free (F21)
+  step('29i. Vic rings, nobody free: Seri answers - Maya comes free while they talk: she offers, he says yes, and Maya takes him (F21)');
+  const vicSid = `CA${'5'.repeat(31)}f`;
+  const vicIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: vicSid, From: VIC, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('nobody free: to Seri', [vicIn.twiml.includes('<Dial'), vicIn.twiml.includes('<ConversationRelay')], [false, true]);
+  const vic = await leadOf(VIC);
+  const vicCall = (await pool.query(`SELECT id FROM calls WHERE twilio_call_sid = $1`, [vicSid])).rows[0];
+  const vx = await Relay.open(seriPort, vicIn.twiml, vicSid);
+  await browser.post('/api/calls/ringable').send({ available: true });
+  understood.push({ acts: ['gives_name'], name: { first: 'Vic', last: null } });
+  spoken.push('Thanks, Vic. Good news - someone just came free. Would you like me to put you through now?');
+  await vx.says("It's Vic.");
+  check('Maya free now: in place of her next question, a person offered - the brief asks for it (F21)', [
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('Offer to connect them with someone on our team now.'),
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('Ask for the best email'),
+  ], [true, false]);
+  spoken.push('Great, connecting you now.');
+  await vx.says('Yes please.');
+  const vicHandoff = await vx.ended();
+  vx.close();
+  check('his yes: her action, the transfer', JSON.parse(vicHandoff).action, 'transfer_to_agent');
+  const vicYes = await twilioAsks(attribute(vicIn.twiml, 'Connect', 'action'), {
+    CallSid: vicSid,
+    CallStatus: 'in-progress',
+    SessionId: `VX${vicCall.id}`,
+    SessionStatus: 'ended',
+    HandoffData: vicHandoff,
+  });
+  check('Maya rung, its end back to Seri', [
+    vicYes.twiml.includes(`<Identity>agent-${maya}</Identity>`),
+    attribute(vicYes.twiml, 'Dial', 'action').includes(`/api/webhooks/twilio/incoming/seri-back?call=${vicCall.id}`),
+  ], [true, true]);
+  const vicTaken = await twilioAsks(attribute(vicYes.twiml, 'Client', 'url'), {
+    CallSid: `CA${'d'.repeat(32)}`,
+    ParentCallSid: vicSid,
+    To: `client:agent-${maya}`,
+    CallStatus: 'in-progress',
+  });
+  check('she accepts: the lead is hers', [vicTaken.status, (await getLeadDetail(vic))?.claimedBy?.name], [200, 'Maya Chen']);
+  const vicOver = await twilioAsks(attribute(vicYes.twiml, 'Dial', 'action'), { CallSid: vicSid, CallStatus: 'in-progress', DialCallStatus: 'completed', DialCallDuration: '60' });
+  check('they talk, and it ends: nothing more said', vicOver.twiml.includes('<Say'), false);
+  check('saved answered, transferred, her part ended with the transfer - no callback', [
+    (await pool.query(`SELECT outcome, script_result, ai_ended_with, agent_id FROM calls WHERE id = $1`, [vicCall.id])).rows[0],
+    (await pool.query(`SELECT count(*)::int AS n FROM callbacks WHERE lead_id = $1 AND done_at IS NULL`, [vic])).rows[0].n,
+  ], [{ outcome: 'answered', script_result: 'transferred', ai_ended_with: 'transfer_to_agent', agent_id: maya }, 0]);
+
+  // ------------------------------------ 29j. a hidden number that is Rex's (F34)
+  step("29j. A hidden number rings, nobody free, and gives Rex's number: once confirmed, Rex is checked by name and his email - held - is not asked (F34)");
+  await browser.post('/api/calls/ringable').send({ available: false });
+  const rexHiddenSid = `CA${'4'.repeat(31)}f`;
+  const rexHiddenIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: rexHiddenSid, From: 'anonymous', To: TWILIO.callerId, CallStatus: 'ringing' });
+  const rexHiddenCall = (await pool.query(`SELECT id FROM calls WHERE twilio_call_sid = $1`, [rexHiddenSid])).rows[0].id as number;
+  const rh = await Relay.open(seriPort, rexHiddenIn.twiml, rexHiddenSid);
+  understood.push({ acts: ['gives_number'], number: STRANGER_TWO.slice(2) });
+  await rh.says('Five five five, seven hundred, oh two oh two.');
+  spoken.push('Thanks. Am I speaking with Rex?');
+  await rh.says('Yes.');
+  check('his number confirmed: the call names Rex\'s lead, and she checks it is Rex - not "May I have your name?"', [
+    (await pool.query(`SELECT lead_id FROM calls WHERE id = $1`, [rexHiddenCall])).rows[0].lead_id,
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('that you are speaking with Rex'),
+  ], [second, true]);
+  understood.push({ acts: ['confirm_identity'] });
+  spoken.push('And when is a good time for someone to call you back?');
+  await rh.says("Yes, it's me.");
+  check('Rex: on to the time - his email, held, never asked; where the call stands says so (F38)', [
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('Ask'),
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('Ask for the best email'),
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('- Their email: nothing more needed - never ask for it.'),
+  ], [true, false, true]);
+  rh.close();
+  await twilioAsks(attribute(rexHiddenIn.twiml, 'Connect', 'action'), { CallSid: rexHiddenSid, CallStatus: 'completed', SessionId: `VX${rexHiddenCall}`, SessionStatus: 'completed' });
+
+  // ------------------------------- 29k. the time first, then the details (F36)
+  step('29k. Kim rings, nobody free, and names her time first: Seri says it back, then takes her name and email - and the yes to the email books the time agreed before them (F36)');
+  const kimSid = `CA${'1'.repeat(31)}a`;
+  const kimIn = await twilioAsks('/api/webhooks/twilio/incoming', { CallSid: kimSid, From: KIM, To: TWILIO.callerId, CallStatus: 'ringing' });
+  check('nobody free: to Seri', [kimIn.twiml.includes('<Dial'), kimIn.twiml.includes('<ConversationRelay')], [false, true]);
+  const kim = await leadOf(KIM);
+  const kimCall = (await pool.query(`SELECT id FROM calls WHERE twilio_call_sid = $1`, [kimSid])).rows[0].id as number;
+  const kx = await Relay.open(seriPort, kimIn.twiml, kimSid);
+  understood.push({ acts: ['wants_callback'], time: { day: 'tomorrow', hour: 3, minute: null, ampm: 'pm' } });
+  spoken.push(sayTimeBack);
+  await kx.says('Can someone call me tomorrow at 3?');
+  check('her time said back before anything else', kx.said().endsWith("So that's tomorrow at 3 PM Arizona time? "), true);
+  spoken.push('Great. And may I have your name?');
+  await kx.says('Yes.');
+  understood.push({ acts: ['gives_name'], name: { first: 'Kim', last: null } });
+  spoken.push("Thanks, Kym. What's the best email for you?");
+  await kx.says("It's Kim, k y m.");
+  check('her name kept as she spelled it, not as it sounded (F40)', (
+    await pool.query(`SELECT value FROM call_details_heard WHERE call_id = $1 AND field = 'first_name'`, [kimCall])
+  ).rows.map((r) => r.value), ['Kym']);
+  understood.push({ acts: ['gives_email'], email: 'kim@example.com' });
+  await kx.says('kim at example dot com');
+  check('the last reply before her yes is the email read back - no time in it', kx.said().endsWith('Let me read that back: k i m at example dot com. Is that right? '), true);
+  spoken.push('Perfect, someone will call you tomorrow at 3 PM Arizona time. Have a great day!');
+  await kx.says('Yes.');
+  const kimHandoff = await kx.ended();
+  kx.close();
+  check('her yes to the email: the time agreed before it booked, not refused (F36)', JSON.parse(kimHandoff).action, 'book_callback');
+  check('her goodbye told the day and time booked, and where the call stands - every detail taken (F38)', [
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('The call back is booked for tomorrow at 3 PM Arizona time.'),
+    String(asked('speak').at(-1)?.messages.at(-1)?.content ?? '').includes('- The call back: tomorrow at 3 PM Arizona time - agreed.'),
+  ], [true, true]);
+  await twilioAsks(attribute(kimIn.twiml, 'Connect', 'action'), {
+    CallSid: kimSid,
+    CallStatus: 'in-progress',
+    SessionId: `VX${kimCall}`,
+    SessionStatus: 'ended',
+    HandoffData: kimHandoff,
+  });
+  check('her time booked, naming the call - and no refusal on the call\'s record', [
+    (await pool.query(`SELECT reason, booked_by_call_id FROM callbacks WHERE lead_id = $1 AND done_at IS NULL`, [kim])).rows,
+    (await pool.query(`SELECT count(*)::int AS n FROM call_ai_turns WHERE call_id = $1 AND who = 'system' AND text LIKE 'Not done:%'`, [kimCall])).rows[0].n,
+  ], [[{ reason: 'ai_booked', booked_by_call_id: kimCall }], 0]);
+
+  // Seri's last call is 29k's: her relay, and OpenAI's stand-in, done with.
+  restarted.server.close();
+  openAi.close();
 
   // ---------------------------------------------------------- 30. health
   step('30. The system reports on itself');

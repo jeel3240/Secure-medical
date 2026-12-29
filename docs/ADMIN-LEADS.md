@@ -181,6 +181,11 @@ names none, the flow's question at that position (`stepLabel`).
 
 ### Call
 
+Since F26 a lead's newest automated call may be Seri's next-day call
+(`AUTO-CALLS.md`, "The next-day call"): it names the lead's newest conversation, so
+the column shows its result once placed - Hung up, No answer, Callback booked - as
+for her own calls.
+
 A lead is on two tracks at once: the texts, which the status and Step follow,
 and the automated call (`AUTO-CALLS.md`). So the call is a column of its own,
 not a status or a tab - a lead can be **Awaiting reply** and **Voicemail left**
@@ -573,6 +578,7 @@ Reads `leads`, the newest row of `conversations`, `conversation_answers`,
 
 ## History
 
+- 2026-12-27 · The Call column can show a next-day call's result · F26
 - 2026-12-22 · Leads a call made; their Step, "Ready · -"; Source in words, "Called in" the one that tells leads apart · docs audit, Phase 10
 - 2026-12-22 · Source "Called in" for a lead its own call made, where "Pay per call" was · E08
 - 2026-12-22 · The Source column and select say a source in words - "Pay per call", "Web interface" - as the lead's header does (`frontend/src/lib/source.ts`); the select and the address keep the raw value · E05

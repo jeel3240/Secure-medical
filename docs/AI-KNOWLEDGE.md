@@ -113,12 +113,13 @@ the words speak is told to use when it words her introduction itself.
 - every id the code names (`REQUIRED_IDS`, B39) - `answers.json: no answer "emergency" - named in code, so every pack needs it`;
 - the campaign (B37): `offer_percentage` a whole number from 1 to 100, and both offer lines saying "up to" it, as the safety check lets her say an offer; the opening line her tones only (`TONES`, `tone.ts`), saying "Seri from" the brand and the offer as `offer_line` has it; `product_objection` an objection in the playbook.
 
-Any problem and the api does not start: `api.refused_start` with `reason: ai_knowledge_invalid` and the `pack`, one line per problem, then it exits - whether or not Seri is switched on, since a broken file is a bug in the repo. `api.started` names each pack and its version - `antibiotics approved-2026-11-23`. The tests load the real files (`knowledge.test.ts`), so a broken one fails before a deploy; `campaign.test.ts` holds antibiotics' campaign to the words that were in the code (above, "The campaign"), and the test pack to its own.
+Any problem and the api does not start: `api.refused_start` with `reason: ai_knowledge_invalid` and the `pack`, one line per problem, then it exits - whether or not Seri is switched on, since a broken file is a bug in the repo. `api.started` names each pack and its version - `antibiotics approved-2026-12-26`. The tests load the real files (`knowledge.test.ts`), so a broken one fails before a deploy; `campaign.test.ts` holds antibiotics' campaign to the words that were in the code (above, "The campaign"), and the test pack to its own.
 
 ## The versions
 
 | Version | What changed | Why |
 |---|---|---|
+| `approved-2026-12-26` | The rule "Never collect personal, medical or payment details." became "Never ask for medical or payment details. On your own calls take no personal details at all; on a call to us that nobody could take, take only a name, an email and when to call back - and, from a hidden number, a number to call back on." `personal_info` (a date of birth, an address, a card) unchanged | Seri answers calls nobody took (Phase 11, F14). Her own calls measured unchanged: their prompts are the same byte for byte |
 | `approved-2026-11-23` | The `have_doctor` objection's wording moved from code into its `approach`, word for word, and `learning` brought up to date. Nothing she is given changed | Editing the file had changed nothing (review Q1) |
 | `approved-2026-11-17` | Five answers' offers moved out of their words into `offers`; an `id` on each objection | The policy and the understand step (A26) |
 | `approved-2026-11-16b` | The `wrong_person` objection: "Only when they say it plainly: apologize and end." (was "Apologize and end.") | A21's call 109 |
@@ -150,6 +151,7 @@ Crawled through a browser from the site's sitemap, blog posts left out. Two page
 
 ## History
 
+- 2026-12-26 · `approved-2026-12-26`: on a call to us nobody could take she takes a name, an email, when to call back and from a hidden number a number - nothing else, and nothing personal on her own calls · F14
 - 2026-12-17 · The broken-pack decision named, not numbered · audit
 - 2026-12-02 · A bucket with no pack is not called at all - it said a call the script places there goes to the script; the robot's script is removed · Jeel: no bucket keeps a robot script · B54
 - 2026-12-01 · Each pack has its own test cases beside the shared ones, run by naming it (`npm run ai:eval:speak -- <pack>`); a pack compiled in without them fails the tests · B42

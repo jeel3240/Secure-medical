@@ -29,7 +29,9 @@ outcome, started in the last 2 hours (`CALL_UNDER_WAY_HOURS`, the window a misse
 call's "under way" uses): a ring for an incoming call to one agent counts, while a
 call back ringing everyone free and an automated call nobody has taken keep nobody
 busy until someone takes them - the people rung are kept out by their own browsers
-saying busy. A list customer's call is a call like any: a rep who took one is on it,
+saying busy. A ring to one agent that runs out and goes to Seri lets them go of it
+(F20, `INCOMING-CALLS.md`, "Who rings"): `agent_id` cleared, so they are free again
+at once - though switched off for letting it ring out (F06). A list customer's call is a call like any: a rep who took one is on it,
 and not free (`CALL-LISTS.md`, C05). A call whose end Twilio never reported stops counting after those 2
 hours, and is ended from Twilio's own record 15 minutes on (`api/left-open.ts`,
 `closeFromTwilio` - `TWILIO.md`, "Calls whose end never came"). Nor is anyone free
@@ -79,9 +81,10 @@ it already off records nothing.
 
 ### Letting a transfer ring out turns it off
 
-A desk left with the switch on stops being rung after one missed transfer: one lead
-is affected, not every lead until they return. It only happens to someone who was
-free when rung; someone on a call is never rung, so a call never turns it off.
+A desk left with the switch on stops being rung after one missed transfer - or one
+missed call to us (F06, below): one caller is affected, not every caller until they
+return. It only happens to someone who was free when rung; someone on a call is
+never rung, so a call never turns it off.
 
 It is decided when the ringing is over (`/auto/after`, `rangOut` in
 `core/call-script.ts`), never from one person's ring on its own: Twilio reports a
@@ -101,20 +104,28 @@ ring cut short by someone else answering exactly as one that ran its course -
   their own while it rang keeps it on. The browser's word is not asked: the ring
   itself made it busy.
 - **One statement with its record**: `calls.availability_changed`, `on: false`,
-  `why: missed_transfer` and the `callId` - the system's doing, so no actor; the
-  person is its subject.
+  `why: missed_transfer` - or `missed_ring` for a call to us - and the `callId` - the
+  system's doing, so no actor; the person is its subject.
 - **Why it is so is kept with it**: `users.taking_calls_why` - `by_hand`, `sign_in`,
-  `sign_out` or `missed_transfer` - written on every write of the switch. Sign-in
-  always writes `sign_in`, so yesterday's missed transfer is never shown today.
+  `sign_out`, `missed_transfer` or `missed_ring` - written on every write of the
+  switch. Sign-in always writes `sign_in`, so yesterday's missed ring is never shown
+  today.
 - **The screen learns it from the browser's 30-second report**:
   `POST /api/calls/ringable` answers with the switch and why (`setRingable`); the
   browser takes it into the signed-in user's `takingCalls` and `takingCallsWhy`
   (`lib/taking-calls.ts`), unless a switch made in that browser crossed that report -
   the switch's own answer is newer. The app bar then shows "Missed a transfer ·
-  Taking calls off" beside the switch, in the app's warning colour, until it is
-  switched on again - also after a reload. It shows within about ten seconds.
+  Taking calls off" - or "Missed a call · Taking calls off" - beside the switch, in
+  the app's warning colour, until it is switched on again - also after a reload. It
+  shows within about ten seconds.
 - A deactivated account is never free; signing in again after reactivation turns it
-  off. A call back's ring let run out turns no switch off - only a transfer does.
+  off.
+- **A call to us let ring out does the same** (F06): `/incoming/after`, once the
+  lead has heard the line - a ring to one agent that ran out (`no-answer`) switches
+  that agent off; a ring to everyone is asked of Twilio, the call's child calls
+  (`incomingRings`), each agent by their latest ring, as for a transfer; nobody when
+  the caller hung up while it rang, or when someone accepted, or when Twilio cannot
+  say (`call.rings_unread`). Logged `call.ring_missed`.
 
 ### The app is open
 
@@ -166,6 +177,49 @@ sign-in store, so it needs no fetch of its own and a reload shows what the serve
 holds. A click saves first and flips after, disabled meanwhile. The "Missed a
 transfer · Taking calls off" notice is amber on the navy bar
 (`.taking-calls__notice`, `role="status"`).
+
+### From Seri on a call to us
+
+Her yes on a call to us (F21, `MISSED-CALLS.md`) is not the robot's transfer: a call
+to us has no hold line and no voicemail verdict. `/incoming/seri-after` with her
+`transfer_to_agent` rings the lead's own agent alone if they are free, else
+everyone free, at most ten - a list customer, everyone free - each through
+`/incoming/claim`, so whoever accepts takes the call and the lead
+(`takeIncomingCall`), as on a ring to everyone free (`ringEveryoneTwiml`,
+`ringListCallBackTwiml`, with the recording notice first). The ring's end is
+`/incoming/seri-back?call=<id>`:
+
+| How the ring ended | What follows |
+|---|---|
+| Accepted and talked | `transferred`, then the call ended answered with the ring's talk time |
+| Nobody took it, the caller there | Her comeback on the call (`seriTwiml` with `back`, F10) - once |
+| Nobody took it, her comeback used | "Sorry, nobody could pick up just now. Someone from our team will call you back. Have a great day!" - `transfer_missed`, a callback due now, nobody's, booked first; the call ended missed |
+| The caller hung up while it rang | `transfer_missed`, the call ended missed |
+| Nobody free by the yes | As nobody taking it, at once |
+
+Whoever let it ring out is switched off after the answer, as for any ring to
+everyone (F06). `transferContext` reads a call to us's party as it does an
+automated call's.
+
+### Nobody took her yes: Seri comes back
+
+On Seri's own call (F23, `MISSED-CALLS.md`), a lead's yes nobody took - the ring run
+out with nobody else to ring, the hold over with nobody, or nobody to ring and nobody
+coming at the yes - brings her back on the line instead of the busy line, when she
+can take a call for its bucket (`seriComesBack`, `db/auto-calls.ts`): the call marked
+hers (`seri_ready_at`, so the hold is over for it, as F22's), `call.to_seri` with
+`via: 'transfer'`, and her comeback in `intake` (`seriTwiml` with `back`): "Sorry,
+nobody could pick up just now - I'll take a few details so someone can call you
+back. When would be a good time for someone to call you back?" - the name she
+checked on the call not checked again. Her end is `/auto/ai-after`, as her first
+part's. A time booked is `callback_booked`, with her callback; nothing booked - the
+lead hangs up on her, or before she is back - is `transfer_missed` at the call's end
+(`settleAutomatedCall`: her transfer taken by nobody), so "Wants a call" still puts
+them first. Once: a second yes nobody takes is the busy line. She cannot - automated
+calls without her, no key, no pack, her health; never her bucket's Calls switch, the
+call already going (F47) - and it is the busy line, as
+before. Twilio asking again gets the same answer, recorded once. A list customer's
+1 is F22's (`CALL-LISTS.md`).
 
 ### The transfer
 
@@ -299,7 +353,10 @@ rules are pure, in `core/call-script.ts`: `planNobodyTook`, `holdGoesOn`,
    the next and none plays twice running; sent back to hold from elsewhere - an offer
    not taken, the watcher - there is no count, and minutes waited choose it.
    Otherwise the busy line, `transfer_missed`, so an agent calls them back (first in
-   the queue, `QUEUE.md`).
+   the queue, `QUEUE.md`). **A list customer's hold over goes to Seri** when she can
+   take it (F22, `CALL-LISTS.md`): her TwiML replaces the music, the call is marked
+   hers (`seri_ready_at`) and is on hold no more - `onHoldSql` leaves it out, so the
+   watcher never offers or rechecks it, and it holds the robot no more.
 5. **The hold watcher** (`api/hold-watch.ts`, `checkHolds`), every 30 seconds in the
    api while automated calls are on: offers that never heard back ended, leads
    offered to whoever is free, then a lead nobody is coming for, or past the safety
@@ -480,7 +537,7 @@ The columns are in `SCHEMA.md`.
 | The switch's routes and records | `src/api/__tests__/taking-calls.test.ts` |
 | What keeps the browser busy: several reasons at once, listeners told only of a change, `useBusyWhile` following its component | `frontend/src/lib/presence.test.ts` |
 | Telling the server whether it can take a call: registered or not, busy at once, every 30 seconds, in order | `frontend/src/lib/calling.device.test.ts` |
-| The switch: shown only with automated calls on, flips once saved, one save at a time, a failure leaves it as it was; the server's word taken from the report unless a switch here crossed it; "Missed a transfer" shown for that reason only, gone once switched on | `frontend/src/layout/TakingCalls.test.tsx`, `frontend/src/lib/taking-calls.test.ts` |
+| The switch: shown only with automated calls on, flips once saved, one save at a time, a failure leaves it as it was; the server's word taken from the report unless a switch here crossed it; "Missed a transfer" or "Missed a call" shown for those reasons only, gone once switched on | `frontend/src/layout/TakingCalls.test.tsx`, `frontend/src/lib/taking-calls.test.ts` |
 | Seri's yes put through and taken | `npm run e2e` (`TESTING.md`) |
 
 ## Not done
@@ -504,6 +561,12 @@ The columns are in `SCHEMA.md`.
 
 ## History
 
+- 2026-12-28 · Her comeback after a transfer nobody took, whatever her bucket's Calls switch - the call already going · F47
+- 2026-12-27 · Nobody took her yes: Seri comes back on her own call, once; nothing booked is still `transfer_missed` · F23
+- 2026-12-27 · A list customer's hold over goes to Seri; a call she has is on hold no more · F22
+- 2026-12-27 · From Seri on a call to us: rung through the claim, `/incoming/seri-back`, her comeback · F21
+- 2026-12-27 · A ring to one agent handed to Seri lets them go - free again · F20
+- 2026-12-26 · A call to us let ring out turns the switch off too, `missed_ring`; "Missed a call" in the app bar · F06
 - 2026-12-22 · A new caller and a call-list customer calling back ring everyone free as a lead nobody owns does · docs audit, Phase 10
 - 2026-12-17 · A list customer's 1 put through by `/auto/list-key` (`planListYes`), and counted as a "yes" ringing · audit
 - 2026-12-15 · "The transfer" and "The hold line": the webhooks and the ring for a list customer - `reason=list`, their name and list · C14

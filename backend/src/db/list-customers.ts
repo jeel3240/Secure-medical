@@ -14,6 +14,9 @@ import { blockNumber, DNC_REASONS, isBlockedNow } from './dnc';
 import { pool } from './pool';
 import { inTransaction, LIST_DUE_PARTS } from './list-dial';
 import type { PoolClient } from 'pg';
+import { finishListCustomerCallbacks } from './callbacks';
+import { SERI_COLUMNS, SERI_JOINS, seriPart, type SeriPart } from './seri-part';
+import { customerEmail, type Heard } from '../core/heard-details';
 
 /** What stands in a form text's link for its code. */
 export const HIDDEN_CODE = '••••';
@@ -69,13 +72,16 @@ export interface ListCustomerPage {
     agent: string | null;
     /** The rep's side and the customer's, when the call was recorded. */
     transcript: { status: string; lines: unknown[] } | null;
+    /** Seri's part, on a call she was on - her own, or a call to us (F17): what was said, her comeback, what she heard. */
+    seri: SeriPart | null;
   }[];
   /** Every version of their details, newest first. */
   details: {
     id: number;
     at: string;
-    source: 'form' | 'rep';
-    /** The rep who saved them; none for the form. */
+    /** The form, a rep, or Seri on a call to us (F15). */
+    source: 'form' | 'rep' | 'seri';
+    /** The rep who saved them; none for the form or Seri. */
     by: string | null;
     phone: string | null;
     email: string | null;
@@ -138,12 +144,13 @@ export async function listCustomerPage(id: number): Promise<ListCustomerPage | n
     ),
     pool.query(
       `SELECT c.id, c.direction, COALESCE(c.started_at, c.created_at) AS at, c.outcome, c.duration_sec, c.script_result,
-              c.key_pressed, c.answered_by, u.name AS agent, t.status AS transcript_status, t.sentences AS transcript_lines
+              c.key_pressed, c.answered_by, u.name AS agent, t.status AS transcript_status, t.sentences AS transcript_lines,
+              ${SERI_COLUMNS}
        FROM calls c
        LEFT JOIN users u ON u.id = c.agent_id
        LEFT JOIN LATERAL (
          SELECT ct.status, ct.sentences FROM call_transcripts ct WHERE ct.call_id = c.id ORDER BY ct.id DESC LIMIT 1
-       ) t ON true
+       ) t ON true${SERI_JOINS}
        WHERE c.list_customer_id = $1 AND c.script_result IS DISTINCT FROM 'not_placed'
        ORDER BY COALESCE(c.started_at, c.created_at), c.id`,
       [id]
@@ -208,6 +215,7 @@ export async function listCustomerPage(id: number): Promise<ListCustomerPage | n
       answeredBy: r.answered_by,
       agent: r.agent,
       transcript: r.transcript_status ? { status: r.transcript_status, lines: r.transcript_lines ?? [] } : null,
+      seri: r.seri ? seriPart(r) : null,
     })),
     details: details.rows.map((d) => ({
       id: d.id,
@@ -320,13 +328,24 @@ export async function setListStatus(id: number, status: CustomerStatus, by: numb
         ...(status === 'remove' ? { blocked } : {}),
       },
     });
+    // Someone has their answer: their callback is done (F08).
+    await finishListCustomerCallbacks(q, id, by, 'status_set');
     return { changed: true, blocked };
   });
 }
 
+/**
+ * The newest email the list customer `customer` (an SQL expression for its id) has
+ * given in a version of their details - null when none has one; the file's is the
+ * caller's to fall back on. Shared with Seri's call (`startAiCall`, F09).
+ */
+export function newestGivenEmailSql(customer: string): string {
+  return `(SELECT d.email FROM list_customer_details d
+           WHERE d.list_customer_id = ${customer} AND d.email IS NOT NULL ORDER BY d.created_at DESC, d.id DESC LIMIT 1)`;
+}
+
 /** The newest email a list customer has given: their newest version with one, else the file's. */
-const NEWEST_EMAIL_SQL = `SELECT d.email FROM list_customer_details d
-  WHERE d.list_customer_id = $1 AND d.email IS NOT NULL ORDER BY d.created_at DESC, d.id DESC LIMIT 1`;
+const NEWEST_EMAIL_SQL = `SELECT ${newestGivenEmailSql('$1')} AS email`;
 
 /**
  * A rep confirms a list customer's newest email (C24): `email_checked` names the
@@ -406,4 +425,51 @@ export async function saveDetails(
     });
     return { detailsId, changed };
   });
+}
+
+/**
+ * A list customer's email Seri heard on the call `callId`, as a new version of their
+ * details - F15, CALL-LISTS.md, "The customer's page" - in the caller's transaction,
+ * the one that kept the detail (`saveHeard`). The customer locked; the email is
+ * `customerEmail`'s - read back and confirmed, theirs, and not the newest they have
+ * given (else the file's). The new version: `source` `seri`, naming the call, no
+ * user; its other fields copied from their newest version - the file's phone when
+ * there is none. `list_customer.details_saved`, by nobody, `by: 'seri'`, the email
+ * from and to. A name stays in what she heard: the file is kept as uploaded. The new
+ * version's id, or null when nothing was written.
+ */
+export async function saveHeardEmail(
+  q: PoolClient,
+  id: number,
+  callId: number,
+  heard: Heard,
+  heardFirst: string | null
+): Promise<number | null> {
+  const c = await lockCustomer(q, id);
+  if (!c) return null;
+  const firstName: string | null = (await q.query(`SELECT first_name FROM list_customers WHERE id = $1`, [id])).rows[0].first_name;
+  const newestEmail: string | null = (await q.query(NEWEST_EMAIL_SQL, [id])).rows[0]?.email ?? c.fileEmail;
+  const email = customerEmail(heard, { firstName, newestEmail }, heardFirst);
+  if (email === null) return null;
+
+  const { rows } = await q.query(
+    `SELECT phone, street, apt, city, state, zip FROM list_customer_details
+     WHERE list_customer_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [id]
+  );
+  const kept = rows[0] ?? { phone: c.phone, street: null, apt: null, city: null, state: null, zip: null };
+  const detailsId: number = (
+    await q.query(
+      `INSERT INTO list_customer_details (list_customer_id, source, call_id, phone, email, street, apt, city, state, zip)
+       VALUES ($1, 'seri', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [id, callId, kept.phone, email, kept.street, kept.apt, kept.city, kept.state, kept.zip]
+    )
+  ).rows[0].id;
+  await recordActivity(q, {
+    action: 'list_customer.details_saved',
+    actorId: null,
+    listCustomerId: id,
+    detail: { listId: c.listId, detailsId, by: 'seri', callId, changed: { email: { from: newestEmail, to: email } } },
+  });
+  return detailsId;
 }

@@ -15,6 +15,7 @@ import { activityInsertWithCustomerSql } from './activity';
 import { settleAutomatedCall } from './auto-calls';
 import { finishDoneLists } from './call-lists';
 import { readListCallTries } from './call-script';
+import { callGrantedSql } from './permissions';
 import { pool } from './pool';
 
 /** A list customer due a call now. */
@@ -40,6 +41,8 @@ export interface DueListCustomer {
 export const LIST_DUE_PARTS = {
   /** Their phone on a live DNC row. */
   blocked: `EXISTS (SELECT 1 FROM dnc_list d WHERE d.phone = lc.phone AND d.released_at IS NULL)`,
+  /** Their phone holds a permission to be called (F04, docs/PERMISSIONS.md) - the upload gave every customer with a phone one. */
+  permitted: callGrantedSql('lc.phone'),
   /** Their phone a lead's. */
   lead: `EXISTS (SELECT 1 FROM leads ld WHERE ld.phone = lc.phone)`,
   /** A call under way to them, or to their phone from any list. */
@@ -54,6 +57,7 @@ const DUE_SQL = `
   l.state = 'calling' AND ${LIST_DUE_PARTS.waiting('$1')}
   AND NOT ${LIST_DUE_PARTS.underWay}
   AND NOT ${LIST_DUE_PARTS.blocked}
+  AND ${LIST_DUE_PARTS.permitted}
   AND NOT ${LIST_DUE_PARTS.lead}
   AND ($2::text[] IS NULL OR lc.phone = ANY($2::text[]))`;
 
@@ -79,7 +83,8 @@ export async function listCustomersToCall(limit: number, only: readonly string[]
     limit <= 0 ? Promise.resolve({ rows: [] as DueListCustomer[] }) : pool.query<DueListCustomer>(LIST_PICK_SQL, [max, only, limit]),
     pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM calls
-       WHERE list_customer_id IS NOT NULL AND direction = 'automated' AND outcome IS NULL AND started_at < now() - make_interval(mins => $1)`,
+       WHERE list_customer_id IS NOT NULL AND direction = 'automated' AND call_back_of IS NULL AND outcome IS NULL
+         AND started_at < now() - make_interval(mins => $1)`,
       [LEFT_OPEN_MINUTES]
     ),
   ]);
@@ -156,7 +161,7 @@ export const SETTLE_AFTER_SECONDS = 60;
 export async function settleOpenListTries(): Promise<number> {
   const { rows } = await pool.query<{ id: number }>(
     `SELECT id FROM calls
-     WHERE list_customer_id IS NOT NULL AND direction = 'automated' AND outcome IS NOT NULL AND try_settled_at IS NULL
+     WHERE list_customer_id IS NOT NULL AND direction = 'automated' AND call_back_of IS NULL AND outcome IS NOT NULL AND try_settled_at IS NULL
        AND ended_at < now() - make_interval(secs => $1)
      ORDER BY id
      LIMIT 500`,

@@ -34,7 +34,8 @@ Twilio ── POST /api/webhooks/twilio/incoming ──► who is this, and whos
 
 a number we hold no lead for ──► made a lead, then as a lead nobody owns
    (PAY-PER-CALL.md) - a call-list customer rung as theirs (CALL-LISTS.md,
-   "A customer calling us back"); a hidden number: missed at once
+   "A customer calling us back"); a hidden number: to Seri, who asks for a number
+   (F24) - she cannot, the goodbye
 ```
 
 On a recorded call the lead hears the recording notice first, then the ring
@@ -60,12 +61,35 @@ short enough that the lead is not left listening to ringing.
    the robot's voicemail asked to call back has no agent of its own. The first
    to accept takes it.
 4. Otherwise nobody. A lead no agent has ever held or called has nobody whose
-   call it is; it goes straight to missed and into the queue. With automated
-   calls off, step 3 is skipped.
+   call it is; it goes to Seri when she can take it (F19, "A missed call"), or
+   straight to missed and into the queue. With automated calls off, step 3 is
+   skipped.
 
-The first two are rung switch or not, and alone: it is their lead, or their
-call being returned. A ring they miss is a missed call - their callback - not
-passed on to everyone free.
+**Marked hers as it comes in** (F20, `MISSED-CALLS.md`): every call to us Seri could
+take for its bucket - rung or not - gets `seri_ready_at`, so a ring nobody picks up
+can go to her, and a caller who hangs up before she answers is missed with no text
+(their call the next day, F25). A ring that runs out (`/incoming/after`, the caller
+still there) is hers when she can take a call for the bucket at that moment
+(`handToSeriAfterRing`, `db/calls.ts`, `seriCanTake` asked again): in one
+transaction the agent it rang alone is let go of it - `agent_id` cleared, so they
+are free again - and `call.to_seri` names whom it rang; then her TwiML, as for
+nobody to ring. Who let it ring out is still switched off (F06), read before she
+let them go. Twilio asking again gets the same hand-over. She cannot by then: the
+line, and today's end - the text and the callback (`finishCall`, `seriPassed`). The
+rung agent's own leg reporting a ring not taken (`/status`) leaves such a call open,
+its end `/incoming/after`'s (`keepOpenForSeri`).
+
+The first two are rung alone: it is their lead, or their call being returned. A
+ring they miss is a missed call - their callback - not passed on to everyone free.
+With automated calls on, only while their "Taking calls" switch is on (F06): an
+agent who switched it off - or whom a ring let run out switched off - is not rung
+alone; the call rings everyone free, as step 3, and whoever accepts takes the call
+and the lead from them. `call.incoming` names them, `ownerOff`. With automated calls
+off there is no switch to look at, and they are rung switch or not.
+
+An agent rung who lets the ring run out is switched off, so the next caller is not
+kept ringing someone who is not there (`AUTO-CALL-TRANSFER.md`, "Letting a transfer
+ring out turns it off").
 
 **A ring to everyone** (`ringEveryoneTwiml`): each browser is marked
 `ring=group`, so a ring someone else took clears with no "Missed call", and a
@@ -140,6 +164,32 @@ and busy: `AUTO-CALL-TRANSFER.md`, "Who is free".
 
 ### A missed call
 
+**Nobody to ring, Seri answers** (F19, `MISSED-CALLS.md`) - a lead's call, a new
+caller's, a list customer's call back - when she can take a call for its bucket
+now (`seriCanTake`, `AI-AGENT.md`, "Before a call to us"), asked in the
+transaction that decides the call: the call is left open, `seri_ready_at` set, and
+`/incoming` hands it to her at once - no ring nobody can answer, no line. Her TwiML
+is `intake`'s, greeted for a call to us ("Thanks for calling eDrugstore, this is
+Seri. Everyone's busy right now, so I'll take a few details for a call back. May I
+have your name?"), her part's end at `/incoming/seri-after` (F18). The bucket is
+the lead's newest conversation's - a new caller's the first bucket's, made a moment
+before - a list customer's their list's; a lead with no conversation has none, and
+she is not asked. Her greeting not to be had when the call reaches her - its pack
+gone, or her key, a moment before; never the bucket's Calls switch, which stops her
+outgoing calls only (F47) - is her failing: a goodbye, and a
+callback due now (`call.seri_unavailable`). Twilio asking again about the same
+call gives it to her again while nobody is free; someone free by then is rung. A
+call that rings someone does not go to her - when nobody picks up is F20's.
+
+**An agent comes free while she talks** (F21): she offers to put them through; a yes
+rings the lead's own agent if free, else everyone free, through the claim
+(`AUTO-CALL-TRANSFER.md`, "From Seri on a call to us"); nobody takes it, and she
+comes back on the call.
+
+**She cannot take it** - automated calls off, no key, the bucket without a
+pack, her streak holding the bucket back, OpenAI down - and the call is missed at
+once, as below.
+
 The lead hears their bucket's line - the bucket of their newest conversation
 (`buckets.missed_call_speech`, `missedCallSpeech`, `db/calls.ts`, B33). For
 antibiotics: "Thank you for calling eDrugstore. Our team member is not available
@@ -148,14 +198,28 @@ or by the call when the ring ran out. A call-list customer, a hidden number, a
 lead with no conversation, or a line that cannot be read hears the neutral one - no brand, and no
 promise to call back, since nothing books one for them: "Thank you for calling. Our
 team member is not available right now. Goodbye."
+
+**The line first, the text after.** Twilio is answered with the line before the
+missed-call text is sent (`textAfterAnswer`, F05), so the caller never waits on EZ
+Texting - a slow send would otherwise keep them in silence, and one past Twilio's
+own wait play its error. A text that fails then is logged
+(`call.missed_text_failed`).
 (`NEUTRAL_MISSED_CALL_SPEECH`, `core/calls.ts`; a failure to read it is logged,
 `call.missed_line_failed`). Then:
+
+**A call Seri could take** (`seri_ready_at`, F18, `MISSED-CALLS.md`) is saved
+`missed` the same way - no person took it - but **the lead is not texted and the
+agent gets no callback**: she talked to them and booked their time herself, or they
+hung up before she answered and get her call the next day. Her part's end,
+`/incoming/seri-after`, keeps her result and ends the call (`AI-RELAY.md`, "How a
+session ends"); the table below is a missed call she could not take. Nothing hands
+her a call before F19.
 
 | | |
 |---|---|
 | **The call is saved** | `calls` row with `direction = 'inbound'`, `outcome = 'missed'`, whatever Twilio called it (no-answer, busy, canceled). `agent_id` is the agent it rang, or null when it rang nobody or everyone free |
-| **The lead is texted** | Their bucket's text, `buckets.missed_call_text` (`sendMissedCallText`, `db/lead-texts.ts`, B33), sent through EZ Texting like every other text and saved in `messages` - for antibiotics: "eDrugstore: Sorry we missed your call. A team member will call you back shortly." Once per call; none for a lead with no conversation, and so no bucket. Not sent to a blocked number - the do-not-call check is inside the sender |
-| **The lead goes to the queue** | Tagged **Missed call**, in bold - unless an agent holds the lead, when the queue still says Working – name and the lead's page and the callback carry it. A closed lead is reopened by it; a lead with no score is in the queue for it too, at the bottom - but one its own call made (`called_in`), which is first, as a promised call (`PAY-PER-CALL.md`). `QUEUE.md`, "The tag" |
+| **The lead is texted** | Their bucket's text, `buckets.missed_call_text` (`sendMissedCallText`, `db/lead-texts.ts`, B33), sent through EZ Texting like every other text and saved in `messages` - for antibiotics: "eDrugstore: Sorry we missed your call. A team member will call you back shortly." Once per call; none for a lead with no conversation, and so no bucket. Only to a lead who may be texted - one from EZ Texting: one who called us has no permission (`PERMISSIONS.md`), and gets nothing, no message kept. Not sent to a blocked number - the do-not-call check is inside the sender |
+| **The lead goes to the queue** | Tagged **Missed call**, in bold - unless an agent holds the lead, when the queue still says Working – name and the lead's page and the callback carry it. A closed lead is reopened by it; a lead with no score is in the queue for it too. **First**, as a promised call, the longest waiting on top - every lead, an SMS lead as much as one its own call made (F16; until then only a `called_in` lead). One who gave Seri a time reads "Wants a call · Tue 10 AM" instead, first at that time. `QUEUE.md`, "The order", "The tag" |
 | **The agent gets a callback** | One for the agent it rang, `callbacks.reason = 'missed_call'`, due at once (`finishCall`, `db/calls.ts`) - how My Callbacks shows it: `CALLBACKS.md`, "A missed call's callback". The queue tag says a lead needs calling; this says whose job it is. One per lead however many times they ring. Not booked when the call rang nobody, or everyone free - the lead waits in the queue for anyone - for a deactivated agent, or for a number on the do-not-call list. An agent who pressed Decline gets it too: the lead was still told we would call back |
 | **The agent is told** | The card on their screen becomes a notice: "Missed call · Leo M. · Rang for 20s", with **Call back** ("On the screen") |
 | **The lead's page says so** | A **Missed call** badge beside the lead's other states, in the queue's words, and a line on the timeline: "Missed call · told we will call back" (`TIMELINE.md`) |
@@ -501,6 +565,17 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-29 · She cannot take it: no key or no pack, never the bucket's calls off (F47) · docs read against the code
+- 2026-12-28 · Seri on a call to us whatever the bucket's Calls switch: her greeting not to be had is her pack or key gone, never the switch · F47
+- 2026-12-27 · A hidden number goes to Seri, who asks for a number · F24
+- 2026-12-27 · Seri puts a caller to us through when an agent comes free · F21
+- 2026-12-27 · Every call to us she could take marked hers; a ring run out goes to her, the agent let go; unable by then, today's end · F20
+- 2026-12-27 · Nobody to ring: Seri answers when she can take it, else the line as before · F19
+- 2026-12-27 · A call Seri could take is saved missed with no text and no missed-call callback; `/incoming/seri-after` ends her part · F18
+- 2026-12-26 · A missed call puts every lead first in the queue, not only a new caller; "Wants a call · Tue 10 AM" for one who gave Seri a time · F16
+- 2026-12-26 · A lead's own agent with Taking calls off is not rung alone - everyone free rings; an agent who lets a call ring out is switched off · F06
+- 2026-12-26 · The line first, the missed-call text after Twilio's answer · F05
+- 2026-12-26 · The missed-call text only to a lead who may be texted - never one who called us · F02
 - 2026-12-24 · A caller who hangs up during the notice is missed, ended by the sweep two minutes on with its callback and text; before, it was saved answered, 15 minutes on, with no text · seen on production · E12
 - 2026-12-22 · The lead paragraph, the queue's note, the card's two new lines - "New caller", "List · calling back" - and `callBack` among the markers · docs audit, Phase 10
 - 2026-12-22 · A call-list customer calling back rings everyone free as theirs, the card "List · calling back" · E09

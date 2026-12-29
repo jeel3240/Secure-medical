@@ -93,6 +93,8 @@ export interface LeadDetail {
     missedCall: boolean;
     /** They said yes on the robot's call, nobody took it, and nobody has called or texted back (T22). */
     missedYes: boolean;
+    /** A permission to be texted: a lead from EZ Texting has one, one who called us none (F03). */
+    mayText: boolean;
   };
 }
 
@@ -121,6 +123,42 @@ export type TimelineKind =
  * (T4, docs/AUTO-CALLS.md), which has an agent only once someone takes it.
  */
 export type CallDirection = 'outbound' | 'inbound' | 'automated';
+
+// Seri's part of a call, in a call entry's `detail.seri` and on a list customer's
+// call (`db/seri-part.ts`, A19, F17) - SeriConversation.tsx shows it.
+
+/** One line of hers or the lead's, as the server sends it (`db/seri-part.ts`, `seriPart`). */
+export interface SeriTurn {
+  who: 'lead' | 'seri';
+  text: string;
+}
+
+/** A detail she heard (F13): the newest of its field, as the server sends it (`db/seri-part.ts`). */
+export interface SeriHeard {
+  field: 'first_name' | 'last_name' | 'email' | 'callback_number';
+  value: string;
+  /** Read back and confirmed (F12). */
+  confirmed: boolean;
+  /** Went into the record from this call (F15). */
+  saved: boolean;
+}
+
+/** How her part ended - the action she ended with (`Handoff`, backend `ai/actions.ts`), or null. */
+export interface SeriEnded {
+  action: string;
+  reason?: string;
+  why?: string;
+  /** A call back's time, ISO. */
+  at?: string;
+}
+
+/** Her part of a call, as the server sends it (`seriPart`, `db/seri-part.ts`): her comeback and what she heard only when there are any. */
+export interface SeriPart {
+  turns: SeriTurn[];
+  ended: SeriEnded | null;
+  back?: { turns: SeriTurn[]; ended: SeriEnded | null };
+  heard?: SeriHeard[];
+}
 
 export interface TimelineEntry {
   kind: TimelineKind;

@@ -166,6 +166,7 @@ The `/new-phase` command (`.claude/skills/new-phase/`) walks through these steps
 | 8 · Several buckets | B | Several campaigns at once, each with its own group, questions, call lines and what Seri knows. Part 1 on production 2026-12-12, with antibiotics alone, its cleanup the same day; the second bucket waits on the client | `BUCKETS.md` | `bucket-tickets/` |
 | 9 · Call lists | C | Uploaded lists of the client's past customers: the robot plays a message - press 1 for a rep, who saves how they want to be contacted (SMS, Email or Remove from list) and their details; press 2 for a text with a link to our form, where they give the same themselves - for the client's results | `CALL-LISTS.md` | `call-list-tickets/` |
 | 10 · Pay per call | E | Our one number answers anyone: a caller we hold no lead for - a pay-per-call lead among them - is made a lead, never texted the questions, and rings everyone free; missed, the bucket's line and text, and first in the queue. A call-list customer calling back rings everyone, the card naming their list; missed, on the queue's Missed calls card until someone gets back to them, and a rep can call them. An agent can type a lead's name and email | `PAY-PER-CALL.md` | `pay-per-call-tickets/` |
+| 11 · Missed calls | F | Nobody takes a call a person wanted - a call to us, a list customer's 1, Seri's own yes - and Seri answers: she checks who it is, takes only what we do not hold, and books their time, first in the queue then; one who hangs up first gets her call the next calling day. A permissions list - call, text, where from - so only SMS leads are texted | `MISSED-CALLS.md` | `missed-call-tickets/` |
 | Docs to this standard | D | Every doc brought to this standard | this doc | `doc-tickets/` |
 
 Each phase's state is its design doc's Status line; Phases 1 to 5 came before
@@ -190,6 +191,7 @@ is merged, it passes, and:
 
 ## History
 
+- 2026-12-26 · Phase 11, missed calls, letter F · Jeel
 - 2026-12-24 · Phase 10's row: a missed list call back on the queue, and a rep calling a list customer (E10, E11) · Jeel
 - 2026-12-22 · Phase 10's row: one number - a pay-per-call number of its own dropped · Jeel
 - 2026-12-22 · Phase 10, pay per call, letter E · Jeel

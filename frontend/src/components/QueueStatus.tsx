@@ -1,5 +1,5 @@
 import type { QueueTag } from '../api/leads';
-import { formatDateTime, formatTime } from '../lib/format';
+import { formatDateTime, formatDayAndHour, formatTime } from '../lib/format';
 import { StatusIcon, type StatusIconName } from './StatusIcon';
 
 /**
@@ -28,6 +28,10 @@ import { StatusIcon, type StatusIconName } from './StatusIcon';
  * then asked to hear from a rep. It says why a low-scoring lead is in the queue.
  * Since T22 also a "yes" on the robot's call that nobody took - the server
  * ranks that one higher, and the queue puts it first.
+ *
+ * **Wants a call · Tue 10 AM - F16, Jeel 2026-12-26** ("write clear tag they want
+ * call"): they rang, nobody took it, and they gave Seri a time. Bold once it has
+ * come, when the row is first.
  *
  * **Missed call - 2026-10-01.** The lead rang our number and nobody picked up.
  * Bold for the same reason, and it stays until someone calls or texts back.
@@ -68,7 +72,7 @@ export function tagText(tag: QueueTag): string {
       return tag.agentName ? `Callback – ${tag.agentName}${at}` : `Callback${at}`;
     }
     case 'wants_call':
-      return 'Wants a call';
+      return tag.at ? `Wants a call · ${formatDayAndHour(new Date(tag.at))}` : 'Wants a call';
     case 'two_buckets':
       return 'Needs review · 2 buckets';
     case 'needs_review':

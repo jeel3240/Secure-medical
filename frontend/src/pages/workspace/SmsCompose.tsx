@@ -130,6 +130,12 @@ export function SmsCompose({
     return <p className="composer__blocked">Texting is blocked - this number is on the do-not-call list.</p>;
   }
 
+  if (!lead.flags.mayText) {
+    // A lead who may not be texted - one who called us (F03, docs/PERMISSIONS.md):
+    // the server refuses any text, so there is nothing to compose.
+    return <p className="composer__blocked">Texting is off - no permission to text this number.</p>;
+  }
+
   return (
     <fieldset className="composer" disabled={!canAct}>
         {error && <Banner tone="error">{error}</Banner>}

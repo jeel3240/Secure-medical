@@ -3,12 +3,12 @@ import { KnowledgeError, loadPacks, packKeys, unknownPacks, type Knowledge } fro
 import { Brain } from '../ai/brain';
 import { openAiSpeak, openAiUnderstand } from '../ai/openai';
 import { attachRelay, type Relay } from '../ai/relay';
-import { pgRelayStore } from '../ai/relay-store';
+import { pgRelayStore, recordedHandoff } from '../ai/relay-store';
 import { readAutoCalls } from '../auto-calls-settings';
 import { config } from '../config';
 import { recordActivity } from '../db/activity';
 import { bucketPackKeys } from '../db/buckets';
-import { callsOnHold, settleAutomatedCall } from '../db/auto-calls';
+import { callsOnHold, settleAutomatedCall, settleCallToUs } from '../db/auto-calls';
 import { readHoldMaxSeconds } from '../db/call-script';
 import { callsLeftOpen, finishCall } from '../db/calls';
 import { sendMissedCallText } from '../db/lead-texts';
@@ -22,6 +22,8 @@ import { watchHolds } from './hold-watch';
 import { closeFromTwilio, INCOMING_LEFT_OPEN_MINUTES, LEFT_OPEN_MINUTES, watchLeftOpen } from './left-open';
 import { errText, log } from '../lib/log';
 import { startupProblems } from './startup-checks';
+import { backgroundProbe, openAiProbe, seriCanTake } from '../ai/health';
+import { REFUSED_PAUSE_MINUTES } from '../db/auto-dial';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -80,6 +82,14 @@ const app = createApp({
   twilio: config.twilio.status === 'on' ? config.twilio.settings : null,
   autoCalls,
   openAiKey: config.openai.apiKey,
+  // Seri on calls to us (F11): her readiness asked at once, OpenAI's probe in the background.
+  seriCanTake: seriCanTake({
+    enabled: autoCalls,
+    apiKey: config.openai.apiKey,
+    packs: packKeys,
+    probe: backgroundProbe(openAiProbe(config.openai.apiKey)),
+    pauseMinutes: REFUSED_PAUSE_MINUTES,
+  }),
   textsSending: Boolean(config.ezt.sendGroup),
   activity: { record: (entry) => recordActivity(pool, entry) },
 });
@@ -115,6 +125,8 @@ const closeIfOver = twilioSettings
       incomingRings: (callSid) => incomingRings(twilioSettings, callSid),
       identityOf: (agentId) => identityFor(agentId, twilioSettings.identityPrefix),
       sendMissedCallText,
+      // A call to us Seri could take: her result, from the relay's record (F18).
+      settleCallToUs: async (callId) => settleCallToUs(callId, await recordedHandoff(pool, callId)),
     })
   : null;
 if (closeIfOver) watchLeftOpen({ callsLeftOpen: () => callsLeftOpen(LEFT_OPEN_MINUTES, INCOMING_LEFT_OPEN_MINUTES), closeIfOver });
@@ -185,7 +197,7 @@ function listen(): void {
       port,
       calling: config.twilio.status,
       autoCalls: autoCalls ? 'on' : 'off',
-      // Each pack and its version - "antibiotics approved-2026-11-23".
+      // Each pack and its version - "antibiotics approved-2026-12-26".
       knowledge: [...packs.values()].map((p) => `${p.key} ${p.version}`).join(', '),
     });
   });

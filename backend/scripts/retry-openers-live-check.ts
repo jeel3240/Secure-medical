@@ -442,8 +442,12 @@ async function main(): Promise<void> {
       `INSERT INTO messages (lead_id, direction, body, delivery_status, created_at) VALUES ($1, 'outbound', 'opener that failed', 'failed', now() - interval '20 minutes')`,
       [noArrival]
     );
+    const noArrivalRow = await neverSent(noArrival);
+    check('with no arrival, its day runs from when the conversation began: still due', noArrivalRow ? retryGaveUp(noArrivalRow, Date.now()) : 'not found', null);
+    // With no arrival it holds no permission to be texted (F02, docs/PERMISSIONS.md) -
+    // production holds no such lead since 045 - so the retry is refused at the send.
     await retryFailedOpeners();
-    check('with no arrival, its day runs from when the conversation began: retried', sent.some((x) => x.to[0] === '15550000923'), true);
+    check('and, with no permission to be texted, not sent', sent.some((x) => x.to[0] === '15550000923'), false);
   }
 
   console.log(verdict());

@@ -44,7 +44,7 @@ as often as the queue for no gain.
 | Calls made | Calls an agent placed from the browser in the period (`direction = 'outbound'`), answered or not |
 | Talked to | **Different leads** a person spoke to on a call in the period: an answered call with a person on it - one they placed, one they took, or one they took over from Seri (`agent_id` set, `outcome = 'answered'`). A voicemail is not talking. A list customer is not a lead, so a rep's talk with one is not counted (`CALL-LISTS.md`, rule 2) |
 | Sold | Overview's: leads closed as sold in the period - a Closed with the reason Sold, or the retired `sold` (`soldSql`). Leads, not presses. An agent's is what they saved |
-| Callbacks due today | Open callbacks due by the end of the viewer's today, overdue ones included - Overview's Due today (`ADMIN.md`). The team's include Seri's not yet taken; Me's are the viewer's own. Overdue: due before now |
+| Callbacks due today | Open callbacks due by the end of the viewer's today, overdue ones included - Overview's Due today (`ADMIN.md`). The team's include Seri's not yet taken; Me's are the viewer's own. A lead's alone - a list customer's is on the Queue page's Missed calls card (`CALLBACKS.md`). Overdue: due before now |
 | Picked up | Different leads the viewer picked up in the period (`lead.picked_up` in the activity log, `AUDIT.md`) - a transfer or call back they took included |
 | Rate | Sold out of talked to. At the same number sold, the better rate ranks first |
 | The funnel's steps | Each counts only the leads that came in (Team) or were picked up (Me) in the period, and only what happened to them since the period began - so each step is a share of the first, and the bars only narrow. Replied: an inbound text. Finished: `conversations.completed_at`. Talked to: as above. Sold: as above, by anyone (Team) or by the viewer (Me) |
@@ -60,7 +60,9 @@ something the numbers above it do not: where those leads stopped.
 **Seri's rows** (`SERI_GROUP_OF`, `core/dashboard.ts`): Answered is every result but
 `voicemail_left` and `unanswered`. Then: Sent to an agent (`transferred`), Transfer
 missed (`transfer_missed`), Callback booked (`callback_booked` - one she booked, or
-one booked because she failed), Link sent (`link_sent`), Not interested
+one booked because she failed; since F23 also one she booked on coming back after a
+yes nobody took, which before was Transfer missed; since F26 her next-day calls are
+among her calls too), Link sent (`link_sent`), Not interested
 (`not_interested` and `opted_out`), Hung up (`hung_up` and `no_response`).
 
 **The leaderboard's people:** every active agent, and a superadmin only once they
@@ -142,6 +144,9 @@ Reads only: `leads` and `bucket_arrivals` (Received), `messages` (replied),
 
 ## History
 
+- 2026-12-27 · Seri's rows count her next-day calls · F26
+- 2026-12-27 · Callback booked takes yeses nobody took that Seri came back to and booked - fewer Transfer missed · F23
+- 2026-12-26 · Callbacks due: a lead's alone, never a list customer's · F08
 - 2026-12-22 · Leads in counts a lead its own call made, which never replies by text · docs audit, Phase 10
 - 2026-12-17 · In the top menu between Queue and Lists · audit
 - 2026-12-15 · Seri's calls and the funnel are leads' calls only: a list customer's call is never counted · C05

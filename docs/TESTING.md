@@ -268,7 +268,7 @@ reply, Seri calls them with its pack - its brand and offer in her introduction a
 her brain's prompt, its key and version saved on the call - and the link she texts
 is its link text. With antibiotics' calls switched off - hers, one switch since
 B58 - its lead waiting is not called; switched off while a call of hers rings, the answered call gets the goodbye
-and a call back due now (`auto_call.seri_unavailable`). They ring back and nobody answers: its missed-call line and text. OpenAI
+and a call back due now (`auto_call.seri_unavailable`). They ring back and nobody answers, OpenAI down just then: its missed-call line and text; again, and Seri answers (F20). OpenAI
 fails on another call there: the goodbye, the call ends, and a call back due now
 puts that lead first in the queue, behind only call backs due before it; with the
 test bucket's calls switched off, its lead waiting is not even picked. Last,
@@ -300,13 +300,23 @@ email confirmed, Ben's newest form answers beside his file's email, each reason 
 aside in words and the number on the DNC list now. Last, someone we do not know
 (`PAY-PER-CALL.md`): a stranger rings our number, is made a lead in the first
 bucket, antibiotics - called in, never texted - and rings Maya, who takes the call
-and the lead; a second, with nobody free, hears antibiotics' missed-call line, is
-texted its missed-call text once, and is in the queue with the promised calls. Then
-Cal, from the call list, rings back: Maya is rung as his, the ring naming his list,
-and takes it - no lead made, no try counted; then he rings again with nobody free,
-hears the neutral line and is on the queue's Missed calls card, until Maya calls him
-from his page - dialled from our number, his call and hers, no try counted - and he
-is off it. 269 checks.
+and the lead; a second, with nobody free, is answered by Seri, who takes his name,
+his email - read back - and a time, booked: Wants a call in the queue, never texted -
+no permission (F02, F19). Then Cal, from the call list, rings back: Maya is rung as
+his, the ring naming his list, and takes it - no lead made, no try counted; then he
+rings again with nobody free and hangs up on Seri: on the queue's Missed calls card,
+until Maya calls him from his page - dialled from our number, his call and hers, no
+try counted - and he is off it. Zed, on a list, presses 1 with nobody free: Seri
+books his time, the robot's tries end (F22). Uma hangs up on Seri: not due that day;
+the next calling day, the clock stood in, her next-day call goes out, its first line
+the day; she rings again and hangs up again: the next one reaches a machine - the
+next-day voicemail, the day and our number (F25-F28). A hidden number: Seri asks for
+the best number and reads it back - a lead made with it - then the name and a time
+(F24). Vic talks to Seri with nobody free; Maya comes free: she offers a person, he
+says yes, Maya takes him (F21). A hidden number that is Rex's: checked by name, his
+email not asked (F34). Kim names her time first: Seri says it back, takes her name
+and email, and the yes to the email books it (F36) - her name kept as she spelled it (F40). Each lead, list customer and 2
+its permissions (F01). 327 checks.
 
 The test bucket's pack is put in the registry by the script itself, under a key no
 production bucket uses, before anything loads it - so no test pack is compiled into
@@ -407,7 +417,9 @@ locally, on the dev number". The robot's call locally rings only
 "Trying it locally"). The real-phone checklists run so far are tickets: the
 robot's, `auto-call-tickets/T26-real-phone-then-live.md`; Seri's,
 `ai-agent-tickets/A34-a21-walked-again.md`; a call list's,
-`call-list-tickets/C28-real-phone.md`.
+`call-list-tickets/C28-real-phone.md`; missed calls',
+`missed-call-tickets/F29-proved-and-deployed.md`, where `npm run dev:call-back`
+places a next-day call at once (`AUTO-CALLS.md`, "Trying it locally").
 
 A call list on a real phone (C28): one tunnel to Vite on 5173 - its `/api` proxy
 reaches the API - as `PUBLIC_URL`, through a scratch config, never committed, that
@@ -445,6 +457,54 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-29 · The end-to-end paragraph: the missed-call line heard with OpenAI down, as the script has it since F20 · docs read against the code
+- 2026-12-28 · `auto-calls.test.ts`: every bucket's calls off - her next-day call placed in the room anyone free makes, none with nobody free or her taking calls nowhere, her health still asked; `auto-dial-live-check`: the same with the real room and due list; `call-backs-due-live-check`: calls off the same due, no pack none; `auto-calls-live-check`: `startCallBack` placed with calls off, `bucket_off` with no pack; `ai-agent-live-check`: her next-day greeting with calls off, `seriBucketIds` keeping a bucket switched off; `activity-live-check`: `readSeriTakesAnywhere`; `ConfigSwitches.test.tsx`: the card and confirm · F48
+- 2026-12-28 · `health.test.ts`: `seriCanTake` yes with the Calls switch off, never reading it; `health-live-check`: the same on a real database, no pack and no key still no; `calls-live-check`: a lead's call to us and a list customer calling back go to Seri with antibiotics' calls off, by the real check - both failing on the old rule; `ai-agent-live-check`: with calls off a call to us, a list customer's 1 and her comeback still hers, her own and next-day calls not; `ConfigSwitches.test.tsx`: the card and confirm say so · F47
+- 2026-12-28 · `policy.test.ts`: part of an email while given - no move; at a read-back - the whole asked again; `brain.test.ts`: nothing said on a part, the rest read with it as one turn - shown failing with the rule off; `speak.test.ts`: the brief; understand 223 (56 shared, 23 a call to us) - `intake-email-two-parts` 10/10 · F46
+- 2026-12-28 · `twilio.test.ts`: Seri's TwiML carries `echoPromptFiltering` and `hints`; what they do is heard on the dev number, not in a test · F45
+- 2026-12-28 · `policy.test.ts`: someone else on a number we hold - a no and another name, another name alone, "that's not me", from a number not hidden - asked their email; the held person herself not; shown failing on the old policy · F44
+- 2026-12-28 · `brain.test.ts`: a name taken on a call to us counts as said once she has said it - shown failing on the old brain; e2e 327, `ai-agent-live-check` 207 · F43
+- 2026-12-28 · `brain.test.ts`: nothing after her first question said, cut inside a piece too, `ai_brain.after_question` only for words; `speak.test.ts`: `throughQuestion`, `hasWords`, the name taken named; `policy.test.ts`: a given first name held; the speak set 43 (24 shared, 8 a call to us) - `intake_confirm_time_alone` 18/20 before, 40/40 after; `intake_misheard_not_a_name` "Payne" said 6/20 before, 0/30 after; the full set 86/86 over two runs · F42
+- 2026-12-28 · `policy.test.ts`: `isWholeNumber` US only; `understand.test.ts`: `digitsSaid`, `numberFromWords`; the fragment case 15 of 15; e2e 327 · F41
+- 2026-12-28 · `understand.test.ts`: `withSpelling`, `parseActs` with the lead's words; understand 222 (55 shared, 22 a call to us) - both spelled names right every run; the end-to-end script's 29k: Kym as spelled - 327 checks · F40
+- 2026-12-28 · `policy.test.ts`: part of a number asked again, `isWholeNumber`; `speak.test.ts`: its brief; `understand.test.ts`: the grader's `numberNotWhole`; understand 220 (53 shared, 20 a call to us) - every call-to-us case 3 of 3, the full set 205 of 220; the end-to-end script's 29h: part of a number first - 326 checks · F39
+- 2026-12-28 · `speak.test.ts`: `whereItStands`, a booking's goodbye with its time; the speak set 41 - `intake_book_after_details`, `intake_offer_number_unconfirmed` - 82/82 over two runs; the end-to-end script's 29k and 29j check the brief - 325 checks · F38
+- 2026-12-28 · `policy.test.ts`: `afterRefusal`; `brain.test.ts`: a refused booking has the time said back, never silence; the lead's words after a refusal understood; `ai-agent-live-check` 207, e2e 324 · F37
+- 2026-12-28 · `callback-time.test.ts`: `namesClock`; `conversation.test.ts`: a time agreed before the last details booked, a later time named the one checked; the end-to-end script's 29k - 324 checks · F36
+- 2026-12-27 · `calls.test.ts`: `call.finished` logs the saved outcome beside Twilio's; `calls-live-check` and `auto-calls-live-check`: `finishCall` returns it - `missed`, `answered`, null on a repeat; every live check (69), e2e 319 · F35
+- 2026-12-27 · `policy.test.ts`: a hidden number that is someone we hold - name checked, email not asked; nobody, or no name and email, as before; `ai-agent-live-check`: `whoHas` - a lead ahead of a list customer, the newest list's, nobody, a number no one could be - 207; the end-to-end script's 29j, a hidden caller who gives Rex's number - 319 checks · F34
+- 2026-12-27 · `policy.test.ts`: a date before today the next to come, with an hour and alone - next year's Saturday refused as a closed day - backend 2796, e2e 317 · F33
+- 2026-12-27 · `speak.test.ts`: the read-back line, email and number, never a step of speak's; `brain.test.ts`: read back by code, a part corrected and read back whole; the speak set loses its two read-back cases (39, 20 shared, 4 a call to us), understand gains two corrections (217, 50 shared, 17) - every intake understand case 3 of 3; the end-to-end script's 29b and 29h: the read-backs by code - 317 checks · F32
+- 2026-12-27 · `instructions.test.ts`, `policy.test.ts`, `speak.test.ts`, `relay.test.ts` (a call to us now on an inbound call), `ai-agent-live-check`: a call we placed's greeting, reason and brief; the end-to-end script's 29e pins Zed's greeting and reason - 315 checks · F31
+- 2026-12-27 · `permissions-live-check`: the grants older code left out - two arrivals, an upload, a 2 - caught up by their rules, dated by their events, recorded, once - 21 checks · F30
+- 2026-12-27 · The end-to-end script's 29g - the next-day call reaching a machine, its voicemail with the day - 29h, a hidden number named by the number Seri read back, and 29i, an agent come free while Seri talks, the offer and the transfer; its account of the run brought up to Phase 11 - 314 checks · F29
+- 2026-12-27 · `next-day-voicemail-upgrade-check`, new; `bucket-template-live-check`: the template's next-day voicemail, antibiotics' filled; `call-script.test.ts`: the line with a name and without, the day, the number; `auto-call-webhooks.test.ts`: a next-day call's machine, a list customer's too · F28
+- 2026-12-27 · `instructions.test.ts`: the next-day greeting - a name, none, yesterday, on Friday, never a time; `policy.test.ts`: `call_back` - yes the transfer, nobody busy and a time, no a call back offered and booked, a stop; `ai-agent-live-check`: her next-day greeting from the call it returns; the evals: four understand and two speak cases for her next-day call - understand 201 of 215 and speak 118 of 123 on the full sets, every new understand case passing, the call-back offer 5 of 5 once worded as one question; the end-to-end script's 29f: her first line · F27
+- 2026-12-27 · `auto-dial-live-check`: the next-day call placed before a new lead, nobody free still due, outside hours nothing; `auto-calls-live-check`: `startCallBack` and each refusal; `list-calls-live-check`: no try; `worker/auto-calls.test.ts`: first in the room; the end-to-end script's 29f - a hang-up on Seri, her call the next calling day, the clock stood in - 297 checks · F26
+- 2026-12-27 · `call-backs-due-live-check` and `next-day-calls-upgrade-check`, new; `core/call-back-day.test.ts`: the next calling day at their time, after hours, the weekend; "yesterday" and "on Friday" across zones · F25
+- 2026-12-27 · `call-naming-nobody-upgrade-check`, new; `calls-live-check`: a hidden number to Seri - a lead made from the number confirmed, an existing lead's and a list customer's named, a non-US one heard only, she unable; `ai-agent-live-check`: her greeting asking the number, her start on a call naming nobody; `calls.test.ts`: her TwiML for a hidden number · F24
+- 2026-12-27 · `auto-calls-live-check`: she comes back - recorded once, a time booked `callback_booked`, hung up `transfer_missed` and first in the queue, she unable; `auto-call-webhooks.test.ts`: her comeback at each place, the hold first; `policy.test.ts`, `instructions.test.ts`, `relay.test.ts`, `ai-agent-live-check`: the comeback's name not checked again; the end-to-end script's step 12: Seri back, Riley gone - `transfer_missed` · F23
+- 2026-12-27 · `missed-ones-upgrade-check`, new; `list-calls-live-check`: a 1 to Seri - her result, the try, the card, the hold over for it, she unable, got back to; `list-tries.test.ts`: her booking ends the tries; `auto-call-webhooks.test.ts`: the three ways a 1 reaches her; the end-to-end script's 29e - 290 checks · F22
+- 2026-12-27 · `policy.test.ts`: someone free mid-intake - the offer once, coming none, a yes the transfer; the intake's tests read nobody free; `brain.test.ts` the same; `auto-call-webhooks.test.ts`: her transfer through the claim and `/incoming/seri-back`; `calls-live-check`: taken - the agent on the call, transferred - and not taken - her comeback once, a third refused, her time booked · F21
+- 2026-12-27 · `calls-live-check`: a ring run out to Seri - the agent let go, recorded once, free again, no missed-call callback; unable by then, today's end; the caller gone, no text; the agent's leg leaving it open; `calls.test.ts`: each ring's end; the end-to-end script's step 26 - Seri unable as the ring ran out, the line and the text - and 26b, the ring run out to her - 285 checks · F20
+- 2026-12-27 · `calls-live-check`: nobody free - Seri's for a lead, a new caller and a list customer, each bucket asked; unable, missed at once; no bucket, not asked; Twilio asking again; `calls.test.ts`: Seri's TwiML, her greeting not to be had; the end-to-end script: a stranger's call to her - name, email read back, a time booked, the queue's Wants a call - and a list customer hanging up on her, its relay stand-in handing over every parameter - 282 checks · F19
+- 2026-12-27 · `calls-live-check`: a call to us Seri could take - no text, no missed-call callback, her result for a lead and a list customer, a list customer's stop, the sweep keeping her result, the dial room; `auto-call-webhooks.test.ts`: `/incoming/seri-after`; `left-open.test.ts`: her result after the sweep's end · F18
+- 2026-12-27 · `timeline-live-check`: a call to us Seri was on - her comeback and what she heard; `details-heard-live-check`: her part on a list customer's page; `SeriConversation.test.tsx`, `ListCustomerPage.test.tsx`: her comeback, What Seri heard · F17
+- 2026-12-26 · `queue-live-check`: every lead's missed call first, Seri's call back from a call to us; `calls-live-check`: the card with her call back, and a new caller first among the promised calls; `queue-tags.test.ts`, `QueueStatus.test.tsx`, `QueuePage.test.tsx`: Wants a call with the time; the end-to-end script's "first in the queue" checks allow every promised call ahead (`promisedCall`), missed calls now among them - 273 checks · F16
+- 2026-12-26 · `details-heard-live-check` and `details-by-seri-upgrade-check`, new; `callbacks-live-check`: Seri's booking replacing a missed call's, hers for a list customer; `core/heard-details.test.ts` · F15
+- 2026-12-26 · `call-details-heard-upgrade-check`, new; `ai-agent-live-check` keeps details; `actions.test.ts`, `conversation.test.ts`: a detail kept, the call going on · F13
+- 2026-12-26 · `policy.test.ts`: the intake - each slot, read-backs, a time agreed early, a hidden number, a stop, her own calls unchanged · F12
+- 2026-12-26 · `health.test.ts`: the background probe and each reason she cannot take a call to us; `health-live-check`: `seriCanTake` against Postgres · F11
+- 2026-12-26 · `ai-agent-live-check` proves her comeback - start, refusals, its own turns, its own end; `presence-live-check`: a comeback rings nobody; `relay.test.ts`, `relay-messages.test.ts`, `twilio.test.ts`: the mode and the comeback · F10
+- 2026-12-26 · `ai-agent-live-check` starts her on a call to us and a list customer's call, each with its bucket, and counts her fallbacks on calls to us; `relay.test.ts`: a call to us waits on no verdict; `auto-calls-live-check`: a call to us has its bucket's lines · F09
+- 2026-12-26 · `list-callbacks-live-check` and `list-callbacks-upgrade-check`, new · F08
+- 2026-12-26 · `seri-any-call-upgrade-check`, new; `ai-agent-live-check` and `calls-live-check` read the new constraint names, and a list call of Seri's is allowed · F07
+- 2026-12-26 · `missed-ring-upgrade-check`, new; `calls.test.ts` switches off who let a call to us ring out; `calls-live-check` rings everyone free for a lead whose agent is switched off; `presence-live-check` `missed_ring`; the app bar's words · F06
+- 2026-12-26 · `calls.test.ts`: a missed-call text that never finishes, or fails, keeps no caller from the line · F05
+- 2026-12-26 · `auto-calls`, `auto-dial`, `list-dial` and `list-calls` live checks: a phone with no call permission never picked, refused `no_permission`; `seedListCustomer`'s `grant: false` · F04
+- 2026-12-26 · `lead-detail-live-check` reads `flags.mayText`; `SmsCompose.test.tsx`, new; the route's 409 `no_text_permission` · F03
+- 2026-12-26 · `lead-texts-live-check` and `agent-sms-live-check` prove a lead who called us is never texted; `retry-openers-live-check`'s lead with no arrival has no permission, so its retry is refused; the end-to-end script's second stranger is never texted · F02
+- 2026-12-26 · `permissions-live-check` and `permissions-upgrade-check`, new; the end-to-end script checks each event's permissions - 273 checks · F01
 - 2026-12-24 · `missed-calls-saved-answered-upgrade-check`, new; `calls-live-check` runs the real left-open sweep with Twilio stood in - a call to us the caller hung up on during the notice, missed and texted or on the card, a taken one answered - seen to fail on the sweep before · E12
 - 2026-12-24 · `calls-live-check` proves who is on the queue's Missed calls card and each way off it, on 055's index; the speed check times the card; the end-to-end script's Cal is missed, on the card, called back, off it - 269 checks · E10
 - 2026-12-24 · `list-calls-by-reps-upgrade-check`, new; `calls-live-check` places and refuses a rep's call to a list customer; the end-to-end script's Maya calls Cal from his page - 265 checks · E11

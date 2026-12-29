@@ -84,16 +84,20 @@ decision 4). It is called when:
   (`workedSinceSql`, `db/lead-state.ts`: a note, a callback, an outcome - Closed
   among them - an agent's call or text);
 - its number is not blocked (a block lifted by START is not) - a block is the
-  person's, whatever the bucket - and the conversation has not had its robot call: a
-  call Twilio never placed is not one, up to three ("When Twilio refuses");
+  person's, whatever the bucket - and holds a permission to be called, which every
+  lead from EZ Texting has (`mayCallSql`; `PERMISSIONS.md`); and the conversation has
+  not had its robot call: a call Twilio never placed is not one, up to three ("When
+  Twilio refuses");
 - **its bucket places calls** - the bucket of the conversation's flow (B34):
   its calls switched on ("A bucket's switch") - the one switch, Seri's too since
   B58 - and Seri able to answer them: a knowledge pack for it (B36: without one she
   knows nothing of it) and her key (`callableBucketSql`, `SERI_CALLS_BUCKET_SQL`,
   B53, B54). Every call is hers, and what it says outside her own words is the
-  bucket's (B50, B53); with its calls off, none of its leads is called. Whether any
-  bucket's calls are hers - on with a pack - with her key (`readSeriCallsAnywhere`)
-  is read once a look; each bucket's own switch is read with its leads.
+  bucket's (B50, B53); with its calls off, none of its leads is called - a call to us
+  is still hers (F47), and so is her next-day call (F48): the switch stops her calls
+  to its leads only. Whether any bucket's calls are hers - on with a pack - with her
+  key (`readSeriCallsAnywhere`) is read once a look; each bucket's own switch is read
+  with its leads.
 
 So nothing from an earlier conversation stops a later one's call - closed as sold, a
 reply, an agent's work, the robot's call. Texts, notes, outcomes and an agent's calls
@@ -134,6 +138,53 @@ calls to another time.
 is then **asked again just before its call** (`stillDue`): the calls of one look go
 out one after another, each waiting on Twilio, and meanwhile a lead may reply, ring
 us or be picked up. Then it is placed - "How a call is placed".
+
+### The next-day call
+
+A person whose call Seri could take and who hung up before giving a time - on her,
+or before she answered - is due **her call on the next calling day** (F25,
+`MISSED-CALLS.md`, "The next-day call"). Who and when are decided here; placing it,
+her words and the voicemail are F26-F28's.
+
+- **Who** (`callBacksDue`, `db/call-backs-due.ts`): per person, their newest call
+  with `seri_ready_at` - a call to us missed, a list customer's 1 handed to her, her
+  own yes nobody took that she came back to - ended, taken by no person, no callback
+  booked from it, and no result but a hang-up (`hung_up`, `transfer_missed`, none):
+  a stop or a "not interested" is no call to return. Nobody has got back to them
+  since (`nobodyGotBackSince` for a lead; the Missed calls card's rule,
+  `listNobodyGotBackSince`, for a list customer); a call permission and not on the
+  DNC list (`mayCallSql`); no next-day call for that call yet, nor one of theirs
+  under way; a list customer with no robot try due. Three missed calls from one
+  person are one next-day call. Keyed on `seri_ready_at`, so no call from before
+  Phase 11 ever comes due.
+- **When** (`nextDayCallFrom`, `core/call-back-day.ts`): the next calling day after
+  the day they called - Friday's, Monday - at about their time of day, moved inside
+  the hours: before they open, the opening; at or after they close, that day's
+  first hour. In the hours' zone, as the robot's days are.
+- **Once per missed call**: the next-day call names the call it returns
+  (`calls.call_back_of`, 065) - one per call, ever - and is left out of the robot's
+  one call per conversation (`calls_one_automated_per_conversation`).
+- **The day, in her words** (`dayWords`): "yesterday", or "on Friday", in the
+  person's zone - never the time (F27).
+- **Placed first in each look** (F26, `worker/auto-calls.ts`): before any new lead's
+  first call, in the same room - so only inside calling hours and only while
+  someone is free to take its transfer: a day with nobody leaves it due for the next
+  calling day. **Never a bucket's calls switch** (F48): they called us, so it is no
+  call to its leads. The room is made whenever she takes calls at all - a bucket
+  with a pack, and her key (`seriTakes`, `readSeriTakesAnywhere`) - even with every
+  bucket's calls off, and her health is asked first for every bucket with a pack
+  (`seriBucketIds`). The due read leaves out a call whose bucket Seri cannot take
+  now - no pack, held back (B41) - and, outside production, any but a test number,
+  so a look never refuses the same one twice. `placeCallBack`
+  (`worker/place-auto-call.ts`) places it as her own calls are: the row first
+  (`startCallBack`, `db/auto-calls.ts` - the call it returns and the person locked;
+  `not_found`, `already`, `blocked`, `no_permission`, `got_back`, `bucket_off`,
+  `not_test_number`, each recorded `call.refused` with `callBackOf`), then Twilio
+  once, answered at `/auto/answer` with voicemail detection, where Seri takes it in
+  `call_back`. **One try**: no answer, a voicemail or a hang-up settles it
+  (`settleAutomatedCall`), and the person stays in the queue or on the Missed calls
+  card for an agent. **Never a list customer's try** (`settleListTry` and the lists'
+  own sweeps leave it out; the results file's Last call is the robot's).
 
 ### Leads already waiting
 
@@ -205,12 +256,17 @@ The robot slows down and stops by itself:
 - none when nobody is free;
 - none outside the calling hours.
 
+Seri's next-day calls take the room first (F26, "The next-day call"), the leads what
+they leave, the lists what the leads leave.
+
 The room (`callsToPlace`, `core/auto-dial.ts`; `dialRoom`, `db/auto-dial.ts`) is
 `auto_call_calls_per_person` calls for each person free (`FREE_SQL`,
 `AUTO-CALL-TRANSFER.md`, "Who is free") less the robot's calls still going with
-nobody on them - no end, started within 10 minutes (`UNDER_WAY_MINUTES`). It does
+nobody on them - no end, started within 10 minutes (`UNDER_WAY_MINUTES`) - and every
+call to us Seri is on while no person has it (F18, `MISSED-CALLS.md`): she may put
+that caller through, so it needs a person as her own calls do. It does
 not depend on Seri (C11): every bucket's calls off, or nobody to answer, keeps her
-leads out of it - the look's `room` is then none - and leaves it to the call lists
+leads out of it - the look's `room` is then none, though her next-day calls still take theirs (F48) - and leaves the rest to the call lists
 (`CALL-LISTS.md`, "When list calls go"). Her leads take it first; list customers
 what they leave (`listRoom`), at most `auto_call_calls_per_person` a look. A call
 taken by someone is theirs, so they are no longer free. With two people free and
@@ -326,6 +382,7 @@ command:
    with the lead locked: the call's `calls` row (`direction = 'automated'`, no
    agent) and its `call.started` record. It refuses, writing no row and recording
    `call.refused` with why: `not_found`; `blocked` (the do-not-call list);
+   `no_permission` (the number holds no permission to be called - `PERMISSIONS.md`);
    `already_called` (the conversation has had its call, asked of that conversation -
    B17); `bucket_off` (the conversation's bucket has its calls switched off - since
    the dialler looked, B34 - Seri's too since B58); `no_caller` (Seri cannot take the
@@ -396,8 +453,8 @@ All ten answer 404 while automated calls are off, and 403 unsigned (`TWILIO.md`,
 
 | Webhook | What it does |
 |---|---|
-| `POST /api/webhooks/twilio/auto/answer` | The lead picked up: the call is connected to Seri (`seriTwiml`, `AI-AGENT.md`, section 2). She cannot take it - its bucket's calls switched off since the call was placed, her key gone, the bucket's pack unknown: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!" in the bucket's voice, the call ends `callback_booked`, and a call back due now, open to everyone, is booked with it, so the lead is first in the queue (`auto_call.seri_unavailable`; `CALLBACKS.md`, "Seri's call backs"). Anything wrong - no row, the database down - ends the call quietly, never Twilio's "application error" |
-| `POST /api/webhooks/twilio/auto/status` | How it ended, saved as every call's end is (`finishCall`): outcome, talk time, `call.ended`; then a call with no result yet given one, and a list call's try settled in the same transaction (`settleAutomatedCall`, C16). Never a missed-call text |
+| `POST /api/webhooks/twilio/auto/answer` | The lead picked up: the call is connected to Seri (`seriTwiml`, `AI-AGENT.md`, section 2). She cannot take it - on her own call, its bucket's calls switched off since the call was placed (never on her next-day call, F48), her key gone, the bucket's pack unknown: "Sorry, we're having trouble on this line. Someone from our team will call you back. Have a great day!" in the bucket's voice, the call ends `callback_booked`, and a call back due now, open to everyone, is booked with it, so the lead is first in the queue (`auto_call.seri_unavailable`; `CALLBACKS.md`, "Seri's call backs"). Anything wrong - no row, the database down - ends the call quietly, never Twilio's "application error" |
+| `POST /api/webhooks/twilio/auto/status` | How it ended, saved as every call's end is (`finishCall`): outcome, talk time, `call.ended`; then a call with no result yet given one - `transfer_missed` for a yes nobody took (held, or her transfer taken by nobody, F23), `hung_up` or `unanswered` otherwise - and a list call's try settled in the same transaction (`settleAutomatedCall`, C16). Never a missed-call text |
 | `POST /api/webhooks/twilio/auto/amd` | Who picked up, kept as `answered_by`, then acted on: a machine gets the voicemail message - a list call's, its list's voicemail line (C16) - a fax is hung up on - the beep decides ("Voicemail"). Twilio has its answer first |
 | `POST /api/webhooks/twilio/auto/claim` | A person accepted the transfer: the call and the lead become theirs (`takeTransfer`), run on their leg before they are connected |
 | `POST /api/webhooks/twilio/auto/after` | The transfer's ringing is over: taken, nothing more; the lead's own agent did not take it, everyone else free rung; not taken, the hold line or the busy line; whoever let it ring out switched off. A ring from hold not taken: back on hold. The address names who was rung - `holder`, `rung` or `offer` (`AUTO-CALL-TRANSFER.md`) |
@@ -441,6 +498,14 @@ asked by text, no reply. Marked as sent, the opener retry never takes it for a f
 question that failed and texts the phone; and the queue, which reads each lead's
 newest conversation, lists it once an agent holds it after a transfer.
 
+**Seri's next-day call** (F26) is placed by the dialler from the next calling day. On
+a walk, `npm run dev:call-back -- <phone>` (`scripts/dev-call-back.ts`) stands in for
+the clock and nothing else: the phone's call due one is read as the dialler reads it -
+every rule but the time - and placed through the dialler's own path, now. Same
+needs and the same refusal in production as `dev:auto-call`; still one per missed
+call, so a second walk needs a new missed call. Placed the same day, she names the
+day ("on Sunday"): "yesterday" is the next day's word.
+
 ### Where it shows
 
 | Screen | What |
@@ -469,6 +534,15 @@ back at 4 8 0, 4 7 0, 8 2 5 9..." - and the call ends, saved as `voicemail_left`
 The words are the call's bucket's `voicemail_body` (B50), said in its voice (B53),
 the number read digit by digit (`spokenNumber`). The rules are pure, in
 `core/call-script.ts`: `machineVerdict`, `onVerdict`, `voicemailLine`.
+
+**Seri's next-day call** (F28, "The next-day call") leaves its own message - the
+bucket's `call_back_voicemail_body` (066), written for the person by
+`callBackVoicemailBody`: their first name, made fit to say, or "Hi," with none;
+the day they called (`dayWords`, in their zone); our number - and no offer.
+Antibiotics': "Hi Ana, this is Seri from eDrugstore. We saw you called us on Friday
+and wanted to get back to you. Please call us back at 4 8 0, 4 7 0, 8 2 5 9. Thank
+you, and have a great day!" `/auto/amd` decides it first (`callBackPerson`), so a
+list customer's next-day call leaves it too, not the list's line.
 
 **How it is known.** Twilio listens beside the call from the moment it is answered
 (`asyncAmd`, `DetectMessageEnd` - "How a call is placed") and posts its verdict to
@@ -631,6 +705,7 @@ Nothing is overwritten (`AUDIT.md`). The columns are in `SCHEMA.md`.
 | `backend/src/auto-calls-settings.ts` | Reads `AUTO_CALLS` and `AUTO_CALL_TEST_NUMBERS` (`readAutoCalls`, `readAutoCallTestNumbers`, `mayRing`) - the variables are `ENVIRONMENT.md`'s |
 | `backend/src/api/index.ts` | Automated calls count as on only with calling set up too (`deps.autoCalls`); starts the hold watcher |
 | `backend/scripts/dev-auto-call.ts` | Local testing only: `npm run dev:auto-call`, with `--again` and `--unblock`; `scripts/dev-phone.ts` reads the number |
+| `backend/scripts/dev-call-back.ts` | Local testing only: `npm run dev:call-back`, Seri's next-day call to one phone now - the clock stood in (F29) |
 | `backend/scripts/robot-call.ts` | For checks and dev scripts: `startRobotCall`, a lead's call for its newest conversation, and `newestConversationId` |
 
 ## Tests
@@ -688,6 +763,16 @@ and the hold line are in `AUTO-CALL-TRANSFER.md`.
 
 ## History
 
+- 2026-12-29 · `/auto/answer` reads the switch on her own call only; with every bucket's calls off her next-day calls still take the room (F48) · docs read against the code
+- 2026-12-28 · Her next-day calls go whatever any bucket's calls switch: their room whenever she takes calls, her health asked for every bucket with a pack, the due read and `startCallBack` never reading the switch · F48
+- 2026-12-28 · A bucket's calls off stops its leads' calls and her next-day calls, never her answering a call to us · F47
+- 2026-12-27 · `dev:call-back`: Seri's next-day call to one phone now, for a walk · F29
+- 2026-12-27 · The next-day call's voicemail: the person's name, the day they called, no offer (066) · F28
+- 2026-12-27 · The next-day call placed first in each look, in the same room; never a list customer's try · F26
+- 2026-12-27 · The next-day call: who is due it and from when (065) · F25
+- 2026-12-27 · A call's end: her transfer taken by nobody, with nothing booked, is `transfer_missed` · F23
+- 2026-12-27 · The room counts a call to us Seri is on as a call under way · F18
+- 2026-12-26 · A lead is called only with a permission to be called; `no_permission`, a refusal · F04
 - 2026-12-17 · What stops only Seri's leads and what stops the lists (C11); one Calls switch (B58); `ai_agent` gone from `settings` (045); `NOT_PLACED_LIMIT` and `listRoom` where the code has them · audit
 - 2026-12-15 · "The call's webhooks": a list customer's 2 - the form-sent line, then the form's text · C17
 - 2026-12-15 · "Voicemail": a list call's voicemail line, its shorter machine detection and the wait before its goodbye; "When Twilio refuses" and `/auto/status`: a list call's try settled with its end · C16

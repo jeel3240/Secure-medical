@@ -29,18 +29,47 @@ import { FILLER_LINE, REPLACED_NOTE, STILL_THERE_LINE, WRAP_UP_NOTE } from './co
 import type { WhoIsThere } from './instructions';
 import type { Knowledge } from './knowledge';
 import type { ModelEvent, SeriModel, SpeakModel, UnderstandModel } from './openai';
-import { asks, decide, markOpening, markSaid, POLICY_VERSION, startState, wrapUpDue, type Act, type CallState, type Move } from './policy';
+import { afterRefusal, asks, decide, markOpening, markSaid, POLICY_VERSION, startCallBack, startIntake, startState, withNumberHolds, wrapUpDue, type Act, type CallState, type Move } from './policy';
 import { INTERRUPTED_PREFIX } from './relay-messages';
 import type { KeptTurn } from './resume';
 import { SentenceSplitter } from './sentences';
-import { codeLines, needsSpeak, replyBrief, speakMessages, speakSystem, timesNamed } from './speak';
+import { codeLines, hasWords, needsSpeak, readBackLine, replyBrief, speakMessages, speakSystem, throughQuestion, timesNamed } from './speak';
 import { spokenWords } from './tone';
 import { actLabel, fastPath, parseActs, understandFormat, understandMessages, UnderstandError } from './understand';
+import type { SeriMode } from './relay-messages';
+import { toDetail } from './actions';
 
 export interface BrainSetup {
   callId: number;
   knowledge: Knowledge;
-  lead: { firstName: string | null; phone: string };
+  /** Why the call is hers (F10): `sales` when not given - her own call, as before. */
+  mode?: SeriMode;
+  /** The greeting Twilio said (F14) - her own call's when not given. */
+  greeting?: string;
+  /** Her comeback after a transfer nobody took (F10): a name we hold is not checked again (F23). */
+  back?: boolean;
+  /**
+   * A call we placed (F31) - her own, a list call, the next-day call - not a call to
+   * us: on it, the intake's words and the callback's reason say they asked for a
+   * person on our call.
+   */
+  ours?: boolean;
+  /** Whom a number a hidden caller gave is, if anyone we hold (F34) - read as she reads it back. */
+  whoHas?: (number: string) => Promise<{ firstName: string | null; email: boolean } | null>;
+  /**
+   * Whom she is talking to, and what we hold of them (F09): a lead - a new caller
+   * among them - or a list customer. The intake asks only for what is missing
+   * (F12); her own calls read the first name and the phone, as before.
+   */
+  lead: {
+    firstName: string | null;
+    phone: string;
+    lastName?: string | null;
+    email?: string | null;
+    party?: 'lead' | 'list_customer';
+    /** A call to us naming nobody - a hidden number (F24): the number asked first. */
+    numberNeeded?: boolean;
+  };
   now: () => Date;
   hours: CallHours;
   /** The number she gives when asked how to call back, E.164. */
@@ -183,8 +212,18 @@ export class Brain implements SeriModel {
     const zone = leadTimeZone(setup.lead.phone);
     this.leadZone = zone.zone;
     this.leadZoneKnown = zone.known;
-    this.system = speakSystem({ knowledge: setup.knowledge, lead: setup.lead, now: setup.now(), hours: setup.hours });
-    this.state = setup.record ?? (setup.resumed ? { ...startState(), stage: 'talking', identity: true, open: null } : startState());
+    this.system = speakSystem({ knowledge: setup.knowledge, lead: setup.lead, now: setup.now(), hours: setup.hours, mode: setup.mode, greeting: setup.greeting });
+    // A call to us starts from what we hold (F12, F14): her greeting asked the first question.
+    // Her next-day call (F27): her greeting asked whether to connect them.
+    this.state =
+      setup.record ??
+      (setup.mode === 'call_back'
+        ? startCallBack()
+        : setup.mode === 'intake'
+          ? startIntake({ firstName: setup.lead.firstName, email: setup.lead.email ?? null, numberNeeded: setup.lead.numberNeeded === true }, setup.back === true, setup.ours === true)
+          : setup.resumed
+            ? { ...startState(), stage: 'talking', identity: true, open: null }
+            : startState());
   }
 
   /** The call's record as it stands - kept with each reply (A31). */
@@ -269,7 +308,11 @@ export class Brain implements SeriModel {
       acts = await this.understand(turn, signal);
     }
     const decidedAt = Date.now();
-    const decision = decide(this.state, acts, context);
+    let decision = decide(this.state, acts, context);
+    // A refused action is never taken; with nothing else to say, what it needed is asked again - never silence (F37).
+    if (turn.refused && decision.moves.every((m) => m.move === 'end' || m.move === 'save')) {
+      decision = afterRefusal(decision.state, turn.refused, context);
+    }
     const moves = turn.refused ? decision.moves.filter((m) => m.move !== 'end') : decision.moves;
     const ending = moves.find((m): m is Extract<Move, { move: 'end' }> => m.move === 'end');
     const understood = turn.refused ? 'refused' : fast ? 'fast' : prefetched ? 'early' : 'openai';
@@ -290,10 +333,27 @@ export class Brain implements SeriModel {
     });
     const pending: Pending = { state: decision.state, moves, who, herTurns: turn.herTurns, full: '' };
     this.pending = pending;
+    // A hidden caller's number read back (F34): whose it is, if anyone's we hold - one read, before her words - so
+    // their yes to it has the name we hold checked and an email we hold not asked. Failing, nobody: as before.
+    const numberRead = moves.find((m): m is Extract<Move, { move: 'read_back_number' }> => m.move === 'read_back_number');
+    if (numberRead && this.setup.whoHas) {
+      try {
+        pending.state = withNumberHolds(pending.state, await this.setup.whoHas(numberRead.number));
+      } catch (err) {
+        log.warn('ai_brain.number_unread', { callId: this.setup.callId, err: err instanceof Error ? err.message : String(err) });
+      }
+    }
     // Nothing to say, on purpose: the call is told, so it does not warn of an empty reply (review R9).
     if (moves.length === 0) {
       yield { type: 'quiet' };
       return;
+    }
+
+    // A detail heard on a call to us (F13): kept at once, before a word of the reply - the call goes on.
+    for (const m of moves) {
+      if (m.move !== 'save') continue;
+      const detail = toDetail(m.detail);
+      if (detail) yield { type: 'detail', detail };
     }
 
     // Said by code first: the approved answers - the client's words exactly - then her saved introduction, when nothing else needs her words.
@@ -304,7 +364,11 @@ export class Brain implements SeriModel {
     }
 
     if (needsSpeak(moves) && !(ending && ending.handoff.action === 'opt_out')) {
-      const brief = replyBrief(this.setup.knowledge.campaign, moves, decision.state, who, this.setup.lead.firstName, turn.namesSaid);
+      const brief = replyBrief(this.setup.knowledge.campaign, moves, decision.state, who, this.firstName(decision.state), turn.namesSaid, {
+        now,
+        zone: this.leadZone,
+        zoneKnown: this.leadZoneKnown,
+      });
       const stream = this.models.speak.stream(speakMessages(this.system, turn.recent, brief, byCode), signal);
       if (ending) {
         // A last line never asks: a sentence with a question is not said (call 95).
@@ -321,11 +385,32 @@ export class Brain implements SeriModel {
           yield { type: 'text', text: `${s} ` };
         }
       } else {
+        // At most one question, and it is the last thing she says (F42): nothing after it is said. On F29's walk
+        // (call 1754) the time said back had "Do you have any other questions?" after it, the caller's "No" answered
+        // that, and the time they gave was dropped as refused.
+        let asked = false;
         for await (const text of stream) {
-          pending.full += text;
-          yield { type: 'text', text };
+          // Once she has asked, nothing more is said; words after it are noted - a space or a closing quote is not.
+          const said: string = asked ? '' : throughQuestion(text);
+          if (said) {
+            pending.full += said;
+            yield { type: 'text', text: said };
+          }
+          if (hasWords(text.slice(said.length))) {
+            log.info('ai_brain.after_question', { callId: this.setup.callId });
+            break;
+          }
+          if (asked) break;
+          asked = said.includes('?');
         }
       }
+    }
+    // Said by code last (F32): the email or number read back, exactly as held - so a yes confirms what she said.
+    const readBack = readBackLine(moves);
+    if (readBack) {
+      const text = `${pending.full && !/\s$/.test(pending.full) ? ' ' : ''}${readBack} `;
+      pending.full += text;
+      yield { type: 'text', text };
     }
     if (ending) yield { type: 'tool', call: { id: `brain-${this.setup.callId}`, name: ending.handoff.action, arguments: JSON.stringify(this.toolArguments(ending.handoff)) } };
   }
@@ -334,7 +419,7 @@ export class Brain implements SeriModel {
   private readHistory(messages: ChatCompletionMessageParam[]): {
     said: string;
     who: WhoIsThere;
-    refused: boolean;
+    refused: string | null;
     herTurns: number;
     recent: { who: 'lead' | 'seri'; text: string }[];
     seri: string;
@@ -344,8 +429,14 @@ export class Brain implements SeriModel {
     const lastHers = messages.reduce((at, m, i) => (m.role === 'assistant' ? i : at), -1);
     const since = messages.slice(lastHers + 1);
     // An action the call refused: its note follows her reply - before the wrap-up note, or after it. It was read off
-    // the last message alone, and missed with the wrap-up note after it (review M3, 2026-11-22).
-    const refused = since.some((m) => m.role === 'tool');
+    // the last message alone, and missed with the wrap-up note after it (review M3, 2026-11-22). Only this turn's: a
+    // lead's words after the note are a turn of their own, understood - before, the note stayed "since her reply"
+    // while she said nothing, and every turn after it was read as the refusal (F37, call 1752). Named by the action.
+    const toolAt = since.findIndex((m) => m.role === 'tool');
+    const refusedNow = toolAt >= 0 && !since.slice(toolAt + 1).some((m) => m.role === 'user');
+    const refusedCall = refusedNow ? messages[lastHers] : undefined;
+    const tool = refusedCall && 'tool_calls' in refusedCall ? refusedCall.tool_calls?.[0] : undefined;
+    const refused: string | null = refusedNow ? (tool && tool.type === 'function' ? tool.function.name : 'unknown') : null;
     const replaced = since.some((m) => m.role === 'system' && m.content === REPLACED_NOTE);
     // Her last reply, as the lead heard it - the call keeps only what Twilio says was heard when she is talked over.
     // Heard whole, every move counts; cut off, only what she stated, not the question she never finished; not heard
@@ -384,8 +475,18 @@ export class Brain implements SeriModel {
     const recent = this.recentTurns(messages);
     const seri = recent.filter((t) => t.who === 'seri').pop()?.text ?? '';
     // Her replies since the greeting that said the lead's name - once more is enough (call 127).
-    const namesSaid = timesNamed(hers.slice(1).map((m) => spokenWords(String(m.content ?? ''))), this.setup.lead.firstName);
+    const namesSaid = timesNamed(hers.slice(1).map((m) => spokenWords(String(m.content ?? ''))), this.firstName(this.state));
     return { said, who, refused, herTurns: hers.length, recent, seri, namesSaid };
+  }
+
+  /**
+   * The lead's first name as the call knows it: the one we held when it began, or on
+   * a call to us the one taken on it - given, or ours checked from a hidden number
+   * (F43). Counted only from the lead's record, a hidden caller's name was never
+   * counted as said, and she said "Jeel" in four replies running (call 1755).
+   */
+  private firstName(state: CallState): string | null {
+    return this.setup.lead.firstName ?? (state.intake?.name === 'done' ? state.intake.heldName : null);
   }
 
   /** The call's turns as plain words: hers without tones, the lead's without the note of who is there. */
@@ -403,10 +504,11 @@ export class Brain implements SeriModel {
 
   /** The understand step, asked - the same request whether started early or not. */
   private async askUnderstand(input: { said: string; seri: string; before: { who: 'lead' | 'seri'; text: string }[] }, signal: AbortSignal): Promise<Act[]> {
-    const messages = understandMessages(this.setup.knowledge, input);
-    const answer = await this.models.understand.understand(messages, understandFormat(this.setup.knowledge), signal);
+    const mode = this.setup.mode ?? 'sales';
+    const messages = understandMessages(this.setup.knowledge, input, mode);
+    const answer = await this.models.understand.understand(messages, understandFormat(this.setup.knowledge, mode), signal);
     try {
-      return parseActs(answer, this.setup.knowledge);
+      return parseActs(answer, this.setup.knowledge, mode, input.said);
     } catch (err) {
       if (!(err instanceof UnderstandError)) throw err;
       // An answer it cannot read: treated as a line not made out - she asks them to say it again.

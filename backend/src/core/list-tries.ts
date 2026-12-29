@@ -80,6 +80,8 @@ export function afterTry(t: TryIn): TryOut {
   const tries = t.tries + 1;
   if (final) return { tries, notPlaced: 0, nextTryAt: null, result: t.result };
   if (scriptResult === 'transferred') return { tries, notPlaced: 0, nextTryAt: null, result: 'reached' };
+  // Their 1 went to Seri, and she booked their time (F22): reached - a person calls them then, the robot never again.
+  if (scriptResult === 'callback_booked') return { tries, notPlaced: 0, nextTryAt: null, result: 'reached' };
   if (t.keyPressed === '2' && !t.textFailed) return { tries, notPlaced: 0, nextTryAt: null, result: 'form_sent' };
   if (tries >= t.max) return { tries, notPlaced: 0, nextTryAt: null, result: 'not_reached' };
   return { tries, notPlaced: 0, nextTryAt: nextTryAt(t.triedAt, t.hours), result: null };

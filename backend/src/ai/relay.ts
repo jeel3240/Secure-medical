@@ -42,13 +42,14 @@
  */
 
 import { leadTimeZone } from './callback-time';
+import { dayWords } from '../core/call-back-day';
 import type { Server } from 'http';
 import type { Duplex } from 'stream';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { errText, log } from '../lib/log';
 import type { CallLines } from '../core/call-script';
 import { Conversation, type Timers } from './conversation';
-import { welcomeGreeting, type WhoIsThere } from './instructions';
+import { greetingFor, type WhoIsThere } from './instructions';
 import type { Knowledge } from './knowledge';
 import type { SeriModel } from './openai';
 import { RECORD_NOTE, recordFromTurns, type BrainSetup } from './brain';
@@ -63,6 +64,7 @@ import {
   relaySigned,
   twilioErrorNote,
   type RelayMessage,
+  type SeriMode,
 } from './relay-messages';
 import type { AiCall, CallSettings, RelayStore, Resumed, Turn } from './relay-store';
 import { earlierConversation, type Earlier } from './resume';
@@ -193,6 +195,23 @@ function refuseUpgrade(socket: Duplex, status: 403 | 404 | 503): void {
 function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
   /** Set once `setup` has started Seri on the call, or picked it back up. */
   let call: AiCall | null = null;
+  /** Why the call is hers (F10) - from setup; `sales` until it is read. */
+  let mode: SeriMode = 'sales';
+  /** Her comeback after a transfer nobody took (F10) - from setup. */
+  let back = false;
+  /** The greeting Twilio said on this call (F14): her own call's, or a call to us's - the same function as the TwiML's. */
+  /** A call naming nobody yet - a hidden number (F24): she asks for the number first. */
+  const numberNeeded = (aiCall: AiCall) => aiCall.leadId === null && aiCall.listCustomerId === null;
+  /** Her next-day call (F27): the day they called, in their zone - as `seriGreeting` writes it in the TwiML. */
+  const calledDay = (aiCall: AiCall) =>
+    aiCall.calledAt ? dayWords(new Date(aiCall.calledAt), deps.now?.() ?? new Date(), leadTimeZone(aiCall.phone).zone) : null;
+  const greetingOf = (aiCall: AiCall, knowledge: Knowledge) =>
+    greetingFor(
+      mode,
+      knowledge.campaign.brand,
+      { firstName: aiCall.firstName, numberNeeded: numberNeeded(aiCall), calledDay: calledDay(aiCall), ours: aiCall.direction === 'automated' },
+      back
+    );
   let conversation: Conversation | null = null;
   let setupSeen = false;
   /** Her part had already ended when this connection picked the call up: it carried her action out, and nothing more. */
@@ -297,7 +316,7 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
         callId: aiCall.callId,
         // Twilio says the greeting itself, the moment the lead picks up (A13),
         // from the same function: it is what she has said so far.
-        greeting: welcomeGreeting(aiCall.firstName),
+        greeting: greetingOf(aiCall, knowledge),
         hours: settings.hours,
         stopLine: lines.optOutBody,
         optOutWords: lines.optOutWords,
@@ -309,7 +328,19 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
         model: deps.brain({
           callId: aiCall.callId,
           knowledge,
-          lead: { firstName: aiCall.firstName, phone: aiCall.phone },
+          mode,
+          back,
+          ours: aiCall.direction === 'automated',
+          whoHas: deps.store.whoHas ? (number: string) => deps.store.whoHas!(number) : undefined,
+          greeting: greetingOf(aiCall, knowledge),
+          lead: {
+            firstName: aiCall.firstName,
+            phone: aiCall.phone,
+            lastName: aiCall.lastName,
+            email: aiCall.email,
+            party: aiCall.listCustomerId !== null ? 'list_customer' : 'lead',
+            numberNeeded: numberNeeded(aiCall),
+          },
           now: () => deps.now?.() ?? new Date(),
           hours: settings.hours,
           callbackNumber: deps.twilio.callerId,
@@ -324,8 +355,16 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
             () => deps.store.endAiCall(aiCall.callId, handoff),
             (err) => log.error('ai_relay.end_not_saved', { callId: aiCall.callId, action: handoff.action, err: errText(err) })
           ),
+        // A detail she heard (F13): kept at once; never the value in a log line.
+        heard: (detail) =>
+          write(
+            () => deps.store.saveHeard(aiCall.callId, detail),
+            (err) => log.error('ai_relay.detail_not_saved', { callId: aiCall.callId, field: detail.field, err: errText(err) })
+          ),
         send,
-        verdict: () => deps.store.verdict(aiCall.callId),
+        // A call to us has no machine verdict to wait for: Twilio's detection runs
+        // on calls we place (F09). Her endings there are not held.
+        verdict: aiCall.direction === 'automated' ? () => deps.store.verdict(aiCall.callId) : undefined,
         now: deps.now,
         timers: deps.timers,
       }
@@ -356,14 +395,14 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       // Nobody, so she never promises a transfer that cannot happen.
       log.error('ai_relay.who_failed', { callId: aiCall.callId, err: errText(err) });
     }
-    const earlier: Earlier = {
-      ...earlierConversation(resumed.turns, welcomeGreeting(aiCall.firstName), who),
-      startedAt: resumed.startedAt,
-    };
     if (dropped) return;
     // The pack she started with - every call she took names it (045, B13).
     const knowledge = packFor(aiCall.callId, resumed.knowledgeKey);
     if (!knowledge) return;
+    const earlier: Earlier = {
+      ...earlierConversation(resumed.turns, greetingOf(aiCall, knowledge), who),
+      startedAt: resumed.startedAt,
+    };
     conversation = begin(aiCall, lines, settings, knowledge, earlier, recordFromTurns(resumed.turns));
     log.info('ai_relay.resumed', { ...fields, answering: earlier.pending.length > 0 });
     conversation.start();
@@ -386,6 +425,10 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       clearTimeout(setupTimer);
       if (msg.type !== 'setup') return refuse('no_setup', { first: msg.type });
       if (msg.callId === null || msg.callSid === '') return refuse('bad_setup');
+      // A mode nobody knows (F10): never guessed at - the call is not hers.
+      if (msg.mode === null) return refuse('bad_mode', { callId: msg.callId });
+      mode = msg.mode;
+      back = msg.back;
       const settings = await deps.store.callSettings(msg.callId);
       const lines = settings.lines;
       if (!lines) {
@@ -411,21 +454,24 @@ function runSession(ws: WebSocket, deps: RelayDeps, sessions: Sessions): void {
       // Her call's bucket's pack (B40) - before she takes the call, so a fault takes nothing.
       const knowledge = packFor(msg.callId, settings.knowledgeKey);
       if (!knowledge) return;
-      const started = await deps.store.startAiCall({
-        callId: msg.callId,
-        callSid: msg.callSid,
-        // The pack and its version she uses, recorded with the call (B36).
-        knowledgeKey: knowledge.key,
-        knowledgeVersion: knowledge.version,
-      });
+      // Her comeback after a transfer nobody took (F10), or her first part.
+      const started = msg.back
+        ? await deps.store.startComeback({ callId: msg.callId, callSid: msg.callSid })
+        : await deps.store.startAiCall({
+            callId: msg.callId,
+            callSid: msg.callSid,
+            // The pack and its version she uses, recorded with the call (B36).
+            knowledgeKey: knowledge.key,
+            knowledgeVersion: knowledge.version,
+          });
       if (!started.ok) return refuse(started.reason, { callId: msg.callId, callSid: msg.callSid });
       const aiCall = started.call;
       call = aiCall;
       if (!msg.reconnect) await takeCall(aiCall.callId, msg.callSid);
-      log.info('ai_relay.started', { callId: aiCall.callId, leadId: aiCall.leadId, callSid: msg.callSid, pack: knowledge.key });
+      log.info('ai_relay.started', { callId: aiCall.callId, leadId: aiCall.leadId, callSid: msg.callSid, pack: knowledge.key, mode, back: msg.back });
       if (dropped) return;
       conversation = begin(aiCall, lines, settings, knowledge);
-      keep({ who: 'seri', text: welcomeGreeting(aiCall.firstName) });
+      keep({ who: 'seri', text: greetingOf(aiCall, knowledge) });
       conversation.start();
       return;
     }

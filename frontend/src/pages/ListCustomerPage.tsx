@@ -8,6 +8,7 @@ import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { CallTranscript } from '../components/CallTranscript';
 import { LiveStatus } from '../components/LiveStatus';
+import { SeriConversation } from '../components/SeriConversation';
 import { Spinner } from '../components/Spinner';
 import { formatDateTime, formatPhone } from '../lib/format';
 import { useIncomingCall } from '../lib/incoming-call';
@@ -39,7 +40,8 @@ export function addressText(d: Pick<ListCustomerDetails, 'street' | 'apt' | 'cit
 /**
  * A list customer's page - `/lists/customers/:id`, docs/CALL-LISTS.md, "The
  * customer's page" (C22). Who they are and where they stand; every call, with
- * its transcript once recorded; the form - its link's state and every text, the
+ * Seri's part and what she heard on one she was on (F17) and its transcript once
+ * recorded; the form - its link's state and every text, the
  * code in each link hidden by the server; every version of their details; the
  * notes, with a new one; and every record naming them. Anyone signed in. Read
  * every 30 seconds, and again after a note. A rep sets the status, confirms or
@@ -206,7 +208,7 @@ function Customer({
                 {page.details.map((d) => (
                   <li key={d.id} className="list-customer__item">
                     <p className="list-customer__meta">
-                      {d.source === 'form' ? 'From the form' : `Saved by ${d.by ?? 'a rep'}`} · {when(d.at)}
+                      {d.source === 'form' ? 'From the form' : d.source === 'seri' ? "From Seri's call" : `Saved by ${d.by ?? 'a rep'}`} · {when(d.at)}
                     </p>
                     <dl className="list-customer__fields">
                       <Field label="Phone">{d.phone ? formatPhone(d.phone) : null}</Field>
@@ -240,6 +242,7 @@ function Customer({
                       {length(call.durationSec) ? <span className="cell-muted"> · {length(call.durationSec)}</span> : null}
                     </p>
                     <p className="list-customer__meta">{when(call.at)}</p>
+                    <SeriConversation detail={{ seri: call.seri }} callerName={c.firstName || 'Customer'} />
                     <CallTranscript detail={{ transcript: call.transcript ?? undefined }} agentName={call.agent} leadName={c.firstName} />
                   </li>
                 ))}

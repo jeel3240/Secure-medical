@@ -49,7 +49,7 @@ const lead = (over: Partial<LeadDetail> = {}): LeadDetail => ({
   claimedBy: null,
   closed: null,
   aiCallback: null,
-  flags: { dnc: false, needsReview: false, unread: false, expired: false, missedCall: false, missedYes: false },
+  flags: { dnc: false, needsReview: false, unread: false, expired: false, missedCall: false, missedYes: false, mayText: true },
   ...over,
 });
 

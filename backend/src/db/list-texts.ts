@@ -37,7 +37,7 @@ import { recordActivity } from './activity';
 import { readListWords } from './call-lists';
 import { readCallHours, readListCallTries } from './call-script';
 import { inTransaction, stopListCustomer } from './list-dial';
-import { isBlocked, isUnconfirmed } from './outbound';
+import { isBlocked, isUnconfirmed, isUnpermitted } from './outbound';
 import { pool } from './pool';
 
 /** How a text is sent - EZ Texting's `sendMessage`; a stand-in in the checks. */
@@ -88,7 +88,10 @@ export async function sendFormText(callId: number, opts: { formBase: string; sen
       log.warn('list_text.unconfirmed', { callId, listCustomerId: text.listCustomerId, textId: text.id, err: errText(err) });
       return 'unconfirmed';
     }
-    if (isBlocked(err)) {
+    // A 2 grants the customer's text before it is sent (F01), so a number with no
+    // permission means something went wrong: kept as any refused text, below -
+    // never taken for a DNC stop.
+    if (isBlocked(err) && !isUnpermitted(err)) {
       await kept(text, () =>
         inTransaction(async (q) => {
           await q.query(`UPDATE list_texts SET state = 'blocked' WHERE id = $1`, [text.id]);

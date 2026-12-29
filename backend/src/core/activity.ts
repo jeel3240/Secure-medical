@@ -52,6 +52,25 @@ export const ACTIVITY_ACTIONS = [
    */
   'call.taken',
   /**
+   * A call to us rung with nobody picking up, handed to Seri (F20, MISSED-CALLS.md)
+   * - `detail.callId`, and `rang`, the agent it rang alone, let go of it here so
+   * they are free again; null for a ring to everyone free.
+   */
+  'call.to_seri',
+  /**
+   * A call to us that named nobody - a hidden number - now names its caller (F24):
+   * the number Seri read back and they confirmed - `detail.callId`, `phone`, and
+   * `newLead` when it made the lead.
+   */
+  'call.caller_named',
+  /**
+   * The grants an event should have written and did not, written late by the
+   * worker (F30, PERMISSIONS.md "Caught up") - an arrival, an upload or a 2 the
+   * code from before F01 took in during a deploy. One row per event:
+   * `detail.arrivalId` or `callId`, `phone`, `source`, `kinds`. The system's doing.
+   */
+  'permission.caught_up',
+  /**
    * A person took an automated call's transfer - `detail.callId`, and
    * `tookOverFrom` when the lead was someone else's (T15a, AUTO-CALLS.md).
    * Written once per call, whoever held the lead before.
@@ -74,8 +93,9 @@ export const ACTIVITY_ACTIONS = [
   /**
    * The "Taking calls" switch went on or off - `detail.on`, and `detail.why`:
    * `by_hand`, `sign_in` or `sign_out` (T10, AUTO-CALL-TRANSFER.md "Who is free"), or
-   * `missed_transfer` - the server turned it off after a ring was let run out,
-   * with `detail.callId` (T15c).
+   * `missed_transfer` - the server turned it off after a transfer's ring was let
+   * run out (T15c) - or `missed_ring` - after a call to us was (F06), each with
+   * `detail.callId`.
    */
   'calls.availability_changed',
   /**

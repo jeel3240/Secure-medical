@@ -4,7 +4,7 @@
 import answersFile from './knowledge/antibiotics/answers.json';
 import { ANTIBIOTICS_LINES } from '../core/call-script-fixtures';
 import { spokenTime } from './callback-time';
-import { welcomeGreeting } from './instructions';
+import { intakeGreeting, welcomeGreeting } from './instructions';
 import { loadPacks, pack } from './knowledge';
 import { TEST_PACK_KEY, testPack } from './pack-fixtures';
 import { checkSentence, SPECIALIST_LINE, SPECIALIST_LINE_NOBODY, specialistLine, type SafetyReason } from './safety';
@@ -157,6 +157,11 @@ describe('and every line said by code, not written by OpenAI', () => {
     ANTIBIOTICS_LINES.optOutBody,
     welcomeGreeting('John'),
     welcomeGreeting(null),
+    // Her greetings on a call to us (F14).
+    intakeGreeting('eDrugstore', { firstName: 'Ana' }),
+    intakeGreeting('eDrugstore', { firstName: null }),
+    intakeGreeting('eDrugstore', { firstName: null, numberNeeded: true }),
+    intakeGreeting('eDrugstore', { firstName: 'Ana' }, true),
     spokenTime(new Date('2026-11-12T20:00:00Z'), 'America/New_York', new Date('2026-11-11T19:00:00Z')),
     SPECIALIST_LINE,
     SPECIALIST_LINE_NOBODY,
@@ -223,5 +228,18 @@ describe('the one percentage she may say is the call\'s pack\'s (B39)', () => {
         for (const sentence of sentences(line)) expect([key, checkSentence(sentence, checked.campaign.offerPercentage).reason]).toEqual([key, null]);
       }
     }
+  });
+});
+
+describe('her read-backs on a call to us pass as written (F14)', () => {
+  it.each([
+    "So that's b-e-n dot c-o-l-e at example dot com - is that right?",
+    "I have ben.cole@example.com - is that right?",
+    "That's 4-8-0, 5-5-5, 0-1-2-3 - did I get that right?",
+    "So that's four eight zero, five five five, zero one two three?",
+    "Thanks, Ben. What's the best email to reach you?",
+    "No problem, we don't need an email. When's a good time for us to call you back?",
+  ])('%j', (line) => {
+    expect(checkSentence(line, OFFER).reason).toBeNull();
   });
 });

@@ -6,6 +6,7 @@
 import axios from 'axios';
 import { api } from './client';
 import type { FormFault, FormField } from './list-form';
+import type { SeriPart } from './workspace';
 
 /** Mirrors `ListState` in backend/src/core/call-lists.ts. */
 export type ListState = 'draft' | 'calling' | 'paused' | 'done' | 'cancelled';
@@ -216,13 +217,15 @@ export interface ListCustomerCall {
   /** The rep who took a 1 or their call back, or who called them. */
   agent: string | null;
   transcript: { status: 'pending' | 'queued' | 'completed' | 'failed'; lines: { speaker: 'agent' | 'lead'; text: string }[] } | null;
+  /** Seri's part, on a call she was on - her own, or a call to us (F17): what was said, her comeback, what she heard. */
+  seri: SeriPart | null;
 }
 
-/** A version of a list customer's details - the form's, or a rep's. */
+/** A version of a list customer's details - the form's, a rep's, or Seri's on a call to us (F15). */
 export interface ListCustomerDetails {
   id: number;
   at: string;
-  source: 'form' | 'rep';
+  source: 'form' | 'rep' | 'seri';
   by: string | null;
   phone: string | null;
   email: string | null;

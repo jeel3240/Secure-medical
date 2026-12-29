@@ -99,6 +99,8 @@ to.
   be read - a quote never closed - is empty, has no `Phone` or `First Name` column,
   or breaks either limit is refused whole, naming the line where it has one, and
   nothing is stored.
+- Every customer with a phone is given permission to be called, with the upload
+  (`createList`; `PERMISSIONS.md`) - never to be texted.
 
 ### Set aside
 
@@ -176,8 +178,13 @@ There is no key to stop the calls (Decisions): a customer who wants no more pres
   again the next calling day, the try counted; if they press 2 again, a new text
   goes, with the same code and a new month.
 
-  How it is built (C17): the 2, the code and its month, Form sent and
-  `list_call.pressed` are written in the key's own transaction (`listCallResult`);
+  The 2 gives the customer permission to be texted before the text goes, so the
+  text passes the permission check every text does (`PERMISSIONS.md`); were it
+  refused for that, it would be kept as any refused text.
+
+  How it is built (C17): the 2, the code and its month, Form sent,
+  `list_call.pressed` and the customer's permission to be texted (F01,
+  `PERMISSIONS.md`) are written in the key's own transaction (`listCallResult`);
   the form-sent line is answered at once, and the text sent after, so the call never
   waits on EZ Texting (`sendFormText`, `db/list-texts.ts`) - the row first, then
   the send, as every automated text. A text that took no answer in time may have
@@ -295,7 +302,11 @@ daylight saving moves nothing.
   1 to 10, else 5.
 - **One a calling day.** A customer tried today is due again from the start of the
   calling hours on the next calling day (`auto_call_days`, in `auto_call_time_zone`).
-- **Reached** - a rep took the call - and **Form sent** end the tries.
+- **Reached** - a rep took the call, or Seri booked their time after a 1 nobody took
+  (F22) - and **Form sent** end the tries.
+- **Seri's next-day call** (F26, `AUTO-CALLS.md`, "The next-day call") is never a
+  try: it settles no try, writes no result, and the results file's Last call is the
+  robot's.
 - **Not reached** after the last try without either.
 - A call Twilio never placed for our own reasons does not count as a try, up to three
   in a row for a customer; the third counts, so one customer can never hold the
@@ -318,8 +329,11 @@ ends a call: `/auto/status` and the left-open sweep and hold watcher
 
 **Who is due** (`listCustomersToCall`): a customer of a list calling - not set
 aside, no result, fewer tries than the setting, due by `next_try_at` - with no call
-under way to them or to their phone from any list, the phone on no live DNC row and
-no lead's, and outside production one of the test numbers. A list call still open
+under way to them or to their phone from any list, the phone on no live DNC row, with
+a permission to be called - which the upload gave it (`PERMISSIONS.md`) - and no
+lead's, and outside production one of the test numbers. `startListCall` asks the
+same, and refuses a phone with no permission as `no_permission`, recorded, the
+customer not stopped. A list call still open
 past 15 minutes holds its customer until the left-open sweep closes it from
 Twilio's record; the pick counts those for the worker to log (C11). Read on
 `list_customers_due_idx` once most of the table is finished lists; with half the
@@ -390,6 +404,21 @@ Accepting opens the customer's page; there is no claim - a list customer has no
 owner. A transfer nobody takes, or a customer who hangs up on hold, counts as a try:
 the next one is the next calling day.
 
+**A 1 nobody takes goes to Seri** (F22, `MISSED-CALLS.md`) - nobody free at the 1 and
+nobody coming, the ring run out, or the hold over with nobody - when she can take a
+call for the list's bucket (`seriCanTake`): `handListCallToSeri` marks the call hers
+(`seri_ready_at`, so the hold is over for it - the watcher never offers or rechecks
+it) and records `call.to_seri` with `via` (`press_1`, `ring`, `hold`); her TwiML in
+`intake` greets them by the file's name ("Am I speaking with Cleo?"), and her end is
+`/auto/ai-after`, as on her own calls. Her result is kept on the call
+(`keepCallResult`), her callback is theirs, a stop to her stops them. **A time booked
+with her ends the robot's tries** (`reached`); a hang-up on her is a try, as before.
+She cannot take it - automated calls without her, no key, no pack, her health;
+never the bucket's Calls switch, which stops her outgoing calls only (F47) - and they
+hear today's busy line, `transfer_missed`, and are **on the Queue
+page's Missed calls card** until someone gets back to them (`QUEUE.md`, "Missed
+calls"; 063's index).
+
 How the ring is built (C23): the ring carries the call's own id beside the
 customer's (`callId`, `transferTwiml`); the browser reads it as a caller with no
 lead and no number (`incomingLead`). The card reads **List · pressed 1** with the
@@ -411,13 +440,21 @@ after a 1. The call is the customer's: an inbound `calls` row naming them (053),
 records naming them, on their page as "Called us · taken by Maya" and in their
 history.
 
-- **Never a lead, never texted:** nobody free, they hear the neutral line - no
-  promise, no text - and the call is missed on their page, and on the Queue page's
+- **Never a lead, never texted:** nobody free, Seri answers when she can take a
+  call for their list's bucket (F19, `MISSED-CALLS.md`) - their email, read back,
+  and a time, booked as theirs; she cannot, and they hear the neutral line - no
+  promise, no text. Either way the call is missed on their page, and on the Queue page's
   Missed calls card for everyone until someone gets back to them: calls them from
   their page (Call, E11), takes a later call of theirs, or sets their status - or
   their number goes on the DNC list (E10, `QUEUE.md`, "Missed calls"). One who hangs
   up during the recording notice, before anything rang, is missed too, two or three
-  minutes on (E12).
+  minutes on (E12). A callback Seri booked for them is theirs, done when someone gets
+  back to them the same way (`CALLBACKS.md`, "A list customer's callback").
+- **Seri on their call** (F18, `MISSED-CALLS.md`): her result is kept on the call
+  (`keepCallResult`), her callback is theirs, nobody's, and a stop said to her
+  blocks the number (`call_opt_out`) and stops their list's calls to them
+  (`stopped_dnc`, `list_customer.stopped`), a customer whose 2 wrote Form sent
+  included. Nothing hands her their call before F19.
 - **Never a try:** tries are the robot's. A call back settles none and sets no
   result; the results file's Last Call is the robot's last (`settleListTry`,
   `settleOpenListTries` and the results read only automated calls).
@@ -429,12 +466,18 @@ history.
 Opened by accepting the ring, or from the list's page. Anyone signed in can open it.
 
 - The customer: first name, phone, product, Customer ID, the list, and every try -
-  when, what happened, and the recording when there is one; the form's text - its
+  when, what happened, and the recording when there is one; on a call Seri was on -
+  a call to us she took, or her own - her lines and the customer's under **Seri**,
+  closed, the customer named by their first name, and **What Seri heard** open under
+  it: each detail, the newest of each, "read back" where they confirmed it and
+  "saved" where it made a version of their details (F17; the same as a lead's,
+  `TIMELINE.md`, "A call Seri was on"); the form's text - its
   link's code hidden, so no one signed in can open the customer's form - its link's
   state (sent, filled, expired) and every version the customer submitted.
 - **Details:** phone, email and mailing address, the newest version shown - from the
-  form, or saved here by a rep. A rep can save a new version; every version is kept,
-  with who saved it. **Opened by accepting the ring, the details open ready to type
+  form, saved here by a rep, or taken down by Seri on a call to us ("From Seri's
+  call", F15). A rep can save a new version; every version is kept, with who saved
+  it. **Opened by accepting the ring, the details open ready to type
   in**, filled with the newest version, so the rep fills them in during the call;
   opened later from the list's page, they show with Edit.
 - **Status:** SMS, Email or Remove from list - one at a time, changeable, each change
@@ -465,7 +508,9 @@ customer's row on the list's page; Back returns to that page as it was. `GET
 customer - the file's values, tries, the next try, the result, the status with who
 or what set it and when, the email a rep confirmed - their list; every call, oldest
 first, but those Twilio never placed - no try - each with the key pressed, how it
-ended, the rep who took a 1, and its transcript once recorded; the form's link -
+ended, the rep who took a 1, its transcript once recorded, and Seri's part on one she
+was on (`seri`: `seriPart`, `db/seri-part.ts`, as a lead's timeline - null on a call
+she was not on); the form's link -
 sent, filled or expired - and every text, the code in each link replaced by `••••`
 in the statement itself, so the code never leaves the database; every version of
 the details, newest first, with who saved each; the notes, newest first; and every
@@ -509,6 +554,18 @@ transaction with the customer's row locked and recorded with what it replaced:
   the form's; `list_customer.details_saved` names it and each field changed from the
   newest before. Nothing different, nothing saved. The file's values are never
   written.
+
+How Seri adds one (F15, `MISSED-CALLS.md`, "What is saved"): on a call to us nobody
+took, an email the customer reads back and confirms, when it differs from the newest
+they have given - else the file's - is a new version (`saveHeardEmail`, from
+`saveHeard`, in the transaction that keeps what she heard): `source` `seri`, naming
+the call, no user; its phone, street, apt, city, state and ZIP copied from their
+newest version - the file's phone when there is none - and its email hers.
+`list_customer.details_saved`, by nobody, `by: 'seri'`, the call, the email from and
+to; the history reads "Details saved · email · from Seri's call". The same email,
+one not confirmed, or someone else on the line - a first name heard that is not the
+file's - adds none. A name she hears stays in what she heard (`call_details_heard`):
+the file is kept as uploaded. In the results file, Details From reads "Seri".
 
 ### The Lists page
 
@@ -677,7 +734,7 @@ Each table and column, with its constraints and the migration that adds it, is
 `activity_log.list_customer_id` and the two settings rows (047, C01); `calls` for a
 list customer (048, C02); `list_customer_details` and `list_texts` (049, C03); a
 list customer's call inbound, a call back, never settling a try (053, E09); a rep's
-call to one, outbound (054, E11).
+call to one, outbound (054, E11); a version of their details by Seri (062, F15).
 `dnc_list`'s reason `list_removed` needed no migration: the column has no check
 (C24).
 
@@ -689,8 +746,8 @@ call to one, outbound (054, E11).
   with who or what set it and when, who confirmed the email and when, and the form's
   code and when it expires.
 - **A list customer's details:** each version - phone, email, street, apt, city,
-  state, ZIP, the way they want to hear from us - with whether the form or a rep
-  saved it, and who. Add-only.
+  state, ZIP, the way they want to hear from us - with whether the form, a rep or
+  Seri saved it, and who, or the call she heard it on (062, F15). Add-only.
 - **A list customer's texts:** the form's text, its words, its state and EZ Texting's
   id.
 - **A list customer's notes.**
@@ -740,7 +797,9 @@ tickets.
 | The routes: the upload, the moves, the lines, the customers, the results; a customer's page; the form | `api/__tests__/call-lists.test.ts`, `list-customers.test.ts`, `list-form.test.ts` |
 | The pages | `ListsPage.test.tsx`, `ListPage.test.tsx`, `ListCustomerPage.test.tsx`, `FormPage.test.tsx` |
 | Every table, constraint and statement | `call-lists-live-check`, `list-dial-live-check`, `list-calls-live-check` |
-| The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check`, `list-call-backs-upgrade-check` (053), `list-calls-by-reps-upgrade-check` (054) |
+| The schema change over production's shape | `call-lists-upgrade-check`, `list-calls-upgrade-check`, `list-call-backs-upgrade-check` (053), `list-calls-by-reps-upgrade-check` (054), `details-by-seri-upgrade-check` (062) |
+| A version by Seri: a confirmed new email, its fields copied, recorded; the same one, one not confirmed, someone else on the line, a name - none; the file kept; Details From "Seri"; the page's and the history's words | `details-heard-live-check`, `ListCustomerPage.test.tsx` |
+| Seri's part on a customer's call: her lines, what she heard - the newest of each, the email saved as it made a version, case aside - and none on a call she was not on; on the page, under her call alone, the customer named, the details open (F17) | `details-heard-live-check`, `ListCustomerPage.test.tsx` |
 | A rep's call from a customer's page: theirs and the rep's, asked again once; refused - not found, an inactive account, no phone, the DNC list, a lead's number, a call under way; the robot never calls them meanwhile; never a try or a text | `calls-live-check`, the end-to-end script (Maya calls Cal), `ListCustomerPage.test.tsx` |
 | A call back nobody took on the Missed calls card, and each way off it | `calls-live-check`, the end-to-end script (Cal missed, then called), `QueuePage.test.tsx` |
 | A customer calling us back: rung as theirs, the newest list's; taken once; missed with no text; never a lead or a try; the robot's call under way, the goodbye | `calls-live-check`, the end-to-end script (Cal rings back) |
@@ -796,6 +855,17 @@ tickets.
 
 ## History
 
+- 2026-12-28 · A list customer's 1 nobody took goes to Seri whatever the list's bucket's Calls switch · F47
+- 2026-12-27 · Seri's next-day call to a list customer is never a try · F26
+- 2026-12-27 · A 1 nobody takes goes to Seri; a time booked with her ends the tries; one she cannot take on the Missed calls card (063) · F22
+- 2026-12-27 · A customer calling back, nobody free: to Seri when she can take it · F19
+- 2026-12-27 · A customer's call to us with Seri on it: her result kept, her callback theirs, a stop to her stopping their list's calls · F18
+- 2026-12-27 · The customer's page shows Seri's part on a call she was on, and what she heard · F17
+- 2026-12-26 · A version of a customer's details by Seri, on a call to us: a confirmed new email, naming the call (062) · F15
+- 2026-12-26 · A list customer's callback, done when someone gets back to them · F08
+- 2026-12-26 · Who is due: a permission to be called; `startListCall` refuses without one, `no_permission` · F04
+- 2026-12-26 · The form's text passes the permission check, the 2 having granted it · F02
+- 2026-12-26 · The upload grants a call, a 2 a text · F01
 - 2026-12-24 · A call back hung up during the recording notice is missed, not answered - on the Missed calls card · seen on production · E12
 - 2026-12-24 · The Status line: E10 and E11 on `main` (PR #41) · release
 - 2026-12-24 · A call back nobody took is on the Queue page's Missed calls card until someone gets back to them - rule 2 names it · Jeel · E10

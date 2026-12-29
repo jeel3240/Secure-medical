@@ -21,6 +21,12 @@ export interface AppDeps {
    */
   openAiKey?: string;
   /**
+   * Whether Seri can take a call to us for a bucket now (F11, `seriCanTake` in
+   * `ai/health.ts`) - asked inside the transaction that decides the call. Absent:
+   * never - automated calls off, or a test that does not need her.
+   */
+  seriCanTake?: (q: import('../db/flows').Db, bucketId: number) => Promise<boolean>;
+  /**
    * This server sends texts: `EZT_SEND_GROUP` set - ENVIRONMENT.md. Admin >
    * Configuration's Texts card says so when it is not (B32): a bucket's texts
    * switched on send nothing here.

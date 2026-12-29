@@ -312,7 +312,9 @@ export function historyText(entry: { action: string; detail: Record<string, unkn
       return `Email confirmed · ${String(d.email)}`;
     case 'list_customer.details_saved': {
       const fields = d.changed && typeof d.changed === 'object' ? Object.keys(d.changed as object) : [];
-      return fields.length > 0 ? `Details saved · ${fields.join(', ')}` : 'Details saved';
+      const saved = fields.length > 0 ? `Details saved · ${fields.join(', ')}` : 'Details saved';
+      // Seri's, on a call to us (F15): nobody's name on the line, so where it came from.
+      return d.by === 'seri' ? `${saved} · from Seri's call` : saved;
     }
     case 'dnc.blocked':
       return 'Number put on the DNC list';

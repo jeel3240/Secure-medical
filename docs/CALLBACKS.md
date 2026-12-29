@@ -28,8 +28,8 @@ belong to the agent.
 | `reason` | Booked by | Whose | Finished by |
 |---|---|---|---|
 | `booked` | A person, from Wrap up | The booker, or the agent a superadmin booked it for | A person marking it done, or an outcome |
-| `missed_call` | The system, when a lead rings and the agent it rang does not pick up (`finishCall`, `db/calls.ts`; `INCOMING-CALLS.md`, "A missed call") | The agent it rang | Anyone getting back to the lead - calling or texting them, or answering when they ring again - or an outcome |
-| `ai_booked` | Seri, at a time the lead picked on the automated call - or due at once when her call dropped, or she could not take it (B51, B54) ("Seri's call backs") | The lead's own agent, or nobody until someone takes it | Being marked done, or an outcome |
+| `missed_call` | The system, when a lead rings and the agent it rang does not pick up (`finishCall`, `db/calls.ts`; `INCOMING-CALLS.md`, "A missed call") | The agent it rang | Anyone getting back to the lead - calling or texting them, or answering when they ring again - Seri booking one for them, or an outcome |
+| `ai_booked` | Seri, at a time the lead picked on her call - her own, or a call to us nobody took (F15) - or due at once when her call dropped, or she could not take it (B51, B54) ("Seri's call backs") | The lead's own agent, or nobody until someone takes it | Being marked done, or an outcome |
 
 Several callbacks on one lead are allowed - an agent who rings and misses may book
 another, and the timeline shows the sequence. An outcome - Closed or DNC - marks
@@ -81,7 +81,11 @@ when the day ends.
 
 It is marked done when anyone calls or texts the lead back, or answers when they
 ring again (`finishMissedCallCallbacks`) - the same three things that clear the
-queue's Missed call tag. A lead who rings several times is still one callback: it
+queue's Missed call tag. **And when Seri books one** for the lead (F15): one callback
+per missed call, so hers - the time they asked for - replaces it, in her booking's
+statement (`bookAiCallback`), recorded `callback.done` by nobody, `because:
+'seri_booked'`, naming hers (`bookedCallbackId`). One an agent booked themselves is
+theirs to finish, and stays. A lead who rings several times is still one callback: it
 reads **Missed 3 calls** and shows the time of the latest, both read from `calls`
 rather than written onto the callback, so the first call's time is not overwritten
 (`missedCalls`). A call that rang everyone free books none (`INCOMING-CALLS.md`).
@@ -102,9 +106,17 @@ since the lead was told someone would call then. It is recorded as
 zone; the note stays on the callback, never in the log. How she agrees the time
 with the lead is `AI-AGENT.md` section 4.
 
+**On a call to us nobody took** (F15, `MISSED-CALLS.md`) her booking is the same
+call back, for the lead or a list customer, its note saying they called us -
+"Called us; nobody was free - wants a call back." (`book`, `backend/src/ai/policy.ts`);
+on a call we placed - a list customer's 1, her own call's yes nobody took - "Asked for
+a person on our call; nobody was free - wants a call back." (F31).
+It replaces the lead's open missed-call callback ("A missed call's callback", above).
+The result that carries it out on such a call is F18's.
+
 **Booked for her when her call drops** (B51, B54). When she fails during the call
-(`/auto/ai-after`), or cannot take it when it is answered (`/auto/answer`: its
-bucket's calls switched off since it was placed, her key gone, the pack unknown), the lead hears a goodbye and
+(`/auto/ai-after`), or cannot take it when it is answered (`/auto/answer`: on
+her own call, its bucket's calls switched off since it was placed - never on her next-day call (F48) - her key gone, the pack unknown), the lead hears a goodbye and
 a call back is booked the same way - `callback_booked` and the booking in one
 transaction - **due now**, its note "Seri's call dropped - call them back.", in the
 calling hours' zone; logged `auto_call.callback_booked` with `because`,
@@ -134,6 +146,24 @@ check.
   overdue one stays there until someone calls.
 - **Who takes it:** while it has no agent, the first agent to pick the lead up -
   "A call back nobody has", below.
+
+### A list customer's callback
+
+A list customer stays a list customer (`CALL-LISTS.md`, rule 1), and their
+callback is theirs (`callbacks.list_customer_id`, F08): Seri's kind alone, booked on
+a call of theirs at the time they gave (`bookAiCallback`, with `listCustomerId`),
+nobody's - it is shown on the Queue page's Missed calls card for everyone, not on My
+Callbacks. One open each: a newer time they give replaces theirs - the older done,
+`because: 'rebooked'`.
+
+It is done when someone gets back to them - the card's own rule - each in the
+transaction that does it, recorded `callback.done` (`finishListCustomerCallbacks`):
+a rep's call from their page (`called_back`), their call back taken (`answered`),
+their 1 taken (`transfer_taken`), their status set (`status_set`), or the form
+filled (`form_filled`, nobody's doing).
+
+My Callbacks, a callback's edit and the dashboard's counts read a lead's callbacks
+alone.
 
 ### A call back nobody has
 
@@ -221,8 +251,9 @@ screen, though `POST /api/leads/:id/callbacks` lets a superadmin pass `agentId`
 6. **An agent sees and changes only their own;** a superadmin anyone's.
 7. **A call back nobody has becomes the first picker's,** in the pick-up's own
    statement. One an active agent has stays theirs.
-8. **A missed call's callback is finished by the lead being got back to;** a booked
-   one only by a person or an outcome; Seri's by being marked done or an outcome.
+8. **A missed call's callback is finished by the lead being got back to,** or
+   replaced by Seri's; a booked one only by a person or an outcome; Seri's by being
+   marked done or an outcome.
    An outcome finishes every open one.
 9. **Every change is recorded in the same statement** - `callback.booked`,
    `callback.rescheduled`, `callback.done`, `callback.reopened`, `callback.taken`
@@ -255,7 +286,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 | What | Where |
 |---|---|
-| The three windows against a real clock; a booked callback whose time has passed is overdue and not also today; 11:59 PM local today, 12:01 AM upcoming; a day the clocks change; completing twice keeps the first time; rescheduling moves a callback between tabs; whose callback it is; the list row; unknown lead, agent and callback | `scripts/callbacks-live-check.ts` |
+| The three windows against a real clock; a booked callback whose time has passed is overdue and not also today; 11:59 PM local today, 12:01 AM upcoming; a day the clocks change; completing twice keeps the first time; rescheduling moves a callback between tabs; whose callback it is; the list row; Seri's on a call to us - for a lead, the missed call's done and recorded, an agent's own left, a retry doing nothing; for a list customer (F15); unknown lead, agent and callback | `scripts/callbacks-live-check.ts` |
 | The routes: booking for yourself or, as a superadmin, another; listing; reschedule, done, the refusals - Seri's untaken one saying to pick up the lead | `api/__tests__/callbacks.test.ts` |
 | A missed call's callback: booked once, under Today, its count and latest time, what finishes it | `scripts/calls-live-check.ts`, `scripts/agent-sms-live-check.ts` |
 | Seri's: whose it is, once per call, its record, not Working, on the lead's page and timeline, the note's rules | `scripts/ai-agent-live-check.ts` |
@@ -283,6 +314,10 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-12-29 · Booked for her when her call drops: the switch read on her own call only, never her next-day call (F48) · docs read against the code
+- 2026-12-27 · Seri's note on a call we placed: "Asked for a person on our call" · F31
+- 2026-12-26 · Seri's booking replaces the lead's open missed-call callback - one per missed call; hers on a call to us, its note saying they called us · F15
+- 2026-12-26 · A list customer's callback: Seri's, one open each, done when someone gets back to them · F08
 - 2026-12-17 · The refusal for a call back nobody has taken quoted whole · audit
 - 2026-12-02 · The call back due now is booked in every bucket, when Seri fails and when she cannot take an answered call - before, only in a bucket with no robot script, and "in a bucket with a script, the script takes the call as before, and nothing is booked" · Jeel: no bucket keeps a robot script · B54
 - 2026-12-02 · The Seri live check waits for "due now" too: it failed every run once the database's clock was 14 ms behind · fix after B44

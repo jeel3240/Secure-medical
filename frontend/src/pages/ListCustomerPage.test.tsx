@@ -78,6 +78,7 @@ function page(values: Partial<Page> = {}, customer: Partial<Page['customer']> = 
         answeredBy: 'machine',
         agent: null,
         transcript: null,
+        seri: null,
       },
       {
         id: 4,
@@ -90,6 +91,7 @@ function page(values: Partial<Page> = {}, customer: Partial<Page['customer']> = 
         answeredBy: 'human',
         agent: null,
         transcript: { status: 'completed', lines: [{ speaker: 'lead', text: 'Two.' }] },
+        seri: null,
       },
     ],
     details: [
@@ -224,6 +226,55 @@ describe("a list customer's page", () => {
     expect(region('Calls').getByText('Not called yet.')).toBeTruthy();
   });
 
+  it("a call to us Seri was on: her part, the customer named, and what she heard, open - none on a call she was not on (F17)", async () => {
+    getListCustomer.mockResolvedValue(
+      page({
+        calls: [
+          ...page().calls,
+          {
+            id: 5,
+            direction: 'inbound',
+            at: '2026-12-16T17:00:00.000Z',
+            outcome: 'missed',
+            durationSec: 95,
+            scriptResult: null,
+            keyPressed: null,
+            answeredBy: null,
+            agent: null,
+            transcript: null,
+            seri: {
+              turns: [
+                { who: 'seri', text: 'Thanks for calling. What is your email?' },
+                { who: 'lead', text: 'test dot new at example dot com' },
+              ],
+              ended: null,
+              heard: [
+                { field: 'first_name', value: 'Test', confirmed: false, saved: false },
+                { field: 'email', value: 'test.new@example.com', confirmed: true, saved: true },
+              ],
+            },
+          },
+        ],
+      })
+    );
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const calls = region('Calls');
+    // One section, on her call alone.
+    expect(calls.getAllByText('Seri', { selector: 'summary' })).toHaveLength(1);
+    expect(calls.getByText('test dot new at example dot com').closest('li')?.textContent).toBe('Testtest dot new at example dot com');
+    const heard = calls.getAllByRole('region', { name: 'What Seri heard' });
+    expect(heard).toHaveLength(1);
+    expect(
+      within(heard[0])
+        .getAllByRole('term')
+        .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])
+    ).toEqual([
+      ['First name', 'Test'],
+      ['Email', 'test.new@example.com · read back · saved'],
+    ]);
+  });
+
   it('the form: filled, and its text with the code hidden as the server sent it', async () => {
     open();
     await screen.findByRole('heading', { name: 'Test' });
@@ -264,6 +315,21 @@ describe("a list customer's page", () => {
     expect(within(items[0]).getByText('(555) 555-0113')).toBeTruthy();
     expect(within(items[1]).getByText(/Saved by Rep/)).toBeTruthy();
     expect(within(items[1]).queryByText('Address')).toBeNull();
+  });
+
+  it("a version Seri took down on a call to us: from her call, nobody's name (F15)", async () => {
+    getListCustomer.mockResolvedValue(
+      page({
+        details: [
+          { id: 10, at: '2026-12-26T18:00:00.000Z', source: 'seri', by: null, phone: '+15555550113', email: 'ana@example.com', street: null, apt: null, city: null, state: null, zip: null, contactBy: null },
+        ],
+      })
+    );
+    open();
+    await screen.findByRole('heading', { name: 'Test' });
+    const item = region('Details').getByRole('listitem');
+    expect(within(item).getByText(/^From Seri's call · /)).toBeTruthy();
+    expect(within(item).queryByText(/Saved by/)).toBeNull();
   });
 
   it('the history, oldest first, in words, with who did each', async () => {
@@ -351,6 +417,7 @@ describe('the words', () => {
     expect(say('list_customer.status_set', { from: null, to: 'sms' })).toBe('Status set · SMS');
     expect(say('list_customer.email_checked', { email: 'a@example.com' })).toBe('Email confirmed · a@example.com');
     expect(say('list_customer.details_saved', { changed: { phone: {}, apt: {} } })).toBe('Details saved · phone, apt');
+    expect(say('list_customer.details_saved', { by: 'seri', changed: { email: {} } })).toBe("Details saved · email · from Seri's call");
     expect(say('something.new_here')).toBe('something new here');
   });
 
