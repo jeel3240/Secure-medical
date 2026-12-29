@@ -192,8 +192,9 @@ So far, 2026-12-27:
   nobody was free - wants a call back."); no text sent; Calls back on.
 - Not walked: a new caller missed with Seri off - the line, no text. Since F47 only
   `AUTO_CALLS` off or no key turns her off for a call to us; the live checks cover it.
-  The missed-call text of step 12 (1765) was sent (`sms.sent`); its arrival on the
-  phone not yet confirmed.
+  The missed-call text of step 12 (1765) was sent (`sms.sent`) and reached the
+  walker's phone - "eDrugstore: Sorry we missed your call. A team member will call you
+  back shortly."
 - Still to do: the deploy - Jeel's.
 
 ---
