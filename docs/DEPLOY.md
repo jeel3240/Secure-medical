@@ -199,10 +199,10 @@ during the recording notice - in two or three minutes they are on the card.
 
 ### Phase 11's deploy
 
-It brings Phase 11 (`MISSED-CALLS.md`, F01-F30): migrations 057 to 066, and the code
+It brings Phase 11 (`MISSED-CALLS.md`, F01-F48): migrations 057 to 066, and the code
 with which Seri answers a call nobody takes, books the caller's time, and calls back
 the next calling day whoever hung up before giving one; texts go only to leads from
-EZ Texting. `main` holds 001-056: if E12's deploy has not run, this one brings 056
+EZ Texting. Production held 001-055 before E12's deploy: if it has not run, this one brings 056
 too - `migrate` applies them in order, and E12's checks follow. Deploy it in the usual
 order, after 5 PM Arizona time. **Nothing is run by hand, and nothing is set**: no
 new setting in the server's `.env` - `OPENAI_API_KEY`, `AUTO_CALLS` and `PUBLIC_URL`
@@ -475,8 +475,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d api worker
 
 **Her switch** is the bucket's calls switch, above - one switch since B58: on, she
 calls its leads; off, nobody does, and a call already with her finishes - every
-call is hers (B54; `AI-AGENT.md`, "Switches and rollout"). It stops her outgoing
-calls only: a call to us is hers whatever it says (F47). Her own switch and its
+call is hers (B54; `AI-AGENT.md`, "Switches and rollout"). It stops her calls to
+its leads only: a call to us (F47) and her next-day call (F48) are hers whatever it says. Her own switch and its
 command, `npm run ai-agent`, are gone: migration 044 joined it into `calls_on`,
 on only where both were on, each bucket's two kept in the activity log
 (`bucket.switches_joined`) - on production since Phase 8's deploy, 2026-12-12.
@@ -606,6 +606,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-29 · Phase 11's deploy: F01-F48, on `main` since PR #45; her switch stops her calls to its leads only, her next-day calls hers too (F48) · docs read against the code
 - 2026-12-28 · Phase 11's deploy: her next-day calls go whatever the Calls switch too; the switch stops her calls to antibiotics' leads only · F48
 - 2026-12-28 · Phase 11's deploy: Seri answers calls to us whatever the Calls switch; it stops her outgoing calls only - stopping her answering is `AUTO_CALLS` or the key · F47
 - 2026-12-27 · Phase 11's deploy: `call.finished`'s saved outcome, among what to watch · F35

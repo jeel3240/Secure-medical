@@ -17,6 +17,8 @@ connect".
 | Seri, the AI agent who runs every such call | `AI-AGENT.md` |
 | Calls with a person: placed by an agent, and a lead calling in | `TWILIO.md`, `INCOMING-CALLS.md` |
 | Someone we do not know who rings our number, made a lead - a pay-per-call caller among them; a call-list customer calling back | `PAY-PER-CALL.md` |
+| Seri answering a call nobody takes, and her next-day call to whoever hung up first | `MISSED-CALLS.md` |
+| Who may be texted or called - the permissions list | `PERMISSIONS.md` |
 
 ## The main path
 
@@ -114,10 +116,18 @@ once (`ADMIN-LEADS.md`, "Call"). Once a lead has answered that call, or rung us,
 the text questions stop (`STATE-MACHINE.md`, rule 2d).
 
 **Seri** takes every answered robot call - a bucket's leads are called only while
-she is switched on for it - and ends it one of five ways - a person now, a call back at a time the lead picks, the link, an opt-out or
+its Calls switch is on - and ends it one of five ways - a person now, a call back at a time the lead picks, the link, an opt-out or
 a goodbye (`AI-AGENT.md`). A call back she books puts the lead first in the queue
 once due; one booked for now when her call drops does at once (`CALLBACKS.md`,
 "Seri's call backs").
+
+**A call nobody takes is hers too** (Phase 11): a call to us with nobody free or
+rung out, a list customer's 1, her own "yes" nobody took. She takes only what we
+do not hold and books their time - **Wants a call · Tue 10 AM**, first in the
+queue then; one who hangs up before giving a time gets her call the next calling
+day, while someone has Taking calls on. A bucket's Calls switch stops neither
+(`MISSED-CALLS.md`). A lead is texted only if it came from EZ Texting - one made by
+their own call never is (`PERMISSIONS.md`).
 
 ## What agents see in the queue
 
@@ -142,7 +152,7 @@ order".
 | What happens | Owned by |
 |---|---|
 | An expired or closed lead texts us | `QUEUE.md`, "Who is in it"; `ADMIN-LEADS.md`, "Closed" |
-| A lead calls our number and nobody answers | `INCOMING-CALLS.md`, "A missed call"; `CALLBACKS.md`, "A missed call's callback" |
+| A lead calls our number and nobody answers - Seri books their time, or, when she cannot, the missed call | `MISSED-CALLS.md`; `INCOMING-CALLS.md`, "A missed call"; `CALLBACKS.md`, "A missed call's callback" |
 | Someone their own call made a lead: in until closed, with no score; missed, first in the queue | `PAY-PER-CALL.md`, "The lead it makes"; `QUEUE.md`, "The order" |
 | An agent books a callback after closing a lead | `ADMIN-LEADS.md`, "Closed" |
 | A closed person is back for a new bucket - a new lead there, by the new conversation's rules | `ADMIN-LEADS.md`, "Closed"; `BUCKETS.md` |
@@ -152,6 +162,7 @@ order".
 
 ## History
 
+- 2026-12-29 · Phase 11: Seri answers a call nobody takes and books the time, and calls back the next day whoever hung up first; a lead texted only if it came from EZ Texting; a bucket's leads called while its Calls switch is on · docs read against the code
 - 2026-12-22 · A second way in: someone we do not know who rings our number, made a lead "called in" at Ready; its way into the queue · Phase 10
 - 2026-12-17 · Needs review · 2 buckets, above Closed and Working, as the code ranks it · audit
 - 2026-12-12 · The two-group read on production · B46

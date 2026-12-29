@@ -164,7 +164,7 @@ second misses the second part: rebuild it, or run the second part's SQL there on
 
 ### Where the files stand
 
-Production holds 001 to 055, `main` 001 to 056, `dev` 001 to 062. Two deploys on 2026-12-12:
+Production holds 001 to 055 - 056 once E12's deploy has run - and `main` and `dev` 001 to 066. Two deploys on 2026-12-12:
 Phase 8's, 025 (B04, why a lead was closed) to 044 (B58, Seri's switch joined into
 each bucket's calls switch); then the one after it, 045 (B13, what moved removed -
 the lead's source, createdAt and group, the old index, the robot-call bridge, the
@@ -178,12 +178,12 @@ customer's call back); and since 2026-12-24 (PR #41), 054 (E11, a rep's call to 
 list customer) and 055 (E10, the Missed calls card's index), for Phase 10. Both
 deploys had run on production by 2026-12-24 - seen there: a list customer's call
 back, and the Missed calls card. Since 2026-12-24 (PR #43) `main` adds 056 (E12,
-calls to us nobody took, saved answered, put right), for E12's deploy. `dev` adds
-057 (F01, the permissions list), 058 (F06, the `missed_ring` reason) and 059 (F07,
+calls to us nobody took, saved answered, put right), for E12's deploy. Since 2026-12-29
+(PR #45) `main` adds 057 (F01, the permissions list), 058 (F06, the `missed_ring` reason) and 059 (F07,
 Seri on any call) and 060 (F08, a list customer's callback) and 061 (F13, what Seri heard) and 062
 (F15, a list customer's details by Seri) and 063 (F22, the Missed calls card's index for a 1
 nobody took) and 064 (F24, a call to us naming nobody) and 065 (F25, the next-day call) and 066 (F28, the next-day
-voicemail), for Phase 11. The next migration is 067.
+voicemail), for Phase 11's deploy. The next migration is 067.
 
 **A rule the old code would break gets a bridge.** 030 required a conversation on
 every automated call, which the code before it never wrote; a trigger filled one in
@@ -203,6 +203,7 @@ checked equal to its new home first, so nothing is lost (045).
 
 ## History
 
+- 2026-12-29 · Where the files stand: 057-066 on `main` (PR #45), for Phase 11's deploy; `dev`'s count put right, 066 · Phase 11
 - 2026-12-27 · Where the files stand: 066 on `dev`, the next-day voicemail; the next is 067 · F28
 - 2026-12-27 · Where the files stand: 065 on `dev`, the next-day call; the next is 066 · F25
 - 2026-12-27 · Where the files stand: 064 on `dev`, a call to us naming nobody; the next is 065 · F24

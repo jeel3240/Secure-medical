@@ -186,7 +186,7 @@ rings the lead's own agent if free, else everyone free, through the claim
 (`AUTO-CALL-TRANSFER.md`, "From Seri on a call to us"); nobody takes it, and she
 comes back on the call.
 
-**She cannot take it** - automated calls off, the bucket's calls off or without a
+**She cannot take it** - automated calls off, no key, the bucket without a
 pack, her streak holding the bucket back, OpenAI down - and the call is missed at
 once, as below.
 
@@ -565,6 +565,7 @@ activity log - `AUDIT.md`. Log events, `call.incoming`, `call.ring_not_taken`,
 
 ## History
 
+- 2026-12-29 · She cannot take it: no key or no pack, never the bucket's calls off (F47) · docs read against the code
 - 2026-12-28 · Seri on a call to us whatever the bucket's Calls switch: her greeting not to be had is her pack or key gone, never the switch · F47
 - 2026-12-27 · A hidden number goes to Seri, who asks for a number · F24
 - 2026-12-27 · Seri puts a caller to us through when an agent comes free · F21

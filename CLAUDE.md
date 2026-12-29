@@ -4,7 +4,8 @@ A web app for a call center: it takes in leads from EZ Texting - and makes a lea
 anyone we do not know who rings our number - texts them a short
 qualification flow, scores them into a priority queue (HOT / WARM / LOW), lets about
 ten agents call them from the browser through Twilio, and calls those who never
-reply - every such call is Seri's, the AI agent. 50-100 leads a day; no HIPAA.
+reply - every such call is Seri's, the AI agent, who also answers a call nobody
+takes. 50-100 leads a day; no HIPAA.
 Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 `docs/LEAD-FLOW.md`.
 
@@ -74,6 +75,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 | Several buckets (Phase 8) | `docs/BUCKETS.md` and its tickets; adding one, `docs/ADD-A-BUCKET.md` |
 | Uploaded call lists (Phase 9) | `docs/CALL-LISTS.md` and its tickets |
 | A caller we do not know, a pay-per-call lead, a list customer calling back (Phase 10) | `docs/PAY-PER-CALL.md` and its tickets |
+| Seri answering a call nobody takes, her next-day call, who may be texted or called (Phase 11) | `docs/MISSED-CALLS.md` and its tickets; the permissions list `docs/PERMISSIONS.md` |
 | Anything a person or the system can do | `docs/AUDIT.md` |
 | A log line or the health check | `docs/LOGGING.md` |
 | An environment variable | `docs/ENVIRONMENT.md` |
@@ -98,6 +100,7 @@ Production is live. The parts and why: `docs/ARCHITECTURE.md`; a lead's life:
 
 ## History
 
+- 2026-12-29 · `docs/MISSED-CALLS.md` and `docs/PERMISSIONS.md` in the map: Seri answering calls nobody takes, her next-day call and the permissions list, as Phase 11 · Phase 11
 - 2026-12-22 · `docs/PAY-PER-CALL.md` in the map: callers we do not know, made leads, and list customers calling back, as Phase 10 · Jeel
 - 2026-12-14 · `docs/CALL-LISTS.md` in the map: uploaded call lists, Phase 8's Part 2 as Phase 9 · Jeel
 - 2026-12-12 · `docs/DASHBOARD.md` in the map: the dashboard, every signed-in person's · Jeel

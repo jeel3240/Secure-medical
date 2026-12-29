@@ -115,8 +115,8 @@ It replaces the lead's open missed-call callback ("A missed call's callback", ab
 The result that carries it out on such a call is F18's.
 
 **Booked for her when her call drops** (B51, B54). When she fails during the call
-(`/auto/ai-after`), or cannot take it when it is answered (`/auto/answer`: its
-bucket's calls switched off since it was placed, her key gone, the pack unknown), the lead hears a goodbye and
+(`/auto/ai-after`), or cannot take it when it is answered (`/auto/answer`: on
+her own call, its bucket's calls switched off since it was placed - never on her next-day call (F48) - her key gone, the pack unknown), the lead hears a goodbye and
 a call back is booked the same way - `callback_booked` and the booking in one
 transaction - **due now**, its note "Seri's call dropped - call them back.", in the
 calling hours' zone; logged `auto_call.callback_booked` with `because`,
@@ -314,6 +314,7 @@ missed call's count, `calls`. Each change writes its `activity_log` row.
 
 ## History
 
+- 2026-12-29 · Booked for her when her call drops: the switch read on her own call only, never her next-day call (F48) · docs read against the code
 - 2026-12-27 · Seri's note on a call we placed: "Asked for a person on our call" · F31
 - 2026-12-26 · Seri's booking replaces the lead's open missed-call callback - one per missed call; hers on a call to us, its note saying they called us · F15
 - 2026-12-26 · A list customer's callback: Seri's, one open each, done when someone gets back to them · F08

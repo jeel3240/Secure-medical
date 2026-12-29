@@ -63,7 +63,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 | [`ai-agent-tickets/`](ai-agent-tickets/README.md) | phase tickets | Phase 7's tracker and its tickets, A01 to A34 | A Phase 7 ticket is built or changes state - its row in the same merge |
 | [`bucket-tickets/`](bucket-tickets/README.md) | phase tickets | Phase 8's tracker and its tickets, B01 to B58 | A Phase 8 ticket is built or changes state - its row in the same merge |
 | [`call-list-tickets/`](call-list-tickets/README.md) | phase tickets | Phase 9's tracker and its tickets, C01 to C29 | A Phase 9 ticket is built or changes state - its row in the same merge |
-| [`missed-call-tickets/`](missed-call-tickets/README.md) | phase tickets | Phase 11's tracker and its tickets, F01 to F29 | A Phase 11 ticket is built or changes state - its row in the same merge |
+| [`missed-call-tickets/`](missed-call-tickets/README.md) | phase tickets | Phase 11's tracker and its tickets, F01 to F48 | A Phase 11 ticket is built or changes state - its row in the same merge |
 | [`pay-per-call-tickets/`](pay-per-call-tickets/README.md) | phase tickets | Phase 10's tracker and its tickets, E01 to E11 | A Phase 10 ticket is built or changes state - its row in the same merge |
 | [`doc-tickets/`](doc-tickets/README.md) | phase tickets | Bringing every doc to the standard, D01 to D48 | A D-ticket is done |
 | **Reviews** | | | |
@@ -79,6 +79,7 @@ restates it. New to the app: `LEAD-FLOW.md`, then `ARCHITECTURE.md`.
 
 ## History
 
+- 2026-12-29 · `missed-call-tickets/`: F01 to F48 · docs read against the code
 - 2026-12-26 · `PERMISSIONS.md`, new · F01
 - 2026-12-26 · `MISSED-CALLS.md` and `missed-call-tickets/`, new · Phase 11
 - 2026-12-24 · `PAY-PER-CALL.md`'s row: a missed list call back, a rep calling a list customer; `pay-per-call-tickets/` E01 to E11 · E10, E11
