@@ -457,6 +457,7 @@ What it checks is `DOCS.md`, "Checking a doc".
 
 ## History
 
+- 2026-12-28 · `health.test.ts`: `seriCanTake` yes with the Calls switch off, never reading it; `health-live-check`: the same on a real database, no pack and no key still no; `calls-live-check`: a lead's call to us and a list customer calling back go to Seri with antibiotics' calls off, by the real check - both failing on the old rule; `ai-agent-live-check`: with calls off a call to us, a list customer's 1 and her comeback still hers, her own and next-day calls not; `ConfigSwitches.test.tsx`: the card and confirm say so · F47
 - 2026-12-28 · `policy.test.ts`: part of an email while given - no move; at a read-back - the whole asked again; `brain.test.ts`: nothing said on a part, the rest read with it as one turn - shown failing with the rule off; `speak.test.ts`: the brief; understand 223 (56 shared, 23 a call to us) - `intake-email-two-parts` 10/10 · F46
 - 2026-12-28 · `twilio.test.ts`: Seri's TwiML carries `echoPromptFiltering` and `hints`; what they do is heard on the dev number, not in a test · F45
 - 2026-12-28 · `policy.test.ts`: someone else on a number we hold - a no and another name, another name alone, "that's not me", from a number not hidden - asked their email; the held person herself not; shown failing on the old policy · F44

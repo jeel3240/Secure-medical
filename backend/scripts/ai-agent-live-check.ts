@@ -654,6 +654,28 @@ async function main(): Promise<void> {
     check('and the antibiotics call not hers', await seriGreeting(pool, antibioticsCall, 'sk-test'), null);
     await switchCalls(pool, weight.bucketId, false);
 
+    // Its Calls switch stops her outgoing calls only (F47): with weight loss's off, a call that came to her with
+    // nobody to take it is still hers - a call to us, a call we placed whose yes nobody took, her comeback - and
+    // her own call and her next-day call are not.
+    check(
+      'calls off: a call to us still hers (F47)',
+      await seriGreeting(pool, weightCallsUs, 'sk-test', { mode: 'intake' }),
+      "Thanks for calling eDrugstore, this is Seri. Everyone's busy right now, so I'll take a few details for a call back. Am I speaking with Wren?"
+    );
+    check(
+      'calls off: a call we placed whose yes nobody took still hers (F47)',
+      await seriGreeting(pool, weightCall, 'sk-test', { mode: 'intake' }),
+      "Sorry, nobody could pick up just now - I'll take a few details so someone can call you back. Am I speaking with Wren?"
+    );
+    check(
+      'calls off: her comeback still hers (F47)',
+      (await seriGreeting(pool, weightCall, 'sk-test', { mode: 'intake', back: true })) !== null,
+      true
+    );
+    check('calls off: her own call not hers', await seriGreeting(pool, weightCall, 'sk-test'), null);
+    check('calls off: her next-day call not hers - an outgoing call', await seriGreeting(pool, nextDayCall, 'sk-test', { mode: 'call_back' }), null);
+    check('calls off, no key: a call to us not hers either', await seriGreeting(pool, weightCallsUs, '', { mode: 'intake' }), null);
+
     // Each call saves the pack and version it was taken with - what the relay passes from the pack it chose.
     await startAiCall(pool, { callId: antibioticsCall, callSid: `CA-check-${antibioticsLead}-automated`, knowledgeKey: 'antibiotics', knowledgeVersion: 'approved-a' });
     await startAiCall(pool, { callId: weightCall, callSid: `CA-check-${weightLead}-automated`, knowledgeKey: 'acme', knowledgeVersion: 'approved-b' });

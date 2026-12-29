@@ -160,12 +160,15 @@ export function backgroundProbe(probe: () => Promise<Probe>, opts: { ttlMs?: num
 }
 
 /**
- * Whether Seri can take a call to us for the bucket `bucketId` now - F11, asked by
- * the api inside the transaction that decides the call, once its bucket is known:
- * automated calls on (`enabled`), the bucket's calls switched on with a pack this
- * build holds, her key (`onWithKey`), her fallback streak not holding the bucket
- * back, and OpenAI up by the last answer of a probe never waited on
- * (`backgroundProbe`).
+ * Whether Seri can take a call that came to her with nobody to take it, for the
+ * bucket `bucketId` now - F11, asked by the api inside the transaction that decides
+ * the call, once its bucket is known: a call to us, a ring run out (F20), a list
+ * customer's 1 nobody took (F22), her own transfer nobody took (F23). Automated
+ * calls on (`enabled`), a pack this build holds, her key (`onWithKey`), her fallback
+ * streak not holding the bucket back, and OpenAI up by the last answer of a probe
+ * never waited on (`backgroundProbe`). Never the bucket's Calls switch (F47): it
+ * stops her outgoing calls only - one bucket switched off once silenced her for
+ * every caller, list customers too.
  */
 export function seriCanTake(deps: {
   enabled: boolean;
@@ -176,9 +179,9 @@ export function seriCanTake(deps: {
 }): (q: Db, bucketId: number) => Promise<boolean> {
   return async (q, bucketId) => {
     if (!deps.enabled) return false;
-    const { rows } = await q.query(`SELECT calls_on, knowledge_key FROM buckets WHERE id = $1`, [bucketId]);
-    const bucket = rows[0] as { calls_on: boolean; knowledge_key: string | null } | undefined;
-    if (!bucket || !onWithKey(bucket.calls_on, deps.apiKey)) return false;
+    const { rows } = await q.query(`SELECT knowledge_key FROM buckets WHERE id = $1`, [bucketId]);
+    const bucket = rows[0] as { knowledge_key: string | null } | undefined;
+    if (!bucket || !onWithKey(true, deps.apiKey)) return false;
     if (bucket.knowledge_key === null || !deps.packs().includes(bucket.knowledge_key)) return false;
     if (await fallbackStreak(q, deps.pauseMinutes, bucketId)) return false;
     return deps.probe().ok;

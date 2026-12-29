@@ -241,8 +241,9 @@ writes.
 - **Seri answers what nobody takes** (F19-F23): a call to us with nobody free, or
   rung 20 seconds with nobody picking up; a list customer's 1 nobody took; her own
   call's yes nobody took - she comes back on. She takes the name, the email if we
-  hold none, a time, and books it. Only while antibiotics' Calls switch is on with
-  its pack and she is healthy - as for her own calls; otherwise the line, as today.
+  hold none, a time, and books it. Whatever antibiotics' Calls switch says (F47) -
+  it stops her outgoing calls only - while she has her key and pack and is healthy;
+  otherwise the line, as today.
 - **"Wants a call · Tue 10 AM"** on the queue and the Missed calls card for each time
   she books; at that time, first (F16). What she heard is on the lead's and the
   list customer's page, under the call (F17).
@@ -288,11 +289,14 @@ writes.
 - `permission.caught_up` more than once: a writer forgot its grant - report it.
 - `call.finished`: `outcome` is what was saved - `missed` for a call to us nobody took, Seri's included - and `reported` Twilio's word (F35).
 
-**To stop Seri answering** - her calls to us, the next-day calls and her own calls
-alike - switch antibiotics' Calls off: Admin > Configuration > Calls, or
+**To stop Seri's outgoing calls** - her own calls and the next-day calls - switch
+antibiotics' Calls off: Admin > Configuration > Calls, or
 `npm run bucket -- calls antibiotics off` ("Automated calls: switching the robot on
-and off", above). Callers then hear the line, as before this deploy, and the agents'
-switch-off after a missed ring stays.
+and off", above). **Calls to us are still hers** (F47): the switch never stops her
+answering. To stop that too, on the server: `AUTO_CALLS` off (and recreate api and
+worker, above) - every automated call stops with it - or `OPENAI_API_KEY` taken
+out. Callers then hear the line, as before this deploy, and the agents' switch-off
+after a missed ring stays.
 
 ### During a deploy
 
@@ -471,7 +475,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d api worker
 
 **Her switch** is the bucket's calls switch, above - one switch since B58: on, she
 calls its leads; off, nobody does, and a call already with her finishes - every
-call is hers (B54; `AI-AGENT.md`, "Switches and rollout"). Her own switch and its
+call is hers (B54; `AI-AGENT.md`, "Switches and rollout"). It stops her outgoing
+calls only: a call to us is hers whatever it says (F47). Her own switch and its
 command, `npm run ai-agent`, are gone: migration 044 joined it into `calls_on`,
 on only where both were on, each bucket's two kept in the activity log
 (`bucket.switches_joined`) - on production since Phase 8's deploy, 2026-12-12.
@@ -601,6 +606,7 @@ absence of activity as well as on errors - the first three rows.
 
 ## History
 
+- 2026-12-28 · Phase 11's deploy: Seri answers calls to us whatever the Calls switch; it stops her outgoing calls only - stopping her answering is `AUTO_CALLS` or the key · F47
 - 2026-12-27 · Phase 11's deploy: `call.finished`'s saved outcome, among what to watch · F35
 - 2026-12-27 · Phase 11's deploy written whole: the migrations in order, what changes from `up` for the agents, the test call and the hang-up after it, what to watch, how to stop Seri answering · F29
 - 2026-12-27 · Phase 11's deploy: what the old code takes in between `migrate` and `up` is given its grants by the worker · F30

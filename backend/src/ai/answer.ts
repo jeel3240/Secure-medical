@@ -2,9 +2,11 @@
  * Whether an answered automated call goes to Seri, and what she opens with -
  * A13, docs/AI-AGENT.md section 2.
  *
- * `/auto/answer` asks this when the lead picks up. On - the call's bucket's
- * calls on, the one switch for them (B34, B58), and a key to reach OpenAI with
- * (settings.ts) - the call is connected to her relay
+ * `/auto/answer` asks this when the lead picks up. On - for a call she places,
+ * her own or her next-day call, the call's bucket's calls on, the one switch for
+ * them (B34, B58); for a call that came to her with nobody to take it - a call to
+ * us, a list customer's 1, her comeback - never the switch (F47) - and a key to
+ * reach OpenAI with (settings.ts) - the call is connected to her relay
  * (`seriTwiml`, integrations/twilio.ts), and Twilio says her greeting the
  * moment it connects, with no wait on OpenAI. Every call is hers (B54): null
  * here is a call she cannot take - a goodbye, and a person calls them back.
@@ -42,8 +44,12 @@ export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: 
     [callId]
   );
   const call = rows[0];
-  // The call's bucket's calls switched off since it was placed, or no key: not hers.
-  if (!call || !onWithKey(call.callsOn, apiKey)) return null;
+  // A call she places - her own, her next-day call - with its bucket's calls switched off since: not hers. A call
+  // that came to her with nobody to take it is hers whatever the switch (F47): it stops her outgoing calls only.
+  // No key: not hers.
+  const mode = opts.mode ?? 'sales';
+  const outgoing = (mode === 'sales' || mode === 'call_back') && !opts.back;
+  if (!call || !onWithKey(outgoing ? call.callsOn : true, apiKey)) return null;
   // No pack: not hers. A key the build lacks too - the api refuses to start on one (B36), so that is a fault.
   if (!packKeys().includes(call.packKey)) return null;
   // A call to us has its own (F14): the brand, and the intake's first question.
@@ -51,7 +57,7 @@ export async function seriGreeting(q: Db, callId: number, apiKey: string, opts: 
   // A call we placed (F31) - a list customer's 1 nobody took - never "Thanks for calling".
   const calledDay = call.calledAt ? dayWords(call.calledAt, new Date(), leadTimeZone(call.phone ?? '').zone) : null;
   return greetingFor(
-    opts.mode ?? 'sales',
+    mode,
     pack(call.packKey).campaign.brand,
     { firstName: call.firstName, numberNeeded: call.numberNeeded, calledDay, ours: call.ours === true },
     opts.back

@@ -80,7 +80,7 @@ async function main(): Promise<number> {
   } else if (command.on) {
     console.log(`${bucket.name}: calls are now on (they were off) - Seri calls its leads. Those already waiting are called after every bucket's new leads.`);
   } else {
-    console.log(`${bucket.name}: calls are now off (they were on). None of its leads is called; a call already going goes on.`);
+    console.log(`${bucket.name}: calls are now off (they were on). None of its leads is called; a call already going goes on. Seri still answers calls to us.`);
   }
   if (!readAutoCalls(process.env).on) {
     console.log('Automated calls are off here (AUTO_CALLS), so no call is placed either way.');
